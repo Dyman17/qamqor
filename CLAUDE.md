@@ -107,3 +107,14 @@ These rules apply to every project. Project-specific rules (a project's own `CLA
 - List the decisions that need the owner, each with a recommendation.
 - Give links (PR, preview URL, files), not walls of text.
 - Keep the owner posted with a short line while long agent runs are in progress.
+
+---
+
+## 9. Qamqor: project specifics (added 2026-11-23)
+
+- **Product:** smart collars with virtual fence for cattle and sheep (Mangystau, Kazakhstan); devices are sold, the cabinet/app is a paid subscription. Same project goes to Infomatrix, Samsung Solve for Tomorrow and Shoqan Ecology.
+- **Folders:** `app/` (Expo mobile), `server/` (NestJS + Prisma), `site/` (web dashboard/landing), `esp/` (ESP32 firmware), `hardware/` (OpenSCAD enclosure).
+- **Hardware v1 decisions:** `docs/plans/hardware-v1-master-plan.md` (board Heltec Wireless Tracker V2, LoRa P2P 867 MHz ≤14 dBm to own base, PETG enclosure on Bambu A1, sound + vibration only, no electric pulse). Research: `docs/research/hardware-v1/`.
+- **Orchestration and model routing:** `docs/ai/orchestration.md`. Prices, laws and specs are never taken from Gemini output without a content-guard check.
+- **Infra direction:** VPS in Kazakhstan + domain qamqor.app (qamqor.kz is taken). Until migration, Render + Neon.
+- **Checklist:** `docs/plans/PLAN.md` is the single source of what is done.
