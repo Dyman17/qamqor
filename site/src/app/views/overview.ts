@@ -278,7 +278,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const fail = $('#ov-map-fail', root)!;
     const loading = $('#ov-map-loading', root)!;
     const mapState = (failed: boolean) => { loading.hidden = true; fail.hidden = !failed; };
-    mini = createMiniMap($('#ov-map', root)!, { label: t('a.ov.mapTitle'), onFail: () => mapState(true), onOk: () => mapState(false) });
+    mini = createMiniMap($('#ov-map', root)!, {
+      label: t('a.ov.mapTitle'),
+      onStart: () => { loading.hidden = true; },
+      onFail: () => mapState(true),
+      onOk: () => mapState(false),
+    });
     $('#ov-table', root)!.addEventListener('click', (e) => {
       const tr = (e.target as Element).closest('tr.row-link');
       if (tr && !(e.target as Element).closest('a')) { const a = $<HTMLAnchorElement>('a', tr as HTMLElement); if (a) void navigate(a.pathname); }

@@ -20,7 +20,7 @@ type MLMap = import('maplibre-gl').Map;
 type MLMarker = import('maplibre-gl').Marker;
 
 export interface MiniMap { update(animals: AnimalDto[], pens: PenDto[]): void; destroy(): void }
-export interface MiniMapOpts { onFail(): void; onOk(): void; label: string }
+export interface MiniMapOpts { onStart(): void; onFail(): void; onOk(): void; label: string }
 
 const ring = (p: PenDto): [number, number][] => (p.polygon.coordinates[0] ?? []).map((c) => [c[0], c[1]] as [number, number]);
 const centroid = (p: PenDto): [number, number] => {
@@ -33,7 +33,7 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
   let destroyed = false;
   let map: MLMap | null = null;
   let ML: typeof import('maplibre-gl') | null = null;
-  let ready = false;
+  let loaded = false;
   let fitted = false;
   let animals: AnimalDto[] = [];
   let pens: PenDto[] = [];
@@ -57,8 +57,8 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
     el.innerHTML = icon(GLYPH[a.status], 16);
   }
 
-  function drawPens(): void {
-    if (!map || !ML) return;
+  function drawPenLayers(): void {
+    if (!map) return;
     const ok = cssVar('--ok');
     const fc = { type: 'FeatureCollection' as const, features: pens.map((p) => ({ type: 'Feature' as const, properties: { id: p.id, color: p.color || ok }, geometry: p.polygon })) };
     const src = map.getSource('pens') as import('maplibre-gl').GeoJSONSource | undefined;
@@ -69,6 +69,10 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
       map.addLayer({ id: 'pens-casing', type: 'line', source: 'pens', layout: { 'line-join': 'round' }, paint: { 'line-color': cssVar('--surface-2-white'), 'line-width': CASING_W } });
       map.addLayer({ id: 'pens-line', type: 'line', source: 'pens', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': LINE_W } });
     }
+  }
+
+  function drawPenMarkers(): void {
+    if (!map || !ML) return;
     penMarkers.forEach((m) => m.remove());
     penMarkers = pens.map((p) => {
       const n = document.createElement('span');
@@ -81,7 +85,7 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
   function clearClusters(): void { clusterMarkers.forEach((m) => m.remove()); clusterMarkers = []; }
 
   function drawMarkers(): void {
-    if (!map || !ML || !ready) return;
+    if (!map || !ML) return;
     const pos = animals.filter((a) => a.lat != null && a.lng != null);
     const cluster = pos.length > CLUSTER_MIN;
     if (cluster) {
@@ -136,13 +140,6 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
     if (n) { map.fitBounds(b, { padding: 40, maxZoom: 16, duration: 0 }); fitted = true; }
   }
 
-  function sync(): void {
-    if (!ready) return;
-    drawPens();
-    if (!fitted) fit();
-    drawMarkers();
-  }
-
   void (async () => {
     try {
       const mod = await loadMapLibre();
@@ -157,7 +154,9 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
       if (destroyed) { map.remove(); map = null; return; }
       map.getCanvas().setAttribute('aria-label', o.label);
       failTimer = window.setTimeout(o.onFail, 10000);
-      map.on('load', () => { if (destroyed) return; ready = true; sync(); });
+      // The style can accept overlays before the basemap's sources finish loading.
+      map.on('style.load', drawPenLayers);
+      map.on('load', () => { loaded = true; });
       map.on('error', (e) => {
         console.warn('[site] mini-map error:', e?.error?.message ?? e);
         if (destroyed) return;
@@ -165,14 +164,18 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
         o.onFail();
       });
       map.on('idle', () => {
-        if (destroyed || !ready || Date.now() - errAt < 1500) return;
+        if (destroyed || !loaded || Date.now() - errAt < 1500) return;
         window.clearTimeout(failTimer);
         o.onOk();
       });
       if (typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(() => { if (map) { map.resize(); if (ready) { drawMarkers(); } } });
+        ro = new ResizeObserver(() => { if (map) { map.resize(); drawMarkers(); } });
         ro.observe(host);
       }
+      drawPenMarkers();
+      fit();
+      drawMarkers();
+      o.onStart();
     } catch (e) {
       console.warn('[site] mini-map failed to start:', e);
       if (!destroyed) o.onFail();
@@ -184,8 +187,12 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
       const penSig = (x: PenDto[]) => x.map((q) => `${q.id}:${q.name}:${q.color}:${JSON.stringify(q.polygon.coordinates)}`).join('|');
       const penChanged = penSig(p) !== penSig(pens);
       animals = a; pens = p;
-      if (!ready) return;
-      if (penChanged) { drawPens(); fitted = false; }
+      if (!map) return;
+      if (penChanged) {
+        if (map.getSource('pens')) drawPenLayers();
+        drawPenMarkers();
+        fitted = false;
+      }
       if (!fitted) fit();
       drawMarkers();
     },

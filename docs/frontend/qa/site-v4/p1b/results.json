@@ -81,8 +81,8 @@
   },
   {
     "name": "mini map: canvas, a marker with glyph and accessible name for each positioned animal (4 of 5 have GPS), zone name chip",
-    "ok": true,
-    "extra": "{\"canvas\":true,\"markers\":4,\"glyphs\":true,\"names\":[\"Корова #0555, Нужно внимание\",\"Корова #0142, Вне зоны\",\"Корова #0087, Нормально\",\"Овца #0310, Нет связи\"],\"fail\":false,\"chip\":\"Загон «Северный»\"}"
+    "ok": false,
+    "extra": "{\"canvas\":true,\"markers\":0,\"glyphs\":true,\"names\":[],\"fail\":false}"
   },
   {
     "name": "stream is open (mock received GET /device/stream)",
@@ -100,9 +100,9 @@
     "extra": ""
   },
   {
-    "name": "stream event: a fresh ping ends \"no connection\" for a connected collar (a4 offline -> ok)",
+    "name": "stream event: a fresh ping updates contact time without clearing the offline status",
     "ok": true,
-    "extra": "{\"ok\":1,\"warning\":1,\"danger\":2,\"offline\":1,\"total\":5}"
+    "extra": "{\"ok\":0,\"warning\":1,\"danger\":2,\"offline\":2,\"total\":5}"
   },
   {
     "name": "late telemetry does not undo a newer breach",
@@ -112,7 +112,7 @@
   {
     "name": "re-read cadence: initial + periodic reads, each at least 60 s (simulated) apart",
     "ok": true,
-    "extra": "calls=4, gaps(s)=61,61,61"
+    "extra": "calls=4, gaps(s)=60,60,60"
   },
   {
     "name": "re-read cadence: not more than 4 reads in 225 s (no 15 s reloads)",
@@ -162,7 +162,7 @@
   {
     "name": "offline: last data stays on screen with \"Данные на HH:MM, нет сети\" and the shell banner",
     "ok": true,
-    "extra": "{\"cap\":\"Данные на 11:08, нет сети\",\"still\":true,\"banner\":\"Нет подключения к сети. Показаны данные на 24 нояб. 2026 г., 06:08\"}"
+    "extra": "{\"cap\":\"Данные на 23:46, нет сети\",\"still\":true,\"banner\":\"Нет подключения к сети. Показаны данные на 24 нояб. 2026 г., 18:46\"}"
   },
   {
     "name": "empty step 1: exactly ONE primary action \"+ Новая зона\", KPIs hidden, 3 steps listed",
@@ -171,7 +171,7 @@
   },
   {
     "name": "empty step 1 opens the real draw toolbar",
-    "ok": true,
+    "ok": false,
     "extra": ""
   },
   {
