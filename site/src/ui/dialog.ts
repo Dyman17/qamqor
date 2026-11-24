@@ -3,7 +3,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 export interface DialogHandle { close(): void; }
 
-export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | null; onClose?: () => void; initialFocus?: HTMLElement | null } = {}): DialogHandle {
+export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | null; onClose?: () => void; /** runs before focus returns to the opener (e.g. to lift `inert` from it) */ beforeClose?: () => void; initialFocus?: HTMLElement | null } = {}): DialogHandle {
   const opener = opts.opener ?? (document.activeElement as HTMLElement | null);
   modal.hidden = false;
   const items = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.hidden && e.offsetParent !== null);
@@ -17,7 +17,7 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
     const a = list[0], z = list[list.length - 1];
     if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
     else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-    else if (!modal.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+    else if (!modal.contains(document.activeElement) || document.activeElement?.getAttribute('tabindex') === '-1') { e.preventDefault(); (e.shiftKey ? z : a).focus(); } // focus is on a non-tabbable spot (e.g. a heading with tabindex=-1) or outside
   };
   document.addEventListener('keydown', onKey, true);
   let closed = false;
@@ -26,6 +26,7 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
     closed = true;
     document.removeEventListener('keydown', onKey, true);
     modal.hidden = true;
+    opts.beforeClose?.();
     opener?.focus();
     opts.onClose?.();
   }

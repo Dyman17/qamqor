@@ -101,7 +101,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
     const showFw = list.some((c) => c.firmwareVersion);
     const table: Safe = html`
-      <table class="table collars-table">
+      <div class="table-wrap collars-table-wrap"><table class="table collars-table">
         <thead>
           <tr>
             <th scope="col">${t('a.co.id')}</th>
@@ -127,7 +127,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
               </td>
             </tr>`)}
         </tbody>
-      </table>`;
+      </table></div>`;
 
     const cards: Safe = html`
       <ul class="cards collars-cards">

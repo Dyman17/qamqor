@@ -5,6 +5,8 @@ export const app = def({
   ru: {
     'a.nav.map': 'Карта', 'a.nav.herd': 'Стадо', 'a.nav.alerts': 'Оповещения', 'a.nav.collars': 'Ошейники', 'a.nav.settings': 'Настройки',
     'a.nav.logout': 'Выйти', 'a.nav.main': 'Разделы кабинета', 'a.nav.profile': 'Профиль', 'a.nav.farm': 'Ферма',
+    'a.nav.overview': 'Обзор', 'a.nav.fence': 'Зоны', 'a.nav.more': 'Ещё', 'a.nav.alertsActive': 'Активных оповещений: {n}',
+    'a.nav.short.overview': 'Обзор', 'a.nav.short.map': 'Карта', 'a.nav.short.herd': 'Стадо', 'a.nav.short.alerts': 'События', 'a.nav.short.more': 'Ещё',
     'a.skip': 'Перейти к содержимому',
     'a.conn.long': 'На связи: {on} из {all}', 'a.conn.short': '{on}/{all}',
 
@@ -272,6 +274,8 @@ export const app = def({
   en: {
     'a.nav.map': 'Map', 'a.nav.herd': 'Herd', 'a.nav.alerts': 'Alerts', 'a.nav.collars': 'Collars', 'a.nav.settings': 'Settings',
     'a.nav.logout': 'Sign out', 'a.nav.main': 'Dashboard sections', 'a.nav.profile': 'Profile', 'a.nav.farm': 'Farm',
+    'a.nav.overview': 'Overview', 'a.nav.fence': 'Zones', 'a.nav.more': 'More', 'a.nav.alertsActive': 'Active alerts: {n}',
+    'a.nav.short.overview': 'Overview', 'a.nav.short.map': 'Map', 'a.nav.short.herd': 'Herd', 'a.nav.short.alerts': 'Alerts', 'a.nav.short.more': 'More',
     'a.skip': 'Skip to content',
     'a.conn.long': 'Online: {on} of {all}', 'a.conn.short': '{on}/{all}',
 

@@ -30,6 +30,18 @@ import i_arrow_u_up_left from '@phosphor-icons/core/assets/regular/arrow-u-up-le
 import i_check from '@phosphor-icons/core/assets/regular/check.svg?raw';
 import i_clock from '@phosphor-icons/core/assets/regular/clock.svg?raw';
 import i_cpu from '@phosphor-icons/core/assets/regular/cpu.svg?raw';
+import i_house_simple from '@phosphor-icons/core/assets/regular/house-simple.svg?raw';
+import i_polygon from '@phosphor-icons/core/assets/regular/polygon.svg?raw';
+import i_user from '@phosphor-icons/core/assets/regular/user.svg?raw';
+import i_sign_out from '@phosphor-icons/core/assets/regular/sign-out.svg?raw';
+import i_list from '@phosphor-icons/core/assets/regular/list.svg?raw';
+import i_wifi_high from '@phosphor-icons/core/assets/regular/wifi-high.svg?raw';
+import i_info from '@phosphor-icons/core/assets/regular/info.svg?raw';
+import i_shield_check from '@phosphor-icons/core/assets/regular/shield-check.svg?raw';
+import i_arrow_right from '@phosphor-icons/core/assets/regular/arrow-right.svg?raw';
+import i_arrow_left from '@phosphor-icons/core/assets/regular/arrow-left.svg?raw';
+import i_dots_three from '@phosphor-icons/core/assets/regular/dots-three.svg?raw';
+import i_map_pin from '@phosphor-icons/core/assets/regular/map-pin.svg?raw';
 
 const RAW: Record<string, string> = {
   'cpu': i_cpu,
@@ -61,6 +73,18 @@ const RAW: Record<string, string> = {
   'caret-down': i_caret_down,
   'arrow-down': i_arrow_down,
   'plant': i_plant,
+  'house-simple': i_house_simple,
+  'polygon': i_polygon,
+  'user': i_user,
+  'sign-out': i_sign_out,
+  'list': i_list,
+  'wifi-high': i_wifi_high,
+  'info': i_info,
+  'shield-check': i_shield_check,
+  'arrow-right': i_arrow_right,
+  'arrow-left': i_arrow_left,
+  'dots-three': i_dots_three,
+  'map-pin': i_map_pin,
 };
 
 /** The inner shapes of a Phosphor svg (everything between <svg ...> and </svg>). */

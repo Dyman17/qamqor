@@ -40,12 +40,6 @@
   --warning: #7A4A00;
   --danger: #B52C08;
   --disabled-text: #586A5E;
-  --signal-tint: rgba(181, 44, 8, .08);
-  --signal-ring: rgba(181, 44, 8, .22);
-  --warning-tint: rgba(122, 74, 0, .08);
-  --ok-tint: rgba(13, 107, 58, .16);
-  --ok-ring: rgba(13, 107, 58, .4);
-  --primary-ring: rgba(13, 74, 43, .28);
   --text-muted: #46594D;
   --line: #5F7568;
   --line-soft: rgba(11, 26, 18, .10);
@@ -137,6 +131,50 @@
   --hh: 56px;
   --hh-s: 52px;
 }
+
+/* v4 (docs/frontend/site-redesign-v4-brief.md 4.1-4.4): written from scratch; the six removed *-tint / *-ring tokens are NOT restored. */
+:root {
+  /* sidebar (flat) and focus ring on it */
+  --side: #0A3D24;
+  --side-active: #14603A;
+  --side-bar: #7FD6A0;
+  --side-hover: rgba(255, 255, 255, .08);
+  --side-pressed: rgba(255, 255, 255, .14);
+  --focus-side-inner: #0A3D24;
+  --focus-side-outer: #FFFFFF;
+  /* status pills and marker fill */
+  --warn-fill: #B26A00;
+  --pill-ok-bg: #DDF0E1;
+  --pill-warn-bg: #FBEBC8;
+  --pill-danger-bg: #FBE1D8;
+  --pill-off-bg: #E6EBE7;
+  /* decorative halos (drawing vertices, critical pulse badge); carry no meaning on their own */
+  --halo-primary: rgba(13, 74, 43, .28);
+  --halo-ok: rgba(13, 107, 58, .40);
+  --halo-danger: rgba(181, 44, 8, .22);
+  /* radii (v4: 12 / 16, flat) */
+  --r-btn: 12px; --r-field: 12px; --r-card: 16px; --r-lg: 16px; --r-md: 16px; --r-status: 8px;
+  /* shadows */
+  --shadow-card: 0 0 0 1px var(--line-soft), 0 1px 2px rgba(11, 26, 18, .06), 0 6px 20px -10px rgba(11, 26, 18, .18);
+  --shadow-pop: 0 12px 32px -12px rgba(11, 26, 18, .35);
+  /* control sizes */
+  --btn-h-md: 52px; --btn-h-sm: 44px; --field-h: 52px;
+  /* shell sizes */
+  --side-w: 256px;
+  --topbar-h: 56px;
+  --bottomnav-h: calc(64px + env(safe-area-inset-bottom, 0px));
+  /* cabinet type */
+  --fs-kpi: clamp(32px, 1.6vw + 26px, 40px); --lh-kpi: 1.1;
+  --fs-body-app: 17px; --lh-body-app: 26px;
+  --fs-cell: 16px; --fs-th: 14px; --fs-nav-short: 12px;
+  /* landing type (v4 scale): NOT applied yet, the landing keeps the v3 --fs-hero/--fs-h2/--fs-h3 above until P3 */
+  --v4-fs-wordmark: clamp(48px, 7vw + 25.6px, 96px); --v4-lh-wordmark: 1;
+  --v4-fs-hero: clamp(34px, 2.679vw + 25.43px, 64px); --v4-lh-hero: 1.08;
+  --v4-fs-h2: clamp(26px, 1.25vw + 22px, 40px);       --v4-lh-h2: 1.15;
+  --v4-fs-h3: clamp(20px, .357vw + 18.86px, 24px);    --v4-lh-h3: 1.25;
+}
+@media (min-width: 768px) { :root { --topbar-h: 64px; } }
+@media (max-width: 767px) { .app-root { --fs-title-1: 24px; } }
 
 @media (min-width: 640px) { :root { --page-gutter: 32px; --hh: 64px; --hh-s: 56px; } }
 @media (min-width: 1024px) { :root { --page-gutter: 64px; --hh: 72px; --hh-s: 60px; } }

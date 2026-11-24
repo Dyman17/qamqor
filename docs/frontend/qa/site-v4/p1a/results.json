@@ -1,0 +1,847 @@
+[
+  {
+    "name": "320: bottom nav shown, sidebar hidden",
+    "ok": true,
+    "extra": "{\"sideW\":0,\"topbarH\":57}"
+  },
+  {
+    "name": "320: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375: bottom nav shown, sidebar hidden",
+    "ok": true,
+    "extra": "{\"sideW\":0,\"topbarH\":57}"
+  },
+  {
+    "name": "375: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "375 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768: bottom nav shown, sidebar hidden",
+    "ok": true,
+    "extra": "{\"sideW\":0,\"topbarH\":65}"
+  },
+  {
+    "name": "768: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "768 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024: sidebar shown, bottom nav hidden",
+    "ok": true,
+    "extra": "{\"sideW\":256,\"topbarH\":65}"
+  },
+  {
+    "name": "1024: sidebar is 256 px",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1024 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280: sidebar shown, bottom nav hidden",
+    "ok": true,
+    "extra": "{\"sideW\":256,\"topbarH\":65}"
+  },
+  {
+    "name": "1280: sidebar is 256 px",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1280 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440: sidebar shown, bottom nav hidden",
+    "ok": true,
+    "extra": "{\"sideW\":256,\"topbarH\":65}"
+  },
+  {
+    "name": "1440: sidebar is 256 px",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440: exactly one aria-current in the visible nav",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440: no assistant / reports entries",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 map: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 map: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 herd: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 herd: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 animal: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 animal: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 alerts: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 alerts: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 collars: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 collars: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 collar: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 collar: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 connect: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 connect: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 settings: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "1440 settings: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 kk: rendered bottom-nav labels fit (scrollWidth <= clientWidth)",
+    "ok": true,
+    "extra": "[\"Карта:36/36\",\"Табын:39/39\",\"Хабарлар:58/58\",\"Тағы:29/29\"]"
+  },
+  {
+    "name": "320 kk: all five short labels fit a 64 px slot",
+    "ok": true,
+    "extra": "[\"Шолу:33/33\",\"Карта:36/36\",\"Табын:38/38\",\"Хабарлар:58/58\",\"Тағы:29/29\"]"
+  },
+  {
+    "name": "320 ru: rendered bottom-nav labels fit (scrollWidth <= clientWidth)",
+    "ok": true,
+    "extra": "[\"Карта:36/36\",\"Стадо:37/37\",\"События:53/53\",\"Ещё:25/25\"]"
+  },
+  {
+    "name": "320 ru: all five short labels fit a 64 px slot",
+    "ok": true,
+    "extra": "[\"Обзор:37/37\",\"Карта:36/36\",\"Стадо:36/36\",\"События:53/53\",\"Ещё:25/25\"]"
+  },
+  {
+    "name": "320 en: rendered bottom-nav labels fit (scrollWidth <= clientWidth)",
+    "ok": true,
+    "extra": "[\"Map:25/25\",\"Herd:28/28\",\"Alerts:35/35\",\"More:30/30\"]"
+  },
+  {
+    "name": "320 en: all five short labels fit a 64 px slot",
+    "ok": true,
+    "extra": "[\"Overview:55/55\",\"Map:25/25\",\"Herd:28/28\",\"Alerts:35/35\",\"More:30/30\"]"
+  },
+  {
+    "name": "sheet: closed by default (hidden)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: button has aria-haspopup=dialog, aria-expanded=false, aria-controls",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: role=dialog, aria-modal, labelled by the title \"Ещё\"",
+    "ok": true,
+    "extra": "{\"role\":\"dialog\",\"modal\":\"true\",\"labelled\":\"Ещё\",\"focus\":\"more-title\",\"expanded\":\"true\",\"inert\":true,\"locked\":true,\"visible\":true}"
+  },
+  {
+    "name": "sheet: focus moved to the title, aria-expanded=true",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: rest of the page is inert and scroll is locked",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: Tab x14 stays inside (cycles)",
+    "ok": true,
+    "extra": "more-close [focus-visible] > more-link [focus-visible] > lang-btn [focus-visible] > logout3 [focus-visible]"
+  },
+  {
+    "name": "sheet: Shift+Tab stays inside",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: Shift+Tab from the title wraps to the last control",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: Tab from the last control wraps to the first",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "close 1 Esc: hidden, focus back on the \"More\" button, inert lifted",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "close 2 scrim: hidden, focus on \"More\"",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "close 3 button: hidden, focus on \"More\"",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "close 4 swipe down (>80 px): hidden, focus on \"More\"",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "short swipe (30 px, slow) keeps the sheet open and snaps back",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "link in the sheet: navigates to /app/collars and closes",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "\"More\" slot has aria-current=\"true\" while a page from the sheet is open",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "\"More\" slot has no aria-current on a page that is not in the sheet",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "B2: no bottom-nav item has an aria-label (name = visible text)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "language switch in the sheet re-renders the shell in kk",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 kk sheet: no horizontal overflow, panel inside the viewport",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "320 kk sheet: every control is >= 44 px high",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sheet: closes when the viewport grows to >= 1024, no stuck inert or scroll lock",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "sidebar focus: ring is white solid (2.5 px, Chrome snaps to 2 px at 1x), focus-visible, element inside the sidebar",
+    "ok": true,
+    "extra": "{\"el\":\"map\",\"fv\":true,\"ow\":\"2px\",\"oc\":\"rgb(255, 255, 255)\",\"os\":\"solid\"}"
+  },
+  {
+    "name": "light surface focus (top bar): dark ring #0B1A12, focus-visible",
+    "ok": true,
+    "extra": "{\"el\":\"icon-btn bell\",\"fv\":true,\"oc\":\"rgb(11, 26, 18)\",\"ow\":\"2px\"}"
+  },
+  {
+    "name": "bottom-nav slot focus: ring visible, drawn inside the slot (negative offset)",
+    "ok": true,
+    "extra": "{\"id\":\"map\",\"fv\":true,\"oc\":\"rgb(11, 26, 18)\",\"ow\":\"2px\",\"off\":\"-5px\"}"
+  },
+  {
+    "name": "motion allowed: data-motion=on and pulses exist (sanity)",
+    "ok": true,
+    "extra": "dot:live-dot-pulse,dot:live-dot-pulse,dot:live-dot-pulse"
+  },
+  {
+    "name": "reduced motion: data-motion is not \"on\"",
+    "ok": true,
+    "extra": "data-motion=off"
+  },
+  {
+    "name": "reduced motion: zero running CSS animations on collars and map",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "reduced motion: the \"More\" sheet has no entrance animation",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 REAL: demo strip hidden",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 settings: three data-mode buttons, REAL pressed",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 MANUAL: strip visible, button pressed",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 demo panel is on /app/map, inside the viewport",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 manual event round-trip works (collar response shown)",
+    "ok": true,
+    "extra": "Ответ ошейника: зона RED, 30,0 м до границы, звук и вибрация"
+  },
+  {
+    "name": "K1 AUTO: strip shows the simulation text",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 back to REAL hides the strip",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 phone: map panel sits above the bottom nav",
+    "ok": true,
+    "extra": "{\"panelBottom\":665,\"navTop\":676}"
+  },
+  {
+    "name": "K3 collar page opens by direct URL (reload on /app/collars/COLLAR-01) and shows the collar",
+    "ok": true,
+    "extra": "/app/collars/COLLAR-01 | К ошейникам /  / На связи / Животное /  / Корова #0142 /  / Отвязать / Статус /  / Был(а) на связи: 3 минуты назад /  / Сигнал: -78 дБм /  / Считается без связи, если не выходил на связь дольше 15 минут /  / Проверка сигналов / Левый "
+  },
+  {
+    "name": "K4 short code is rejected with the 8-digit message",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K4 valid code sends POST /devices",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "alerts badge: bell and sidebar show the active count, bell goes to /app/alerts with the count in its name",
+    "ok": true,
+    "extra": "{\"top\":\"2\",\"hidden\":false,\"side\":\"2\",\"label\":\"Оповещения. Активных оповещений: 2\",\"href\":\"/app/alerts\",\"sr\":[\", Активных оповещений: 2\",\", Активных оповещений: 2\"],\"badgeHidden\":true}"
+  },
+  {
+    "name": "B2: alert count is sr-only text inside the side and bottom links, badges are aria-hidden",
+    "ok": true,
+    "extra": "[\", Активных оповещений: 2\",\", Активных оповещений: 2\"]"
+  },
+  {
+    "name": "B2: profile button has no aria-label; visible name is inside its sr-only name",
+    "ok": true,
+    "extra": "QТ\nПрофиль: QA Тест\nQA Тест\nВладелец|false|Профиль: QA Тест"
+  },
+  {
+    "name": "B2 phone: alerts link text = short label + sr-only count; profile name present without visible text",
+    "ok": true,
+    "extra": "{\"alerts\":\"События, Активных оповещений: 2\",\"prof\":\"Профиль: QA Тест\",\"userTextVisible\":false,\"fv\":0}"
+  },
+  {
+    "name": "page title focus: no outline and no shadow",
+    "ok": true,
+    "extra": "none|none"
+  },
+  {
+    "name": "(5) sidebar brand link /app lands on a working page (redirect to /app/map, map or its fallback rendered)",
+    "ok": true,
+    "extra": "/app/map"
+  }
+]

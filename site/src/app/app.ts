@@ -1,6 +1,6 @@
 import '../styles/app.css';
 import { $, $$, html, raw, setHtml, type Safe } from '../dom';
-import { applyI18n, bindLangSwitch, getLang, langSwitcherHtml, onLang, t } from '../i18n';
+import { applyI18n, bindLangSwitch, getLang, langSwitcherHtml, onLang, t, type Key } from '../i18n';
 import { isChunkError, navigate, reloadOnceOnChunkError, type RouteCtx, type View } from '../router';
 import { openModal } from '../ui/dialog';
 import { icon } from '../ui/icons';
@@ -37,21 +37,45 @@ const ROUTES: Route[] = [
   route('/app/settings', 'settings', () => import('./views/settings')),
 ];
 
-const NAV = [
-  { id: 'map', icon: 'map-trifold', href: '/app/map', key: 'a.nav.map' as const },
-  { id: 'herd', icon: 'cow', href: '/app/herd', key: 'a.nav.herd' as const },
-  { id: 'alerts', icon: 'bell-ringing', href: '/app/alerts', key: 'a.nav.alerts' as const },
-  { id: 'collars', icon: 'tag', href: '/app/collars', key: 'a.nav.collars' as const },
+/**
+ * Navigation model (brief 4.5). `ready: false` items have no screen yet: they are not rendered, so no link is fake.
+ * P1b switches `overview` on (route /app), P2 switches `fence` on (route /app/fence).
+ * `slot`: one of the bottom-nav slots (< 1024); the others live in the "More" sheet. The sidebar shows all ready items in this order.
+ */
+interface NavItem { id: string; icon: string; href: string; key: Key; short: Key; ready: boolean; slot: boolean }
+const NAV: NavItem[] = [
+  { id: 'overview', icon: 'house-simple', href: '/app', key: 'a.nav.overview', short: 'a.nav.short.overview', ready: false, slot: true },
+  { id: 'map', icon: 'map-trifold', href: '/app/map', key: 'a.nav.map', short: 'a.nav.short.map', ready: true, slot: true },
+  { id: 'herd', icon: 'cow', href: '/app/herd', key: 'a.nav.herd', short: 'a.nav.short.herd', ready: true, slot: true },
+  { id: 'fence', icon: 'polygon', href: '/app/fence', key: 'a.nav.fence', short: 'a.nav.fence', ready: false, slot: false },
+  { id: 'alerts', icon: 'bell-ringing', href: '/app/alerts', key: 'a.nav.alerts', short: 'a.nav.short.alerts', ready: true, slot: true },
+  { id: 'collars', icon: 'tag', href: '/app/collars', key: 'a.nav.collars', short: 'a.nav.collars', ready: true, slot: false },
 ];
+const ready = (): NavItem[] => NAV.filter((n) => n.ready);
+/** pages reached through the "More" slot: the slot shows as current while one of them is open */
+const moreIds = (): Set<string> => new Set([...ready().filter((n) => !n.slot).map((n) => n.id), 'settings']);
 
 // session cache survives in-app navigation (the shell is re-mounted on every route change)
 let user: UserDto | null = null;
 let farms: FarmDto[] = [];
 let cacheToken: string | null = null;
 
-function navHtml(active: string, variant: 'side' | 'rail' | 'bottom'): Safe {
-  const items = NAV.map((n) => html`<a class="nav-item" href="${n.href}" data-nav="${n.id}" ${n.id === active ? raw('aria-current="page"') : ''}>${raw(icon(n.icon, 26))}<span class="nav-label">${t(n.key)}</span>${n.id === 'alerts' ? html`<span class="nav-badge" id="alert-badge-${variant}" hidden></span>` : ''}</a>`);
-  return html`${items}`;
+const cur = (id: string, active: string): Safe => (id === active ? raw('aria-current="page"') : raw(''));
+const badge = (id: string): Safe => html`<span class="nav-badge" id="alert-badge-${id}" aria-hidden="true" hidden></span>`;
+/** the alert count as text for assistive tech, inside the link (the visible badge is aria-hidden) */
+const alertsSr = html`<span class="sr-only" data-alerts-count></span>`;
+
+function sideNavHtml(active: string): Safe {
+  return html`${ready().map((n) => html`<a class="nav-item" href="${n.href}" data-nav="${n.id}" ${cur(n.id, active)}>${raw(icon(n.icon, 24))}<span class="nav-label">${t(n.key)}</span>${n.id === 'alerts' ? html`${badge('side')}${alertsSr}` : ''}</a>`)}`;
+}
+function bottomNavHtml(active: string): Safe {
+  const slots = ready().filter((n) => n.slot);
+  const item = (n: NavItem) => html`<a class="bn-item" href="${n.href}" data-nav="${n.id}" ${cur(n.id, active)}><span class="bn-ico">${raw(icon(n.icon, 24))}${n.id === 'alerts' ? badge('bottom') : ''}</span><span class="bn-label">${t(n.short)}</span>${n.id === 'alerts' ? alertsSr : ''}</a>`;
+  return html`${slots.map(item)}<button type="button" class="bn-item" id="more-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="more-sheet" ${moreIds().has(active) ? raw('aria-current="true"') : raw('')}><span class="bn-ico">${raw(icon('dots-three', 24))}</span><span class="bn-label">${t('a.nav.short.more')}</span></button>`;
+}
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
 }
 
 async function loadSession(): Promise<'ok' | 'none' | 'error'> {
@@ -162,42 +186,57 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
   cleanups.push(() => { shellDead = true; });
   cleanups.push(offUnauth);
 
+  const roleName = isOwner ? t('a.set.owner') : t('a.set.worker');
+  const moreLinks = [...ready().filter((n) => !n.slot), { id: 'settings', icon: 'gear-six', href: '/app/settings', key: 'a.nav.settings' as Key }];
   setHtml(root, html`
     <a class="skip-link" href="#main">${t('a.skip')}</a>
     <div class="banners"><div id="banners" role="status"></div><div class="demo-strip" id="demo-strip" role="status" hidden></div></div>
     <div class="shell">
-      <aside class="side" aria-label="${t('a.nav.main')}">
-        <a class="side-brand" href="/app/map">Qamqor</a>
+      <aside class="side">
+        <a class="side-brand" href="/app">Qamqor</a>
         ${farms.length > 1 ? html`<label class="sr-only" for="farm-sel">${t('a.nav.farm')}</label><select class="select farm-sel" id="farm-sel">${farms.map((f) => html`<option value="${f.id}" ${f.id === farm.id ? raw('selected') : ''}>${f.name}</option>`)}</select>` : html`<p class="side-farm">${farm.name}</p>`}
-        <nav class="nav" aria-label="${t('a.nav.main')}">${navHtml(active, 'side')}</nav>
+        <nav class="nav" aria-label="${t('a.nav.main')}">${sideNavHtml(active)}</nav>
         <div class="side-bottom">
-          <a class="nav-item" href="/app/settings" data-nav="settings" ${active === 'settings' ? raw('aria-current="page"') : ''}>${raw(icon('gear-six', 26))}<span class="nav-label">${t('a.nav.settings')}</span></a>
+          <a class="nav-item" href="/app/settings" data-nav="settings" ${cur('settings', active)}>${raw(icon('gear-six', 24))}<span class="nav-label">${t('a.nav.settings')}</span></a>
           ${raw(langSwitcherHtml())}
-          <p class="side-user">${u.fullName}</p>
-          <button type="button" class="btn btn-sm btn-ghost-night side-out" id="logout">${t('a.nav.logout')}</button>
+          <button type="button" class="btn btn-sm btn-ghost-night side-out" id="logout">${raw(icon('sign-out', 20))}${t('a.nav.logout')}</button>
         </div>
       </aside>
       <div class="content">
-        <header class="chrome glass-light">
+        <header class="topbar">
           <h1 class="title-1" id="page-title"></h1>
-          <div class="chrome-right">
+          <div class="topbar-right">
             <span class="conn" id="conn" hidden></span>
             <div class="page-actions" id="page-actions"></div>
-            <button type="button" class="icon-btn profile-btn" id="profile-btn" aria-label="${t('a.nav.profile')}" aria-haspopup="dialog">${raw(icon('gear-six', 22))}</button>
+            <a class="icon-btn bell" href="/app/alerts" data-alerts-link aria-label="${t('a.nav.alerts')}">${raw(icon('bell-ringing', 24))}${badge('top')}</a>
+            <button type="button" class="user-btn" id="profile-btn" aria-haspopup="dialog"><span class="avatar" aria-hidden="true">${initials(u.fullName)}</span><span class="sr-only">${t('a.nav.profile')}: ${u.fullName}</span><span class="user-text" aria-hidden="true"><span class="user-name">${u.fullName}</span><span class="user-role">${roleName}</span></span></button>
           </div>
         </header>
         <main id="main" class="page" tabindex="-1"></main>
       </div>
-      <nav class="bottom-nav glass-light" aria-label="${t('a.nav.main')}">${navHtml(active, 'bottom')}</nav>
+      <nav class="bottom-nav" aria-label="${t('a.nav.main')}">${bottomNavHtml(active)}</nav>
     </div>
     <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
     <div class="menu-sheet-scrim" id="profile-menu" role="dialog" aria-modal="true" aria-label="${t('a.nav.profile')}" hidden>
       <div class="menu-sheet">
-        <p class="side-user">${u.fullName}</p>
+        <div class="more-user"><span class="avatar" aria-hidden="true">${initials(u.fullName)}</span><div><p class="more-user-name">${u.fullName}</p><p class="caption muted">${roleName} · ${farm.name}</p></div></div>
         <a class="btn btn-secondary btn-block" href="/app/settings">${t('a.nav.settings')}</a>
         ${raw(langSwitcherHtml('on-light'))}
         <button type="button" class="btn btn-ghost btn-block" id="logout2">${t('a.nav.logout')}</button>
         <button type="button" class="btn btn-ghost btn-block" id="profile-close">${t('close')}</button>
+      </div>
+    </div>
+    <div class="sheet-scrim" id="more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-title" hidden>
+      <div class="more-sheet" id="more-panel">
+        <div class="sheet-grip" id="more-grip" aria-hidden="true"><span></span></div>
+        <div class="more-head" id="more-head">
+          <h2 class="title-2" id="more-title" tabindex="-1">${t('a.nav.more')}</h2>
+          <button type="button" class="icon-btn" id="more-close" aria-label="${t('close')}">${raw(icon('x', 24))}</button>
+        </div>
+        <div class="more-user"><span class="avatar" aria-hidden="true">${initials(u.fullName)}</span><div><p class="more-user-name">${u.fullName}</p><p class="caption muted">${roleName} · ${farm.name}</p></div></div>
+        <nav aria-label="${t('a.nav.more')}"><ul class="more-links">${moreLinks.map((n) => html`<li><a class="more-link" href="${n.href}" data-nav="${n.id}" ${cur(n.id, active)}>${raw(icon(n.icon, 24))}<span>${t(n.key)}</span></a></li>`)}</ul></nav>
+        <div class="more-lang"><span class="label">${t('lang.label')}</span>${raw(langSwitcherHtml('on-light'))}</div>
+        <button type="button" class="more-out" id="logout3">${raw(icon('sign-out', 24))}<span>${t('a.nav.logout')}</span></button>
       </div>
     </div>`);
   applyI18n(root);
@@ -207,6 +246,7 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
 
   $('#logout', root)!.addEventListener('click', logout);
   $('#logout2', root)!.addEventListener('click', logout);
+  $('#logout3', root)!.addEventListener('click', logout);
   const farmSel = $<HTMLSelectElement>('#farm-sel', root);
   farmSel?.addEventListener('change', async () => {
     const prev = getFarmId();
@@ -220,6 +260,56 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
   let pmHandle: { close(): void } | null = null;
   pm.addEventListener('click', (e) => { if (e.target === pm || (e.target as Element).closest('a, #profile-close, #logout2')) pmHandle?.close(); }); // bound once
   $('#profile-btn', root)!.addEventListener('click', () => { pmHandle = openModal(pm, { opener: $('#profile-btn', root), onClose: () => { pmHandle = null; } }); });
+  cleanups.push(() => pmHandle?.close());
+
+  // ---- "More" sheet (< 1024): dialog with Esc, focus trap, focus return to the "More" slot; closes by Esc, scrim, close button, swipe down ----
+  const moreSheet = $('#more-sheet', root)!;
+  const morePanel = $('#more-panel', root)!;
+  const moreBtn = $('#more-btn', root)!;
+  const inertTargets = [$('.shell', root), $('.banners', root), $('#toasts', root)].filter((e): e is HTMLElement => !!e);
+  const setInert = (on: boolean) => inertTargets.forEach((e) => { if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert'); });
+  let moreHandle: { close(): void } | null = null;
+  const openMore = () => {
+    if (moreHandle) return;
+    setInert(true);
+    document.body.classList.add('is-locked');
+    moreBtn.setAttribute('aria-expanded', 'true');
+    moreHandle = openModal(moreSheet, {
+      opener: moreBtn, initialFocus: $('#more-title', root),
+      beforeClose: () => { setInert(false); document.body.classList.remove('is-locked'); moreBtn.setAttribute('aria-expanded', 'false'); morePanel.style.transform = ''; },
+      onClose: () => { moreHandle = null; },
+    });
+  };
+  moreBtn.addEventListener('click', openMore);
+  $('#more-close', root)!.addEventListener('click', () => moreHandle?.close());
+  moreSheet.addEventListener('click', (e) => { if (e.target === moreSheet || (e.target as Element).closest('a, #logout3')) moreHandle?.close(); });
+  // swipe down on the grip or the title row (a gesture is never the only way: button, Esc and scrim also close)
+  let drag: { y: number; t: number; dy: number } | null = null;
+  const onDown = (e: PointerEvent) => {
+    if ((e.target as Element).closest('button')) return;
+    drag = { y: e.clientY, t: e.timeStamp, dy: 0 };
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    drag.dy = Math.max(0, e.clientY - drag.y);
+    morePanel.style.transform = `translateY(${drag.dy}px)`;
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!drag) return;
+    const { dy, t: t0 } = drag;
+    drag = null;
+    if (dy > 80 || (dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.6)) moreHandle?.close();
+    else morePanel.style.transform = '';
+  };
+  for (const h of [$('#more-grip', root)!, $('#more-head', root)!]) {
+    h.addEventListener('pointerdown', onDown); h.addEventListener('pointermove', onMove); h.addEventListener('pointerup', onUp); h.addEventListener('pointercancel', onUp);
+  }
+  // the sheet does not exist from 1024 up (the sidebar takes over)
+  const wide = window.matchMedia('(min-width: 1024px)');
+  const onWide = () => { if (wide.matches) moreHandle?.close(); };
+  wide.addEventListener('change', onWide);
+  cleanups.push(() => { wide.removeEventListener('change', onWide); moreHandle?.close(); setInert(false); document.body.classList.remove('is-locked'); });
 
   // ---- banners (most severe first, the rest as "+n") ----
   const banners = $('#banners', root)!;
@@ -284,7 +374,13 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
         conn.hidden = false;
         conn.innerHTML = `<span class="conn-long">${t('a.conn.long', { on, all: devs.length })}</span><span class="conn-short" aria-hidden="true">${t('a.conn.short', { on, all: devs.length })}</span>`;
       } else conn.hidden = true;
-      if (stats) $$('[id^="alert-badge-"]', root).forEach((b) => { b.textContent = String(stats.activeTotal); b.hidden = stats.activeTotal === 0; });
+      if (stats) {
+        const n = stats.activeTotal;
+        $$('[id^="alert-badge-"]', root).forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = n === 0; });
+        // the link name carries the count (the badge itself is a bare number)
+        $$('[data-alerts-count]', root).forEach((e) => { e.textContent = n ? `, ${t('a.nav.alertsActive', { n })}` : ''; });
+        $$('.bell[data-alerts-link]', root).forEach((a) => a.setAttribute('aria-label', n ? `${t('a.nav.alerts')}. ${t('a.nav.alertsActive', { n })}` : t('a.nav.alerts')));
+      }
     } catch { /* chrome extras are optional */ }
   };
   void refreshChrome();
@@ -297,6 +393,8 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     refreshChrome: () => void refreshChrome(),
     setActive(nav) {
       $$<HTMLElement>('[data-nav]', root).forEach((a) => { if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+      const mb = $('#more-btn', root);
+      if (moreIds().has(nav)) mb?.setAttribute('aria-current', 'true'); else mb?.removeAttribute('aria-current');
     },
     teardown() { cleanups.forEach((c) => c()); },
   };
@@ -347,7 +445,7 @@ const view: View = {
     const actions = $('#page-actions', root)!;
     const actx: AppCtx = {
       farm: shellNow.farm, user: shellNow.user, isOwner: shellNow.isOwner, params: {}, query: ctx.query,
-      setTitle: (s) => { if (dead()) return; $('#page-title', root)!.textContent = s; document.title = `${s} | Qamqor`; },
+      setTitle: (s) => { if (dead()) return; const h = $('#page-title', root)!; h.textContent = s; h.title = s; document.title = `${s} | Qamqor`; },
       setActions: (c) => { if (dead()) return; actions.innerHTML = typeof c === 'string' ? c : c.s; },
       refreshChrome: () => shellNow.refreshChrome(),
     };

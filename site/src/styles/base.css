@@ -28,7 +28,7 @@ html body [hidden] { display: none; }
 
 /* Visible focus on any background: double ring (A3 / site-brief 1.1). */
 :focus-visible {
-  outline: 2px solid var(--focus-outer);
+  outline: 2.5px solid var(--focus-outer);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--focus-inner);
 }
