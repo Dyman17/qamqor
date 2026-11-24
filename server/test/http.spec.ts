@@ -66,14 +66,22 @@ describe('HTTP layer (real Nest app, production config, fake database)', () => {
       body: JSON.stringify(body),
     });
 
-  it('GET /health carries security headers and no X-Powered-By', async () => {
-    const r = await fetch(`${base}/health`);
-    expect(r.status).toBe(200);
+  function expectSecurityHeaders(r: Response) {
     expect(r.headers.get('x-content-type-options')).toBe('nosniff');
     expect(r.headers.get('x-frame-options')).toBe('DENY');
     expect(r.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(r.headers.get('content-security-policy')).toContain("object-src 'none'");
+    expect(r.headers.get('cross-origin-resource-policy')).toBe('same-site');
     expect(r.headers.get('strict-transport-security')).toContain('max-age');
     expect(r.headers.get('x-powered-by')).toBeNull();
+  }
+
+  it('GET /health and /api/info carry the same security headers without X-Powered-By', async () => {
+    for (const route of ['/health', '/api/info']) {
+      const r = await fetch(`${base}${route}`);
+      expect(r.status).toBe(200);
+      expectSecurityHeaders(r);
+    }
   });
 
   it('GET /health reports the mail transport state', async () => {
@@ -84,14 +92,21 @@ describe('HTTP layer (real Nest app, production config, fake database)', () => {
     const r = await fetch(`${base}/nope`);
     expect(r.status).toBe(404);
     expect(((await r.json()) as any).code).toBe('NOT_FOUND');
-    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(r.headers.get('x-powered-by')).toBeNull();
+    expectSecurityHeaders(r);
   });
 
-  it('GET / does not advertise an unverified dashboard URL', async () => {
-    const body: any = await (await fetch(`${base}/`)).json();
-    expect(body).not.toHaveProperty('dashboard');
-    expect(JSON.stringify(body)).not.toMatch(/onrender\.com/);
+  it('serves API metadata at /api/info with no dashboard link at either URL', async () => {
+    const root = await fetch(`${base}/`, { redirect: 'manual' });
+    expect(root.status).toBe(404);
+    expect(root.headers.get('location')).toBeNull();
+    const info = await fetch(`${base}/api/info`);
+    expect(info.status).toBe(200);
+    expect(await info.json()).toEqual({
+      status: 'online',
+      service: 'Qamqor Ingestion & REST API',
+      version: expect.any(String),
+      telemetryEndpoint: 'POST /api/v1/device/telemetry',
+    });
   });
 
   it('CORS: foreign origin gets no allow-origin header, configured origin does', async () => {
@@ -130,7 +145,7 @@ describe('HTTP layer (real Nest app, production config, fake database)', () => {
   it('telemetry: claimed code + invalid body -> 400 that still carries the code', async () => {
     const r = await post({ code: CODE, timestamp: 'abc' });
     expect(r.status).toBe(400);
-    expect(await r.json()).toMatchObject({ statusCode: 400, code: CODE, error: 'VALIDATION' });
+    expect(await r.json()).toMatchObject({ statusCode: 400, code: CODE, error: 'VALIDATION', message: expect.stringContaining('timestamp') });
     expect(telemetry.processDeviceTelemetry).not.toHaveBeenCalled();
   });
 

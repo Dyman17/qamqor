@@ -10,7 +10,7 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 
 ## Маршруты
 
-Все маршруты, кроме `GET /api/info` и `GET /health`, находятся под префиксом `/api/v1`. Права: **O** владелец, **W** владелец и работник, **B** владелец или работник при включённом `workerCanEditBoundaries`, **Д** ошейник (`Authorization: Bearer <deviceSecret>`).
+Все маршруты, кроме `GET /api/info` и `GET /health`, находятся под префиксом `/api/v1`. Права: **O** владелец, **W** владелец и работник, **B** владелец или работник при включённом `workerCanEditBoundaries`, **Д** ошейник с зарегистрированным 8-значным кодом.
 Данные фермы читаются с заголовком `x-farm-id` (если ферма одна, заголовок можно опустить).
 
 Служебные (без авторизации):
@@ -55,7 +55,7 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 - `GET /api/v1/devices`, `GET /api/v1/devices/:id`, `POST /api/v1/devices`, `PATCH /api/v1/devices/:id` (W)
 - `POST /api/v1/devices/:id/test-signal` (W)
 - `DELETE /api/v1/devices/:id` (O)
-- `POST /api/v1/device/telemetry` (Д) — пинг ошейника по 8-значному коду (`code` в теле или `X-Device-Code`); ответ содержит тот же `code`
+- `POST /api/v1/device/telemetry` (Д) — пинг ошейника по 8-значному коду (`code` в теле или `X-Device-Code`). Ответ содержит тот же `code`. Любой корректный код принимается (решение владельца 2026-11-09); первый пинг неизвестного кода создаёт неподтверждённое устройство, владелец привязывает его через `POST /api/v1/devices`.
 - `GET /api/v1/device/telemetry` — просмотр сырых данных телеметрии
 - `GET /api/v1/device/stream` — поток событий реального времени (Server-Sent Events)
 

@@ -5,6 +5,8 @@ import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
 import { Module } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { configureApp } from '../src/bootstrap';
+import { loadAppConfig } from '../src/config/config';
 import { isReservedPath, mountSite, shouldServeIndex } from '../src/config/site';
 import { buildCsp } from '../src/config/csp';
 import { securityHeaders } from '../src/config/security-headers';
@@ -51,7 +53,8 @@ describe('mountSite (real Nest app)', () => {
   class Empty {}
 
   const start = async (dir: string) => {
-    const app = await NestFactory.create<NestExpressApplication>(Empty, { logger: false });
+    const app = await NestFactory.create<NestExpressApplication>(Empty, { bodyParser: false, logger: false });
+    configureApp(app, loadAppConfig({ NODE_ENV: 'production' }));
     const mounted = mountSite(app, dir);
     await app.listen(0, '127.0.0.1');
     const base = (await app.getUrl()).replace('[::1]', '127.0.0.1');
@@ -85,6 +88,10 @@ describe('mountSite (real Nest app)', () => {
       const asset = await fetch(`${base}/assets/app-abc123.js`);
       expect(asset.status).toBe(200);
       expect(asset.headers.get('cache-control')).toContain('immutable');
+      for (const response of [idx, asset]) {
+        expect(response.headers.get('content-security-policy')).toBe(buildCsp());
+        expect(response.headers.get('x-powered-by')).toBeNull();
+      }
 
       expect((await fetch(`${base}/assets/missing.js`, { headers: { accept: 'text/html' } })).status).toBe(404);
       const api = await fetch(`${base}/api/v1/animals`, { headers: { accept: 'text/html' } });
