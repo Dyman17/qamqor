@@ -1,0 +1,53 @@
+[
+  {
+    "route": "/",
+    "run": 1,
+    "version": "13.6.0",
+    "performance": 97,
+    "accessibility": 100,
+    "lcpMs": 2330.7009000000003,
+    "failed": []
+  },
+  {
+    "route": "/",
+    "run": 2,
+    "version": "13.6.0",
+    "performance": 97,
+    "accessibility": 100,
+    "lcpMs": 2332.0278000000003,
+    "failed": []
+  },
+  {
+    "route": "/",
+    "run": 3,
+    "version": "13.6.0",
+    "performance": 97,
+    "accessibility": 100,
+    "lcpMs": 2329.8182,
+    "failed": []
+  },
+  {
+    "route": "/login",
+    "run": 1,
+    "version": "13.6.0",
+    "performance": null,
+    "accessibility": 100,
+    "failed": []
+  },
+  {
+    "route": "/login",
+    "run": 2,
+    "version": "13.6.0",
+    "performance": null,
+    "accessibility": 100,
+    "failed": []
+  },
+  {
+    "route": "/login",
+    "run": 3,
+    "version": "13.6.0",
+    "performance": null,
+    "accessibility": 100,
+    "failed": []
+  }
+]

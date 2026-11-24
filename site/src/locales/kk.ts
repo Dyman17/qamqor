@@ -409,6 +409,7 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.state.toHerd': 'Малдар тізіміне',
   'a.state.updated': 'жаңартылды {time}',
   'a.auth.tagline': 'Qamqor. Прототип.',
+  'a.auth.imageCredit': 'Иллюстрацияны ЖИ жасаған', // kk: проверить
   'a.auth.lang': 'Тіл',
   'a.login.title': 'Кіру',
   'a.login.email': 'Email',
@@ -652,13 +653,17 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.animal.back': 'Малдар тізіміне',
   'a.animal.coords': 'Ендік {lat}, бойлық {lng}',
   'a.al.title': 'Хабарламалар',
+  'a.al.all': 'Барлығы', // kk: проверить
   'a.al.active': 'Белсенді',
   'a.al.ack': 'Қабылданған',
-  'a.al.resolved': 'Жабылған',
+  'a.al.resolved': 'Шешілген', // kk: проверить
+  'a.al.severity.CRITICAL': 'Шұғыл хабарлама', // kk: проверить
+  'a.al.severity.WARNING': 'Ескерту', // kk: проверить
+  'a.al.severity.INFO': 'Ақпарат', // kk: проверить
   'a.al.type': 'Түрі',
   'a.al.anyType': 'Барлық түрлер',
   'a.al.accept': 'Қабылдау',
-  'a.al.close': 'Жабу',
+  'a.al.close': 'Шешілді', // kk: проверить
   'a.al.readAll': 'Барлығын оқылған деп белгілеу',
   'a.al.empty': 'Хабарламалар жоқ. Бәрі тыныш',
   'a.al.more': 'Тағы көрсету',
@@ -675,7 +680,8 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.co.animal': 'Жануар',
   'a.co.unassigned': 'Байланбаған',
   'a.co.status': 'Күйі',
-  'a.co.quickAdd': 'Қарғыбауды код арқылы қосу',
+  'a.co.claim': 'Қарғыбауды код арқылы қабылдау', // kk: проверить
+  'a.co.quickAdd': 'Жылдам қосу', // kk: проверить
   'a.co.codeHint': 'Қарғыбаудың 8 таңбалы цифрлық кодын енгізіңіз (микробағдарламада көрсетілген):',
   'a.co.codePlaceholder': '12345678',
   'a.co.addBtn': 'Қарғыбау қосу',
@@ -812,6 +818,7 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.demo.r.ok': 'Команда орындалды',
   'a.set.data': 'Деректер режимі',
   'a.set.data.title': 'Ферманың деректер режимі',
+  'a.set.data.demoCounts': 'Жануарлар: {animals} · Демо-хабарламалар: {alerts}', // kk: проверить
   'a.set.data.intro': 'Нақты қарғыбаулар кез келген режимде жұмыс істейді. Демо-деректер «Демо» сөзімен белгіленеді және нақтыларымен ешқашан араласпайды.',
   'a.set.data.REAL': 'Нақты',
   'a.set.data.REAL.d': 'Тек нақты қарғыбаулар. Демо-деректер жоқ.',

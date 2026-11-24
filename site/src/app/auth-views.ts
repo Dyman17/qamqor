@@ -25,13 +25,21 @@ function fieldHtml(f: Field): Safe {
     </div>`;
 }
 
-function layout(title: string, form: Safe, extra: Safe | string = ''): Safe {
+function layout(title: string, form: Safe, extra: Safe | string = '', showCow = false): Safe {
   return html`
     <div class="auth">
-      <aside class="auth-side on-night" aria-hidden="true">
-        <img src="/posters/scene-1.webp" width="1280" height="960" alt="">
-        <p class="auth-tag">${t('a.auth.tagline')}</p>
-      </aside>
+      ${showCow ? html`
+        <aside class="auth-side auth-side-cow">
+          <figure>
+            <img src="/img/project-cow-560x700.webp" srcset="/img/project-cow-560x700.webp 560w, /img/project-cow-800x1000.webp 800w" sizes="(min-width: 1440px) 560px, 42vw" width="560" height="700" loading="lazy" decoding="async" alt="">
+            <figcaption class="caption">${t('a.auth.imageCredit')}</figcaption>
+          </figure>
+          <p class="auth-tag">${t('a.auth.tagline')}</p>
+        </aside>` : html`
+        <aside class="auth-side on-night" aria-hidden="true">
+          <img src="/posters/scene-1.webp" width="1280" height="960" alt="">
+          <p class="auth-tag">${t('a.auth.tagline')}</p>
+        </aside>`}
       <main id="main" class="auth-main">
         <div class="auth-top">
           <a class="brand-dark" href="/">Qamqor</a>
@@ -101,7 +109,7 @@ function loginView(ctx: RouteCtx): Safe {
       ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email' })}
       ${fieldHtml({ id: 'password', label: t('a.login.password'), type: 'password', auto: 'current-password', password: true })}
       <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.login.submit')}</button>
-    </form>`, html`<p class="auth-links"><a href="/forgot">${t('a.login.forgot')}</a><a href="/register">${t('a.login.create')}</a></p>`);
+    </form>`, html`<p class="auth-links"><a href="/forgot">${t('a.login.forgot')}</a><a href="/register">${t('a.login.create')}</a></p>`, true);
 }
 
 function registerView(): Safe {
@@ -114,7 +122,7 @@ function registerView(): Safe {
       ${fieldHtml({ id: 'farmName', label: t('a.reg.farm'), optional: true, auto: 'organization' })}
       <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.reg.submit')}</button>
       <p class="caption muted">${t('a.reg.note')}</p>
-    </form>`, html`<p class="auth-links"><a href="/login">${t('a.reg.haveAccount')}</a></p>`);
+    </form>`, html`<p class="auth-links"><a href="/login">${t('a.reg.haveAccount')}</a></p>`, true);
 }
 
 function forgotView(): Safe {

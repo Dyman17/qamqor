@@ -16,7 +16,7 @@ export function mockSource() {
   ];
   const seedPens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
   const seedDevices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
-    { deviceId: 'COLLAR-01', status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: null, lastSeenAt: iso(3) },
+    { deviceId: 'COLLAR-01', status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: M.p4 ? '1.2.3' : null, lastSeenAt: iso(3) },
     { deviceId: 'COLLAR-02', status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
     { deviceId: 'COLLAR-03', status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
     { deviceId: 'COLLAR-09', status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null },
@@ -40,10 +40,15 @@ export function mockSource() {
   const devices = () => merge(seedDevices(), data.devices, 'deviceId');
   const updateAnimal = (id, fields) => { data.animals[id] = { ...data.animals[id], ...fields }; remember(); return animals().find((a) => a.id === id); };
   const updateDevice = (id, fields) => { data.devices[id] = { ...data.devices[id], ...fields }; remember(); return devices().find((d) => d.deviceId === id); };
-  const alerts = () => M.empty ? [] : [
+  const alertChanges = new Map();
+  const alerts = () => (M.empty ? [] : [
     { id: 'al1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'a1', animalName: 'Корова #0142', penName: 'Загон «Северный»', message: 'Вышла за границу загона', lat: 43.6502, lng: 51.1498, createdAt: iso(5), isRead: false },
     { id: 'al2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'a4', animalName: 'Овца #0310', penName: null, message: 'Нет сигнала дольше 15 минут', lat: null, lng: null, createdAt: iso(25), isRead: true },
-  ];
+    ...(M.p4 ? [
+      { id: 'al3', type: 'DEVICE_RESTORED', severity: 'INFO', status: 'ACKNOWLEDGED', animalId: 'a4', message: 'Связь восстановлена', createdAt: iso(30), isRead: true },
+      { id: 'al4', type: 'GEOFENCE_RETURN', severity: 'INFO', status: 'RESOLVED', animalId: 'a1', message: 'Вернулась в загон', createdAt: iso(45), isRead: true },
+    ] : []),
+  ]).map((alert) => ({ ...alert, ...alertChanges.get(alert.id) }));
   const simDto = () => ({ dataMode: M.mode, running: M.mode === 'AUTO', speed: M.speed, herd: M.herd, until: M.mode === 'AUTO' ? new Date(Date.now() + 7200000).toISOString() : null, demo: { animals: M.demo.length, alerts: M.demo.length }, enabled: true });
   const zoneOf = (lat, lng) => (lng >= 51.147 && lng <= 51.156 && lat >= 43.648 && lat <= 43.653) ? 'GREEN' : 'RED';
   const addDemo = (name, withPos) => { const n = M.demo.length + 1; const a = { id: 'd' + n, farmId: 'farm1', name: name || ('Демо ' + n), tag: 'D-00' + n, species: 'CATTLE', penId: 'p1', collarId: 'QAM-DEMO-000' + n, lat: 43.6505, lng: 51.1515, accuracyM: 5, lastSeenAt: new Date().toISOString(), status: 'ok', isDemo: true }; if (withPos === false) { a.lat = null; a.lng = null; a.lastSeenAt = null; } M.demo.push(a); return a; };
@@ -53,6 +58,7 @@ export function mockSource() {
   setInterval(() => M.emit({ type: 'keepalive', serverTime: new Date().toISOString() }), 15000);
   const me = () => ({ user: { id: 'u1', email: 'qa@example.test', fullName: 'QA Тест' }, memberships: [{ farmId: 'farm1', farmName: 'Ферма Демо', role: M.role }] });
   let polls = 0;
+  const codeDevices = new Map();
   const json = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init = {}) => {
@@ -177,7 +183,19 @@ export function mockSource() {
     if (path === '/devices' && method === 'GET') return json(200, devices());
     if (path === '/devices' && method === 'POST') {
       const b = JSON.parse(init.body);
-      if (b.code) { if (!/^[0-9]{8}$/.test(b.code)) return json(400, { statusCode: 400, code: 'VALIDATION', message: 'code' }); if (b.code === '11111111') return json(409, { statusCode: 409, code: 'CONFLICT', message: 'exists' }); return json(201, { collar: { deviceId: 'QAM-' + b.code, status: 'OFFLINE', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null } }); }
+      if (b.code) {
+        if (!/^[0-9]{8}$/.test(b.code)) return json(400, { statusCode: 400, code: 'VALIDATION', message: 'code' });
+        const deviceId = 'QAM-' + b.code;
+        if (b.code === '11111111' || codeDevices.has(deviceId)) return json(409, { statusCode: 409, code: 'CONFLICT', message: 'exists' });
+        const collar = { deviceId, status: 'OFFLINE', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null };
+        if (M.p4) {
+          if (M.role !== 'OWNER') return forbidden();
+          const animal = b.animalId && updateAnimal(b.animalId, { collarId: deviceId });
+          updateDevice(deviceId, { ...collar, code: b.code, animalId: animal?.id ?? null, animalName: animal?.name ?? null });
+          codeDevices.set(deviceId, 0);
+        }
+        return json(201, { collar });
+      }
       if (b.deviceId === 'TAKEN') return json(409, { statusCode: 409, code: 'CONFLICT', message: 'exists' });
       M.secret = 'k3Xq9TfA7mZb2LwR8vNc5HdY1sPe4UgJ';
       return json(201, { collar: { deviceId: b.deviceId, status: 'OFFLINE', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null }, deviceSecret: M.secret });
@@ -185,6 +203,17 @@ export function mockSource() {
     if (group === 'devices' && id) {
       const d = devices().find((x) => x.deviceId === id);
       const a = animals().find((x) => x.collarId === id);
+      if (M.p4 && operation === 'rotate-secret' && method === 'POST') {
+        if (M.role !== 'OWNER') return forbidden();
+        if (!d) return missing();
+        return json(200, { deviceSecret: 'p4-test-credential' });
+      }
+      if (M.p4 && !operation && method === 'DELETE') {
+        if (M.role !== 'OWNER') return forbidden();
+        if (!d) return missing();
+        if (a) updateAnimal(a.id, { collarId: null });
+        data.devices[id] = null; remember(); return json(204);
+      }
       if (operation === 'test-signal' && method === 'POST') return json(202, { queued: true });
       if (operation === 'control-mode' && method === 'PATCH') {
         if (body.mode !== 'AUTO' && M.role !== 'OWNER') return forbidden();
@@ -215,13 +244,29 @@ export function mockSource() {
     if (/^\\/devices\\/[^/]+$/.test(path) && method === 'GET') {
       const id = decodeURIComponent(path.split('/')[2]);
       const d = devices().find((x) => x.deviceId === id);
+      if (d && codeDevices.has(id) && !d.lastSeenAt) {
+        const count = codeDevices.get(id) + 1;
+        codeDevices.set(id, count);
+        return json(200, count >= 2 ? updateDevice(id, { status: d.animalId ? 'ONLINE' : 'UNASSIGNED', lastSeenAt: iso(0), signalRssi: -80 }) : d);
+      }
       if (d) return json(200, d);
       polls++;
       return json(200, { deviceId: id, status: polls >= 2 || M.online ? 'ONLINE' : 'OFFLINE', animalId: null, animalName: null, signalRssi: -80, firmwareVersion: null, lastSeenAt: polls >= 2 || M.online ? iso(0) : null });
     }
-    if (path === '/alerts/stats') return json(200, { activeTotal: M.empty ? 0 : 2, activeBreaches: 1, offline: 1 });
-    if (path === '/alerts' && method === 'GET') return json(200, alerts());
-    if (/^\\/alerts\\/[^/]+\\/status$/.test(path)) return json(200, alerts()[0]);
+    if (path === '/alerts/stats') return json(200, { activeTotal: alerts().filter((a) => a.status === 'ACTIVE').length, activeBreaches: 1, offline: 1 });
+    if (path === '/alerts' && method === 'GET') {
+      const status = url.searchParams.get('status'), type = url.searchParams.get('type');
+      return json(200, alerts().filter((a) => (!status || a.status === status) && (!type || a.type === type)));
+    }
+    if (path === '/alerts/read-all' && method === 'POST') {
+      for (const a of alerts()) alertChanges.set(a.id, { ...alertChanges.get(a.id), isRead: true });
+      return json(200, { updated: alerts().length });
+    }
+    if (group === 'alerts' && operation === 'status' && method === 'PATCH') {
+      if (!alerts().some((a) => a.id === id)) return missing();
+      alertChanges.set(id, { status: body.status, isRead: true });
+      return json(200, alerts().find((a) => a.id === id));
+    }
     if (/^\\/farms\\/farm1\\/members$/.test(path)) return json(200, { members: [{ userId: 'u1', email: 'qa@example.test', fullName: 'QA Тест', role: 'OWNER' }, { userId: 'u2', email: 'w@example.test', fullName: 'Работник', role: 'WORKER' }], invitations: [{ id: 'i1', email: 'new@example.test', status: 'PENDING', expiresAt: iso(-60 * 24 * 6) }] });
     if (/^\\/farms\\/farm1\\/invitations$/.test(path) && method === 'POST') return json(201, { id: 'i2', email: 'x@example.test', status: 'PENDING', expiresAt: iso(-60), delivered: false, inviteUrl: location.origin + '/invite?token=demo' });
     if (/^\\/farms\\/farm1\\/signal-limits$/.test(path)) return json(200, [{ level: 'SOUND', dailyLimit: 5, unlimited: false }, { level: 'VIBRATION', dailyLimit: null, unlimited: true }, { level: 'IMPULSE', dailyLimit: null, unlimited: false }]);

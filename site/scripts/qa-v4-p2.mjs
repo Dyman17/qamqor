@@ -81,6 +81,27 @@ const submit = '[role="dialog"] button[type="submit"]';
 const fencePanel = '#fence-edit:not([hidden])';
 const fenceReady = '#fence-tools:not([hidden])';
 const corner = '.fence-vertex';
+async function waitForMap(p, selector) {
+  // The real OpenFreeMap style and tiles can finish loading after local API data.
+  // Keep the interaction assertions gated on a rendered map, with one UI retry.
+  try {
+    await until(p, displayed(selector), 45000);
+    return;
+  } catch {
+    if (selector === fenceReady && await p.eval(displayed('#fence-map-retry'))) {
+      await click(p, '#fence-map-retry');
+    }
+  }
+  try {
+    await until(p, displayed(selector), 45000);
+  } catch (error) {
+    const tiles = await p.eval(`performance.getEntriesByType('resource')
+      .filter((entry) => entry.name.startsWith('https://tiles.openfreemap.org/'))
+      .map(({ name, duration, responseStatus }) => ({ path: new URL(name).pathname, ms: Math.round(duration), responseStatus }))
+      .slice(-8)`);
+    throw new Error(`${error.message} · OpenFreeMap: ${str(tiles)}`, { cause: error });
+  }
+}
 const request = (p, method, path) => p.eval('(__mock.requests ?? []).filter((r) => r.method === ' + str(method) + ' && r.path === ' + str(path) + ')');
 async function key(p, k, modifiers = 0) {
   const codes = { Tab: 9, Enter: 13, Escape: 27, Delete: 46, ArrowRight: 39, ArrowUp: 38 };
@@ -278,7 +299,7 @@ try {
       returnByValue: true,
     })).result.value;
     const blocksUnload = () => p.eval('!window.dispatchEvent(new Event("beforeunload", {cancelable: true}))');
-    await until(p, displayed(fenceReady));
+    await waitForMap(p, fenceReady);
     check('Fence has no beforeunload listener before editing', await noUnloadGuard());
     check('Fence default, navigation, map and animal count', await p.eval(displayed('[data-zone="p1"]') + ' && !!document.querySelector(".side [data-nav=fence][aria-current=page]") && document.querySelector(".fence-zone").textContent.includes("3")'));
     await click(p, '[data-zone="p1"]');
@@ -365,7 +386,7 @@ try {
     await until(p, displayed('#fence-zones .empty'));
     check('Owner can rename a zone and delete it with confirmation', (await request(p, 'DELETE', pen)).length === 1);
     await click(p, '#fence-new');
-    await until(p, displayed('#draw-bar'));
+    await waitForMap(p, '#draw-bar');
     const [x, y] = await center(p, '#map canvas');
     for (const [dx, dy] of [[-90, -50], [100, -50], [20, 80]]) await drag(p, [x + dx, y + dy], 0, 0);
     await click(p, '#draw-finish');
@@ -378,7 +399,7 @@ try {
 
   await group('Fence touch and offline', async () => {
     const p = await open('/app/fence', { w: 375, lang: 'kk' });
-    await until(p, displayed(fenceReady));
+    await waitForMap(p, fenceReady);
     await shot(p, 'fence-375', true);
     await click(p, '[data-fence-write=edit]');
     const before = await center(p, corner);
@@ -420,7 +441,7 @@ try {
     await click(p, '#mode-tab-gps-manual');
     await until(p, displayed('#animal-drag-link'));
     await click(p, '#animal-drag-link');
-    await until(p, displayed('.amark.sel.draggable'));
+    await waitForMap(p, '.amark.sel.draggable');
     const placed = (await request(p, 'PUT', collar + '/manual-position'))[0].body;
     await drag(p, await center(p, '.amark.sel.draggable'), 80, -30);
     await until(p, '(__mock.requests ?? []).filter((r) => r.path.endsWith("/manual-position")).length === 2');
@@ -449,7 +470,7 @@ try {
     await until(p, 'Array.from(document.querySelectorAll("#d-an option")).some((option) => option.textContent.includes("QA demo"))');
     const created = (await request(p, 'POST', '/farms/farm1/simulate/animals')).at(-1);
     const demoMarker = '.amark.demo[aria-label^="QA demo"]';
-    await until(p, displayed(demoMarker));
+    await waitForMap(p, demoMarker);
     await drag(p, await center(p, demoMarker), 65, -25);
     await until(p, '(__mock.requests ?? []).some((r) => r.method === "POST" && r.path.endsWith("/simulate/telemetry"))');
     check('K1 MANUAL owner can create and drag a demo animal', created?.body.name === 'QA demo' && (await request(p, 'POST', '/farms/farm1/simulate/telemetry')).at(-1).body.animalId === 'd2');
@@ -519,7 +540,7 @@ try {
     for (const [route, marker] of [['/app/herd', '#results .herd-table'], ['/app/herd/a1', '#h-track'], ['/app/fence', '[data-zone]']]) {
       if (route !== '/app/herd') await go(p, route);
       await until(p, 'location.pathname === ' + str(route) + ' && !!' + qs(marker));
-      if (route.endsWith('/fence')) await until(p, displayed(fenceReady));
+      if (route.endsWith('/fence')) await waitForMap(p, fenceReady);
       if (lang === 'kk' && route.endsWith('/a1')) check('kk relative time is localized in the profile', await p.eval('document.querySelector("#pos-sub time").textContent.includes("бұрын")'));
       for (const w of [320, 375, 768, 1024, 1280, 1440]) {
         await size(p, w);
@@ -540,7 +561,8 @@ try {
     if (!process.env.LIGHTHOUSE_MODULE) throw new Error('Set LIGHTHOUSE_MODULE to Lighthouse core/index.js');
     const { snapshot } = await import(pathToFileURL(process.env.LIGHTHOUSE_MODULE).href);
     const p = await open(route, { w: 375, lang: 'kk' });
-    await until(p, displayed(route.endsWith('fence') ? fenceReady : '.herd-cards'));
+    if (route.endsWith('fence')) await waitForMap(p, fenceReady);
+    else await until(p, displayed('.herd-cards'));
     const browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:' + chrome.port, defaultViewport: null });
     try {
       const page = (await browser.pages()).find((tab) => tab.url() === base + route);

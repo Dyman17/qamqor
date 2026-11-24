@@ -21,7 +21,8 @@ function stepper(n: number, total: number): Safe {
 }
 
 export const mount: AppView['mount'] = (el, ctx) => {
-  ctx.setTitle(t('a.co.connect'));
+  el.classList.add('connect-page');
+  ctx.setTitle(t(pending ? 'a.co.connect' : 'a.co.claim'));
   ctx.setActions('');
   const stopGuard = offlineGuard(document.body);
   if (!ctx.isOwner) { setHtml(el, forbiddenState()); return stopGuard; }
@@ -50,13 +51,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
     total = 2;
     let animals: AnimalDto[] = [];
     try { animals = (await get<AnimalDto[]>('/animals?limit=100')).filter((a) => !a.collarId && !a.isDemo); } catch { /* optional */ }
-    setHtml(el, html`<div class="narrow-page">${stepper(1, total)}<h2 class="title-1 step-title">${t('a.cn.s1')}</h2><p>${t('a.cn.intro')}</p>
+    setHtml(el, html`<section class="narrow-page panel-block connect-panel">${stepper(1, total)}<h2 class="title-1 step-title">${t('a.cn.s1')}</h2><p>${t('a.cn.intro')}</p>
       <form id="f1" class="form" novalidate>
         <div class="field"><label for="did">${t('a.cn.idLabel')}</label><input class="input num" id="did" inputmode="numeric" pattern="[0-9]{8}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8" aria-describedby="did-hint did-err"><p class="hint" id="did-hint">${t('a.cn.idHint')}</p><p class="field-error" id="did-err" hidden></p></div>
         <div class="field"><label for="dan">${t('a.cn.animal')} <span class="opt">(${t('a.reg.optional')})</span></label><select class="select" id="dan"><option value="">${t('a.animal.f.none')}</option>${animals.map((a) => html`<option value="${a.id}">${a.name} · ${a.tag}</option>`)}</select><p class="hint">${t('a.cn.animalHint')}</p></div>
         <p class="field-error" id="f1-err" role="alert" hidden></p>
         <button class="btn btn-primary btn-block" type="submit" id="create" data-write>${t('a.cn.create')}</button>
-      </form></div>`);
+      </form></section>`);
     const input = $<HTMLInputElement>('#did', el)!;
     const err = $('#did-err', el)!;
     const formErr = $('#f1-err', el)!;
@@ -102,7 +103,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     setGuard();
     const url = `${location.origin}/api/v1/device/telemetry`;
     const allText = `${t('a.cn.fwId')}: ${deviceId}\n${t('a.cn.fwSecret')}: ${sec}\n${t('a.cn.fwUrl')}: ${url} (POST, Authorization: Bearer ${sec})`;
-    setHtml(el, html`<div class="narrow-page">${stepper(2, total)}<h2 class="title-1 step-title">${t('a.cn.s2')}</h2>
+    setHtml(el, html`<section class="narrow-page panel-block connect-panel">${stepper(2, total)}<h2 class="title-1 step-title">${t('a.cn.s2')}</h2>
       <div class="secret-card">
         <div class="warn-box" role="note">${raw(icon('warning', 24))}<p><strong>${t('a.cn.warn')}</strong></p></div>
         <div class="secret-block"><p class="label">${t('a.cn.identifier')}</p><div class="secret-row"><code class="id-val" id="v-id">${deviceId}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="id">${t('a.cn.copy')}</button></div></div>
@@ -120,7 +121,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         <p class="field-error" id="net-note" role="alert" hidden>${t('a.cn.noNet')}</p>
         <label class="check"><input type="checkbox" id="saved"><span>${t('a.cn.saved')}</span></label>
         <button type="button" class="btn btn-primary btn-block" id="next" disabled>${t('a.cn.next')}</button>
-      </div></div>`);
+      </div></section>`);
     const fwSecret = $('#fw-secret', el)!;
     fwSecret.textContent = sec;
     const secEl = $('#v-secret', el)!;
@@ -192,9 +193,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
   function step3(): void {
     stopNet?.(); stopNet = null;
     const started = Date.now();
-    setHtml(el, html`<div class="narrow-page">${stepper(total, total)}<h2 class="title-1 step-title">${t('a.cn.s3')}</h2><p>${t('a.cn.s3text')}</p>
+    setHtml(el, html`<section class="narrow-page panel-block connect-panel">${stepper(total, total)}<h2 class="title-1 step-title">${t('a.cn.s3')}</h2><p>${t('a.cn.s3text')}</p>
       <div class="live-status" id="live" role="status" aria-live="polite"></div><p class="caption muted" id="paused" hidden>${t('a.cn.paused')}</p>
-      <div class="row-actions" id="s3-actions"></div></div>`);
+      <div class="row-actions" id="s3-actions"></div></section>`);
     const live = $('#live', el)!;
     const actions = $('#s3-actions', el)!;
     const waiting = () => { live.innerHTML = `<span class="pulse-dot" aria-hidden="true"></span><span>${t('a.cn.waiting')}</span>`; actions.innerHTML = ''; };

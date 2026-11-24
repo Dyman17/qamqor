@@ -12,8 +12,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setActions(
     ctx.isOwner
       ? html`
-        <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add">${raw(icon('plus', 18))} ${t('a.co.quickAdd')}</button>
-        <a class="btn btn-secondary btn-sm" href="/app/collars/connect">${t('a.co.connect')}</a>`
+        <a class="btn btn-primary btn-sm" href="/app/collars/connect">${raw(icon('plus', 18))} ${t('a.co.claim')}</a>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-add" aria-controls="add-collar-panel" aria-expanded="false">${t('a.co.quickAdd')}</button>`
       : '',
   );
   const stop = offlineGuard(document.body);
@@ -25,20 +25,21 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   const addBox: Safe = ctx.isOwner
     ? html`
-      <div id="add-collar-panel" class="panel-block" style="margin-bottom:var(--space-4);border-left:4px solid var(--primary);display:none;">
-        <h2 class="title-2" style="display:flex;align-items:center;gap:0.4rem;">${raw(icon('cpu', 20))} ${t('a.co.quickAdd')}</h2>
+      <div id="add-collar-panel" class="panel-block collar-quick-add" hidden>
+        <h2 class="title-2">${t('a.co.quickAdd')}</h2>
         <p class="caption muted">${t('a.co.codeHint')}</p>
-        <form id="collar-code-form" style="display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin-top:0.75rem;" novalidate>
-          <input type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="input font-mono num" id="collar-code-input" placeholder="${t('a.co.codePlaceholder')}" style="max-width:220px;font-size:1.25rem;letter-spacing:0.12em;font-weight:700;padding:0.4rem 0.75rem;" autocomplete="off" required>
+        <form id="collar-code-form" class="row-actions" novalidate>
+          <label class="sr-only" for="collar-code-input">${t('a.cn.idLabel')}</label>
+          <input type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="input font-mono num" id="collar-code-input" placeholder="${t('a.co.codePlaceholder')}" aria-describedby="code-err" autocomplete="off" required>
           <button type="submit" class="btn btn-primary" id="btn-submit-code">${t('a.co.addBtn')}</button>
         </form>
-        <p class="field-error" id="code-err" role="alert" style="margin-top:0.5rem;" hidden></p>
+        <p class="field-error" id="code-err" role="alert" hidden></p>
       </div>`
     : html``;
 
   el.innerHTML = html`
     ${addBox}
-    <div id="collars-list-wrap"></div>
+    <div id="collars-list-wrap" class="collars-list"></div>
   `.s;
 
   const listWrap = $('#collars-list-wrap', el)!;
@@ -47,13 +48,17 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const codeInp = $<HTMLInputElement>('#collar-code-input', el);
   const errEl = $('#code-err', el);
 
-  const toggle = () => {
-    adding = !adding;
-    if (panel) panel.style.display = adding ? 'block' : 'none';
+  const toggleButton = $('#btn-toggle-add');
+  const setAdding = (open: boolean) => {
+    adding = open;
+    if (panel) panel.hidden = !adding;
+    toggleButton?.setAttribute('aria-expanded', String(adding));
+    $('#btn-empty-add', listWrap)?.setAttribute('aria-expanded', String(adding));
     if (adding && codeInp) codeInp.focus();
   };
+  const toggle = () => setAdding(!adding);
 
-  $('#btn-toggle-add')?.addEventListener('click', toggle);
+  toggleButton?.addEventListener('click', toggle);
 
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -70,8 +75,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     try {
       await post<{ collar: CollarDto }>('/devices', { code });
       toast(t('a.co.added', { code }));
-      adding = false;
-      if (panel) panel.style.display = 'none';
+      setAdding(false);
       codeInp.value = '';
       const fresh = await get<CollarDto[]>('/devices');
       renderTableAndCards(fresh);
@@ -92,8 +96,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (!list.length) {
       listWrap.innerHTML = emptyState(
         t('a.co.empty'),
-        ctx.isOwner ? undefined : t('a.co.workerHint'),
-        ctx.isOwner ? html`<button type="button" class="btn btn-primary" id="btn-empty-add">${t('a.co.quickAdd')}</button>` : undefined,
+        ctx.isOwner ? t('a.co.codeHint') : t('a.co.workerHint'),
+        ctx.isOwner ? html`<div class="row-actions"><a class="btn btn-primary" href="/app/collars/connect">${t('a.co.claim')}</a><button type="button" class="btn btn-secondary" id="btn-empty-add" aria-controls="add-collar-panel" aria-expanded="${adding}">${t('a.co.quickAdd')}</button></div>` : undefined,
       ).s;
       $('#btn-empty-add', listWrap)?.addEventListener('click', toggle);
       return;
@@ -122,7 +126,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
               <td class="num">${rssi(c)}</td>
               ${showFw ? html`<td>${c.firmwareVersion ?? '—'}</td>` : ''}
               <td>${timeEl(c.lastSeenAt)}</td>
-              <td style="text-align:right;">
+              <td class="collar-profile-link">
                 ${c.animalId ? html`<a class="btn btn-ghost btn-sm" href="/app/herd/${c.animalId}">${t('a.co.toProfile')}</a>` : ''}
               </td>
             </tr>`)}
@@ -133,16 +137,16 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <ul class="cards collars-cards">
         ${list.map((c) => html`
           <li>
-            <div class="card-row" style="flex-wrap:wrap;gap:0.75rem;">
+            <div class="card-row">
               <span class="card-main">
-                <a class="row-a font-mono num" href="/app/collars/${encodeURIComponent(c.deviceId)}" style="font-size:1.1rem;font-weight:700;">
+                <a class="row-a font-mono num" href="/app/collars/${encodeURIComponent(c.deviceId)}">
                   ${c.code ?? c.deviceId}
                 </a>
                 <span class="caption muted">
                   ${c.animalId ? html`<a href="/app/herd/${c.animalId}">${c.animalName}</a>` : t('a.co.unassigned')} · ${rssi(c)} · ${timeEl(c.lastSeenAt)}
                 </span>
               </span>
-              <span class="card-side" style="display:flex;align-items:center;gap:0.5rem;">
+              <span class="card-side">
                 ${collarBadge(c)}
                 ${c.animalId ? html`<a class="btn btn-secondary btn-sm" href="/app/herd/${c.animalId}">${t('a.co.toProfile')}</a>` : ''}
               </span>

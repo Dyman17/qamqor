@@ -1,0 +1,794 @@
+[
+  {
+    "name": "Alerts: All, Active, Resolved, type filter, severity, read-all, acknowledge and resolve",
+    "ok": true
+  },
+  {
+    "name": "K3: list, assignment, unassignment, three queued signals, rotation and deletion",
+    "ok": true
+  },
+  {
+    "name": "K3/K4 and settings worker permissions",
+    "ok": true
+  },
+  {
+    "name": "K4: primary action, validation, conflict, wait guard, polling and first contact",
+    "ok": true
+  },
+  {
+    "name": "K4: 15-minute timeout stops waiting and retry resumes it",
+    "ok": true
+  },
+  {
+    "name": "Settings: groups open and K1 switches Real → Manual → Auto → Real",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 320",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 375",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 768",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 1024",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 1280",
+    "ok": true
+  },
+  {
+    "name": "alerts kk 1440",
+    "ok": true
+  },
+  {
+    "name": "collars kk 320",
+    "ok": true
+  },
+  {
+    "name": "collars kk 375",
+    "ok": true
+  },
+  {
+    "name": "collars kk 768",
+    "ok": true
+  },
+  {
+    "name": "collars kk 1024",
+    "ok": true
+  },
+  {
+    "name": "collars kk 1280",
+    "ok": true
+  },
+  {
+    "name": "collars kk 1440",
+    "ok": true
+  },
+  {
+    "name": "collar kk 320",
+    "ok": true
+  },
+  {
+    "name": "collar kk 375",
+    "ok": true
+  },
+  {
+    "name": "collar kk 768",
+    "ok": true
+  },
+  {
+    "name": "collar kk 1024",
+    "ok": true
+  },
+  {
+    "name": "collar kk 1280",
+    "ok": true
+  },
+  {
+    "name": "collar kk 1440",
+    "ok": true
+  },
+  {
+    "name": "connect kk 320",
+    "ok": true
+  },
+  {
+    "name": "connect kk 375",
+    "ok": true
+  },
+  {
+    "name": "connect kk 768",
+    "ok": true
+  },
+  {
+    "name": "connect kk 1024",
+    "ok": true
+  },
+  {
+    "name": "connect kk 1280",
+    "ok": true
+  },
+  {
+    "name": "connect kk 1440",
+    "ok": true
+  },
+  {
+    "name": "farm kk 320",
+    "ok": true
+  },
+  {
+    "name": "farm kk 375",
+    "ok": true
+  },
+  {
+    "name": "farm kk 768",
+    "ok": true
+  },
+  {
+    "name": "farm kk 1024",
+    "ok": true
+  },
+  {
+    "name": "farm kk 1280",
+    "ok": true
+  },
+  {
+    "name": "farm kk 1440",
+    "ok": true
+  },
+  {
+    "name": "members kk 320",
+    "ok": true
+  },
+  {
+    "name": "members kk 375",
+    "ok": true
+  },
+  {
+    "name": "members kk 768",
+    "ok": true
+  },
+  {
+    "name": "members kk 1024",
+    "ok": true
+  },
+  {
+    "name": "members kk 1280",
+    "ok": true
+  },
+  {
+    "name": "members kk 1440",
+    "ok": true
+  },
+  {
+    "name": "signals kk 320",
+    "ok": true
+  },
+  {
+    "name": "signals kk 375",
+    "ok": true
+  },
+  {
+    "name": "signals kk 768",
+    "ok": true
+  },
+  {
+    "name": "signals kk 1024",
+    "ok": true
+  },
+  {
+    "name": "signals kk 1280",
+    "ok": true
+  },
+  {
+    "name": "signals kk 1440",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 320",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 375",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 768",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 1024",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 1280",
+    "ok": true
+  },
+  {
+    "name": "data-mode kk 1440",
+    "ok": true
+  },
+  {
+    "name": "/login kk 320",
+    "ok": true
+  },
+  {
+    "name": "/login kk 375",
+    "ok": true
+  },
+  {
+    "name": "/login kk 768",
+    "ok": true
+  },
+  {
+    "name": "/login kk 1024",
+    "ok": true
+  },
+  {
+    "name": "/login kk 1280",
+    "ok": true
+  },
+  {
+    "name": "/login kk 1440",
+    "ok": true
+  },
+  {
+    "name": "/login kk 899",
+    "ok": true
+  },
+  {
+    "name": "/login kk 900",
+    "ok": true
+  },
+  {
+    "name": "/register kk 320",
+    "ok": true
+  },
+  {
+    "name": "/register kk 375",
+    "ok": true
+  },
+  {
+    "name": "/register kk 768",
+    "ok": true
+  },
+  {
+    "name": "/register kk 1024",
+    "ok": true
+  },
+  {
+    "name": "/register kk 1280",
+    "ok": true
+  },
+  {
+    "name": "/register kk 1440",
+    "ok": true
+  },
+  {
+    "name": "/register kk 899",
+    "ok": true
+  },
+  {
+    "name": "/register kk 900",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 320",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 375",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 768",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 1024",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 1280",
+    "ok": true
+  },
+  {
+    "name": "alerts ru 1440",
+    "ok": true
+  },
+  {
+    "name": "collars ru 320",
+    "ok": true
+  },
+  {
+    "name": "collars ru 375",
+    "ok": true
+  },
+  {
+    "name": "collars ru 768",
+    "ok": true
+  },
+  {
+    "name": "collars ru 1024",
+    "ok": true
+  },
+  {
+    "name": "collars ru 1280",
+    "ok": true
+  },
+  {
+    "name": "collars ru 1440",
+    "ok": true
+  },
+  {
+    "name": "collar ru 320",
+    "ok": true
+  },
+  {
+    "name": "collar ru 375",
+    "ok": true
+  },
+  {
+    "name": "collar ru 768",
+    "ok": true
+  },
+  {
+    "name": "collar ru 1024",
+    "ok": true
+  },
+  {
+    "name": "collar ru 1280",
+    "ok": true
+  },
+  {
+    "name": "collar ru 1440",
+    "ok": true
+  },
+  {
+    "name": "connect ru 320",
+    "ok": true
+  },
+  {
+    "name": "connect ru 375",
+    "ok": true
+  },
+  {
+    "name": "connect ru 768",
+    "ok": true
+  },
+  {
+    "name": "connect ru 1024",
+    "ok": true
+  },
+  {
+    "name": "connect ru 1280",
+    "ok": true
+  },
+  {
+    "name": "connect ru 1440",
+    "ok": true
+  },
+  {
+    "name": "farm ru 320",
+    "ok": true
+  },
+  {
+    "name": "farm ru 375",
+    "ok": true
+  },
+  {
+    "name": "farm ru 768",
+    "ok": true
+  },
+  {
+    "name": "farm ru 1024",
+    "ok": true
+  },
+  {
+    "name": "farm ru 1280",
+    "ok": true
+  },
+  {
+    "name": "farm ru 1440",
+    "ok": true
+  },
+  {
+    "name": "members ru 320",
+    "ok": true
+  },
+  {
+    "name": "members ru 375",
+    "ok": true
+  },
+  {
+    "name": "members ru 768",
+    "ok": true
+  },
+  {
+    "name": "members ru 1024",
+    "ok": true
+  },
+  {
+    "name": "members ru 1280",
+    "ok": true
+  },
+  {
+    "name": "members ru 1440",
+    "ok": true
+  },
+  {
+    "name": "signals ru 320",
+    "ok": true
+  },
+  {
+    "name": "signals ru 375",
+    "ok": true
+  },
+  {
+    "name": "signals ru 768",
+    "ok": true
+  },
+  {
+    "name": "signals ru 1024",
+    "ok": true
+  },
+  {
+    "name": "signals ru 1280",
+    "ok": true
+  },
+  {
+    "name": "signals ru 1440",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 320",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 375",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 768",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 1024",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 1280",
+    "ok": true
+  },
+  {
+    "name": "data-mode ru 1440",
+    "ok": true
+  },
+  {
+    "name": "/login ru 320",
+    "ok": true
+  },
+  {
+    "name": "/login ru 375",
+    "ok": true
+  },
+  {
+    "name": "/login ru 768",
+    "ok": true
+  },
+  {
+    "name": "/login ru 1024",
+    "ok": true
+  },
+  {
+    "name": "/login ru 1280",
+    "ok": true
+  },
+  {
+    "name": "/login ru 1440",
+    "ok": true
+  },
+  {
+    "name": "/login ru 899",
+    "ok": true
+  },
+  {
+    "name": "/login ru 900",
+    "ok": true
+  },
+  {
+    "name": "/register ru 320",
+    "ok": true
+  },
+  {
+    "name": "/register ru 375",
+    "ok": true
+  },
+  {
+    "name": "/register ru 768",
+    "ok": true
+  },
+  {
+    "name": "/register ru 1024",
+    "ok": true
+  },
+  {
+    "name": "/register ru 1280",
+    "ok": true
+  },
+  {
+    "name": "/register ru 1440",
+    "ok": true
+  },
+  {
+    "name": "/register ru 899",
+    "ok": true
+  },
+  {
+    "name": "/register ru 900",
+    "ok": true
+  },
+  {
+    "name": "alerts en 320",
+    "ok": true
+  },
+  {
+    "name": "alerts en 375",
+    "ok": true
+  },
+  {
+    "name": "alerts en 768",
+    "ok": true
+  },
+  {
+    "name": "alerts en 1024",
+    "ok": true
+  },
+  {
+    "name": "alerts en 1280",
+    "ok": true
+  },
+  {
+    "name": "alerts en 1440",
+    "ok": true
+  },
+  {
+    "name": "collars en 320",
+    "ok": true
+  },
+  {
+    "name": "collars en 375",
+    "ok": true
+  },
+  {
+    "name": "collars en 768",
+    "ok": true
+  },
+  {
+    "name": "collars en 1024",
+    "ok": true
+  },
+  {
+    "name": "collars en 1280",
+    "ok": true
+  },
+  {
+    "name": "collars en 1440",
+    "ok": true
+  },
+  {
+    "name": "collar en 320",
+    "ok": true
+  },
+  {
+    "name": "collar en 375",
+    "ok": true
+  },
+  {
+    "name": "collar en 768",
+    "ok": true
+  },
+  {
+    "name": "collar en 1024",
+    "ok": true
+  },
+  {
+    "name": "collar en 1280",
+    "ok": true
+  },
+  {
+    "name": "collar en 1440",
+    "ok": true
+  },
+  {
+    "name": "connect en 320",
+    "ok": true
+  },
+  {
+    "name": "connect en 375",
+    "ok": true
+  },
+  {
+    "name": "connect en 768",
+    "ok": true
+  },
+  {
+    "name": "connect en 1024",
+    "ok": true
+  },
+  {
+    "name": "connect en 1280",
+    "ok": true
+  },
+  {
+    "name": "connect en 1440",
+    "ok": true
+  },
+  {
+    "name": "farm en 320",
+    "ok": true
+  },
+  {
+    "name": "farm en 375",
+    "ok": true
+  },
+  {
+    "name": "farm en 768",
+    "ok": true
+  },
+  {
+    "name": "farm en 1024",
+    "ok": true
+  },
+  {
+    "name": "farm en 1280",
+    "ok": true
+  },
+  {
+    "name": "farm en 1440",
+    "ok": true
+  },
+  {
+    "name": "members en 320",
+    "ok": true
+  },
+  {
+    "name": "members en 375",
+    "ok": true
+  },
+  {
+    "name": "members en 768",
+    "ok": true
+  },
+  {
+    "name": "members en 1024",
+    "ok": true
+  },
+  {
+    "name": "members en 1280",
+    "ok": true
+  },
+  {
+    "name": "members en 1440",
+    "ok": true
+  },
+  {
+    "name": "signals en 320",
+    "ok": true
+  },
+  {
+    "name": "signals en 375",
+    "ok": true
+  },
+  {
+    "name": "signals en 768",
+    "ok": true
+  },
+  {
+    "name": "signals en 1024",
+    "ok": true
+  },
+  {
+    "name": "signals en 1280",
+    "ok": true
+  },
+  {
+    "name": "signals en 1440",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 320",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 375",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 768",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 1024",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 1280",
+    "ok": true
+  },
+  {
+    "name": "data-mode en 1440",
+    "ok": true
+  },
+  {
+    "name": "/login en 320",
+    "ok": true
+  },
+  {
+    "name": "/login en 375",
+    "ok": true
+  },
+  {
+    "name": "/login en 768",
+    "ok": true
+  },
+  {
+    "name": "/login en 1024",
+    "ok": true
+  },
+  {
+    "name": "/login en 1280",
+    "ok": true
+  },
+  {
+    "name": "/login en 1440",
+    "ok": true
+  },
+  {
+    "name": "/login en 899",
+    "ok": true
+  },
+  {
+    "name": "/login en 900",
+    "ok": true
+  },
+  {
+    "name": "/register en 320",
+    "ok": true
+  },
+  {
+    "name": "/register en 375",
+    "ok": true
+  },
+  {
+    "name": "/register en 768",
+    "ok": true
+  },
+  {
+    "name": "/register en 1024",
+    "ok": true
+  },
+  {
+    "name": "/register en 1280",
+    "ok": true
+  },
+  {
+    "name": "/register en 1440",
+    "ok": true
+  },
+  {
+    "name": "/register en 899",
+    "ok": true
+  },
+  {
+    "name": "/register en 900",
+    "ok": true
+  }
+]

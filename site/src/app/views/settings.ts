@@ -1,12 +1,14 @@
 import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { getLang, langSwitcherHtml, bindLangSwitch, applyI18n, t } from '../../i18n';
 import { navigate } from '../../router';
+import { icon } from '../../ui/icons';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, del, get, patch, post, put, setSession, simApi, type AnimalDto, type CollarResponseDto, type DataMode, type FarmDto, type InvitationDto, type MembersResponse, type PenDto, type SignalLimitDto, type SimEvent, type SimSpeed, type SimulationDto } from '../api';
 import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
 import { confirmDialog, copyText, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 
 type Tab = 'farm' | 'data' | 'people' | 'signals' | 'account';
+const TAB_ICONS: Record<Tab, string> = { farm: 'house-simple', people: 'user', signals: 'speaker-high', data: 'stack', account: 'gear-six' };
 
 // local flat-earth geometry: a point `insideM` metres inside the nearest border of the pen
 function nearestBorderInside(pen: PenDto, lat: number, lng: number, insideM: number): { lat: number; lng: number } | null {
@@ -38,10 +40,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.set.title'));
   ctx.setActions('');
   const stop = offlineGuard(document.body);
-  const tabs: Tab[] = ctx.isOwner ? ['farm', 'data', 'people', 'signals', 'account'] : ['data', 'account'];
+  const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'data', 'account'] : ['data', 'account'];
   let tab: Tab = (ctx.query.get('tab') as Tab) && tabs.includes(ctx.query.get('tab') as Tab) ? (ctx.query.get('tab') as Tab) : tabs[0];
   setHtml(el, html`<div class="settings">
-    ${tabs.length > 1 ? html`<nav class="tabs" aria-label="${t('a.set.title')}">${tabs.map((x) => html`<button type="button" class="tab" data-tab="${x}" aria-current="${x === tab}">${t(`a.set.${x}` as 'a.set.farm')}</button>`)}</nav>` : ''}
+    ${tabs.length > 1 ? html`<nav class="tabs" aria-label="${t('a.set.title')}">${tabs.map((x) => html`<button type="button" class="tab" data-tab="${x}" aria-current="${x === tab}">${raw(icon(TAB_ICONS[x], 18))} ${t(x === 'people' ? 'a.set.members' : `a.set.${x}` as const)}</button>`)}</nav>` : ''}
     <div class="tab-body" id="tab-body"></div></div>`);
   const body = $('#tab-body', el)!;
   const go = (x: Tab) => {
@@ -56,7 +58,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
 function farmTab(el: HTMLElement, ctx: AppCtx): void {
   const f = ctx.farm;
-  setHtml(el, html`<section class="panel-block narrow-form"><form class="form" id="ff" novalidate>
+  setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.farm')}</h2><form class="form narrow-form" id="ff" novalidate>
     <div class="field"><label for="fn">${t('a.set.farmName')}</label><input class="input" id="fn" value="${f.name}" required></div>
     <div class="field"><label for="fd">${t('a.set.farmDesc')}</label><input class="input" id="fd" value="${f.description ?? ''}"></div>
     <div class="field"><label for="ftz">${t('a.set.tz')}</label><input class="input" id="ftz" value="${f.timezone}"></div>
@@ -185,7 +187,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
             <div style="display:flex;flex-direction:column;gap:var(--space-3);padding-top:0.5rem;border-top:1px solid var(--line-soft);">
               <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
                 <span class="badge ${s.running ? 'badge-online' : ''}"><span class="dot"></span> ${s.running ? t('a.demo.running') : t('a.demo.stopped')}</span>
-                <span class="caption muted">животных: <strong class="num">${s.demo.animals}</strong> · демо-оповещений: <strong class="num">${s.demo.alerts}</strong></span>
+                <span class="caption muted num">${t('a.set.data.demoCounts', { animals: s.demo.animals, alerts: s.demo.alerts })}</span>
                 ${s.until ? html`<span class="caption muted">(${t('a.demo.left')}: ${new Date(s.until).toLocaleTimeString()})</span>` : ''}
               </div>
 
@@ -204,7 +206,6 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
                 ${s.running
                   ? html`<button type="button" class="btn btn-secondary btn-sm" id="btn-stop-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.stop')}</button>`
                   : html`<button type="button" class="btn btn-primary btn-sm" id="btn-start-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.start')}</button>`}
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.reset')}</button>
               </div>
             </div>
           ` : ''}
@@ -228,7 +229,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
                 <div style="background:var(--surface-1);border-radius:var(--r-card);padding:0.75rem;border:1px solid var(--line-soft);">
                   <p class="caption muted" style="margin-bottom:0.4rem;">
                     <strong>${current.name}</strong> · ${t('a.demo.pos')}:
-                    <span class="font-mono num">${current.lat != null && current.lng != null ? `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}` : 'не задана'}</span>
+                    <span class="font-mono num">${current.lat != null && current.lng != null ? `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}` : t('a.map.noPos')}</span>
                   </p>
                   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
                     <input type="text" class="input font-mono num" id="sim-lat" placeholder="${t('a.demo.lat')}" value="${latS}" style="max-width:140px;min-height:38px;">
@@ -260,6 +261,9 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
           ` : ''}
 
           ${msg ? html`<p class="caption ${msg.error ? 'field-error' : 'form-ok'}" style="margin-top:0.75rem;">${msg.text}</p>` : ''}
+          ${s.dataMode === 'AUTO' ? html`<div class="settings-danger">
+            <button type="button" class="btn btn-danger btn-sm" id="btn-reset-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.reset')}</button>
+          </div>` : ''}
         </div>
       `);
 
@@ -392,12 +396,13 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
     const pending = m.invitations.filter((i: InvitationDto) => i.status === 'PENDING');
     setHtml(el, html`
       <section class="panel-block"><h2 class="title-2">${t('a.set.members')}</h2>
-        <ul class="people">${m.members.map((x) => html`<li><span><strong>${x.fullName}</strong><span class="caption muted"> ${x.email} · ${x.role === 'OWNER' ? t('a.set.owner') : t('a.set.worker')}</span></span>${x.role === 'WORKER' ? html`<button type="button" class="btn btn-ghost btn-sm" data-remove="${x.userId}" data-name="${x.fullName}" data-write>${t('a.set.remove')}</button>` : ''}</li>`)}</ul></section>
+        <ul class="people">${m.members.map((x) => html`<li><div><strong>${x.fullName}</strong><p class="caption muted">${x.email} · ${x.role === 'OWNER' ? t('a.set.owner') : t('a.set.worker')}</p></div>${x.role === 'WORKER' ? html`<button type="button" class="btn btn-danger btn-sm" data-remove="${x.userId}" data-name="${x.fullName}" data-write>${t('a.set.remove')}</button>` : ''}</li>`)}</ul></section>
       <section class="panel-block"><h2 class="title-2">${t('a.set.invites')}</h2>
-        ${m.invitations.length ? html`<ul class="people">${m.invitations.map((i) => html`<li><span>${i.email} <span class="caption muted">· ${t(`a.set.inv.${i.status}` as 'a.set.inv.PENDING')} · ${timeEl(i.expiresAt)}</span></span>${i.status === 'PENDING' ? html`<button type="button" class="btn btn-ghost btn-sm" data-revoke="${i.id}" data-write>${t('a.set.revoke')}</button>` : ''}</li>`)}</ul>` : ''}
         <form class="form narrow-form" id="inv" novalidate><div class="field"><label for="ie">${t('a.set.inviteEmail')}</label><input class="input" id="ie" type="email" autocomplete="off" inputmode="email"></div>
           <p class="field-error" id="ierr" role="alert" hidden></p><div id="iresult" role="status"></div>
-          <button class="btn btn-primary" type="submit" data-write>${t('a.set.inviteSend')}</button></form></section>`);
+          <button class="btn btn-primary btn-save" type="submit" data-write>${t('a.set.inviteSend')}</button></form>
+        ${m.invitations.length ? html`<ul class="people">${m.invitations.map((i) => html`<li><div><strong>${i.email}</strong><p class="caption muted">${t(`a.set.inv.${i.status}` as 'a.set.inv.PENDING')} · ${timeEl(i.expiresAt)}</p></div>${i.status === 'PENDING' ? html`<button type="button" class="btn btn-danger btn-sm" data-revoke="${i.id}" data-write>${t('a.set.revoke')}</button>` : ''}</li>`)}</ul>` : ''}
+      </section>`);
     void pending;
     const reload = () => peopleTab(el, ctx);
     $$('[data-remove]', el).forEach((b) => b.addEventListener('click', async () => {
@@ -427,7 +432,7 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
   void loadInto(el, () => get<SignalLimitDto[]>(`/farms/${fid}/signal-limits`), (all) => {
     const levels = [['SOUND', t('a.set.sound')], ['VIBRATION', t('a.set.vibration')]] as const;
     const find = (l: string) => all.find((x) => x.level === l);
-    setHtml(el, html`<section class="panel-block narrow-form"><form class="form" id="sl" novalidate><h2 class="title-2">${t('a.set.limits')}</h2>
+    setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.limits')}</h2><form class="form narrow-form" id="sl" novalidate>
       ${levels.map(([lvl, name]) => { const x = find(lvl); const un = x?.unlimited ?? false; return html`<fieldset class="limit-row"><legend>${name}</legend>
         <div class="field"><label for="l-${lvl}">${t('a.set.limit')}</label><input class="input num" id="l-${lvl}" type="number" min="1" step="1" inputmode="numeric" value="${x?.dailyLimit ?? ''}" ${un ? raw('disabled') : ''} aria-describedby="e-${lvl}"><p class="field-error" id="e-${lvl}" hidden></p></div>
         <label class="check"><input type="checkbox" data-un="${lvl}" ${un ? raw('checked') : ''}><span>${t('a.set.unlimited')}</span></label></fieldset>`; })}
@@ -463,7 +468,7 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
 function accountTab(el: HTMLElement, ctx: AppCtx): void {
   const u = ctx.user;
   const info: Safe = html`<dl class="kv"><div><dt>${t('a.set.name')}</dt><dd>${u.fullName}</dd></div><div><dt>${t('a.set.email')}</dt><dd>${u.email}</dd></div></dl>`;
-  setHtml(el, html`<section class="panel-block">${info}
+  setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.account')}</h2>${info}
     <div class="field"><span class="label">${t('a.set.lang')}</span>${raw(langSwitcherHtml('on-light'))}</div>
     ${ctx.isOwner ? '' : html`<p class="muted">${t('a.set.workerNote')}</p>`}
     <button type="button" class="btn btn-secondary" id="out">${t('a.nav.logout')}</button></section>`);

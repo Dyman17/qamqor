@@ -1,6 +1,7 @@
-import { $, html, setHtml } from '../../dom';
+import { $, html, raw, setHtml } from '../../dom';
 import { t } from '../../i18n';
 import { navigate } from '../../router';
+import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, del, get, patch, post, type AnimalDto, type CollarDto } from '../api';
 import { collarBadge, confirmDialog, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
@@ -20,24 +21,29 @@ export const mount: AppView['mount'] = (el, ctx) => {
   }, ({ c, animals }) => {
     const free = animals.filter((a) => !a.collarId);
     setHtml(el, html`
-      <p><a href="/app/collars">${t('a.co.back')}</a></p>
-      <div class="profile-head"><div>${collarBadge(c)}</div></div>
+      <div class="collar-detail">
+      <a class="btn btn-ghost collar-back" href="/app/collars">${raw(icon('arrow-left', 18))} ${t('a.co.back')}</a>
       <div class="grid-2">
         <section class="panel-block"><h2 class="title-2">${t('a.co.animal')}</h2>
           <p>${c.animalId ? html`<a href="/app/herd/${c.animalId}">${c.animalName}</a>` : t('a.co.unassigned')}</p>
           ${c.animalId
             ? html`<button type="button" class="btn btn-secondary btn-sm" id="unassign" data-write>${t('a.co.unassign')}</button>`
             : html`<div class="field"><label for="pick">${t('a.co.assign')}</label><select class="select" id="pick"><option value="">${t('a.co.pick')}</option>${free.map((a) => html`<option value="${a.id}">${a.name} · ${a.tag}</option>`)}</select></div><button type="button" class="btn btn-secondary btn-sm" id="assign" data-write>${t('a.co.save')}</button>`}</section>
-        <section class="panel-block"><h2 class="title-2">${t('a.co.status')}</h2>
-          <p>${t('a.co.seen')}: ${timeEl(c.lastSeenAt)}</p><p>${t('a.co.signal')}: <span class="num">${rssi(c)}</span></p>${c.firmwareVersion ? html`<p>${t('a.co.fw')}: ${c.firmwareVersion}</p>` : ''}
+        <section class="panel-block"><div class="collar-status"><h2 class="title-2">${t('a.co.status')}</h2><div>${collarBadge(c)}</div></div>
+          <dl class="kv">
+            <div><dt>${t('a.co.seen')}</dt><dd>${timeEl(c.lastSeenAt)}</dd></div>
+            <div><dt>${t('a.co.signal')}</dt><dd class="num">${rssi(c)}</dd></div>
+            ${c.firmwareVersion ? html`<div><dt>${t('a.co.fw')}</dt><dd>${c.firmwareVersion}</dd></div>` : ''}
+          </dl>
           <p class="caption muted">${t('a.co.offlineRule')}</p></section>
       </div>
       <section class="panel-block"><h2 class="title-2">${t('a.co.testTitle')}</h2><div class="row-actions">
-        <button type="button" class="btn btn-secondary" id="t-spk" data-write>${t('a.co.testSpeaker')}</button>
-        <button type="button" class="btn btn-secondary" id="t-buz" data-write>${t('a.co.testBuzzer')}</button>
-        <button type="button" class="btn btn-secondary" id="t-vib" data-write>${t('a.co.testVib')}</button></div>
+        <button type="button" class="btn btn-secondary" id="t-spk" data-write>${raw(icon('speaker-high', 18))} ${t('a.co.testSpeaker')}</button>
+        <button type="button" class="btn btn-secondary" id="t-buz" data-write>${raw(icon('bell-ringing', 18))} ${t('a.co.testBuzzer')}</button>
+        <button type="button" class="btn btn-secondary" id="t-vib" data-write>${raw(icon('vibrate', 18))} ${t('a.co.testVib')}</button></div>
         <p class="muted" id="queued" role="status"></p></section>
-      ${ctx.isOwner ? html`<section class="panel-block danger-zone"><h2 class="title-2">${t('a.co.dangerTitle')}</h2><div class="row-actions"><button type="button" class="btn btn-secondary" id="rotate" data-write>${t('a.co.rotate')}</button><button type="button" class="btn btn-danger" id="remove" data-write>${t('a.co.delete')}</button></div></section>` : ''}`);
+      ${ctx.isOwner ? html`<section class="panel-block danger-zone"><h2 class="title-2">${t('a.co.dangerTitle')}</h2><div class="row-actions"><button type="button" class="btn btn-secondary" id="rotate" data-write>${t('a.co.rotate')}</button><button type="button" class="btn btn-danger" id="remove" data-write>${t('a.co.delete')}</button></div></section>` : ''}
+      </div>`);
 
     $('#unassign', el)?.addEventListener('click', (ev) => withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: null }); reload(); } catch (e) { toast(errText(e)); } }));
     $('#assign', el)?.addEventListener('click', (ev) => {

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Landing Lighthouse mobile Performance ≥ 90",
+    "ok": true
+  },
+  {
+    "name": "Landing Lighthouse mobile Accessibility = 100",
+    "ok": true
+  },
+  {
+    "name": "Login Lighthouse mobile Accessibility ≥ 95",
+    "ok": true
+  }
+]
