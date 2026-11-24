@@ -1,6 +1,6 @@
 import { def } from './def';
 
-// Dashboard and auth copy: docs/frontend/site-brief.md section 7 (ru verbatim where given). kk = ru (see index.ts).
+// Dashboard and auth copy: docs/frontend/site-brief.md section 7 (ru verbatim where given). kk: see kk.ts.
 export const app = def({
   ru: {
     'a.nav.map': 'Карта', 'a.nav.herd': 'Стадо', 'a.nav.alerts': 'Оповещения', 'a.nav.collars': 'Ошейники', 'a.nav.settings': 'Настройки',
