@@ -18,3 +18,6 @@ Status: draft
 
 - `qa/`: отчёты QA, `YYYY-MM-DD-<slug>.md`.
 - Figma-файл «Qamqor App»: ссылка добавится после создания.
+
+6. [site-redesign-v4-brief.md](site-redesign-v4-brief.md): бриф редизайна сайта v4 по референсу владельца ([references/2026-11-24-owner-reference.png](references/2026-11-24-owner-reference.png)): светлый лендинг, кабинет с сайдбаром и экраном «Обзор», карта соответствия референса реальным функциям, токены с измеренным контрастом ([site-redesign-v4-contrast.mjs](site-redesign-v4-contrast.mjs)), фазы P0–P4, решения владельца (draft, 2026-11-24).
+7. [kk-glossary.md](kk-glossary.md): казахский глоссарий и список неуверенных терминов для сайта v4 (draft, 2026-11-24).
