@@ -27,6 +27,7 @@ const route = (path: string, nav: string, load: () => Promise<AppView>): Route =
   return { re, keys, nav, load };
 };
 const ROUTES: Route[] = [
+  route('/app', 'overview', () => import('./views/overview')),
   route('/app/map', 'map', () => import('./views/map')),
   route('/app/herd', 'herd', () => import('./views/herd')),
   route('/app/herd/:id', 'herd', () => import('./views/animal')),
@@ -39,12 +40,12 @@ const ROUTES: Route[] = [
 
 /**
  * Navigation model (brief 4.5). `ready: false` items have no screen yet: they are not rendered, so no link is fake.
- * P1b switches `overview` on (route /app), P2 switches `fence` on (route /app/fence).
+ * `overview` is on since P1b (route /app); P2 switches `fence` on (route /app/fence).
  * `slot`: one of the bottom-nav slots (< 1024); the others live in the "More" sheet. The sidebar shows all ready items in this order.
  */
 interface NavItem { id: string; icon: string; href: string; key: Key; short: Key; ready: boolean; slot: boolean }
 const NAV: NavItem[] = [
-  { id: 'overview', icon: 'house-simple', href: '/app', key: 'a.nav.overview', short: 'a.nav.short.overview', ready: false, slot: true },
+  { id: 'overview', icon: 'house-simple', href: '/app', key: 'a.nav.overview', short: 'a.nav.short.overview', ready: true, slot: true },
   { id: 'map', icon: 'map-trifold', href: '/app/map', key: 'a.nav.map', short: 'a.nav.short.map', ready: true, slot: true },
   { id: 'herd', icon: 'cow', href: '/app/herd', key: 'a.nav.herd', short: 'a.nav.short.herd', ready: true, slot: true },
   { id: 'fence', icon: 'polygon', href: '/app/fence', key: 'a.nav.fence', short: 'a.nav.fence', ready: false, slot: false },
@@ -169,7 +170,7 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
       try {
         const f = await post<FarmDto>('/farms', { name, timezone: $<HTMLInputElement>('#f-tz', root)!.value.trim() || 'Asia/Aqtau' }, { farm: false });
         farms = [f]; setFarmId(f.id);
-        void navigate('/app/map', { replace: true });
+        void navigate('/app', { replace: true });
       } catch (er) {
         err.textContent = er instanceof ApiError && er.status === 403 ? t('a.first.worker') : errText(er);
         err.hidden = false;
@@ -252,7 +253,7 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     const prev = getFarmId();
     const next = farmSel.value;
     setFarmId(next);
-    await navigate('/app/map');
+    await navigate('/app');
     // navigation refused (a leave guard said stay): the old shell is still on screen, so the old farm stays selected too
     if (shell && shell.farmId !== next && prev) { setFarmId(prev); farmSel.value = prev; }
   });
@@ -405,7 +406,6 @@ const view: View = {
     root.className = 'app-root';
     document.title = 'Qamqor';
     if (!getToken()) { disposeShell(); void navigate(`/login?next=${encodeURIComponent(ctx.path + location.search)}`, { replace: true }); return; }
-    if (ctx.path === '/app' || ctx.path === '/app/') { void navigate('/app/map', { replace: true }); return; }
     const match = ROUTES.map((r) => ({ r, m: r.re.exec(ctx.path) })).find((x) => x.m);
     const navCleanups: (() => void)[] = [];
     let viewCleanup: void | (() => void);
@@ -416,7 +416,7 @@ const view: View = {
       navCleanups.forEach((c) => c());
       if (typeof viewCleanup === 'function') { const c = viewCleanup; viewCleanup = undefined; c(); }
     };
-    const active = match?.r.nav ?? 'map';
+    const active = match?.r.nav ?? 'overview';
 
     // warm shell for the same session, language and farm: keep it, swap only the content
     const reusable = !!shell && !!match && shell.root === root && root.contains(shell.main)
@@ -450,7 +450,7 @@ const view: View = {
       refreshChrome: () => shellNow.refreshChrome(),
     };
 
-    if (!match) { void navigate('/app/map', { replace: true }); return cleanupNav; }
+    if (!match) { void navigate('/app', { replace: true }); return cleanupNav; }
     match.r.keys.forEach((k, i) => { actx.params[k] = decodeURIComponent(match.m![i + 1]); });
     try {
       const mod = await match.r.load();

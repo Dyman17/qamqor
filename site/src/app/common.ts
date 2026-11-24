@@ -2,7 +2,7 @@ import { esc, html, raw, type Safe } from '../dom';
 import { getLang, t } from '../i18n';
 import { openModal } from '../ui/dialog';
 import { icon } from '../ui/icons';
-import { ApiError, type AnimalDto, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
+import { ApiError, type AnimalDto, type AnimalStatus, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
 import { demoTag } from './demo';
 
 export function timeAgo(iso: string | null | undefined): string {
@@ -59,6 +59,12 @@ export function forbiddenState(): Safe {
 export function statusBadge(kind: 'online' | 'offline' | 'danger' | 'warning' | 'none' | 'ok', text: string): Safe {
   return html`<span class="badge badge-${kind}"><span class="dot" aria-hidden="true"></span>${text}</span>`;
 }
+
+/** v4 status: colour + icon + word, always all three (brief 4.6). */
+export const STATUS_ICON: Record<AnimalStatus, string> = { ok: 'check-circle', warning: 'warning', danger: 'warning-circle', offline: 'wifi-slash' };
+const PILL_CLS: Record<AnimalStatus, string> = { ok: 'pill-ok', warning: 'pill-warn', danger: 'pill-danger', offline: 'pill-off' };
+export const statusWord = (s: AnimalStatus): string => t(`a.status.${s}`);
+export const statusPill = (s: AnimalStatus): Safe => html`<span class="pill ${PILL_CLS[s]}">${raw(icon(STATUS_ICON[s], 16))}${statusWord(s)}</span>`;
 
 export function animalBadge(a: AnimalDto): Safe {
   return html`${animalBadgeBase(a)}${demoTag(a.isDemo)}`;

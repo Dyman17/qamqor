@@ -242,7 +242,7 @@ try {
     p.close();
     // K1 on a phone: panel does not collide with the bottom nav
     const q = await open(375, 740, { setup: `window.__mock.mode = 'MANUAL'; window.__mock.addDemo();` });
-    await sleep(3200);
+    await go(q, '/app/map', 3200);
     const geo = await q.eval(`(() => { const pn = document.getElementById('panel').getBoundingClientRect(); const bn = document.querySelector('.bottom-nav').getBoundingClientRect(); return { panelBottom: Math.round(pn.bottom), navTop: Math.round(bn.top) }; })()`);
     check('K1 phone: map panel sits above the bottom nav', geo.panelBottom <= geo.navTop + 1, JSON.stringify(geo));
     await shot(q, 'k1-map-demo-manual-375');
@@ -283,7 +283,7 @@ try {
     // (5) brand link goes to /app, which must land on a working page
     const k7 = await open(1280, 800);
     await k7.eval(`document.querySelector('.side-brand').click()`); await sleep(2500);
-    check('(5) sidebar brand link /app lands on a working page (redirect to /app/map, map or its fallback rendered)', await k7.eval(`location.pathname === '/app/map' && !!document.getElementById('main') && (!!document.querySelector('.maplibregl-canvas') || !!document.getElementById('map-notice'))`), await k7.eval(`location.pathname`));
+    check('(5) sidebar brand link /app opens Overview', await k7.eval(`location.pathname === '/app' && !!document.getElementById('ov-total')`), await k7.eval(`location.pathname`));
     k7.close();
     k5.close();
   }

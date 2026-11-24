@@ -2,20 +2,18 @@ import { $, $$, esc, html, raw, setHtml, type Safe } from '../../dom';
 import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { collarControlApi, del, get, post, request, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
+import { collarControlApi, del, get, net, post, request, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
 import { demoTag } from '../demo';
-import { absTime, animalBadge, confirmDialog, controlModeLabel, emptyState, errorState, errText, offlineGuard, pulseThreatBadge, skeleton, speciesName, timeAgo, toast } from '../common';
+import { absTime, animalBadge, confirmDialog, controlModeLabel, emptyState, errorState, errText, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, timeAgo, toast } from '../common';
 import { formModal } from '../forms';
 import { openAnimalForm } from './animal';
 import { getSim, onSim } from '../demo';
 import { mountDemoPanel } from './demo-panel';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
+import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
 
-// MapLibre is loaded lazily, only on this route (site-brief 8). Base map: OpenFreeMap (no key), OSM attribution from the style.
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const CLUSTER_MIN = 30;
-const cssVar = (n: string): string => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 type MLMap = import('maplibre-gl').Map;
 
@@ -50,6 +48,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   let dataReady = false;
 
   let selected: string | null = ctx.query.get('animal');
+  const requestedStatus = ctx.query.get('status');
+  const status = requestedStatus === 'danger' || requestedStatus === 'offline' ? requestedStatus : null;
   let query = '';
   let map: MLMap | null = null;
   let mapReady = false;
@@ -122,10 +122,11 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   const panelBody = $('#panel-body', el)!;
   const statusClass = (a: AnimalDto) => (a.status === 'danger' ? 'out' : a.status === 'offline' ? 'off' : a.status === 'warning' ? 'warn' : 'ok');
+  const matchesStatus = (a: AnimalDto) => !status || a.status === status || a.id === selected;
 
   function visible(): AnimalDto[] {
     const s = query.trim().toLowerCase();
-    return s ? animals.filter((a) => a.name.toLowerCase().includes(s) || a.tag.toLowerCase().includes(s)) : animals;
+    return animals.filter((a) => matchesStatus(a) && (!s || a.name.toLowerCase().includes(s) || a.tag.toLowerCase().includes(s)));
   }
 
   function drawPanel(): void {
@@ -189,6 +190,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     panelBody.innerHTML = html`
       <h2 class="title-2 panel-title">${t('a.map.sum')}</h2>
       ${tiles}
+      ${status ? html`<p>${statusPill(status)} <a class="btn btn-ghost btn-sm" href="/app/map">${t('a.herd.reset')}</a></p>` : ''}
       <p class="caption muted" title="${absTime(new Date(updatedAt).toISOString())}">${t('a.state.updated', { time: timeAgo(new Date(updatedAt).toISOString()) })}</p>
       ${animals.length ? html`<div class="search"><label class="sr-only" for="mq">${t('a.map.search')}</label>${raw(icon('magnifying-glass', 20, 'search-ico'))}<input class="input" id="mq" type="search" placeholder="${t('a.map.search')}" value="${query}" autocomplete="off"></div>
         <ul class="plist" aria-label="${t('a.map.list')}">${list.map((a) => html`<li><button type="button" class="prow ${a.id === selected ? 'sel' : ''}" data-id="${a.id}"><span class="mk ${statusClass(a)}${a.isDemo ? ' demo' : ''}" aria-hidden="true"></span><span class="prow-main"><strong>${a.name}${demoTag(a.isDemo)}</strong><span class="caption muted">${a.tag}${a.lat == null ? ` · ${t('a.map.noPos')}` : ''}</span></span><span class="prow-side">${animalBadge(a)}</span></button></li>`)}</ul>`
@@ -298,7 +300,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (!map || !ML || !mapReady || dragging) return;
     markers.forEach((m) => m.remove());
     markers = [];
-    const pos = animals.filter((a) => a.lat != null && a.lng != null);
+    const pos = animals.filter((a) => matchesStatus(a) && a.lat != null && a.lng != null);
     const cluster = pos.length > CLUSTER_MIN && map.getZoom() < 16;
     const add = (lng: number, lat: number, node: HTMLElement, id?: string) => {
       const aObj = animals.find((x) => x.id === id);
@@ -378,7 +380,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (!map || !ML) return;
     const b = new ML.LngLatBounds();
     let n = 0;
-    animals.forEach((a) => { if (a.lat != null && a.lng != null) { b.extend([a.lng, a.lat]); n++; } });
+    animals.forEach((a) => { if (matchesStatus(a) && a.lat != null && a.lng != null) { b.extend([a.lng, a.lat]); n++; } });
     pens.forEach((p) => p.polygon.coordinates[0]?.forEach((c) => { b.extend([c[0], c[1]]); n++; }));
     if (n) map.fitBounds(b, { padding: 80, maxZoom: 16, duration: 500 });
   }
@@ -589,10 +591,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   async function initMap(): Promise<void> {
     try {
-      const [mod, worker] = await Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'), import('maplibre-gl/dist/maplibre-gl.css')]);
+      const mod = await loadMapLibre();
       if (disposed) return;
-      // v6 loads its tile worker from a separate file; Vite serves it as a hashed asset from /assets (same origin, allowed by worker-src 'self')
-      mod.setWorkerUrl(worker.default);
       ML = mod;
       const start = animals.find((a) => a.lat != null && a.lng != null);
       map = new mod.Map({
@@ -613,6 +613,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         if (disposed) return;
         mapReady = true;
         $('#map-notice', el)!.hidden = true;
+        if (ctx.query.get('draw') === '1' && !net.offline && (ctx.isOwner || ctx.farm.workerCanEditBoundaries)) startDrawing();
         if (dataReady) {
           drawPens(); renderMarkers();
           const at = ctx.query.get('at')?.split(',').map(Number);

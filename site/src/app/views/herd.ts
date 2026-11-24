@@ -4,14 +4,18 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { request, get, type AnimalDto, type PenDto } from '../api';
-import { animalBadge, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, timeEl } from '../common';
+import { animalBadge, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusWord, timeEl } from '../common';
 import { openAnimalForm } from './animal';
+
+// the four statuses of the server filter (GET /animals?status=); the Overview KPI cards link here with ?status=
+const CHIPS = ['', 'ok', 'warning', 'danger', 'offline'] as const;
 
 export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.herd.title'));
   ctx.setActions(html`<button type="button" class="btn btn-primary btn-sm" id="add" data-write>${raw(icon('plus', 20))}${t('a.herd.add')}</button>`);
   const stopGuard = offlineGuard(document.body);
-  const st = { search: '', status: '', pen: '', items: [] as AnimalDto[], next: null as string | null, loading: false, loaded: false };
+  const fromUrl = ctx.query.get('status') ?? '';
+  const st = { search: '', status: (CHIPS as readonly string[]).includes(fromUrl) ? fromUrl : '', pen: '', items: [] as AnimalDto[], next: null as string | null, loading: false, loaded: false };
   let pens: PenDto[] = [];
   let seq = 0;
   let lastHash = '';
@@ -25,7 +29,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     <div class="toolbar">
       <div class="search"><label class="sr-only" for="q">${t('a.herd.search')}</label>${raw(icon('magnifying-glass', 20, 'search-ico'))}<input class="input" id="q" type="search" placeholder="${t('a.herd.search')}" autocomplete="off"><button type="button" class="icon-btn" id="q-clear" aria-label="${t('a.herd.clear')}" hidden>${raw(icon('x', 18))}</button></div>
       <div class="chips" role="group" aria-label="${t('a.herd.title')}">
-        ${(['', 'danger', 'offline'] as const).map((s) => html`<button type="button" class="chip-btn" data-status="${s}" aria-pressed="${s === ''}">${s === '' ? t('a.herd.all') : s === 'danger' ? t('a.herd.out') : t('a.herd.off')}</button>`)}
+        ${CHIPS.map((s) => html`<button type="button" class="chip-btn" data-status="${s}" aria-pressed="${s === st.status}">${s === '' ? t('a.herd.all') : statusWord(s)}</button>`)}
       </div>
       <div class="field inline"><label class="sr-only" for="pen">${t('a.herd.pen')}</label><select class="select" id="pen"><option value="">${t('a.herd.anyPen')}</option></select></div>
     </div>

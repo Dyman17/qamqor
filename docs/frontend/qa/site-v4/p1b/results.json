@@ -1,0 +1,839 @@
+[
+  {
+    "name": "/app lands on Overview (path /app, nav aria-current=overview, title \"Обзор\")",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "mock farm has all four statuses",
+    "ok": true,
+    "extra": "{\"ok\":1,\"warning\":1,\"danger\":1,\"offline\":2,\"total\":5}"
+  },
+  {
+    "name": "KPI values equal the per-status counts of liveAnimals",
+    "ok": true,
+    "extra": "{\"ok\":1,\"warning\":1,\"danger\":1,\"offline\":2,\"total\":5}"
+  },
+  {
+    "name": "KPI sum == \"Total animals\"",
+    "ok": true,
+    "extra": "1+1+1+2 vs 5"
+  },
+  {
+    "name": "\"Normal\" is NOT stats.insideGeofence (that counts offline animals as inside)",
+    "ok": true,
+    "extra": "ok=1, insideGeofence=4"
+  },
+  {
+    "name": "KPI cards link to /app/herd?status=<status> for all four statuses",
+    "ok": true,
+    "extra": "/app/herd?status=ok /app/herd?status=warning /app/herd?status=danger /app/herd?status=offline"
+  },
+  {
+    "name": "KPI = colour + icon + word: 4 icons, accessible text has word and number",
+    "ok": true,
+    "extra": "Нормально 1 Показать | Нужно внимание 1 Показать | Вне зоны 1 Показать | Нет связи 2 Показать"
+  },
+  {
+    "name": "status line is role=status aria-live=polite and names the problems",
+    "ok": true,
+    "extra": "Вне зоны: 1. Нет связи: 2. Нужно внимание: 1."
+  },
+  {
+    "name": "status-line button leads to the map with the most urgent filter (danger)",
+    "ok": true,
+    "extra": "/app/map?status=danger"
+  },
+  {
+    "name": "table: sorted danger > offline > warning > ok",
+    "ok": true,
+    "extra": "Вне зоны>Нет связи>Нет связи>Нужно внимание>Нормально"
+  },
+  {
+    "name": "animal contact and alert times use the farm timezone",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "recent alerts are built on the client from type + name (not the server message)",
+    "ok": true,
+    "extra": "Корова #0142 · вышло за границу | Овца #0310 · пропала связь"
+  },
+  {
+    "name": "1280: KPI row is one row of four",
+    "ok": true,
+    "extra": "distinct tops=1, heights=148,148,148,148"
+  },
+  {
+    "name": "KPI labels are not clipped",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "map region is labelled; blocks have h2 headings",
+    "ok": true,
+    "extra": "Карта фермы | Последние оповещения | Животные"
+  },
+  {
+    "name": "no battery anywhere on the screen",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "mini map: canvas, a marker with glyph and accessible name for each positioned animal (4 of 5 have GPS), zone name chip",
+    "ok": true,
+    "extra": "{\"canvas\":true,\"markers\":4,\"glyphs\":true,\"names\":[\"Корова #0555, Нужно внимание\",\"Корова #0142, Вне зоны\",\"Корова #0087, Нормально\",\"Овца #0310, Нет связи\"],\"fail\":false,\"chip\":\"Загон «Северный»\"}"
+  },
+  {
+    "name": "stream is open (mock received GET /device/stream)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "stream event: animal a2 ok -> danger without a new request (KPI moved, sum still == total)",
+    "ok": true,
+    "extra": "{\"ok\":1,\"warning\":1,\"danger\":1,\"offline\":2,\"total\":5} -> {\"ok\":0,\"warning\":1,\"danger\":2,\"offline\":2,\"total\":5}"
+  },
+  {
+    "name": "stream event: no extra /analytics/overview or /animals request",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "stream event: a fresh ping ends \"no connection\" for a connected collar (a4 offline -> ok)",
+    "ok": true,
+    "extra": "{\"ok\":1,\"warning\":1,\"danger\":2,\"offline\":1,\"total\":5}"
+  },
+  {
+    "name": "late telemetry does not undo a newer breach",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "re-read cadence: initial + periodic reads, each at least 60 s (simulated) apart",
+    "ok": true,
+    "extra": "calls=4, gaps(s)=61,61,61"
+  },
+  {
+    "name": "re-read cadence: not more than 4 reads in 225 s (no 15 s reloads)",
+    "ok": true,
+    "extra": "calls=4"
+  },
+  {
+    "name": "hidden tab: no /analytics/overview request for 120 s (simulated)",
+    "ok": true,
+    "extra": "calls=0"
+  },
+  {
+    "name": "tab visible again: overdue read happens once",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "after leaving Overview: its stream is closed",
+    "ok": true,
+    "extra": "open streams=0"
+  },
+  {
+    "name": "after leaving Overview for 165 s (simulated): no /analytics, /geofences or stream request",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "3 re-mounts later: still one timer chain (<= 1 read in 78 s)",
+    "ok": true,
+    "extra": "calls=1"
+  },
+  {
+    "name": "loading: skeleton (role=status \"Загружаем\"), 4 KPI blocks, map block \"Загружаем карту\", rows",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "error: state-block \"Не удалось загрузить сводку\" with reason and a retry button",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "error -> retry loads the dashboard",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "offline: last data stays on screen with \"Данные на HH:MM, нет сети\" and the shell banner",
+    "ok": true,
+    "extra": "{\"cap\":\"Данные на 11:00, нет сети\",\"still\":true,\"banner\":\"Нет подключения к сети. Показаны данные на 24 нояб. 2026 г., 06:00\"}"
+  },
+  {
+    "name": "empty step 1: exactly ONE primary action \"+ Новая зона\", KPIs hidden, 3 steps listed",
+    "ok": true,
+    "extra": "{\"h2\":\"Сначала нарисуйте границу выпаса\",\"primary\":[\"+ Новая зона\"],\"href\":\"/app/map?draw=1\",\"steps\":[\"now:Сначала нарисуйте границу выпаса (следующий шаг)\",\":Подключите первый ошейник по 8-значному коду (ещё не сделано)\",\":Добавьте животное и привяжите ошейник (ещё не сделано)\"],\"kpisHidden\":true}"
+  },
+  {
+    "name": "empty step 1 opens the real draw toolbar",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "empty step 2: exactly ONE primary action \"Подключить ошейник\", KPIs hidden, 3 steps listed",
+    "ok": true,
+    "extra": "{\"h2\":\"Подключите первый ошейник по 8-значному коду\",\"primary\":[\"Подключить ошейник\"],\"href\":\"/app/collars/connect\",\"steps\":[\"done:Сначала нарисуйте границу выпаса (выполнено)\",\"now:Подключите первый ошейник по 8-значному коду (следующий шаг)\",\":Добавьте животное и привяжите ошейник (ещё не сделано)\"],\"kpisHidden\":true}"
+  },
+  {
+    "name": "empty step 3: exactly ONE primary action \"Добавить животное\", KPIs hidden, 3 steps listed",
+    "ok": true,
+    "extra": "{\"h2\":\"Добавьте животное и привяжите ошейник\",\"primary\":[\"Добавить животное\"],\"href\":null,\"steps\":[\"done:Сначала нарисуйте границу выпаса (выполнено)\",\"done:Подключите первый ошейник по 8-значному коду (выполнено)\",\"now:Добавьте животное и привяжите ошейник (следующий шаг)\"],\"kpisHidden\":true}"
+  },
+  {
+    "name": "empty step 3: the button opens the real \"add animal\" form",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "no rights (worker), step 1: no primary button, text \"Границу рисует владелец фермы\"",
+    "ok": true,
+    "extra": "{\"prim\":0,\"text\":\"Ферма пока пустая\\n\\nСначала нарисуйте границу выпаса\\n\\nГраницу рисует владелец фермы\\n\\nСначала нарисуйте границу выпаса\\n(следующий шаг)\\nПодключите первый ошейник по 8-значному к"
+  },
+  {
+    "name": "no rights (worker), step 2: no primary button, text \"Ошейник подключает владелец фермы\"",
+    "ok": true,
+    "extra": "{\"prim\":0,\"text\":\"Ферма пока пустая\\n\\nПодключите первый ошейник по 8-значному коду\\n\\nОшейник подключает владелец фермы\\n\\nСначала нарисуйте границу выпаса\\n(выполнено)\\nПодключите первый ошейник по "
+  },
+  {
+    "name": "worker, step 3: \"Добавить животное\" is available (right W)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 320: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 320: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 320: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 320: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 320: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "kk 320: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "kk 375: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 375: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 375: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 375: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 375: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "kk 375: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "kk 768: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 768: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 768: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 768: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 768: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "kk 768: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "kk 1024: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 1024: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1024: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1024: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 1024: layout (KPI columns 2, table)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "kk 1280: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 1280: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1280: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1280: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 1280: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "kk 1440: /app = Overview \"Бақылау панелі\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Бақылау панелі\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "kk 1440: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1440: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "kk 1440: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "kk 1440: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "ru 320: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 320: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 320: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 320: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 320: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "ru 320: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "ru 375: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 375: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 375: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 375: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 375: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "ru 375: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "ru 768: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 768: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 768: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 768: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 768: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "ru 768: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "ru 1024: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 1024: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1024: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1024: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 1024: layout (KPI columns 2, table)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "ru 1280: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 1280: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1280: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1280: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 1280: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "ru 1440: /app = Overview \"Обзор\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Обзор\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "ru 1440: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1440: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "ru 1440: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "ru 1440: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "en 320: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 320: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 320: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 320: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 320: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "en 320: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "en 375: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 375: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 375: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 375: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 375: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":280}"
+  },
+  {
+    "name": "en 375: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "en 768: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 768: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 768: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 768: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 768: layout (KPI columns 2, cards)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "en 768: map attribution stays inside the map",
+    "ok": true,
+    "extra": "{\"attrib\":true}"
+  },
+  {
+    "name": "en 1024: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 1024: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1024: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1024: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 1024: layout (KPI columns 2, table)",
+    "ok": true,
+    "extra": "{\"cols\":2,\"mapH\":320}"
+  },
+  {
+    "name": "en 1280: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 1280: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1280: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1280: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 1280: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "en 1440: /app = Overview \"Overview\", aria-current=overview",
+    "ok": true,
+    "extra": "{\"t\":\"Overview\",\"cur\":[\"overview\"]}"
+  },
+  {
+    "name": "en 1440: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1440: no console errors",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "en 1440: nothing clipped, touch targets >= 44",
+    "ok": true,
+    "extra": "{\"clip\":[],\"small\":[]}"
+  },
+  {
+    "name": "en 1440: layout (KPI columns 4, table)",
+    "ok": true,
+    "extra": "{\"cols\":4,\"mapH\":360}"
+  },
+  {
+    "name": "375 empty: no horizontal overflow",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "64 animals: map groups markers into clusters, KPI sum == total, table shows only 8 rows",
+    "ok": true,
+    "extra": "{\"clusters\":16,\"total\":64,\"sum\":64,\"rows\":8}"
+  },
+  {
+    "name": "/app/map opens directly: map page, nav aria-current=map, no Overview",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "unknown /app/... path -> /app (Overview)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "Herd reads ?status=warning (chip pressed, request has status=warning)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "Herd has five filter chips (All, ok, warning, danger, offline)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 MANUAL: demo strip visible",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 demo panel is on /app/map",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 Overview counts and labels the demo animal, and retains the demo strip",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 Overview has no demo panel",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K1 back to REAL hides the strip",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K4 short code rejected with the 8-digit message",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "K4 valid 8-digit code sends POST /devices",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "click on the \"Вне зоны\" KPI opens /app/herd?status=danger with the chip pressed",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "status action opens the map filtered to animals outside the zone",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "real OpenFreeMap vector tile features rendered under the mini-map",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "M10: sampled actual tile pixels under the line",
+    "ok": true,
+    "extra": "pixels=2577"
+  },
+  {
+    "name": "M10: line contrast meets threshold with the required outline",
+    "ok": true,
+    "extra": "4.76:1 on #DBDBDA; 6.60:1 against 1px white outline",
+    "measured": {
+      "pair": "M10",
+      "line": "#0D6B3A",
+      "worstTile": "#DBDBDA",
+      "worst": 4.764425076317879,
+      "vsWhite": 6.601098284982602,
+      "outline": 1,
+      "samples": 2577
+    }
+  },
+  {
+    "name": "M11: sampled actual tile pixels under the line",
+    "ok": true,
+    "extra": "pixels=2577"
+  },
+  {
+    "name": "M11: line contrast meets threshold with the required outline",
+    "ok": true,
+    "extra": "3.06:1 on #DBDBDA; 4.24:1 against 1px white outline",
+    "measured": {
+      "pair": "M11",
+      "line": "#B26A00",
+      "worstTile": "#DBDBDA",
+      "worst": 3.059174138149233,
+      "vsWhite": 4.238477640707621,
+      "outline": 1,
+      "samples": 2577
+    }
+  },
+  {
+    "name": "M12: sampled actual tile pixels under the line",
+    "ok": true,
+    "extra": "pixels=2577"
+  },
+  {
+    "name": "M12: line contrast meets threshold with the required outline",
+    "ok": true,
+    "extra": "7.46:1 on #DBDBDA; 10.34:1 against 1px white outline",
+    "measured": {
+      "pair": "M12",
+      "line": "#0D4A2B",
+      "worstTile": "#DBDBDA",
+      "worst": 7.460964306078432,
+      "vsWhite": 10.337146223576124,
+      "outline": 1,
+      "samples": 2577
+    }
+  }
+]

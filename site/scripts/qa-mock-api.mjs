@@ -2,18 +2,20 @@
 // Behaviour switches live on window.__mock: { role, loginError, network, empty, fail, secret }.
 export function mockSource() {
   return `(() => {
-  const M = window.__mock = { role: 'OWNER', loginError: null, network: false, empty: false, fail: null, online: false, calls: [], mode: 'REAL', speed: 1, herd: 8, demo: [] };
+  const M = window.__mock = { role: 'OWNER', loginError: null, network: false, empty: false, fail: null, online: false, calls: [], mode: 'REAL', speed: 1, herd: 8, demo: [], emptyStep: 0, withWarning: false, bulk: 0, delay: 0, streams: [], ovCalls: [] };
   const now = Date.now();
   const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
   const farm = () => ({ id: 'farm1', name: 'Ферма Демо', timezone: 'Asia/Aqtau', workerCanEditBoundaries: false, myRole: M.role, dataMode: M.mode });
-  const animals = () => M.empty ? [] : [...M.demo,
+  const stepEmpty = () => M.emptyStep || (M.empty ? 1 : 0);
+  const bulk = () => Array.from({ length: M.bulk }, (_, i) => ({ id: 'b' + i, farmId: 'farm1', name: 'Бык ' + i, tag: 'B' + String(i).padStart(3, '0'), species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-B' + i, lat: 43.6485 + (i % 10) * 0.0005, lng: 51.1475 + Math.floor(i / 10) * 0.0005, accuracyM: 5, lastSeenAt: iso(1), status: 'ok' }));
+  const animals = () => stepEmpty() ? [] : [...M.demo, ...bulk(), ...(M.withWarning ? [{ id: 'a5', farmId: 'farm1', name: 'Корова #0555', tag: '0555', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-05', lat: 43.6495, lng: 51.1505, accuracyM: 30, lastSeenAt: iso(4), status: 'warning' }] : []),
     { id: 'a1', farmId: 'farm1', name: 'Корова #0142', tag: '0142', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-01', lat: 43.6502, lng: 51.1498, accuracyM: 6, lastSeenAt: iso(3), status: 'danger' },
     { id: 'a2', farmId: 'farm1', name: 'Корова #0087', tag: '0087', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-02', lat: 43.6510, lng: 51.1520, accuracyM: 5, lastSeenAt: iso(2), status: 'ok' },
     { id: 'a3', farmId: 'farm1', name: 'Лошадь Гнедко', tag: '0231', species: 'HORSE', penId: null, collarId: null, lat: null, lng: null, accuracyM: null, lastSeenAt: null, status: 'offline' },
     { id: 'a4', farmId: 'farm1', name: 'Овца #0310', tag: '0310', species: 'SHEEP', penId: 'p1', collarId: 'COLLAR-03', lat: 43.6490, lng: 51.1535, accuracyM: 9, lastSeenAt: iso(40), status: 'offline' },
   ];
-  const pens = () => M.empty ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
-  const devices = () => M.empty ? [] : [
+  const pens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
+  const devices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
     { deviceId: 'COLLAR-01', status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: null, lastSeenAt: iso(3) },
     { deviceId: 'COLLAR-02', status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
     { deviceId: 'COLLAR-03', status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
@@ -27,6 +29,9 @@ export function mockSource() {
   const zoneOf = (lat, lng) => (lng >= 51.147 && lng <= 51.156 && lat >= 43.648 && lat <= 43.653) ? 'GREEN' : 'RED';
   const addDemo = (name, withPos) => { const n = M.demo.length + 1; const a = { id: 'd' + n, farmId: 'farm1', name: name || ('Демо ' + n), tag: 'D-00' + n, species: 'CATTLE', penId: 'p1', collarId: 'QAM-DEMO-000' + n, lat: 43.6505, lng: 51.1515, accuracyM: 5, lastSeenAt: new Date().toISOString(), status: 'ok', isDemo: true }; if (withPos === false) { a.lat = null; a.lng = null; a.lastSeenAt = null; } M.demo.push(a); return a; };
   M.addDemo = addDemo;
+  M.getAnimals = animals;
+  M.emit = (o) => { const enc = new TextEncoder(); M.streams.forEach((c) => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(o) + '\\n\\n')); } catch {} }); };
+  setInterval(() => M.emit({ type: 'keepalive', serverTime: new Date().toISOString() }), 15000);
   const me = () => ({ user: { id: 'u1', email: 'qa@example.test', fullName: 'QA Тест' }, memberships: [{ farmId: 'farm1', farmName: 'Ферма Демо', role: M.role }] });
   let polls = 0;
   const json = (status, body, headers = {}) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
@@ -38,7 +43,8 @@ export function mockSource() {
     M.calls.push(method + ' ' + path + url.search);
     if (M.network) throw new TypeError('Failed to fetch');
     if (M.fail && path.startsWith(M.fail)) return json(500, { statusCode: 500, code: 'SERVER', message: 'boom' });
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, path === '/analytics/overview' && M.delay ? M.delay : 120));
+    if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (path === '/auth/login') {
       if (M.loginError === 429) return json(429, { statusCode: 429, code: 'RATE_LIMITED', message: 'rate' });
       if (M.loginError === 401) return json(401, { statusCode: 401, code: 'UNAUTHENTICATED', message: 'bad' });
@@ -50,7 +56,10 @@ export function mockSource() {
     if (!auth) return json(401, { statusCode: 401, code: 'UNAUTHENTICATED', message: 'no token' });
     if (path === '/auth/me') return json(200, me());
     if (path === '/farms' && method === 'GET') return json(200, [farm()]);
-    if (path === '/animals' && method === 'GET') return json(200, animals());
+    if (path === '/animals' && method === 'GET') {
+      const status = url.searchParams.get('status');
+      return json(200, animals().filter((a) => !status || a.status === status));
+    }
     if (/^\\/animals\\/a\\d$/.test(path)) return json(200, animals().find((a) => a.id === path.split('/')[2]));
     if (/^\\/animals\\/a\\d\\/events$/.test(path)) return json(200, { alerts: alerts(), signals: { day: '2026-11-09', sound: { used: 2, limit: 5 }, vibration: { used: 1, limit: null }, impulse: { used: 0, limit: null, available: false } } });
     if (path === '/farms/farm1/simulation' && method === 'GET') return json(200, simDto());
@@ -66,6 +75,26 @@ export function mockSource() {
       if (path.endsWith('/simulate/animals')) return json(201, addDemo(b.name));
       if (path.endsWith('/simulate/telemetry')) { const a = M.demo.find((x) => x.id === b.animalId); a.lat = b.lat; a.lng = b.lng; const z = zoneOf(b.lat, b.lng); a.status = z === 'GREEN' ? 'ok' : 'danger'; return json(200, { zone: z === 'GREEN' ? 'GREEN' : 'RED', inFence: z === 'GREEN', distanceToBorderMeters: 3.2, sound: z !== 'GREEN', vibrate: z !== 'GREEN', toneFrequencyHz: 2000, suppressedBy: null }); }
       if (path.endsWith('/simulate/events')) { const a = M.demo.find((x) => x.id === b.animalId); if (b.event === 'BREACH') { a.lat = 43.6535; a.status = 'danger'; return json(200, { zone: 'RED', inFence: false, distanceToBorderMeters: 30, sound: true, vibrate: true, toneFrequencyHz: 2000, suppressedBy: null }); } return json(200, { ok: true }); }
+    }
+    if (path === '/analytics/overview') {
+      M.ovCalls.push(Date.now());
+      const a = animals(); const out = a.filter((x) => x.status === 'danger').length;
+      return json(200, { stats: { totalAnimals: a.length, insideGeofence: a.length - out, outsideGeofence: out, totalDevices: devices().length, onlineDevices: devices().filter((d) => d.status === 'ONLINE').length, offlineDevices: devices().filter((d) => d.status !== 'ONLINE').length, activeAlertsCount: alerts().length }, speciesBreakdown: {}, recentAlerts: alerts().slice(0, 5), liveAnimals: a });
+    }
+    if (path === '/device/stream') {
+      const enc = new TextEncoder();
+      const signal = init?.signal;
+      let c;
+      const cleanup = () => {
+        M.streams = M.streams.filter((x) => x !== c);
+        signal?.removeEventListener('abort', abort);
+      };
+      const abort = () => { cleanup(); c.error(new DOMException('Aborted', 'AbortError')); };
+      const body = new ReadableStream({
+        start(ctrl) { c = ctrl; M.streams.push(ctrl); signal?.addEventListener('abort', abort, { once: true }); ctrl.enqueue(enc.encode(': hello\\n\\n')); },
+        cancel: cleanup,
+      });
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     }
     if (path === '/geofences') return json(200, pens());
     if (path === '/devices' && method === 'GET') return json(200, devices());
