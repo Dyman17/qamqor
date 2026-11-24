@@ -175,9 +175,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (!a || (a.lastSeenAt && Date.parse(msg.lastSeenAt) <= Date.parse(a.lastSeenAt))) return false;
     if (msg.latitude != null && msg.longitude != null) { a.lat = msg.latitude; a.lng = msg.longitude; }
     a.lastSeenAt = msg.lastSeenAt;
-    // The stream carries fence state and a heartbeat. The snapshot also includes active warnings.
+    // The stream carries fence state and a heartbeat, but not active warnings (GPS lost, signal limit).
+    // So it may only make a status worse; any improvement waits for the next snapshot (at most REFRESH_MS),
+    // otherwise an animal with an active warning would briefly show as "ok".
     if (msg.inFence === false) a.status = 'danger';
-    else if (a.status === 'offline' || (msg.inFence === true && a.status === 'danger')) a.status = 'ok';
     return true;
   }
 
