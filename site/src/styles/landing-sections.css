@@ -22,7 +22,7 @@ html[data-motion="on"] .stage-bg .photo { transform: translate3d(0, calc(var(--s
 .stats { display: grid; gap: var(--space-8); }
 .stat { display: grid; gap: var(--space-2); align-content: start; min-width: 0; container-type: inline-size; }
 .stat-n { font-size: clamp(32px, 20cqi, 80px); line-height: 1; letter-spacing: -.04em; font-weight: 700; color: var(--snow); max-width: 100%; overflow-wrap: anywhere; }
-.stat-t { color: var(--mist-2); font-size: var(--fs-body); line-height: var(--lh-body); max-width: 34ch; overflow-wrap: anywhere; }
+.stat-t { color: var(--mist-2); font-size: var(--fs-body); line-height: var(--lh-body); max-width: 34ch; }
 .stat-s { overflow-wrap: anywhere; }
 .stat-s { color: var(--mist-2); }
 .stat-s a { color: var(--snow); text-underline-offset: 3px; }
@@ -42,13 +42,13 @@ html[data-motion="on"] .stage-bg .photo { transform: translate3d(0, calc(var(--s
 /* ---- Animals ---- */
 .animals { display: grid; gap: var(--space-8); }
 .animal { display: grid; gap: var(--space-4); align-content: start; }
-.animal .photo { aspect-ratio: 16 / 9; border-radius: var(--r-block); overflow: hidden; background: var(--night-2); }
+.animal .photo { aspect-ratio: 3 / 2; border-radius: var(--r-block); overflow: hidden; background: var(--night-2); }
 .animal figcaption { display: grid; gap: var(--space-1); }
 .animal .body-text { color: var(--mist-2); }
 @media (min-width: 900px) {
   .animals { grid-template-columns: 1fr 1fr; }
   .animal-main { grid-column: 1 / -1; }
-  .animal-main .photo { aspect-ratio: 21 / 9; }
+  .animal-main .photo { aspect-ratio: 2 / 1; }
 }
 
 /* ---- Safety ---- */
@@ -82,7 +82,7 @@ html[data-motion="on"] .stage-bg .photo { transform: translate3d(0, calc(var(--s
   .cmp th, .cmp td { border: 0; padding: 4px 0; }
   .cmp-us { padding-inline: 16px; border-radius: var(--r-card); }
   .cmp-us th, .cmp-us td { padding-left: 0; }
-  .cmp-label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+  .cmp-label { display: block; font-size: var(--fs-caption); font-weight: 600; color: var(--ink-3); }
 }
 
 /* ---- Roadmap, model ---- */
@@ -104,9 +104,7 @@ html[data-motion="on"] .stage-bg .photo { transform: translate3d(0, calc(var(--s
 .faq-a .body-text { color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .faq-btn svg { transition: none; } }
 
-/* ---- Hero slogan is longer than the old title ---- */
-.hero-title { font-size: min(clamp(36px, 4.4vw + 14px, 88px), 9.5svh); line-height: .98; letter-spacing: -.04em; max-width: 18ch; margin-inline: auto; }
-@media (max-width: 767px) { .scene-1 .hero-title { font-size: clamp(32px, 7vw + 10px, 46px); margin-inline: 0; } }
+.hero-title { max-width: 22ch; margin-inline: auto; }
 .landing[data-layout="static"] .scene-1 { background: transparent; }
-.landing[data-layout="static"] .scene-1 .hero-title { font-size: clamp(36px, 4.4vw + 14px, 88px); line-height: 1; margin-inline: 0; }
-.landing[data-layout="static"] .stage-bg { bottom: auto; height: max(100svh, 760px); }
+.landing[data-layout="static"] .scene-1 .hero-title { margin-inline: 0; }
+.landing[data-layout="static"] .stage-bg { inset: 0 0 auto; height: 100%; max-height: 720px; }

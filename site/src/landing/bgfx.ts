@@ -3,13 +3,14 @@
 // Runtime side: initBgFx() pauses off-screen layers, drives the dust canvases, draws the fence on scroll, adds the cursor glow and grain.
 // Everything is decorative (aria-hidden). Without motion the layers stay as static art; photos stay.
 import { html, raw, type Safe } from '../dom';
-import { isMotionOn, onMotionChange, saveDataOn } from '../motion';
+import { isMotionOn, lowMemory, onMotionChange, saveDataOn, systemReduces } from '../motion';
+import { duskPicture, illustrationCredit } from './illustrations';
 import { clamp } from './storyboard';
 import type { Fx } from './fx';
 
 export interface BgOpts {
-  /** photo base name in /img (no people, no captions) */
-  photo?: string;
+  /** Show the dusk illustration under a contrast scrim. */
+  photo?: boolean;
   flip?: boolean;
   pos?: string;
   /** scrim strength 0..1 that keeps text >= 4.5:1 on this photo */
@@ -82,15 +83,12 @@ const PINGS: [number, number, number][] = [[430, 340, 0], [610, 460, 1.4], [800,
 
 export function bgfx(o: BgOpts): Safe {
   const tone = o.tone ?? 'night';
-  const topo = o.topo ? contours(o.topo) : null;
-  return html`<div class="bgfx bgfx-${tone}" aria-hidden="true" data-bgfx style="${o.scrim != null ? `--sa:${o.scrim}` : ''}">
-    ${o.photo ? html`<div class="photo-bg" data-parallax>
-      <picture class="photo${o.flip ? ' flip' : ''}">
-        <source media="(max-width: 767px)" srcset="/img/${o.photo}-800.webp">
-        <img src="/img/${o.photo}-1400.webp" width="1400" height="764" alt="" loading="lazy" decoding="async" fetchpriority="low" style="${o.pos ? `object-position:${o.pos}` : ''}">
-      </picture></div><div class="bg-tint"></div>` : ''}
+  return html`<div class="bgfx bgfx-${tone}" ${raw(o.photo ? '' : 'aria-hidden="true"')} data-bgfx style="${o.scrim != null ? `--sa:${o.scrim}` : ''}">
+    ${o.photo ? html`<figure class="photo-bg${o.flip ? ' flip' : ''}" data-parallax style="${o.pos ? `--photo-position:${o.pos}` : ''}">
+      ${duskPicture()}<figcaption>${illustrationCredit()}</figcaption>
+    </figure><div class="bg-tint"></div>` : ''}
     ${o.aurora ? html`<div class="bg-aurora"><i></i><i></i><i></i></div>` : ''}
-    ${topo ? html`<svg class="bg-topo" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" focusable="false"><path class="t-minor" d="${topo.minor}"/><path class="t-major" d="${topo.major}"/></svg>` : ''}
+    ${o.topo ? html`<svg class="bg-topo" data-topo="${o.topo}" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><path class="t-minor"/><path class="t-major"/></svg>` : ''}
     ${o.radar ? html`<div class="bg-radar" style="--rx:${o.radar.x};--ry:${o.radar.y}">
       ${[0.3, 0.5, 0.7, 0.9].map((s, i) => html`<b style="--s:${s};--i:${i}"></b>`)}${o.radar.sweep ? html`<span class="sweep"></span>` : ''}</div>` : ''}
     ${o.fence ? html`<svg class="bg-fence" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" focusable="false">
@@ -110,18 +108,41 @@ interface P { x: number; y: number; r: number; a: number; ph: number; vy: number
 interface Dust { c: HTMLCanvasElement; g: CanvasRenderingContext2D; w: number; h: number; beam: boolean; ps: P[]; live: boolean; host: HTMLElement }
 
 export function initBgFx(root: HTMLElement, fx: Fx): () => void {
+  if (!fx.pointer.fine) {
+    root.dataset.effects = 'off';
+    return () => {};
+  }
   const cleanups: (() => void)[] = [];
   const docEl = document.documentElement;
   const layers = Array.from(root.querySelectorAll<HTMLElement>('[data-bgfx]'));
-  const mint = getComputedStyle(root).getPropertyValue('--mint').trim() || '#7FD6A0';
+  const mint = getComputedStyle(root).getPropertyValue('--mint').trim();
+  const rich = () => isMotionOn() && !systemReduces() && !saveDataOn() && !lowMemory();
+  const setEffects = () => {
+    root.dataset.effects = rich() ? 'on' : 'off';
+    if (rich()) layers.filter((layer) => layer.classList.contains('live')).forEach(drawTopo);
+  };
+  function drawTopo(layer: HTMLElement): void {
+    const svg = layer.querySelector<SVGElement>('[data-topo]');
+    if (!svg?.dataset.topo) return;
+    const { minor, major } = contours(Number(svg.dataset.topo));
+    svg.querySelector('.t-minor')?.setAttribute('d', minor);
+    svg.querySelector('.t-major')?.setAttribute('d', major);
+    delete svg.dataset.topo;
+  }
+  cleanups.push(onMotionChange(setEffects));
+  setEffects();
 
   // pause everything that is off screen or in a hidden tab
   const io = new IntersectionObserver((es) => {
     for (const e of es) {
       const el = e.target as HTMLElement;
       el.classList.toggle('live', e.isIntersecting);
+      if (e.isIntersecting && rich()) drawTopo(el);
       const d = dusts.find((x) => x.host === el);
-      if (d) d.live = e.isIntersecting;
+      if (d) {
+        d.live = e.isIntersecting;
+        if (d.live && rich()) size(d);
+      }
     }
     fx.wake();
   }, { rootMargin: '120px 0px' });
@@ -186,13 +207,18 @@ export function initBgFx(root: HTMLElement, fx: Fx): () => void {
     }
     g.globalAlpha = 1;
   }
-  dusts.forEach(size);
-  const ro = new ResizeObserver(() => dusts.forEach(size));
+  const ro = new ResizeObserver((entries) => {
+    if (!rich()) return;
+    for (const entry of entries) {
+      const d = dusts.find(({ host }) => host === entry.target);
+      if (d?.live && (d.w !== entry.contentRect.width || d.h !== entry.contentRect.height)) size(d);
+    }
+  });
   dusts.forEach((d) => ro.observe(d.host));
   cleanups.push(() => ro.disconnect());
   let last = 0;
   fx.tick((now) => {
-    if (!isMotionOn() || saveDataOn()) return false;
+    if (!rich()) return false;
     const on = dusts.filter((d) => d.live);
     if (!on.length) { last = 0; return false; }
     if (now - last < 33) return true;
@@ -200,7 +226,10 @@ export function initBgFx(root: HTMLElement, fx: Fx): () => void {
     on.forEach((d) => paint(d, now, dt));
     return true;
   });
-  cleanups.push(onMotionChange(() => { dusts.forEach((d) => paint(d, 0, 0)); fx.wake(); }));
+  cleanups.push(onMotionChange(() => {
+    if (rich()) dusts.filter(({ live }) => live).forEach(size);
+    fx.wake();
+  }));
 
   // ---- virtual fence draws itself while the section scrolls into view ----
   const fences = Array.from(root.querySelectorAll<SVGSVGElement>('.bg-fence'));
@@ -229,7 +258,7 @@ export function initBgFx(root: HTMLElement, fx: Fx): () => void {
   cleanups.push(() => { cur.remove(); grain.remove(); });
   let cx = -1e4, cy = -1e4, ca = 0;
   fx.tick(() => {
-    const ok = fx.pointer.fine && isMotionOn() && !saveDataOn();
+    const ok = rich();
     const target = ok && fx.pointer.active ? 1 : 0;
     if (ca === 0 && target === 0) return false;
     if (ca === 0) { cx = fx.pointer.x; cy = fx.pointer.y; }

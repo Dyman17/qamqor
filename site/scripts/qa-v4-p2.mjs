@@ -144,6 +144,61 @@ try {
     p.close();
   });
 
+  for (const [lang, note, offlinePosition] of [
+    ['ru', 'Показаны последние 500 точек', 'Последнее известное положение · нет связи'],
+    ['en', 'Showing the latest 500 points', 'Last known position · no connection'],
+    ['kk', 'Соңғы 500 нүкте көрсетілді', 'Соңғы белгілі орны · байланыс жоқ'],
+  ]) await group('Track limit ' + lang, async () => {
+    const p = await open('/app/herd/a1', { w: 320, lang, setup: '__mock.trackCount = 501;' });
+    for (const days of [1, 7]) {
+      if (days === 7) await field(p, '#track-period', '7');
+      await until(p, displayed('#animal-track li'));
+      const query = new URLSearchParams((await request(p, 'GET', animal + '/track')).at(-1).query);
+      const range = Date.now() - Date.parse(query.get('from'));
+      check(lang + ' · track limit for ' + days + ' day(s)', query.get('limit') === '500' && close(range, days * 86400000, 15000));
+      check(lang + ' · visible note at the cap for ' + days + ' day(s)', await p.eval(displayed('#animal-track p') + ' && ' + qs('#animal-track p') + '.innerText.includes(' + str(note) + ') && document.querySelectorAll("#animal-track li").length === 500 && ' + within));
+    }
+    await p.eval('__mock.trackCount = 499');
+    await field(p, '#track-period', '1');
+    await until(p, displayed('#animal-track li'));
+    check(lang + ' · track below the cap has no note', await p.eval('document.querySelectorAll("#animal-track li").length === 499 && !' + displayed('#animal-track p')));
+    await go(p, '/app/herd/a4');
+    await until(p, displayed('#badge-wrap .pill-off'));
+    check(lang + ' · offline shows a last known point without a safe zone badge', await p.eval(qs('#pos-val') + '.textContent.includes("43.64900") && ' + qs('#pos-source') + '.textContent.includes(' + str(offlinePosition) + ') && !' + displayed('#zone-wrap .badge-online') + ' && ' + within));
+  });
+
+  await group('Profile zone status', async () => {
+    const p = await open('/app/herd/a5');
+    await until(p, qs('#badge-wrap') + '?.textContent.includes("Нужно внимание")');
+    check('Warning does not confirm the animal is inside', !await p.eval(displayed('#zone-wrap .badge-online')));
+    await go(p, '/app/herd/a2');
+    await until(p, qs('#badge-wrap') + '?.textContent.includes("Нормально")');
+    check('OK with coordinates and a pen confirms the animal is inside', await p.eval(displayed('#zone-wrap .badge-online')));
+  });
+
+  await group('Profile live fence status', async () => {
+    const p = await open('/app/herd/a1', { setup: '__mock.profileStatus = "ok";' });
+    await until(p, '__mock.streams.length === 1');
+    const emitFence = (inFence, extra = {}) => p.eval('__mock.emit(' + str({ type: 'telemetry', inFence, zone: inFence ? 'GREEN' : 'RED', ...extra }) + ')');
+    await emitFence(false);
+    await until(p, qs('#badge-wrap') + '?.textContent.includes("Вне зоны")');
+    check('SSE breach worsens status immediately', await p.eval(displayed('#zone-wrap .badge-danger')));
+    await p.eval('__mock.profileDelay = 1000; __mock.profileStatus = "warning"');
+    const previous = (await request(p, 'GET', animal)).length;
+    await emitFence(true, { heartRate: 101, latitude: 43.65123, longitude: 51.151, serverTime: new Date().toISOString() });
+    await until(p, '__mock.requests.filter(r => r.method === "GET" && r.path === "/animals/a1").length > ' + previous, 2000);
+    check('SSE return triggers an early profile refresh and keeps danger while waiting', await p.eval(qs('#badge-wrap') + '.textContent.includes("Вне зоны") && !' + displayed('#zone-wrap .badge-online')));
+    await emitFence(true);
+    await until(p, qs('#badge-wrap') + '?.textContent.includes("Нужно внимание")');
+    check('Profile refresh uses server warning and coalesces repeated inside telemetry', (await request(p, 'GET', animal)).length === previous + 1 && !await p.eval(displayed('#zone-wrap .badge-online')));
+    check('Early profile refresh preserves live pulse and position', await p.eval(qs('#pulse-val') + '.textContent.includes("101") && ' + qs('#pos-val') + '.textContent.includes("43.65123")'));
+    await p.eval('__mock.profileDelay = 0; __mock.profileStatus = "ok"');
+    await until(p, qs('#badge-wrap') + '?.textContent.includes("Нормально")');
+    check('Scheduled poll still syncs the full profile', await p.eval(
+      displayed('#zone-wrap .badge-online') + ' && ' + qs('#pos-val') + '.textContent.includes("43.65020") && !' + qs('#pulse-val') + '.textContent.includes("101")',
+    ));
+  });
+
   for (const mode of ['REAL', 'MANUAL']) for (const w of [320, 768, 1280]) {
     const tag = mode + '/' + w;
     await group('Profile ' + tag, async () => {
@@ -217,17 +272,26 @@ try {
   await group('Fence editor', async () => {
     const p = await open('/app/fence', { w: 1440, lang: 'kk' });
     const edit = '[data-fence-write="edit"]';
+    const noUnloadGuard = async () => (await p.send('Runtime.evaluate', {
+      expression: '(getEventListeners(window).beforeunload ?? []).length === 0 && window.onbeforeunload === null',
+      includeCommandLineAPI: true,
+      returnByValue: true,
+    })).result.value;
+    const blocksUnload = () => p.eval('!window.dispatchEvent(new Event("beforeunload", {cancelable: true}))');
     await until(p, displayed(fenceReady));
+    check('Fence has no beforeunload listener before editing', await noUnloadGuard());
     check('Fence default, navigation, map and animal count', await p.eval(displayed('[data-zone="p1"]') + ' && !!document.querySelector(".side [data-nav=fence][aria-current=page]") && document.querySelector(".fence-zone").textContent.includes("3")'));
     await click(p, '[data-zone="p1"]');
     check('Fence list selects a zone', await p.eval(displayed('[data-zone="p1"][aria-pressed="true"]')));
     await click(p, edit);
     await until(p, displayed(corner));
+    check('Clean fence draft has no beforeunload listener', await noUnloadGuard());
     await wait(750);
     const before = await center(p, corner);
     await drag(p, before, 26, -20);
     const moved = await center(p, corner);
     check('Fence vertex mouse drag moves handle', Math.hypot(moved[0] - before[0], moved[1] - before[1]) > 15);
+    check('Dirty fence draft prevents beforeunload', await blocksUnload());
     await shot(p, 'fence-1440-kk-edit');
     await click(p, '#fence-save');
     check('Save modal role and initial focus', await p.eval(displayed(dialog) + ' && document.activeElement.matches("[data-act=cancel]")'));
@@ -239,6 +303,7 @@ try {
     check('Save modal Esc returns focus and skips PATCH', await p.eval('document.activeElement.id === "fence-save"') && (await request(p, 'PATCH', pen)).length === 0);
     await click(p, '#fence-save'); await click(p, confirm);
     await until(p, 'document.querySelector("#fence-edit").hidden');
+    check('Fence save removes the beforeunload listener', await noUnloadGuard());
     const dragBody = (await request(p, 'PATCH', pen)).at(-1).body;
     const first = dragBody.polygon.coordinates[0][0];
     check('PATCH mouse body contains only closed Polygon, first vertex moved east/north', Object.keys(dragBody).join() === 'polygon' && dragBody.polygon.type === 'Polygon' && str(first) === str(dragBody.polygon.coordinates[0].at(-1)) && first[0] > 51.147 && first[1] > 43.648, str(dragBody));
@@ -268,6 +333,7 @@ try {
     await until(p, displayed('#fence-save-error'));
     const rejected = (await request(p, 'PATCH', pen)).at(-1).body;
     check('Invalid polygon shows API error and retains all draft handles', await p.eval('document.querySelector("#fence-save-error").innerText.includes("intersects itself") && document.querySelectorAll(".fence-vertex").length === 3 && ' + displayed(fencePanel)));
+    check('Fence save failure retains beforeunload protection', await blocksUnload());
     await p.eval('__mock.invalidPolygon = false');
     await click(p, '#fence-save'); await click(p, confirm);
     await until(p, 'document.querySelector("#fence-edit").hidden');
@@ -280,6 +346,17 @@ try {
     check('Cancelling discard restores handle focus', await p.eval('document.activeElement.matches(".fence-vertex")'));
     await click(p, '#fence-discard'); await click(p, confirm);
     check('Confirm discard returns focus to Edit and sends no PATCH', await p.eval('document.activeElement.matches("[data-fence-write=edit]") && !' + displayed(fencePanel)) && (await request(p, 'PATCH', pen)).length === 2);
+    check('Fence discard removes the beforeunload listener', await noUnloadGuard());
+    await click(p, edit);
+    await key(p, 'ArrowRight');
+    await click(p, '.side a[href="/app/herd"]');
+    await until(p, displayed(dialog));
+    await key(p, 'Escape');
+    check('Cancelling route leave retains beforeunload protection', await blocksUnload());
+    await click(p, '.side a[href="/app/herd"]'); await click(p, confirm);
+    await until(p, displayed('#results'));
+    check('Confirmed route leave removes the beforeunload listener', await noUnloadGuard());
+    await go(p, '/app/fence');
     await click(p, '[data-fence-write="rename"]');
     await field(p, '#fence-name', 'QA pasture');
     await click(p, submit);
@@ -348,6 +425,7 @@ try {
     await drag(p, await center(p, '.amark.sel.draggable'), 80, -30);
     await until(p, '(__mock.requests ?? []).filter((r) => r.path.endsWith("/manual-position")).length === 2');
     const dropped = (await request(p, 'PUT', collar + '/manual-position')).at(-1).body;
+    await until(p, '__mock.getAnimals().find((a) => a.id === "a1")?.lng === ' + str(dropped.longitude));
     await p.goto(base + '/app/herd/a1', 40);
     await until(p, displayed('#animal-drag-link'));
     check('K2 ' + mode + ' manual GPS drag survives reload', dropped.longitude !== placed.longitude && await p.eval(qs('#pos-val') + '.textContent.includes(' + str(dropped.latitude.toFixed(5)) + ') && ' + displayed('#mode-ttl-wrap .mode-ttl-badge')));

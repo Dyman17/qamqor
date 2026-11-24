@@ -1,0 +1,109 @@
+{
+  "p1a": {
+    "first": {
+      "checks": 169,
+      "passed": 153,
+      "failures": [
+        "sheet: focus moved to the title, aria-expanded=true",
+        "sheet: rest of the page is inert and scroll is locked",
+        "sheet: Tab x14 stays inside (cycles)",
+        "sheet: Shift+Tab stays inside",
+        "sheet: Shift+Tab from the title wraps to the last control",
+        "sheet: Tab from the last control wraps to the first",
+        "close 1 Esc: hidden, focus back on the \"More\" button, inert lifted",
+        "close 2 scrim: hidden, focus on \"More\"",
+        "close 3 button: hidden, focus on \"More\"",
+        "close 4 swipe down (>80 px): hidden, focus on \"More\"",
+        "short swipe (30 px, slow) keeps the sheet open and snaps back",
+        "link in the sheet: navigates to /app/collars and closes",
+        "\"More\" slot has aria-current=\"true\" while a page from the sheet is open",
+        "language switch in the sheet re-renders the shell in kk",
+        "320 kk sheet: every control is >= 44 px high",
+        "sidebar focus: ring is white solid (2.5 px, Chrome snaps to 2 px at 1x), focus-visible, element inside the sidebar"
+      ]
+    },
+    "retry": {
+      "checks": 169,
+      "passed": 167,
+      "failures": [
+        "320 kk sheet: every control is >= 44 px high",
+        "sidebar focus: ring is white solid (2.5 px, Chrome snaps to 2 px at 1x), focus-visible, element inside the sidebar"
+      ]
+    },
+    "repeat": {
+      "checks": 169,
+      "passed": 168,
+      "failures": [
+        "motion allowed: data-motion=on and pulses exist (sanity)"
+      ]
+    },
+    "baseline": {
+      "checks": 169,
+      "passed": 167,
+      "failures": [
+        "language switch in the sheet re-renders the shell in kk",
+        "motion allowed: data-motion=on and pulses exist (sanity)"
+      ]
+    },
+    "reworkChrome": {
+      "checks": 169,
+      "passed": 162,
+      "failures": [
+        "close 4 swipe down (>80 px): hidden, focus on \"More\"",
+        "short swipe (30 px, slow) keeps the sheet open and snaps back",
+        "link in the sheet: navigates to /app/collars and closes",
+        "\"More\" slot has aria-current=\"true\" while a page from the sheet is open",
+        "language switch in the sheet re-renders the shell in kk",
+        "320 kk sheet: every control is >= 44 px high",
+        "motion allowed: data-motion=on and pulses exist (sanity)"
+      ]
+    },
+    "reworkEdge": {
+      "checks": 169,
+      "passed": 169,
+      "failures": []
+    }
+  },
+  "p1b": {
+    "first": {
+      "checks": 157,
+      "passed": 152,
+      "failures": [
+        "mini map: canvas, a marker with glyph and accessible name for each positioned animal (4 of 5 have GPS), zone name chip",
+        "empty step 1 opens the real draw toolbar",
+        "64 animals: map groups markers into clusters, KPI sum == total, table shows only 8 rows",
+        "real OpenFreeMap vector tile features rendered under the mini-map",
+        "QA driver completed"
+      ]
+    },
+    "retry": {
+      "checks": 162,
+      "passed": 162,
+      "failures": []
+    },
+    "baseline": {
+      "checks": 162,
+      "passed": 159,
+      "failures": [
+        "mini map: canvas, a marker with glyph and accessible name for each positioned animal (4 of 5 have GPS), zone name chip",
+        "empty step 1 opens the real draw toolbar",
+        "64 animals: map groups markers into clusters, KPI sum == total, table shows only 8 rows"
+      ]
+    }
+  },
+  "p2": {
+    "first": {
+      "checks": 193,
+      "passed": 192,
+      "failures": [
+        "Fence editor"
+      ]
+    },
+    "retry": {
+      "checks": 221,
+      "passed": 221,
+      "failures": []
+    },
+    "baseline": null
+  }
+}

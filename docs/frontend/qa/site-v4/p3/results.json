@@ -1,0 +1,127 @@
+[
+  {
+    "name": "Landing l.* keys compared with HEAD",
+    "ok": true,
+    "detail": "114 at HEAD, 132 now, 0 missing"
+  },
+  {
+    "name": "320 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "320 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "320 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "375 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "375 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "375 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "768 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "768 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "768 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1024 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1024 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1024 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1280 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1280 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1280 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1440 kk · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1440 ru · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "1440 en · layout, content, links, console",
+    "ok": true
+  },
+  {
+    "name": "Kazakh Inter glyphs at 400, 600, 700",
+    "ok": true
+  },
+  {
+    "name": "375 kk · menu dialog, focus trap, Esc and link",
+    "ok": true
+  },
+  {
+    "name": "768 kk · menu dialog, focus trap, Esc and link",
+    "ok": true
+  },
+  {
+    "name": "Reduced motion · six posters, no stage or GLB",
+    "ok": true
+  },
+  {
+    "name": "Touch phone · six posters, no effects or stage",
+    "ok": true
+  },
+  {
+    "name": "Save-Data · six posters, no effects or stage",
+    "ok": true
+  },
+  {
+    "name": "No WebGL · six posters, no stage or GLB",
+    "ok": true
+  },
+  {
+    "name": "Desktop · 3D after FCP and scroll, keyboard scene jump, context-loss fallback",
+    "ok": true,
+    "detail": "FCP 2176 ms, hero paint 2176 ms, stage 3337 ms, GLB 3384 ms"
+  },
+  {
+    "name": "Tall viewport · 3D waits for LCP gate (quiet)",
+    "ok": true,
+    "detail": "{\"load\":48.400000005960464,\"candidates\":[{\"paint\":1616,\"observed\":1623.4000000059605,\"url\":\"http://127.0.0.1:4183/img/pasture-hero-1000x750.webp\"},{\"paint\":2052,\"observed\":2058.9000000059605,\"url\":\"http://127.0.0.1:4183/img/steppe-dusk-1920x1080.webp\"}],\"finalized\":3402.4000000059605,\"reason\":\"quiet\",\"assets\":[{\"url\":\"/assets/stage-CeqgSSV0.js\",\"start\":3569.7000000029802},{\"url\":\"/models/qamqor.glb\",\"start\":3597.9000000059605}]}"
+  },
+  {
+    "name": "Tall viewport · 3D waits for LCP gate (input)",
+    "ok": true,
+    "detail": "{\"load\":110.29999999701977,\"input\":2624.5,\"candidates\":[{\"paint\":2316,\"observed\":2498.5999999940395,\"url\":\"http://127.0.0.1:4183/img/pasture-hero-1000x750.webp\"}],\"finalized\":2624.7000000029802,\"reason\":\"input\",\"assets\":[{\"url\":\"/assets/stage-CeqgSSV0.js\",\"start\":3908.2999999970198},{\"url\":\"/models/qamqor.glb\",\"start\":3955.4000000059605}]}"
+  },
+  {
+    "name": "Tall viewport · 3D waits for LCP gate (unsupported)",
+    "ok": true,
+    "detail": "{\"load\":50.5,\"candidates\":[],\"finalized\":348.20000000298023,\"reason\":\"unsupported\",\"assets\":[{\"url\":\"/assets/stage-CeqgSSV0.js\",\"start\":3220.2000000029802},{\"url\":\"/models/qamqor.glb\",\"start\":3272.1000000089407}]}"
+  }
+]

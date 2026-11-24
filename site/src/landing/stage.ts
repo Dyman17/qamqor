@@ -24,7 +24,6 @@ export interface StageOptions {
   pointer: { nx: number; ny: number; active: boolean; fine: boolean };
   onFirstFrame(): void;
   onLost(): void;
-  onRestored(): void;
   onLightStep(step: 1 | 2 | 3): void;
 }
 
@@ -235,7 +234,7 @@ export async function createStage(opts: StageOptions): Promise<StageApi> {
   const gpsY0 = (88 - 45) * 0.01;
   gps.position.set(0.3, gpsY0, 0);
   pivot.add(panel, gps);
-  const strap = await createStrap('/img/strap-texture.webp', renderer.capabilities.getMaxAnisotropy());
+  const strap = createStrap(renderer.capabilities.getMaxAnisotropy());
   pivot.add(strap.group);
   scene.add(pivot);
   let strapW = 1; // 1 = strap in place (counts in the fit), 0 = slid away
@@ -283,9 +282,9 @@ export async function createStage(opts: StageOptions): Promise<StageApi> {
   }));
 
   // ---- state ----
-  let W = 1, H = 1, dpr = Math.min(dpr0, window.innerWidth < 768 ? 1.5 : 2);
+  let W = 1, H = 1, dpr = Math.min(dpr0, window.innerWidth < 1024 ? 1.5 : 2);
   let target = 0, x = 0, v = 0;
-  let active = true, raf = 0, last = 0, disposed = false, lost = false, firstFrame = false;
+  let active = false, raf = 0, last = 0, disposed = false, lost = false, firstFrame = false;
   let introStart = -1;
   let envOn = true;
   const quat = new Quaternion(), eul = new Euler(0, 0, 0, 'YXZ');
@@ -545,26 +544,27 @@ export async function createStage(opts: StageOptions): Promise<StageApi> {
     kick();
   }
 
-  const ro = new ResizeObserver(() => { applySize(); render(); });
+  const ro = new ResizeObserver(applySize);
   ro.observe(canvas.parentElement!);
   applySize();
 
-  const onLost = (e: Event) => { e.preventDefault(); lost = true; opts.onLost(); };
-  const onRestored = () => { lost = false; opts.onRestored(); kick(); };
+  const onLost = (e: Event) => { e.preventDefault(); lost = true; firstFrame = false; opts.onLost(); };
+  const onRestored = () => { lost = false; kick(); };
   const onVis = () => { if (!document.hidden) { last = 0; kick(); } };
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
   document.addEventListener('visibilitychange', onVis);
 
-  // first frame with the intro (the caller turns reduced motion off by not loading this chunk at all)
-  introStart = performance.now();
-  x = target;
-  render();
-  kick();
-
   return {
     setProgress(P: number) { target = Math.min(1, Math.max(0, P)); kick(); },
-    setActive(on: boolean) { active = on; if (on) { last = 0; kick(); } },
+    setActive(on: boolean) {
+      if (active === on) return;
+      active = on;
+      if (!on) return;
+      if (!firstFrame && !lost) { x = target; introStart = performance.now(); }
+      last = 0;
+      kick();
+    },
     setAmbient(on: boolean) { ambientSt.on = on; if (!on) { ambientSt.tx = ambientSt.ty = 0; } kick(); },
     resize() { applySize(); render(); },
     async snapshotAt(P: number, w: number, h: number) {

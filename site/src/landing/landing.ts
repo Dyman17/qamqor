@@ -2,7 +2,7 @@ import '../styles/landing.css';
 import '../styles/landing-sections.css';
 import { $, $$, html, raw, setHtml } from '../dom';
 import { LANGS, applyI18n, bindLangSwitch, getLang, langSwitcherHtml, onLang, t, tk } from '../i18n';
-import { getMotionPref, isMotionOn, lowMemory, onMotionChange, saveDataOn, setMotionPref, setWatchdogLight, watchdogIsLight, type MotionPref } from '../motion';
+import { getMotionPref, isMotionOn, systemReduces, lowMemory, onMotionChange, saveDataOn, setMotionPref, setWatchdogLight, watchdogIsLight, type MotionPref } from '../motion';
 import type { View } from '../router';
 import { openModal } from '../ui/dialog';
 import { CALLOUTS, SCENES, beamAt, clamp, dimProgress, sceneAt, textOpacity } from './storyboard';
@@ -12,26 +12,43 @@ import { APP_LINKS } from './app-links';
 import { icon as phIcon } from '../ui/icons';
 import { initFx, countUp } from './fx';
 import { bgfx, initBgFx } from './bgfx';
+import { CONTACTS, contactLink } from './contacts';
+import { aboutPicture, animalPicture, heroPicture, illustrationCredit, observeStoryboardImages } from './illustrations';
+import { afterLandingLcp } from './lcp';
 import '../styles/landing-fx.css';
 
 const POSTER_W = 1280;
 const POSTER_H = 960;
 
 const NAV = [
+  { href: '#features', key: 'l.nav.features' },
   { href: '#how', key: 'l.nav.how' },
+  { href: '#about', key: 'l.nav.about' },
+  { href: '#faq', key: 'l.nav.faq' },
+  { href: '#contacts', key: 'l.nav.contacts' },
+];
+const SECTIONS = [
+  NAV[0],
+  { href: '#stage', key: 'l.hero.how' },
+  { href: '#problems', key: 'l.prob.title' },
+  NAV[1],
+  { href: '#animals', key: 'l.an.title' },
+  { href: '#safety', key: 'l.safe.title' },
   { href: '#app', key: 'l.nav.app' },
+  { href: '#roles', key: 'l.roles.title' },
+  { href: '#compare', key: 'l.cmp.title' },
   { href: '#specs', key: 'l.nav.specs' },
   { href: '#roadmap', key: 'l.nav.roadmap' },
-  { href: '#faq', key: 'l.nav.faq' },
+  NAV[3], NAV[2], NAV[4],
+  { href: '#get-started', key: 'l.cta.title' },
 ];
 const SIDES = ['center', 'left', 'right', 'left', 'bottom', 'left'];
-/** Responsive WebP photo: 800 w on phones, 1400 w otherwise. Alt text is a locale key. */
-function photo(name: string, altKey: string, cls: string, eager = false) {
-  return html`<picture class="${cls}">
-    <source media="(max-width: 767px)" srcset="/img/${name}-800.webp">
-    <img src="/img/${name}-1400.webp" width="1400" height="764" alt="" data-i18n-alt="${altKey}" decoding="async" ${raw(eager ? 'fetchpriority="high"' : 'loading="lazy"')}>
-  </picture>`;
-}
+const FEATURES = [
+  { id: 'gps', icon: 'map-pin' },
+  { id: 'fence', icon: 'polygon' },
+  { id: 'signal', icon: 'speaker-high' },
+  { id: 'alerts', icon: 'bell-ringing' },
+];
 const SPECS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 /** Landing icons are Phosphor regular too (src/ui/icons.ts): chev = caret-down, arrow = arrow-down. */
@@ -48,19 +65,14 @@ function sceneHtml(i: number) {
   const s = SCENES[i];
   const n = s.id;
   const side = SIDES[i];
-  const staticImg = html`<img class="scene-static-img" src="/posters/scene-${n}.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" data-i18n-alt="l.fig.poster" ${n === 1 ? '' : raw('loading="lazy"')} decoding="async">`;
+  const staticImg = html`<img class="scene-static-img" data-near-src="/posters/scene-${n}.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" data-i18n-alt="l.fig.poster" loading="lazy" decoding="async">`;
   const cap = (key: string) => html`<p class="caption scene-cap" data-i18n="${key}"></p>`;
   let body;
   switch (n) {
     case 1:
       body = html`
-        <span class="chip" data-i18n="l.hero.chip"></span>
-        <h1 class="hero-title" data-i18n="l.hero.title"></h1>
-        <p class="lead" data-i18n="l.hero.lead"></p>
-        <div class="hero-cta">
-          <a class="btn btn-light" href="/register" data-i18n="l.hero.cta"></a>
-          <a class="btn btn-ghost-night" href="#panel" data-scene-link="2" data-i18n="l.hero.how"></a>
-        </div>`;
+        <h2 class="hero-title" data-i18n="l.hero.title"></h2>
+        <p class="lead" data-i18n="l.hero.lead"></p>`;
       break;
     case 2: body = html`<h2 class="scene-title" data-i18n="l.s2.title"></h2><p class="body-text" data-i18n="l.s2.body"></p>${cap('l.s2.cap')}`; break;
     case 3: body = html`<h2 class="scene-title" data-i18n="l.s3.title"></h2><p class="body-text" data-i18n="l.s3.body"></p>${cap('l.s3.cap')}`; break;
@@ -85,43 +97,72 @@ function sceneHtml(i: number) {
 }
 
 const template = () => html`
-  <a class="skip-link" href="#main" data-i18n="a11y.skip"></a>
-  <div class="dotfield dotfield-page" aria-hidden="true"><canvas></canvas></div>
-  <header class="site-header on-night" id="site-header" data-scrolled="0">
-    <div class="container hdr-in">
-      <a class="brand hdr-i" style="--i:0" href="/" data-i18n="brand" aria-label="Qamqor"></a>
+  <a class="skip-link" data-menu-inert href="#main" data-i18n="a11y.skip"></a>
+  <div class="dotfield dotfield-page" aria-hidden="true" data-menu-inert><canvas></canvas></div>
+  <header class="site-header" id="site-header">
+    <div class="container hdr-in" data-menu-inert>
+      <a class="brand hdr-i" style="--i:0" href="/" aria-label="Qamqor"><img src="/favicon.svg" width="28" height="28" alt=""><span data-i18n="brand"></span></a>
       <nav class="hnav" data-i18n-aria="l.nav.aria" aria-label="${t('l.nav.aria')}">${NAV.map((n, i) => html`<a class="hnav-link hdr-i" style="--i:${i + 1}" href="${n.href}" data-nav="${n.href.slice(1)}" data-i18n="${n.key}"></a>`)}</nav>
       <div class="h-actions hdr-i" style="--i:6">
         <div class="lang-dd h-lang" id="lang-dd">
-          <button type="button" class="lang-dd-btn" id="lang-btn" aria-expanded="false" aria-controls="lang-panel" data-i18n-aria="lang.label"><span id="lang-cur"></span>${raw(icon('chev'))}</button>
+          <button type="button" class="lang-dd-btn" id="lang-btn" aria-expanded="false" aria-controls="lang-panel" aria-labelledby="lang-dd-label lang-cur"><span class="sr-only" id="lang-dd-label" data-i18n="lang.label"></span><span id="lang-cur"></span>${raw(icon('chev'))}</button>
           <div class="lang-panel" id="lang-panel" role="group" data-i18n-aria="lang.label" hidden>
             ${LANGS.map((l) => html`<button type="button" class="lang-opt" lang="${l}" data-set-lang="${l}" data-lang-current="${l}" data-i18n="lang.${l}"></button>`)}
           </div>
         </div>
-        <a class="h-login" href="/login" data-i18n="nav.login"></a>
-        <a class="btn btn-sm btn-light h-register" href="/register" data-i18n="nav.register"></a>
+        <a class="btn btn-sm btn-primary h-login" href="/login" data-i18n="nav.login"></a>
         <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="${t('l.menu.open')}"><i></i><i></i></button>
       </div>
     </div>
     <span class="hdr-progress" id="hdr-progress" aria-hidden="true"></span>
-    <div class="menu" id="menu" role="dialog" aria-modal="true" aria-label="${t('l.menu.title')}" data-i18n-aria="l.menu.title" hidden>
+    <div class="menu on-night" id="menu" role="dialog" aria-modal="true" aria-label="${t('l.menu.title')}" data-i18n-aria="l.menu.title" hidden>
+      <div class="menu-head"><span class="h3" data-i18n="l.menu.title"></span><button type="button" class="menu-close" data-i18n-aria="l.menu.close">${raw(phIcon('x'))}</button></div>
       <nav class="menu-nav" data-i18n-aria="l.nav.aria" aria-label="${t('l.nav.aria')}">${NAV.map((n, i) => html`<a class="menu-link" style="--i:${i}" href="${n.href}" data-i18n="${n.key}"></a>`)}</nav>
       <div class="menu-actions" style="--i:5">
         <a class="btn btn-ghost-night btn-block menu-cta" href="/login" data-i18n="nav.login"></a>
         <a class="btn btn-light btn-block menu-cta" href="/register" data-i18n="nav.register"></a>
+        ${contactLink('whatsapp', 'btn btn-ghost-night btn-block menu-cta')}
       </div>
       <div style="--i:6">${raw(langSwitcherHtml('menu-lang'))}</div>
     </div>
   </header>
 
-  <main id="main">
-    <div class="stage" id="stage">
+  <main id="main" tabindex="-1" data-menu-inert>
+    <section class="landing-hero" id="hero" aria-labelledby="hero-h">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-wordmark" id="hero-h">QAMQOR</h1>
+          <p class="hero-subtitle" data-i18n="l.hero.subtitle"></p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/register" data-i18n="l.hero.cta"></a>
+            ${contactLink('whatsapp', 'btn btn-secondary')}
+          </div>
+          <a class="hero-story-link" href="#scene-1" data-scene-link="1"><span data-i18n="l.hero.how"></span>${raw(icon('arrow'))}</a>
+          <p class="caption hero-prototype">${raw(phIcon('info', 16))}<span data-i18n="l.hero.chip"></span></p>
+        </div>
+        <figure class="hero-art">
+          ${heroPicture()}
+          <figcaption>${illustrationCredit()}</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="container feature-band" id="features" aria-labelledby="features-h">
+      <h2 class="sr-only" id="features-h" data-i18n="l.nav.features"></h2>
+      <ul class="feature-list">
+        ${FEATURES.map((f) => html`<li>
+          ${raw(phIcon(f.icon))}
+          <div><h3 data-i18n="l.features.${f.id}.title"></h3><p data-i18n="l.features.${f.id}.body"></p></div>
+        </li>`)}
+      </ul>
+    </section>
+    <div class="landing-fade" aria-hidden="true"></div>
+    <div class="stage" id="stage" aria-label="${t('l.rail.aria')}" data-i18n-aria="l.rail.aria">
       <div class="stage-sticky" id="stage-sticky">
-        <div class="stage-bg" id="stage-bg">${photo('hero-steppe', 'l.alt.hero', 'photo', true)}<div class="dotfield" aria-hidden="true"><canvas></canvas></div>${bgfx({ topo: 13, aurora: true, dust: 'beam', radar: { x: '50%', y: '54%', sweep: true }, edge: false })}</div>
+        <div class="stage-bg" id="stage-bg"><div class="dotfield" aria-hidden="true"><canvas></canvas></div>${bgfx({ photo: true, scrim: .82, topo: 13, aurora: true, dust: 'beam', radar: { x: '50%', y: '54%', sweep: true }, edge: false })}</div>
         <div class="stage-light" aria-hidden="true"></div>
         <div class="stage-fig-wrap">
           <figure class="stage-fig" id="stage-fig" role="img" aria-label="${t('l.fig.aria', { scene: t('l.hero.title') })}">
-            <img class="stage-poster" data-poster="1" src="/posters/scene-1.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" fetchpriority="high" decoding="async">
+            <img class="stage-poster" data-poster="1" data-near-src="/posters/scene-1.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" loading="lazy" decoding="async">
             ${SCENES.slice(1).map((s) => html`<img class="stage-poster" data-poster="${s.id}" data-src="/posters/scene-${s.id}.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" decoding="async">`)}
             <canvas id="stage-canvas" aria-hidden="true"></canvas>
           </figure>
@@ -138,13 +179,16 @@ const template = () => html`
         <nav class="rail" id="rail" data-i18n-aria="l.rail.aria" aria-label="${t('l.rail.aria')}">
           ${SCENES.map((s) => html`<a href="#${s.id === 2 ? 'panel' : `scene-${s.id}`}" data-scene-link="${s.id}" data-i18n-aria="${s.titleKey}" aria-label="${t(s.titleKey as never)}"><span class="rail-dot"></span></a>`)}
         </nav>
+        <nav class="section-rail" data-i18n-aria="l.foot.sections">
+          ${SECTIONS.filter((section) => section.href !== '#stage').map((section) => html`<a href="${section.href}" data-i18n-aria="${section.key}"><span class="rail-dot"></span></a>`)}
+        </nav>
         <div class="scroll-hint caption" id="scroll-hint" aria-hidden="true"><span data-i18n="l.hero.scroll"></span>${raw(icon('arrow'))}</div>
         <p class="caption model-slow card-night on-night" id="model-slow" role="status" hidden data-i18n="l.model.slow"></p>
       </div>
     </div>
 
     <section class="section night-0 on-night has-bgfx" id="problems" aria-labelledby="prob-h">
-      ${bgfx({ photo: 'night-road-cow', scrim: 0.4, topo: 1, aurora: true, dust: 'free' })}
+      ${bgfx({ photo: true, scrim: 0.4, topo: 1, aurora: true, dust: 'free' })}
       <div class="container">
         <header class="section-head">
           <h2 class="h2" id="prob-h" data-i18n="l.prob.title"></h2>
@@ -167,7 +211,7 @@ const template = () => html`
     </section>
 
     <section class="section night-1 on-night has-bgfx" id="how" aria-labelledby="how-h">
-      ${bgfx({ photo: 'aerial-pasture', scrim: 0.68, topo: 2, radar: { x: '82%', y: '38%', sweep: true } })}
+      ${bgfx({ scrim: 0.68, topo: 2, radar: { x: '82%', y: '38%', sweep: true } })}
       <div class="container">
         <header class="section-head">
           <h2 class="h2" id="how-h" data-i18n="l.how.title"></h2>
@@ -181,24 +225,24 @@ const template = () => html`
     </section>
 
     <section class="section night-0 on-night has-bgfx" id="animals" aria-labelledby="an-h">
-      ${bgfx({ photo: 'hero-steppe', scrim: 0.64, pos: '50% 40%', topo: 3, aurora: true })}
+      ${bgfx({ photo: true, scrim: 0.64, pos: '50% 40%', topo: 3, aurora: true })}
       <div class="container">
         <header class="section-head">
           <h2 class="h2" id="an-h" data-i18n="l.an.title"></h2>
           <p class="lead section-lead" data-i18n="l.an.lead"></p>
         </header>
         <div class="animals">
-          ${[['cow', 'cow-portrait', 'l.alt.cow', true], ['camel', 'camels', 'l.alt.camels', false], ['horse', 'horses', 'l.alt.horses', false]].map(([k, f, alt, primary]) => html`
+          ${([['cow', 'cattle', 'l.alt.cattle', true], ['camel', 'camels', 'l.alt.camels', false], ['horse', 'horses', 'l.alt.horses', false]] as const).map(([k, f, alt, primary]) => html`
             <figure class="animal${primary ? ' animal-main' : ''}">
-              ${photo(f as string, alt as string, 'photo')}
-              <figcaption><h3 class="h3" data-i18n="l.an.${k}.t"></h3><p class="body-text" data-i18n="l.an.${k}.b"></p></figcaption>
+              ${animalPicture(f, alt)}
+              <figcaption>${illustrationCredit()}<h3 class="h3" data-i18n="l.an.${k}.t"></h3><p class="body-text" data-i18n="l.an.${k}.b"></p></figcaption>
             </figure>`)}
         </div>
       </div>
     </section>
 
     <section class="section night-1 on-night has-bgfx" id="safety" aria-labelledby="safe-h">
-      ${bgfx({ photo: 'cow-portrait', flip: true, pos: '20% 50%', scrim: 0.6, topo: 4, fence: true, dust: 'free' })}
+      ${bgfx({ flip: true, pos: '20% 50%', scrim: 0.6, topo: 4, fence: true, dust: 'free' })}
       <div class="container">
         <header class="section-head">
           <h2 class="h2" id="safe-h" data-i18n="l.safe.title"></h2>
@@ -217,8 +261,9 @@ const template = () => html`
       </div>
     </section>
 
-    <section class="section light sheet has-bgfx" id="app" aria-labelledby="app-h" data-sheet>
-      ${bgfx({ tone: 'light', photo: 'aerial-pasture', topo: 5, aurora: true })}
+    <div class="landing-fade to-light" aria-hidden="true"></div>
+    <section class="section light has-bgfx" id="app" aria-labelledby="app-h">
+      ${bgfx({ tone: 'light', topo: 5, aurora: true })}
       <div class="container">
         <h2 class="h2" id="app-h" data-i18n="l.app.title"></h2>
         <ul class="app-list">
@@ -241,7 +286,7 @@ const template = () => html`
       </div>
     </section>
 
-    <section class="section tone has-bgfx" aria-labelledby="roles-h">
+    <section class="section tone has-bgfx" id="roles" aria-labelledby="roles-h">
       ${bgfx({ tone: 'light', topo: 6, aurora: true })}
       <div class="container">
         <h2 class="h2" id="roles-h" data-i18n="l.roles.title"></h2>
@@ -273,8 +318,9 @@ const template = () => html`
       </div>
     </section>
 
-    <section class="section night-1 on-night sheet has-bgfx" id="specs" data-sheet aria-labelledby="specs-h">
-      ${bgfx({ photo: 'night-road-cow', flip: true, pos: '60% 50%', scrim: 0.5, topo: 8, dust: 'free', radar: { x: '78%', y: '45%' } })}
+    <div class="landing-fade" aria-hidden="true"></div>
+    <section class="section night-1 on-night has-bgfx" id="specs" aria-labelledby="specs-h">
+      ${bgfx({ photo: true, flip: true, pos: '60% 50%', scrim: 0.5, topo: 8, dust: 'free', radar: { x: '78%', y: '45%' } })}
       <div class="stage-light stage-light-static" aria-hidden="true"></div>
       <div class="container">
         <h2 class="h2" id="specs-h" data-i18n="l.specs.title"></h2>
@@ -286,7 +332,7 @@ const template = () => html`
     </section>
 
     <section class="section night-0 on-night has-bgfx" id="roadmap" aria-labelledby="road-h">
-      ${bgfx({ photo: 'hero-steppe', flip: true, pos: '30% 60%', scrim: 0.66, topo: 9, aurora: true })}
+      ${bgfx({ photo: true, flip: true, pos: '30% 60%', scrim: 0.66, topo: 9, aurora: true })}
       <div class="container narrow">
         <h2 class="h2" id="road-h" data-i18n="l.road.title"></h2>
         <p class="lead section-lead" data-i18n="l.road.body"></p>
@@ -299,7 +345,8 @@ const template = () => html`
         </div>
       </div>
     </section>
-    <section class="section tone sheet has-bgfx" id="faq" data-sheet aria-labelledby="faq-h">
+    <div class="landing-fade to-light" aria-hidden="true"></div>
+    <section class="section light has-bgfx" id="faq" aria-labelledby="faq-h">
       ${bgfx({ tone: 'light', topo: 10, aurora: true })}
       <div class="container narrow">
         <h2 class="h2" id="faq-h" data-i18n="l.faq.title"></h2>
@@ -313,8 +360,8 @@ const template = () => html`
       </div>
     </section>
 
-    <section class="section light cta has-bgfx" aria-labelledby="cta-h">
-      ${bgfx({ tone: 'light', photo: 'hero-steppe', pos: '50% 55%', topo: 11, aurora: true, radar: { x: '50%', y: '50%' } })}
+    <section class="section light cta has-bgfx" id="get-started" aria-labelledby="cta-h">
+      ${bgfx({ tone: 'light', topo: 11, aurora: true, radar: { x: '50%', y: '50%' } })}
       <div class="container narrow">
         <h2 class="h2" id="cta-h" data-i18n="l.cta.title"></h2>
         <p class="lead section-lead" data-i18n="l.cta.body"></p>
@@ -324,12 +371,56 @@ const template = () => html`
         </div>
       </div>
     </section>
+    <section class="section project-about light" id="about" aria-labelledby="about-h">
+      <div class="container about-grid">
+        <figure class="about-art">${aboutPicture()}<figcaption>${illustrationCredit()}</figcaption></figure>
+        <div class="about-copy">
+          <h2 class="h2" id="about-h" data-i18n="l.nav.about"></h2>
+          <p class="lead" data-i18n="l.about.intro"></p>
+          <p data-i18n="l.about.region"></p>
+          <p><span data-i18n="l.about.prototype"></span> <a href="#roadmap" data-i18n="l.nav.roadmap"></a></p>
+          <ul class="about-list">
+            ${(['map', 'fence', 'alerts', 'roles', 'languages'] as const).map((key) => html`<li>
+              ${raw(phIcon('check', 20))}<span data-i18n="l.about.${key}"></span>
+            </li>`)}
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section class="section project-contacts light" id="contacts" aria-labelledby="contacts-h">
+      <div class="container contact-grid">
+        <div>
+          <h2 class="h2" id="contacts-h" data-i18n="l.nav.contacts"></h2>
+          <p class="lead" data-i18n="l.contacts.lead"></p>
+        </div>
+        <address class="contact-panel">
+          ${contactLink('whatsapp', 'btn btn-primary')}
+          ${contactLink('telegram', 'contact-row')}
+          <p class="contact-row">${raw(phIcon('map-pin'))}<span id="contact-address"></span></p>
+        </address>
+      </div>
+    </section>
+    <div class="landing-fade" aria-hidden="true"></div>
   </main>
-  <footer class="site-footer on-night sheet has-bgfx" data-sheet>
+  <footer class="site-footer on-night has-bgfx" data-menu-inert>
     ${bgfx({ topo: 12, aurora: true })}
     <div class="container foot">
-      <a class="brand" href="/" aria-label="Qamqor" data-i18n="brand"></a>
-      <p class="foot-line" data-i18n="l.foot.line"></p>
+      <div class="foot-brand">
+        <a class="brand" href="/" aria-label="Qamqor"><img src="/favicon.svg" width="28" height="28" alt=""><span data-i18n="brand"></span></a>
+        <p class="foot-line" data-i18n="l.foot.line"></p>
+        <p class="caption" data-i18n="l.foot.images"></p>
+      </div>
+      <nav class="foot-sections" aria-labelledby="foot-sections-h">
+        <h2 class="h3" id="foot-sections-h" data-i18n="l.foot.sections"></h2>
+        <ul>${SECTIONS.map((section) => html`<li><a href="${section.href}" data-i18n="${section.key}"></a></li>`)}</ul>
+      </nav>
+      <div class="foot-links">
+        <h2 class="h3" data-i18n="l.nav.contacts"></h2>
+        ${contactLink('whatsapp', 'btn btn-light')}
+        ${contactLink('telegram', 'contact-row')}
+        <a href="/login" data-i18n="nav.login"></a>
+        <a href="/register" data-i18n="nav.register"></a>
+      </div>
       <div class="foot-controls">
         ${raw(langSwitcherHtml())}
         <div class="foot-motion"><span class="foot-motion-label" data-i18n="l.foot.anim"></span>${motionSwitch}</div>
@@ -337,7 +428,7 @@ const template = () => html`
     </div>
   </footer>
 
-  <div class="light-notice card-night on-night" id="light-notice" role="status" hidden>
+  <div class="light-notice card-night on-night" id="light-notice" data-menu-inert role="status" hidden>
     <span data-i18n="l.light.notice"></span>
     <button type="button" class="btn btn-sm btn-light" id="light-enable" data-i18n="l.light.enable"></button>
   </div>`;
@@ -345,12 +436,14 @@ const template = () => html`
 function webglAvailable(): boolean {
   try {
     const c = document.createElement('canvas');
-    return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = c.getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
   } catch { return false; }
 }
 
 const view: View = {
-  mount(root) {
+  mount(root, ctx) {
     root.classList.add('landing');
     setHtml(root, template());
     const cleanups: (() => void)[] = [];
@@ -366,8 +459,13 @@ const view: View = {
     const fx = initFx(root);
     cleanups.push(() => fx.destroy());
     cleanups.push(initBgFx(root, fx));
+    cleanups.push(observeStoryboardImages(root));
     const langCur = $('#lang-cur', root)!;
-    const setLangLabel = () => { langCur.textContent = getLang().toUpperCase(); };
+    const contactAddress = $('#contact-address', root)!;
+    const setLangLabel = () => {
+      langCur.textContent = getLang().toUpperCase();
+      contactAddress.textContent = CONTACTS.address[getLang()];
+    };
     setLangLabel();
     cleanups.push(onLang(() => { setTitle(); updateFigLabel(true); setLangLabel(); }));
 
@@ -382,7 +480,6 @@ const view: View = {
     const hint = $('#scroll-hint', root)!;
     const slow = $('#model-slow', root)!;
     const lightNotice = $('#light-notice', root)!;
-    const heroPoster = posters[0];
     const stageBg = $('#stage-bg', root)!;
 
     // ---- layout mode: scroll storyboard vs static blocks ----
@@ -392,26 +489,51 @@ const view: View = {
     let loading = false;
     let lastScene = -1;
 
-    const layoutStatic = () => !isMotionOn() || failed;
+    const abort = new AbortController();
+    const coarse = matchMedia('(pointer: coarse)');
+    let stageNear = false;
+    let stageVisible = false;
+    let lcpFinalized = false;
+    let stageRequested = Boolean(location.hash) || window.scrollY > 0;
+    const layoutStatic = () => systemReduces() || !isMotionOn() || saveDataOn() ||
+      lowMemory() || (coarse.matches && window.innerWidth < 1024) || failed;
+    const syncStage = () => stageApi?.setActive(stageVisible && !document.hidden && !layoutStatic());
+    const activeRail = () => !layoutStatic() && window.scrollY >= top - 40 && window.scrollY < top + total + 40;
+    function setRailState(): void {
+      const active = activeRail();
+      const state = active ? 'on' : 'off';
+      if (state === root.dataset.rail) return;
+      root.dataset.rail = state;
+      $$<HTMLElement>('.rail, .section-rail', root).forEach((nav) => { nav.inert = !active; });
+    }
     function applyLayout(): void {
       root.dataset.layout = layoutStatic() ? 'static' : 'scroll';
+      if (layoutStatic()) {
+        $$('.scene [tabindex="-1"]', root).forEach((control) => control.removeAttribute('tabindex'));
+        articles.forEach((article) => delete article.dataset.active);
+      }
       $$('[data-motion-pref]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.motionPref === getMotionPref())));
       lightNotice.hidden = !(watchdogIsLight() && getMotionPref() !== 'on');
-      stageApi?.setActive(!layoutStatic());
-      if (!layoutStatic()) { void maybeLoadStage(); schedule(); }
+      stageApi?.setAmbient(!layoutStatic());
+      syncStage();
+      measure();
+      setRailState();
+      void maybeLoadStage();
+      schedule();
     }
     cleanups.push(onMotionChange(applyLayout));
 
     // ---- scroll padding: the scrolled header (60) + 16 ----
-    document.documentElement.style.setProperty('--header-h', '76px');
+    document.documentElement.style.setProperty('--header-h', 'var(--hh)');
 
     // ---- scroll driver ----
     let needs = true;
-    let top = 0, total = 1;
+    let top = 0, total = 1, lastProgress = -1;
     const measure = () => {
       const r = stage.getBoundingClientRect();
       top = r.top + window.scrollY;
       total = Math.max(1, stage.offsetHeight - window.innerHeight);
+      lastProgress = -1;
     };
     const progress = () => clamp((window.scrollY - top) / total);
 
@@ -422,13 +544,21 @@ const view: View = {
       fig.setAttribute('aria-label', t('l.fig.aria', { scene: tk(SCENES[i].titleKey) }));
       railLinks.forEach((a, k) => (k === i ? a.setAttribute('aria-current', 'step') : a.removeAttribute('aria-current')));
       posters.forEach((p, k) => p.classList.toggle('on', k === i));
-      if (!live && posters[i]?.dataset.src && !posters[i].src) posters[i].src = posters[i].dataset.src!;
+      if (!layoutStatic() && (stageVisible || (stageNear && lcpFinalized))) {
+        // Keep the current and adjacent scenes ready if the model is slow or loses its context.
+        for (const poster of posters.slice(Math.max(0, i - 1), i + 2)) {
+          if (poster.dataset.src && !poster.hasAttribute('src')) poster.src = poster.dataset.src;
+        }
+      }
     }
 
     function update(): void {
       needs = false;
-      if (layoutStatic()) { root.style.removeProperty('--d1'); return; }
+      if (layoutStatic()) return;
+      setRailState();
       const P = progress();
+      if (P === lastProgress) return;
+      lastProgress = P;
       articles.forEach((a, k) => {
         const o = textOpacity(k, P);
         a.style.setProperty('--o', o.toFixed(3));
@@ -442,36 +572,43 @@ const view: View = {
       root.style.setProperty('--d1', d1.toFixed(3));
       root.style.setProperty('--d2', d2.toFixed(3));
       root.style.setProperty('--d3', d3.toFixed(3));
-      root.dataset.rail = window.scrollY >= top - 40 && window.scrollY < top + total + 40 ? 'on' : 'off';
-      hint.classList.toggle('gone', window.scrollY > 24);
+      hint.classList.toggle('gone', P > 0.12);
       updateFigLabel();
       stageApi?.setProgress(P);
       stageBg.style.setProperty('--sp', P.toFixed(3));
       sticky.style.setProperty('--beam-a', beamAt(P).toFixed(3));
-      const tl = $('.scene-title', articles[sceneAt(P)]);
-      if (tl && !tl.classList.contains('in') && P > 0.001) tl.classList.add('in');
       if (d1 > 0) $$('.spec-num', root).forEach(countUp);
     }
     function schedule(): void { needs = true; fx.wake(); }
     fx.tick(() => { if (needs || fx.scrolled) update(); return false; });
-    on('resize', () => { measure(); schedule(); });
+    on('resize', applyLayout);
+    const sizes = new ResizeObserver(() => { measure(); schedule(); });
+    sizes.observe($('#hero', root)!);
+    sizes.observe($('#features', root)!);
+    sizes.observe(stage);
+    cleanups.push(() => sizes.disconnect());
+    on('scroll', () => {
+      if (stageRequested || scrollY < 24) return;
+      stageRequested = true;
+      void maybeLoadStage();
+    }, { passive: true });
     // beam tilt towards the cursor (fine pointers), smoothed
     let rot = 0;
     fx.tick(() => {
-      const want = fx.pointer.fine && fx.pointer.active && isMotionOn() ? fx.pointer.nx * 2.5 : 0;
+      if (!stageVisible || root.dataset.effects !== 'on') return false;
+      const want = fx.pointer.active ? fx.pointer.nx * 2.5 : 0;
       rot += (want - rot) * 0.06;
       if (Math.abs(want - rot) < 0.005) rot = want;
       sticky.style.setProperty('--beam-rot', `${rot.toFixed(3)}deg`);
       return rot !== want;
     });
-    measure();
-
     // rail, "how it works" button and nav anchors to scenes
     function scrollToScene(n: number): void {
       const s = SCENES[n - 1];
-      if (layoutStatic()) { articles[n - 1].scrollIntoView({ behavior: isMotionOn() ? 'smooth' : 'auto' }); return; }
+      if (!s) return;
+      if (layoutStatic()) { articles[n - 1].scrollIntoView({ behavior: 'instant' }); return; }
       measure();
-      const y = top + (s.a + 0.02) * total;
+      const y = top + (s.a + 0.05) * total;
       window.scrollTo({ top: y, behavior: isMotionOn() ? 'smooth' : 'auto' });
     }
     root.addEventListener('click', (e) => {
@@ -491,7 +628,7 @@ const view: View = {
     // ---- parallax-lite for photo backgrounds (only while motion is on) ----
     const para = $$('[data-parallax]', root);
     function parallax(): void {
-      const on = isMotionOn();
+      const on = root.dataset.effects === 'on';
       for (const el of para) {
         if (!on) { el.style.removeProperty('--py'); continue; }
         const r = el.parentElement!.getBoundingClientRect();
@@ -500,7 +637,7 @@ const view: View = {
         el.style.setProperty('--py', `${(k * -40).toFixed(1)}px`);
       }
     }
-    fx.tick(() => { if (fx.scrolled) parallax(); return false; });
+    fx.tick(() => { if (fx.scrolled && root.dataset.effects === 'on') parallax(); return false; });
     cleanups.push(onMotionChange(parallax));
     parallax();
 
@@ -508,21 +645,24 @@ const view: View = {
     const menu = $('#menu', root)!;
     const menuBtn = $('#menu-btn', root)!;
     let menuHandle: { close(): void } | null = null;
+    const menuBackdrop = $$<HTMLElement>('[data-menu-inert]', root);
     function closeMenu(): void { menuHandle?.close(); }
     const menuLabel = () => menuBtn.setAttribute('aria-label', t(menuBtn.getAttribute('aria-expanded') === 'true' ? 'l.menu.close' : 'l.menu.open'));
+    menuLabel();
     cleanups.push(onLang(menuLabel));
     menuBtn.addEventListener('click', () => {
       if (menuHandle) { closeMenu(); return; }
-      const r = menuBtn.getBoundingClientRect();
-      menu.style.setProperty('--ox', `${(r.left + r.width / 2).toFixed(0)}px`);
-      menu.style.setProperty('--oy', `${(r.top + r.height / 2).toFixed(0)}px`);
       menuBtn.setAttribute('aria-expanded', 'true'); menuLabel();
       document.documentElement.style.overflow = 'hidden';
-      menuHandle = openModal(menu, { opener: menuBtn, onClose: () => {
+      menuBackdrop.forEach((element) => { element.inert = true; });
+      menuHandle = openModal(menu, { opener: menuBtn, beforeClose: () => {
+        menuBackdrop.forEach((element) => { element.inert = false; });
+      }, onClose: () => {
         menuBtn.setAttribute('aria-expanded', 'false'); menuLabel(); menuHandle = null;
         document.documentElement.style.overflow = '';
       } });
     });
+    $('.menu-close', menu)!.addEventListener('click', closeMenu);
     $$('.menu-link, .menu-cta', root).forEach((a) => a.addEventListener('click', () => { if (menuHandle) closeMenu(); }));
     on('resize', () => { if (menuHandle && window.innerWidth >= 1024) closeMenu(); });
     cleanups.push(() => menuHandle?.close());
@@ -543,51 +683,47 @@ const view: View = {
     $('#light-enable', root)!.addEventListener('click', () => { failed = false; setMotionPref('on'); applyLayout(); });
 
     // ---- lazy three.js stage ----
-    function posterReady(): Promise<void> {
-      return new Promise((res) => {
-        if (heroPoster.complete) return res();
-        heroPoster.addEventListener('load', () => res(), { once: true });
-        heroPoster.addEventListener('error', () => res(), { once: true });
-      });
-    }
-    const idle = (): Promise<void> => new Promise((res) => {
-      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-      if (ric) ric(() => res(), { timeout: 1500 }); else setTimeout(res, 300);
+    const idle = () => new Promise<void>((resolve) => {
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => resolve());
+      else window.setTimeout(resolve, 100);
     });
-
     let slowTimer = 0;
+    const readyForStage = () => ctx.alive() && stageRequested && lcpFinalized && stageNear &&
+      !document.hidden && !layoutStatic() && !stageApi;
     async function maybeLoadStage(): Promise<void> {
-      if (stageApi || loading || failed) return;
-      if (saveDataOn() || lowMemory() || !webglAvailable()) {
-        if (getMotionPref() !== 'on') { failed = true; root.dataset.layout = 'static'; return; }
-      }
+      if (loading || !readyForStage()) return;
       loading = true;
       try {
-        await posterReady();
         await idle();
-        while (document.hidden) await new Promise<void>((r) => document.addEventListener('visibilitychange', () => r(), { once: true }));
-        if (layoutStatic() || !root.isConnected) { loading = false; return; }
-        slowTimer = window.setTimeout(() => {
-          if (!live) { slow.hidden = false; posters.forEach((p) => { if (p.dataset.src && !p.src) p.src = p.dataset.src; }); }
-        }, 8000);
-        const glb = fetch('/models/qamqor.glb').then((r) => { if (!r.ok) throw new Error(`GLB ${r.status}`); return r.arrayBuffer(); });
+        if (!readyForStage()) return;
+        if (!webglAvailable()) {
+          failed = true;
+          applyLayout();
+          return;
+        }
+        slowTimer = window.setTimeout(() => { if (!live) slow.hidden = false; }, 8000);
         const mod = await import('./stage');
-        if (!root.isConnected) return;
+        if (!readyForStage()) { clearTimeout(slowTimer); return; }
+        const glb = fetch('/models/qamqor.glb', { signal: abort.signal }).then((r) => {
+          if (!r.ok) throw new Error(`GLB ${r.status}`);
+          return r.arrayBuffer();
+        });
         const api = await mod.createStage({
           canvas, root: sticky, glb, pointer: fx.pointer,
           onFirstFrame: () => { live = true; window.clearTimeout(slowTimer); slow.hidden = true; fig.dataset.live = '1'; },
           onLost: () => { live = false; fig.dataset.live = '0'; },
-          onRestored: () => { live = true; fig.dataset.live = '1'; },
-          onLightStep: (step) => { if (step === 3) { stageApi?.setActive(false); setWatchdogLight(); } },
+          onLightStep: (step) => { if (step === 3) setWatchdogLight(); },
         });
-        if (!root.isConnected) { api.dispose(); return; }
+        if (!ctx.alive()) { api.dispose(); return; }
         stageApi = api;
         if (import.meta.env.DEV) (window as unknown as { __stage?: StageApi }).__stage = api; // used by scripts/bake-posters.mjs
-        stageApi.setActive(!layoutStatic());
-        stageApi.setAmbient(isMotionOn());
-        cleanups.push(onMotionChange((m) => stageApi?.setAmbient(m)));
+        stageApi.setProgress(progress());
+        syncStage();
+        stageApi.setAmbient(!layoutStatic());
+        lastProgress = -1;
         schedule();
       } catch (err) {
+        if (!ctx.alive()) return;
         console.warn('[site] 3D stage unavailable, static posters are shown:', err);
         failed = true;
         window.clearTimeout(slowTimer);
@@ -599,10 +735,38 @@ const view: View = {
     updateFigLabel(true);
     schedule();
 
-    // keep GPU work off screen
-    const io = new IntersectionObserver((es) => { stageApi?.setActive(es.some((e) => e.isIntersecting) && !layoutStatic()); });
-    io.observe(stage);
-    cleanups.push(() => io.disconnect());
+    // Observe the sticky panel for drawing, and the whole storyboard for prefetching.
+    const io = new IntersectionObserver(([entry]) => {
+      stageVisible = entry.isIntersecting;
+      if (stageVisible) updateFigLabel(true);
+      syncStage();
+    });
+    io.observe(sticky);
+    let nearObserver: IntersectionObserver;
+    function watchApproach(): void {
+      nearObserver?.disconnect();
+      const margin = Math.round(innerHeight * 1.5);
+      nearObserver = new IntersectionObserver(([entry]) => {
+        stageNear = entry.isIntersecting;
+        if (stageNear) updateFigLabel(true);
+        void maybeLoadStage();
+      }, { rootMargin: `${margin}px 0px` });
+      nearObserver.observe(stage);
+    }
+    watchApproach();
+    on('resize', watchApproach);
+    function onVisibility(): void { syncStage(); void maybeLoadStage(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    cleanups.push(afterLandingLcp(root, () => {
+      lcpFinalized = true;
+      if (stageNear) updateFigLabel(true);
+      void maybeLoadStage();
+    }));
+    cleanups.push(() => {
+      io.disconnect();
+      nearObserver.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    });
 
     // direct links to a scene (/#panel)
     if (location.hash === '#panel' || /^#scene-\d$/.test(location.hash)) {
@@ -611,6 +775,7 @@ const view: View = {
     }
 
     return () => {
+      abort.abort();
       cleanups.forEach((c) => c());
       window.clearTimeout(slowTimer);
       stageApi?.dispose();

@@ -6,7 +6,7 @@
 
 @font-face {
   font-family: "Inter";
-  src: url("/fonts/Inter-wght.woff") format("woff");
+  src: url("/fonts/Inter-wght.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -167,7 +167,10 @@
   --fs-kpi: clamp(32px, 1.6vw + 26px, 40px); --lh-kpi: 1.1;
   --fs-body-app: 17px; --lh-body-app: 26px;
   --fs-cell: 16px; --fs-th: 14px; --fs-nav-short: 12px;
-  /* landing type (v4 scale): NOT applied yet, the landing keeps the v3 --fs-hero/--fs-h2/--fs-h3 above until P3 */
+  /* landing v4 */
+  --landing-fade-h: 160px;
+  --landing-dot: #123826;
+  --landing-beam: #185A3A;
   --v4-fs-wordmark: clamp(48px, 7vw + 25.6px, 96px); --v4-lh-wordmark: 1;
   --v4-fs-hero: clamp(34px, 2.679vw + 25.43px, 64px); --v4-lh-hero: 1.08;
   --v4-fs-h2: clamp(26px, 1.25vw + 22px, 40px);       --v4-lh-h2: 1.15;

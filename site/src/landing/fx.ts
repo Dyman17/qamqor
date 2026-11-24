@@ -1,6 +1,6 @@
 // Page effects of the v3 style (site-brief 11): one cursor source, one rAF loop, dot grid, header state,
 // reveals, magnet buttons, card spotlight, sheets, count-up. No dependencies. Everything is off when motion is off.
-import { isMotionOn, onMotionChange, saveDataOn } from '../motion';
+import { isMotionOn, lowMemory, onMotionChange, saveDataOn, systemReduces } from '../motion';
 import { $, $$ } from '../dom';
 import { clamp } from './storyboard';
 
@@ -15,20 +15,6 @@ export interface Fx {
 }
 
 const smooth = (t: number) => { const x = clamp(t); return x * x * (3 - 2 * x); };
-
-/** Wrap words of an element in inline-block spans (never letters: long RU/KK words must not break). */
-export function splitWords(el: HTMLElement, stagger = 40): void {
-  const words = (el.textContent ?? '').trim().split(/\s+/);
-  el.textContent = '';
-  words.forEach((w, i) => {
-    const s = document.createElement('span');
-    s.className = 'w';
-    s.style.setProperty('--wd', `${Math.min(i, 10) * stagger}ms`);
-    s.textContent = w;
-    el.append(s, i < words.length - 1 ? ' ' : '');
-  });
-  el.classList.add('split');
-}
 
 /** Count 0 -> value in 1.4 s (easeOutExpo). The DOM keeps the final number for assistive tech; a hidden copy animates. */
 export function countUp(el: HTMLElement): void {
@@ -73,7 +59,8 @@ export function initFx(root: HTMLElement): Fx {
   cleanups.push(() => cancelAnimationFrame(raf));
 
   // ---- motion class: hidden initial states exist only while this is set, so no-JS and reduce always read ----
-  const sync = () => html.classList.toggle('js-motion', isMotionOn());
+  const canReveal = () => fine && isMotionOn() && !systemReduces() && !saveDataOn() && !lowMemory();
+  const sync = () => html.classList.toggle('js-motion', canReveal());
   sync();
   cleanups.push(onMotionChange(() => { sync(); wake(); }), () => html.classList.remove('js-motion'));
 
@@ -104,7 +91,7 @@ export function initFx(root: HTMLElement): Fx {
   on(window, 'resize', () => { sFlag = true; sizeCanvases(); wake(); });
 
   // ---- dot grid: CSS base always; canvas lights only the dots near the cursor, <= 30 fps, stops at rest ----
-  const canvases = $$<HTMLCanvasElement>('.dotfield canvas', root);
+  const canvases = fine ? $$<HTMLCanvasElement>('.dotfield canvas', root) : [];
   const ctxs = canvases.map((c) => c.getContext('2d')!);
   let dpr = 1, cell = 32;
   function sizeCanvases(): void {
@@ -117,7 +104,7 @@ export function initFx(root: HTMLElement): Fx {
     box = null;
   }
   let lx = 0, ly = 0, lit = 0, R = 180, lastDraw = 0, box: [number, number, number, number] | null = null;
-  const dotsOn = () => isMotionOn() && !saveDataOn() && html.dataset.light !== '1';
+  const dotsOn = () => root.dataset.effects === 'on' && html.dataset.light !== '1';
   function dots(now: number): boolean {
     if (!ctxs.length) return false;
     if (!dotsOn()) { if (box) { clear(); } return false; }
@@ -171,44 +158,36 @@ export function initFx(root: HTMLElement): Fx {
     return more;
   });
 
-  // ---- reveals: once per element, when it enters the window (threshold .25, bottom margin -10%) ----
-  const rv = $$<HTMLElement>('.section-lead, .prob, .how-step, .animal, .stat, .adapt, .role, .app-item, .cta-actions, .biz, .safe-list li, .stages li, .road-list li, .cmp-limits li, .spec-row', root);
-  rv.forEach((e) => e.classList.add('rv'));
-  const titles = $$<HTMLElement>('.section .h2, #stage .hero-title, .scene-title', root);
-  const split = () => titles.forEach((h) => { if (!h.querySelector('.w')) { splitWords(h, h.classList.contains('hero-title') ? 40 : 35); h.classList.add(h.classList.contains('hero-title') ? 'w-up' : 'w-blur'); if (h.dataset.shown) h.classList.add('in'); } });
-  split();
-  const io = new IntersectionObserver((es) => {
-    let k = 0;
-    for (const e of es) {
-      if (!e.isIntersecting) continue;
-      const el = e.target as HTMLElement;
-      io.unobserve(el);
-      el.dataset.shown = '1';
-      if (el.classList.contains('rv')) el.style.setProperty('--rd', `${Math.min(k++, 5) * 80}ms`);
-      el.classList.add('in');
+  // Register reveals as scrolling starts, leaving content already on screen fully visible.
+  const reveal = () => {
+    if (!canReveal()) return;
+    const elements = $$<HTMLElement>('.section .h2, .section-lead, .prob, .how-step, .animal, .stat, .adapt, .role, .app-item, .cta-actions, .biz, .safe-list li, .stages li, .road-list li, .cmp-limits li, .spec-row', root);
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('in');
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.05 });
+    for (const el of elements) {
+      if (el.getBoundingClientRect().top < innerHeight) continue;
+      el.classList.add('rv');
+      observer.observe(el);
     }
-  }, { threshold: 0.25, rootMargin: '0px 0px -10% 0px' });
-  [...rv, ...titles.filter((h) => !h.closest('.scene'))].forEach((e) => io.observe(e));
-  cleanups.push(() => io.disconnect());
-  // hero title: after the font is ready
-  const hero = $('.hero-title', root);
-  void (document.fonts?.ready ?? Promise.resolve()).then(() => setTimeout(() => { if (hero) { hero.dataset.shown = '1'; hero.classList.add('in'); } }, 200));
+    cleanups.push(() => observer.disconnect());
+  };
+  on(window, 'scroll', reveal, { once: true, passive: true });
 
   // ---- header state, progress line, sheets (section edges rise into place) ----
   const header = $('#site-header', root);
   const prog = $('#hdr-progress', root);
-  const sheets = $$<HTMLElement>('[data-sheet]', root).map((el) => ({ el, s: 48 }));
+  const surfaceAtHeader = () => document.elementsFromPoint(innerWidth / 2, 1).find((el) => el.matches('main > section, #stage, .landing-fade, .site-footer'));
   ticks.push(() => {
     if (!fx.scrolled) return false;
     const y = scrollY, motion = isMotionOn();
-    const sc = y > 24;
-    if (header && (header.dataset.scrolled === '1') !== sc) header.dataset.scrolled = sc ? '1' : '0';
+    const surface = surfaceAtHeader();
+    header?.classList.toggle('on-night', Boolean(surface?.matches('.on-night, #stage, .landing-fade')));
     if (prog && motion) prog.style.transform = `scaleX(${clamp(y / Math.max(1, html.scrollHeight - innerHeight)).toFixed(4)})`;
-    for (const sh of sheets) {
-      const top = sh.el.getBoundingClientRect().top - sh.s;
-      sh.s = motion ? 48 * (1 - smooth((innerHeight - top) / (0.4 * innerHeight))) : 0;
-      sh.el.style.setProperty('--sheet', `${sh.s.toFixed(1)}px`);
-    }
     return false;
   });
   // current section in the nav (zone: 40% from the top of the window)
@@ -219,7 +198,10 @@ export function initFx(root: HTMLElement): Fx {
       links.forEach((a) => { if (a.getAttribute('href') === `#${e.target.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
     }
   }, { rootMargin: '-40% 0px -55% 0px' });
-  ['how', 'app', 'specs', 'roadmap', 'faq'].forEach((id) => { const n = document.getElementById(id); if (n) secIo.observe(n); });
+  for (const link of $$<HTMLAnchorElement>('[data-nav]', root)) {
+    const section = document.getElementById(link.hash.slice(1));
+    if (section) secIo.observe(section);
+  }
   cleanups.push(() => secIo.disconnect());
   wake();
   return fx;

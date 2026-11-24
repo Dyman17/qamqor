@@ -4,13 +4,13 @@ import { def } from './def';
 // en is a translation; kk = ru for now (see index.ts).
 export const landing2 = def({
   ru: {
-    'l.nav.how': 'Как работает',
-    'l.nav.faq': 'Вопросы',
+    'l.nav.how': 'Как это работает',
+    'l.nav.faq': 'Частые вопросы',
 
-    'l.alt.hero': 'Ночная степь со стадом на горизонте',
+    'l.alt.hero': "Корова, овцы и лошадь на степном пастбище",
     'l.alt.aerial': 'Стадо на пастбище, вид сверху',
     'l.alt.road': 'Корова у ночной дороги в степи',
-    'l.alt.camels': 'Верблюды на закате в степи',
+    'l.alt.camels': 'Два верблюда на степном пастбище',
     'l.alt.horses': 'Табун лошадей в степи',
     'l.alt.cow': 'Портрет коровы',
 
@@ -67,7 +67,7 @@ export const landing2 = def({
     'l.cmp.limits': 'Что важно знать честно',
     'l.cmp.l1': 'GPS может ошибаться.',
     'l.cmp.l2': 'Связь может пропадать.',
-    'l.cmp.l3': 'Аккумулятор требует зарядки; в конструкции предусмотрена солнечная панель для дополнительной подзарядки.',
+    'l.cmp.l3': 'Работу ошейника с солнечной панелью предстоит проверить в полевых условиях.',
     'l.cmp.l4': 'Животным нужна адаптация.',
     'l.cmp.l5': 'Эффективность сигналов ещё проверяется.',
     'l.cmp.l6': 'Система не гарантирует абсолютную защиту.',
@@ -126,10 +126,10 @@ export const landing2 = def({
     'l.nav.how': 'How it works',
     'l.nav.faq': 'FAQ',
 
-    'l.alt.hero': 'A steppe at night with a herd on the horizon',
+    'l.alt.hero': "A cow, sheep and a horse on a steppe pasture",
     'l.alt.aerial': 'A herd on a pasture, seen from above',
     'l.alt.road': 'A cow by a night road in the steppe',
-    'l.alt.camels': 'Camels in the steppe at sunset',
+    'l.alt.camels': 'Two camels on a steppe pasture',
     'l.alt.horses': 'A herd of horses in the steppe',
     'l.alt.cow': 'Portrait of a cow',
 
@@ -186,7 +186,7 @@ export const landing2 = def({
     'l.cmp.limits': 'What to know, honestly',
     'l.cmp.l1': 'GPS can be wrong.',
     'l.cmp.l2': 'Connectivity can drop.',
-    'l.cmp.l3': 'The battery needs charging; the design includes a solar panel for additional charging.',
+    'l.cmp.l3': 'The collar with its solar panel still needs field testing.',
     'l.cmp.l4': 'Animals need to adapt.',
     'l.cmp.l5': 'The effectiveness of the signals is still being tested.',
     'l.cmp.l6': 'The system does not guarantee absolute protection.',

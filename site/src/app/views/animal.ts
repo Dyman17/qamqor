@@ -64,6 +64,8 @@ export async function openAnimalForm(ctx: AppCtx, animal: AnimalDto | undefined,
 }
 
 const alertLabel = (a: AlertDto) => t(`a.al.t.${a.type}` as 'a.al.t.GPS_LOST');
+const TRACK_MAX_LIMIT = 500; // Matches the server's TrackQueryDto limit.
+const PROFILE_REFRESH_MS = 5000;
 
 function formatTtl(iso?: string | null): string {
   if (!iso) return '';
@@ -83,15 +85,16 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let stopNet: (() => void) | undefined;
   let trackRequest: AbortController | undefined;
   const id = ctx.params.id;
-  const alive = () => el.isConnected;
+  let disposed = false;
+  const alive = () => !disposed && el.isConnected;
   let pollTimer: number | null = null;
   let eventSource: StreamHandle | null = null;
-  let lastZoneAt = 0; // last time the stream gave a zone: the status poll must not overwrite a fresher zone with "unknown"
   let lastCritAlertTime = 0;
   const position = (a: AnimalDto): string => a.lat != null && a.lng != null
     ? t('a.animal.coords', { lat: a.lat.toFixed(5), lng: a.lng.toFixed(5) }) : '—';
   const source = (a: AnimalDto): string => a.lat == null || a.lng == null
-    ? t('a.animal.gpsUnknown') : t(a.positionSource === 'MANUAL' ? 'a.map.posSourceManual' : 'a.map.posSourceGps');
+    ? t('a.animal.gpsUnknown')
+    : t(a.status === 'offline' ? 'a.animal.lastKnownOffline' : a.positionSource === 'MANUAL' ? 'a.map.posSourceManual' : 'a.map.posSourceGps');
   const modeBanner = (a: AnimalDto, mode: CollarControlMode): Safe => mode === 'AUTO' ? html`` : html`
     <div class="mode-ttl-badge">
       ${raw(icon('clock', 16))}<strong>${controlModeLabel(mode)}</strong>
@@ -136,9 +139,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
       </div>`;
   };
 
-  const zoneBadge = (zone?: string | null, inFence?: boolean | null): Safe => {
+  const zoneBadge = (a: AnimalDto, zone?: string | null, inFence?: boolean | null): Safe => {
+    const unknown = html`<span class="caption muted">—</span>`;
+    if (a.status === 'offline') return unknown;
     if (zone === 'GREEN' || (inFence && !zone)) {
-      return html`<span class="badge badge-online"><span class="dot"></span> ${t('a.animal.zoneSafe')}</span>`;
+      return a.status === 'ok' && a.lat != null && a.lng != null && a.penId
+        ? html`<span class="badge badge-online"><span class="dot"></span> ${t('a.animal.zoneSafe')}</span>` : unknown;
     }
     if (zone === 'YELLOW') {
       return html`<span class="badge badge-warning"><span class="dot"></span> ${t('a.animal.zoneWarn')}</span>`;
@@ -152,9 +158,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (zone === 'ESCAPE') {
       return html`<span class="badge badge-danger pulse-crit-badge"><span class="dot"></span> ${t('a.animal.zoneEscape')}</span>`;
     }
-    return html`<span class="caption muted">—</span>`;
+    return unknown;
   };
-  const inKnownFence = (a: AnimalDto): boolean | null => a.lat != null && a.lng != null && a.penId ? a.status !== 'danger' : null;
+  const inKnownFence = (a: AnimalDto): boolean | null => {
+    if (a.lat == null || a.lng == null || !a.penId) return null;
+    if (a.status === 'ok') return true;
+    return a.status === 'danger' ? false : null;
+  };
 
   void loadInto(el, async () => {
     const [animal, ev, pens, collars, signals] = await Promise.all([
@@ -208,7 +218,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           <p class="caption muted" id="pos-source">${source(a)}</p>
           <p class="muted" id="pos-sub">${t('a.animal.accuracy')}: ${a.accuracyM != null ? t('a.units.m', { n: Math.round(a.accuracyM) }) : '—'} · ${timeEl(a.lastSeenAt)}</p>
           <div class="row-actions">
-            <div id="zone-wrap">${zoneBadge(null, inKnownFence(a))}</div>
+            <div id="zone-wrap">${zoneBadge(a, null, inKnownFence(a))}</div>
             <div><strong>${t('a.animal.pen')}:</strong> ${pen ? html`<a href="/app/map?pen=${pen.id}">${pen.name}</a>` : t('a.herd.noPen')}</div>
           </div>
           <div class="collar-row">
@@ -315,11 +325,14 @@ export const mount: AppView['mount'] = (el, ctx) => {
       const request = trackRequest = new AbortController();
       setHtml(track, skeleton(3));
       const from = new Date(Date.now() - Number(period.value) * 86400000).toISOString();
+      const query = new URLSearchParams({ from, limit: String(TRACK_MAX_LIMIT) });
       try {
-        const { points } = await get<TrackDto>(`/animals/${id}/track?${new URLSearchParams({ from })}`, { signal: request.signal });
+        const { points } = await get<TrackDto>(`/animals/${id}/track?${query}`, { signal: request.signal });
         if (!alive() || request.signal.aborted) return;
         setHtml(track, points.length
-          ? html`<ul class="events animal-track-list">${points.map((p) => html`<li>${timeEl(p.at)}<span class="num">${t('a.animal.coords', { lat: p.lat.toFixed(5), lng: p.lng.toFixed(5) })}</span></li>`)}</ul>`
+          ? html`
+            ${points.length === TRACK_MAX_LIMIT ? html`<p class="caption muted">${t('a.animal.trackCapped', { n: points.length })}</p>` : ''}
+            <ul class="events animal-track-list">${points.map((p) => html`<li>${timeEl(p.at)}<span class="num">${t('a.animal.coords', { lat: p.lat.toFixed(5), lng: p.lng.toFixed(5) })}</span></li>`)}</ul>`
           : html`<p class="muted">${t('a.animal.trackEmpty')}</p>`);
       } catch (e) {
         if (!alive() || request.signal.aborted) return;
@@ -330,6 +343,14 @@ export const mount: AppView['mount'] = (el, ctx) => {
     period.addEventListener('change', () => void loadTrack());
     void loadTrack();
 
+    const renderStatus = (fresh: AnimalDto, zone?: string | null, inFence?: boolean | null) => {
+      setHtml($('#badge-wrap', el)!, statusPill(fresh.status));
+      $('#pos-source', el)!.textContent = source(fresh);
+      if (zone !== undefined || inFence !== undefined) {
+        setHtml($('#zone-wrap', el)!, zoneBadge(fresh, zone, inFence));
+      }
+    };
+
     // Обновление DOM-элементов в реальном времени без перезагрузки всей страницы
     const applyUpdate = (fresh: AnimalDto, zone?: string | null, inFence?: boolean | null) => {
       if (!alive()) return;
@@ -338,10 +359,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
       const pSub = $('#pulse-sub', el);
       const pThreat = $('#pulse-threat-wrap', el);
       const pDet = $('#pulse-details', el);
-      const bWrap = $('#badge-wrap', el);
       const posVal = $('#pos-val', el);
       const posSub = $('#pos-sub', el);
-      const zWrap = $('#zone-wrap', el);
 
       if (pVal) {
         pVal.textContent = String(pFresh.val);
@@ -353,16 +372,54 @@ export const mount: AppView['mount'] = (el, ctx) => {
       if (pSub) setHtml(pSub, pFresh.sub);
       if (pThreat) setHtml(pThreat, pulseThreatBadge(fresh.pulseThreat));
       if (pDet) setHtml(pDet, threatDetails(fresh));
-      if (bWrap) setHtml(bWrap, statusPill(fresh.status));
-
       if (posVal) posVal.textContent = position(fresh);
-      $('#pos-source', el)!.textContent = source(fresh);
       $('#manual-coords', el)!.textContent = position(fresh);
       if (posSub) setHtml(posSub, html`${t('a.animal.accuracy')}: ${fresh.accuracyM != null ? t('a.units.m', { n: Math.round(fresh.accuracyM) }) : '—'} · ${timeEl(fresh.lastSeenAt)}`);
-      if (zWrap && (zone !== undefined || inFence !== undefined)) {
-        setHtml(zWrap, zoneBadge(zone, inFence));
-      }
+      renderStatus(fresh, zone, inFence);
     };
+
+    let lastZone: { at: number; zone?: string | null; inFence?: boolean | null } | undefined;
+    let breachRevision = 0;
+    let refreshing = false;
+    let refreshQueued = false;
+    function scheduleProfileRefresh(): void {
+      pollTimer = window.setTimeout(() => void refreshProfile(), PROFILE_REFRESH_MS);
+    }
+    async function refreshProfile(early = false): Promise<void> {
+      if (!alive()) return;
+      if (refreshing) {
+        if (early) refreshQueued = true;
+        return;
+      }
+      if (pollTimer != null) window.clearTimeout(pollTimer);
+      if (document.hidden || modeBusy) { scheduleProfileRefresh(); return; }
+      refreshing = true;
+      const breachAtRequest = breachRevision;
+      try {
+        const fresh = await get<AnimalDto>(`/animals/${id}`);
+        if (!alive() || modeBusy || refreshQueued) return;
+        // A breach received during this request takes precedence over its snapshot.
+        if (breachRevision !== breachAtRequest) fresh.status = 'danger';
+        const recentZone = lastZone && Date.now() - lastZone.at < 30000 ? lastZone : undefined;
+        // The early read reconciles status without replacing the live pulse and GPS fix.
+        if (early) {
+          a.status = fresh.status;
+          renderStatus(a, recentZone?.zone ?? null, recentZone ? recentZone.inFence : inKnownFence(a));
+          return;
+        }
+        Object.assign(a, fresh);
+        updateModeUi(a.controlMode ?? 'AUTO');
+        applyUpdate(a, recentZone?.zone ?? null, recentZone ? recentZone.inFence : inKnownFence(a));
+      } catch {} finally {
+        refreshing = false;
+        if (alive()) {
+          if (refreshQueued) {
+            refreshQueued = false;
+            void refreshProfile(true);
+          } else scheduleProfileRefresh();
+        }
+      }
+    }
 
     // 1. Потоковое обновление через Server-Sent Events (SSE) в реальном времени (0 ms задержки)
     try {
@@ -393,29 +450,25 @@ export const mount: AppView['mount'] = (el, ctx) => {
             if (msg.controlMode) a.controlMode = msg.controlMode;
             if (msg.controlModeSince !== undefined) a.controlModeSince = msg.controlModeSince;
             if (msg.controlModeExpiresAt !== undefined) a.controlModeExpiresAt = msg.controlModeExpiresAt;
-            if (msg.inFence === false) a.status = 'danger';
+            if (msg.inFence === false) {
+              a.status = 'danger';
+              breachRevision++;
+            }
             updateModeUi(a.controlMode ?? currentMode);
 
-            if (msg.zone != null || msg.inFence != null) lastZoneAt = Date.now();
+            const returnedInside = msg.inFence === true && lastZone?.inFence !== true;
+            if (msg.zone != null || msg.inFence != null) lastZone = { at: Date.now(), zone: msg.zone, inFence: msg.inFence };
             applyUpdate(a, msg.zone, msg.inFence);
+            // SSE carries fence state without active warnings. It may worsen status, while a return inside
+            // prompts an early poll so the server can confirm the new status.
+            if (returnedInside) void refreshProfile(true);
           }
         } catch {}
       });
     } catch {}
 
     // 2. Фоновый синхронизатор (каждые 5 сек) для обновления относительного времени и подстраховки SSE
-    pollTimer = window.setInterval(async () => {
-      if (!alive() || document.hidden) return;
-      try {
-        const fresh = await get<AnimalDto>(`/animals/${id}`);
-        if (!alive() || modeBusy) return;
-        Object.assign(a, fresh);
-        updateModeUi(a.controlMode ?? 'AUTO');
-        // keep the zone the stream gave a moment ago; fall back to the status only when the stream is silent
-        if (Date.now() - lastZoneAt < 30000) applyUpdate(a);
-        else applyUpdate(a, null, inKnownFence(a));
-      } catch {}
-    }, 5000);
+    scheduleProfileRefresh();
 
     // 3. Обработчики ручного управления ошейником (Оператор) с тактильным виброоткликом (Haptic Feedback)
     const triggerSignal = async (signal: 'SPEAKER' | 'BUZZER' | 'VIBRATION', btn: HTMLButtonElement) => {
@@ -514,7 +567,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           a.lng = fix?.lng ?? null;
           a.lastSeenAt = fix?.lastSeenAt ?? null;
           a.accuracyM = fix?.accuracyM ?? null;
-          lastZoneAt = 0;
+          lastZone = undefined;
         }
         updateModeUi(m);
         applyUpdate(a, null, inKnownFence(a));
@@ -591,7 +644,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   }, { alive, backHref: '/app/herd', backLabel: t('a.animal.back') });
 
   return () => {
-    if (pollTimer) clearInterval(pollTimer);
+    disposed = true;
+    if (pollTimer != null) window.clearTimeout(pollTimer);
     if (eventSource) eventSource.close();
     trackRequest?.abort();
     stopNet?.();

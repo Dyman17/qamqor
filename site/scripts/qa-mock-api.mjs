@@ -64,7 +64,7 @@ export function mockSource() {
     (M.requests ??= []).push({ method, path, query: url.search, body });
     if (M.network) throw new TypeError('Failed to fetch');
     if (M.fail && path.startsWith(M.fail)) return json(500, { statusCode: 500, code: 'SERVER', message: 'boom' });
-    await new Promise((r) => setTimeout(r, (path === '/analytics/overview' && M.delay) || (path === '/geofences' && M.fenceDelay) || 120));
+    await new Promise((r) => setTimeout(r, (path === '/analytics/overview' && M.delay) || (path === '/geofences' && M.fenceDelay) || (path === '/animals/a1' && method === 'GET' && M.profileDelay) || 120));
     if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (path === '/auth/login') {
       if (M.loginError === 429) return json(429, { statusCode: 429, code: 'RATE_LIMITED', message: 'rate' });
@@ -100,12 +100,16 @@ export function mockSource() {
       if (!a) return missing();
       if (operation === 'events') return json(200, { alerts: alerts().filter((alert) => alert.animalId === id), signals });
       if (operation === 'signals') return json(200, signals);
-      if (operation === 'track') return json(200, { points: a.lat == null || M.trackEmpty ? [] : [{ lat: a.lat, lng: a.lng, at: iso(3) }] });
+      if (operation === 'track') {
+        const limit = Number(url.searchParams.get('limit') ?? 100);
+        const count = a.lat == null || M.trackEmpty ? 0 : Math.min(M.trackCount ?? 1, limit);
+        return json(200, { points: Array.from({ length: count }, (_, i) => ({ lat: a.lat, lng: a.lng, at: iso(3 + count - 1 - i) })) });
+      }
       if (operation === 'unassign-collar' && method === 'POST') {
         if (a.collarId) updateDevice(a.collarId, { animalId: null, animalName: null });
         return json(200, updateAnimal(id, { collarId: null, controlMode: 'AUTO' }));
       }
-      if (method === 'GET') return json(200, a);
+      if (method === 'GET') return json(200, id === 'a1' && M.profileStatus ? { ...a, status: M.profileStatus } : a);
       if (method === 'PATCH') {
         if (body.tag && animals().some((x) => x.id !== id && x.tag === body.tag)) return conflict();
         if (body.collarId) updateDevice(body.collarId, { animalId: id, animalName: body.name || a.name });

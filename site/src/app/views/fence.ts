@@ -66,6 +66,18 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const zonePath = (z: PenDto) => `/geofences/${encodeURIComponent(z.id)}`;
   const editingAllowed = () => canEdit && !busy && !net.offline;
 
+  function warnBeforeUnload(event: BeforeUnloadEvent): void {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  function setDirty(value: boolean): void {
+    if (dirty === value) return;
+    dirty = value;
+    if (dirty) window.addEventListener('beforeunload', warnBeforeUnload);
+    else window.removeEventListener('beforeunload', warnBeforeUnload);
+  }
+
   function syncControls(): void {
     $('#fence-offline', el)!.hidden = !net.offline;
     if (add) {
@@ -110,7 +122,6 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (!ring || ring.length < 4) return;
     selected = z.id;
     draft = ring.slice(0, -1).map(([lng, lat]) => [lng, lat]);
-    dirty = false;
     edit.hidden = false;
     drawList();
     map?.update(zones, selected, draft, true);
@@ -120,7 +131,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function change(points: Vertex[]): void {
     draft = points;
-    dirty = true;
+    const ring = activeZone()?.polygon.coordinates[0];
+    setDirty(!ring || ring.length !== points.length + 1 || points.some(([lng, lat], i) => lng !== ring[i][0] || lat !== ring[i][1]));
     saveError.hidden = true;
     syncControls();
   }
@@ -129,7 +141,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function finish(): void {
     draft = null;
-    dirty = false;
+    setDirty(false);
     edit.hidden = true;
     saveError.hidden = true;
     setLeaveGuard(null);
@@ -286,6 +298,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   void load();
   return () => {
     disposed = true;
+    setDirty(false);
     if (draft) setLeaveGuard(null);
     abort.abort();
     stopNet();

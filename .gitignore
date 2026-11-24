@@ -50,3 +50,6 @@ esp/.pio/
 # QA test screenshots
 qa-screenshots/
 site/qa-screenshots/
+
+# P3 illustration masters (attribution stays tracked)
+/docs/frontend/generated-images/*.png

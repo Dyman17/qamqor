@@ -1,9 +1,9 @@
 // Procedural braided neck strap: a 52 mm flat ribbon hangs from both strap lugs (x = +-105 mm) in an oval loop
 // and ends at a small matte-black counterweight box (the loop implies the neck). Scene units: 1 = 100 mm.
-// The braid is strap-texture.webp (owner's AI-generated texture, 512 px), tiled along the length.
+// The woven pattern is generated from alternating warp and weft threads.
 import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, RepeatWrapping,
-  SRGBColorSpace, TextureLoader, Vector3, CatmullRomCurve3,
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, Vector3, CatmullRomCurve3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -56,15 +56,34 @@ function ribbon(): any {
   return g;
 }
 
-export async function createStrap(texUrl: string, maxAniso: number): Promise<Strap> {
-  let tex: any = null;
-  try {
-    tex = await new TextureLoader().loadAsync(texUrl);
-    tex.colorSpace = SRGBColorSpace;
-    tex.wrapS = tex.wrapT = RepeatWrapping;
-    tex.anisotropy = Math.min(8, maxAniso);
-  } catch { tex = null; } // plain matte strap if the texture does not load
-  const mat = new MeshStandardMaterial({ color: tex ? '#5c615e' : '#1a1f1c', map: tex, bumpMap: tex, bumpScale: 1, roughness: 1, metalness: 0, side: DoubleSide, envMapIntensity: 0.4 });
+function wovenTexture(maxAniso: number) {
+  const size = 128;
+  const period = 8;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const warpOnTop = ((x >> 3) + (y >> 3)) % 2 === 0;
+      const crossThread = warpOnTop ? x : y;
+      const alongThread = warpOnTop ? y : x;
+      const ridge = Math.sin(Math.PI * ((crossThread % period) + 0.5) / period);
+      const shade = Math.round(112 + 108 * ridge + 15 * Math.cos(alongThread * Math.PI / 2));
+      const i = (y * size + x) * 4;
+      pixels.set([shade, shade, shade, 255], i);
+    }
+  }
+  const tex = new DataTexture(pixels, size, size);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.magFilter = LinearFilter;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(8, maxAniso);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createStrap(maxAniso: number): Strap {
+  const tex = wovenTexture(maxAniso);
+  const mat = new MeshStandardMaterial({ color: '#3B443E', map: tex, bumpMap: tex, bumpScale: .14, roughness: 1, metalness: 0, side: DoubleSide, envMapIntensity: 0.4 });
   const geo = ribbon();
   const band = new Mesh(geo, mat);
   const wMat = new MeshStandardMaterial({ color: '#101312', roughness: 0.78, metalness: 0.05 });
@@ -76,6 +95,6 @@ export async function createStrap(texUrl: string, maxAniso: number): Promise<Str
   return {
     group,
     setSlide(k: number) { group.position.y = -k * (STRAP_DEPTH + 1.2); group.visible = k < 0.999; },
-    dispose() { [geo, wGeo].forEach((g) => g.dispose()); [mat, wMat].forEach((m) => m.dispose()); tex?.dispose(); },
+    dispose() { [geo, wGeo].forEach((g) => g.dispose()); [mat, wMat].forEach((m) => m.dispose()); tex.dispose(); },
   };
 }
