@@ -29,6 +29,7 @@ const route = (path: string, nav: string, load: () => Promise<AppView>): Route =
 const ROUTES: Route[] = [
   route('/app', 'overview', () => import('./views/overview')),
   route('/app/map', 'map', () => import('./views/map')),
+  route('/app/fence', 'fence', () => import('./views/fence')),
   route('/app/herd', 'herd', () => import('./views/herd')),
   route('/app/herd/:id', 'herd', () => import('./views/animal')),
   route('/app/alerts', 'alerts', () => import('./views/alerts')),
@@ -48,7 +49,7 @@ const NAV: NavItem[] = [
   { id: 'overview', icon: 'house-simple', href: '/app', key: 'a.nav.overview', short: 'a.nav.short.overview', ready: true, slot: true },
   { id: 'map', icon: 'map-trifold', href: '/app/map', key: 'a.nav.map', short: 'a.nav.short.map', ready: true, slot: true },
   { id: 'herd', icon: 'cow', href: '/app/herd', key: 'a.nav.herd', short: 'a.nav.short.herd', ready: true, slot: true },
-  { id: 'fence', icon: 'polygon', href: '/app/fence', key: 'a.nav.fence', short: 'a.nav.fence', ready: false, slot: false },
+  { id: 'fence', icon: 'polygon', href: '/app/fence', key: 'a.nav.fence', short: 'a.nav.fence', ready: true, slot: false },
   { id: 'alerts', icon: 'bell-ringing', href: '/app/alerts', key: 'a.nav.alerts', short: 'a.nav.short.alerts', ready: true, slot: true },
   { id: 'collars', icon: 'tag', href: '/app/collars', key: 'a.nav.collars', short: 'a.nav.collars', ready: true, slot: false },
 ];

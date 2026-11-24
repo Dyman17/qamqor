@@ -63,6 +63,7 @@ export interface InvitationDto { id: string; email: string; status: 'PENDING' | 
 export interface MembersResponse { members: { userId: string; email: string; fullName: string; role: Role }[]; invitations: InvitationDto[] }
 export interface SignalsDto { day: string; sound: { used: number; limit: number | null }; vibration: { used: number; limit: number | null }; impulse: unknown }
 export interface EventsDto { alerts: AlertDto[]; signals: SignalsDto }
+export interface TrackDto { points: { lat: number; lng: number; at: string }[] }
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }

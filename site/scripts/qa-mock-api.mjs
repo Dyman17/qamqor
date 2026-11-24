@@ -5,22 +5,41 @@ export function mockSource() {
   const M = window.__mock = { role: 'OWNER', loginError: null, network: false, empty: false, fail: null, online: false, calls: [], mode: 'REAL', speed: 1, herd: 8, demo: [], emptyStep: 0, withWarning: false, bulk: 0, delay: 0, streams: [], ovCalls: [] };
   const now = Date.now();
   const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
-  const farm = () => ({ id: 'farm1', name: 'Ферма Демо', timezone: 'Asia/Aqtau', workerCanEditBoundaries: false, myRole: M.role, dataMode: M.mode });
+  const farm = () => ({ id: 'farm1', name: 'Ферма Демо', timezone: 'Asia/Aqtau', workerCanEditBoundaries: !!M.boundary, myRole: M.role, dataMode: M.mode });
   const stepEmpty = () => M.emptyStep || (M.empty ? 1 : 0);
   const bulk = () => Array.from({ length: M.bulk }, (_, i) => ({ id: 'b' + i, farmId: 'farm1', name: 'Бык ' + i, tag: 'B' + String(i).padStart(3, '0'), species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-B' + i, lat: 43.6485 + (i % 10) * 0.0005, lng: 51.1475 + Math.floor(i / 10) * 0.0005, accuracyM: 5, lastSeenAt: iso(1), status: 'ok' }));
-  const animals = () => stepEmpty() ? [] : [...M.demo, ...bulk(), ...(M.withWarning ? [{ id: 'a5', farmId: 'farm1', name: 'Корова #0555', tag: '0555', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-05', lat: 43.6495, lng: 51.1505, accuracyM: 30, lastSeenAt: iso(4), status: 'warning' }] : []),
+  const seedAnimals = () => stepEmpty() ? [] : [...M.demo, ...bulk(), ...(M.withWarning ? [{ id: 'a5', farmId: 'farm1', name: 'Корова #0555', tag: '0555', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-05', lat: 43.6495, lng: 51.1505, accuracyM: 30, lastSeenAt: iso(4), status: 'warning' }] : []),
     { id: 'a1', farmId: 'farm1', name: 'Корова #0142', tag: '0142', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-01', lat: 43.6502, lng: 51.1498, accuracyM: 6, lastSeenAt: iso(3), status: 'danger' },
     { id: 'a2', farmId: 'farm1', name: 'Корова #0087', tag: '0087', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-02', lat: 43.6510, lng: 51.1520, accuracyM: 5, lastSeenAt: iso(2), status: 'ok' },
     { id: 'a3', farmId: 'farm1', name: 'Лошадь Гнедко', tag: '0231', species: 'HORSE', penId: null, collarId: null, lat: null, lng: null, accuracyM: null, lastSeenAt: null, status: 'offline' },
     { id: 'a4', farmId: 'farm1', name: 'Овца #0310', tag: '0310', species: 'SHEEP', penId: 'p1', collarId: 'COLLAR-03', lat: 43.6490, lng: 51.1535, accuracyM: 9, lastSeenAt: iso(40), status: 'offline' },
   ];
-  const pens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
-  const devices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
+  const seedPens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
+  const seedDevices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
     { deviceId: 'COLLAR-01', status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: null, lastSeenAt: iso(3) },
     { deviceId: 'COLLAR-02', status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
     { deviceId: 'COLLAR-03', status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
     { deviceId: 'COLLAR-09', status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null },
   ];
+  const storageKey = 'qa-v4-mock-data';
+  const data = JSON.parse(sessionStorage.getItem(storageKey) || '{"animals":{},"pens":{},"devices":{}}');
+  const remember = () => sessionStorage.setItem(storageKey, JSON.stringify(data));
+  const merge = (seed, changes, key) => {
+    const known = new Map(seed.map((item) => [item[key], item]));
+    for (const [id, change] of Object.entries(changes)) {
+      if (change === null) known.delete(id);
+      else known.set(id, { ...known.get(id), ...change });
+    }
+    return [...known.values()];
+  };
+  const threat = { level: 'ELEVATED', score: 60, labelRu: 'Повышен', labelKk: 'Жоғары', labelEn: 'Elevated', normalMin: 48, normalMax: 84, baseline: 68, deltaPercent: 32, source: 'QA fixture' };
+  const signals = { day: '2026-11-09', sound: { used: 2, limit: 5 }, vibration: { used: 1, limit: null }, impulse: { used: 0, limit: null, available: false } };
+  const animals = () => merge(seedAnimals().map((a) => M.p2 && a.id === 'a1'
+    ? { ...a, lastHeartRate: 90, lastHeartRateAt: iso(0), pulseThreat: threat, positionSource: 'GPS', controlMode: 'AUTO' } : a), data.animals, 'id');
+  const pens = () => merge(seedPens(), data.pens, 'id');
+  const devices = () => merge(seedDevices(), data.devices, 'deviceId');
+  const updateAnimal = (id, fields) => { data.animals[id] = { ...data.animals[id], ...fields }; remember(); return animals().find((a) => a.id === id); };
+  const updateDevice = (id, fields) => { data.devices[id] = { ...data.devices[id], ...fields }; remember(); return devices().find((d) => d.deviceId === id); };
   const alerts = () => M.empty ? [] : [
     { id: 'al1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'a1', animalName: 'Корова #0142', penName: 'Загон «Северный»', message: 'Вышла за границу загона', lat: 43.6502, lng: 51.1498, createdAt: iso(5), isRead: false },
     { id: 'al2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'a4', animalName: 'Овца #0310', penName: null, message: 'Нет сигнала дольше 15 минут', lat: null, lng: null, createdAt: iso(25), isRead: true },
@@ -41,9 +60,11 @@ export function mockSource() {
     if (!url.pathname.startsWith('/api/v1')) return realFetch(input, init);
     const path = url.pathname.slice(7), method = (init.method || 'GET').toUpperCase();
     M.calls.push(method + ' ' + path + url.search);
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    (M.requests ??= []).push({ method, path, query: url.search, body });
     if (M.network) throw new TypeError('Failed to fetch');
     if (M.fail && path.startsWith(M.fail)) return json(500, { statusCode: 500, code: 'SERVER', message: 'boom' });
-    await new Promise((r) => setTimeout(r, path === '/analytics/overview' && M.delay ? M.delay : 120));
+    await new Promise((r) => setTimeout(r, (path === '/analytics/overview' && M.delay) || (path === '/geofences' && M.fenceDelay) || 120));
     if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (path === '/auth/login') {
       if (M.loginError === 429) return json(429, { statusCode: 429, code: 'RATE_LIMITED', message: 'rate' });
@@ -58,10 +79,43 @@ export function mockSource() {
     if (path === '/farms' && method === 'GET') return json(200, [farm()]);
     if (path === '/animals' && method === 'GET') {
       const status = url.searchParams.get('status');
-      return json(200, animals().filter((a) => !status || a.status === status));
+      const pen = url.searchParams.get('penId');
+      const search = url.searchParams.get('search')?.toLowerCase();
+      return json(200, animals().filter((a) => (!status || a.status === status) && (!pen || a.penId === pen) && (!search || a.name.toLowerCase().includes(search) || a.tag.toLowerCase().includes(search))));
     }
-    if (/^\\/animals\\/a\\d$/.test(path)) return json(200, animals().find((a) => a.id === path.split('/')[2]));
-    if (/^\\/animals\\/a\\d\\/events$/.test(path)) return json(200, { alerts: alerts(), signals: { day: '2026-11-09', sound: { used: 2, limit: 5 }, vibration: { used: 1, limit: null }, impulse: { used: 0, limit: null, available: false } } });
+    const [, group, key, operation] = path.split('/');
+    const id = key && decodeURIComponent(key);
+    const missing = () => json(404, { statusCode: 404, code: 'NOT_FOUND', message: path });
+    const forbidden = () => json(403, { statusCode: 403, code: 'FORBIDDEN_ROLE', message: 'Forbidden' });
+    const conflict = () => json(409, { statusCode: 409, code: 'CONFLICT', message: 'Already assigned' });
+    if (path === '/animals' && method === 'POST') {
+      if (animals().some((a) => a.tag === body.tag)) return conflict();
+      const id = 'qa-animal-' + Date.now();
+      const created = updateAnimal(id, { id, penId: null, collarId: null, lat: null, lng: null, status: 'offline', farmId: 'farm1', ...body });
+      if (body.collarId) updateDevice(body.collarId, { animalId: id, animalName: body.name });
+      return json(201, created);
+    }
+    if (group === 'animals' && id) {
+      const a = animals().find((item) => item.id === id);
+      if (!a) return missing();
+      if (operation === 'events') return json(200, { alerts: alerts().filter((alert) => alert.animalId === id), signals });
+      if (operation === 'signals') return json(200, signals);
+      if (operation === 'track') return json(200, { points: a.lat == null || M.trackEmpty ? [] : [{ lat: a.lat, lng: a.lng, at: iso(3) }] });
+      if (operation === 'unassign-collar' && method === 'POST') {
+        if (a.collarId) updateDevice(a.collarId, { animalId: null, animalName: null });
+        return json(200, updateAnimal(id, { collarId: null, controlMode: 'AUTO' }));
+      }
+      if (method === 'GET') return json(200, a);
+      if (method === 'PATCH') {
+        if (body.tag && animals().some((x) => x.id !== id && x.tag === body.tag)) return conflict();
+        if (body.collarId) updateDevice(body.collarId, { animalId: id, animalName: body.name || a.name });
+        return json(200, updateAnimal(id, body));
+      }
+      if (method === 'DELETE') {
+        if (a.collarId) updateDevice(a.collarId, { animalId: null, animalName: null });
+        data.animals[id] = null; remember(); return json(204);
+      }
+    }
     if (path === '/farms/farm1/simulation' && method === 'GET') return json(200, simDto());
     if (/^\\/farms\\/farm1\\/(data-mode|simulation|simulate)/.test(path) && method !== 'GET') {
       if (M.role !== 'OWNER') return json(403, { statusCode: 403, code: 'FORBIDDEN_ROLE', message: 'Только владелец' });
@@ -96,7 +150,26 @@ export function mockSource() {
       });
       return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     }
-    if (path === '/geofences') return json(200, pens());
+    if (path === '/geofences' && method === 'GET') return json(200, pens());
+    if (group === 'geofences') {
+      const zone = pens().find((z) => z.id === id);
+      if (method === 'DELETE') {
+        if (M.role !== 'OWNER') return forbidden();
+        if (!zone) return missing();
+        data.pens[id] = null; remember(); return json(204);
+      }
+      if (method === 'PATCH' || method === 'POST') {
+        if (M.role !== 'OWNER' && !M.boundary) return forbidden();
+        if (method === 'PATCH' && !zone) return missing();
+        const ring = body.polygon?.coordinates?.[0];
+        if (body.polygon && (M.invalidPolygon || !ring || ring.length < 4 || JSON.stringify(ring[0]) !== JSON.stringify(ring.at(-1)))) {
+          return json(400, { code: 'VALIDATION', message: ['polygon: Boundary intersects itself'] });
+        }
+        const zoneId = id || 'qa-zone-' + Date.now();
+        const updated = { farmId: 'farm1', animalsCount: body.animalIds?.length ?? 0, areaHa: 12, ...zone, ...body, id: zoneId };
+        data.pens[zoneId] = updated; remember(); return json(id ? 200 : 201, updated);
+      }
+    }
     if (path === '/devices' && method === 'GET') return json(200, devices());
     if (path === '/devices' && method === 'POST') {
       const b = JSON.parse(init.body);
@@ -104,6 +177,36 @@ export function mockSource() {
       if (b.deviceId === 'TAKEN') return json(409, { statusCode: 409, code: 'CONFLICT', message: 'exists' });
       M.secret = 'k3Xq9TfA7mZb2LwR8vNc5HdY1sPe4UgJ';
       return json(201, { collar: { deviceId: b.deviceId, status: 'OFFLINE', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null }, deviceSecret: M.secret });
+    }
+    if (group === 'devices' && id) {
+      const d = devices().find((x) => x.deviceId === id);
+      const a = animals().find((x) => x.collarId === id);
+      if (operation === 'test-signal' && method === 'POST') return json(202, { queued: true });
+      if (operation === 'control-mode' && method === 'PATCH') {
+        if (body.mode !== 'AUTO' && M.role !== 'OWNER') return forbidden();
+        if (!a) return missing();
+        const fields = {
+          controlMode: body.mode, positionSource: body.mode === 'GPS_MANUAL' ? 'MANUAL' : 'GPS',
+          controlModeSince: body.mode === 'AUTO' ? null : iso(0),
+          controlModeExpiresAt: body.mode === 'AUTO' ? null : iso(-15),
+        };
+        const original = seedAnimals().find((item) => item.id === a.id) ?? a;
+        updateAnimal(a.id, { ...fields, lat: body.mode === 'GPS_MANUAL' ? null : original.lat, lng: body.mode === 'GPS_MANUAL' ? null : original.lng });
+        return json(200, d ? updateDevice(id, fields) : { deviceId: id, ...fields });
+      }
+      if (operation === 'manual-position' && method === 'PUT') {
+        if (M.role !== 'OWNER') return forbidden();
+        if (!a) return missing();
+        const lat = body.latitude, lng = body.longitude;
+        const zone = zoneOf(lat, lng), inFence = zone === 'GREEN';
+        updateAnimal(a.id, { lat, lng, positionSource: 'MANUAL', lastSeenAt: iso(0) });
+        return json(200, { deviceId: id, controlMode: 'GPS_MANUAL', positionSource: 'MANUAL', position: { latitude: lat, longitude: lng, at: iso(0) }, zone, inFence });
+      }
+      if (!operation && d && method === 'PATCH') {
+        if (a && a.id !== body.animalId) updateAnimal(a.id, { collarId: null });
+        const assigned = body.animalId && updateAnimal(body.animalId, { collarId: id });
+        return json(200, updateDevice(id, { ...body, animalName: assigned?.name ?? null }));
+      }
     }
     if (/^\\/devices\\/[^/]+$/.test(path) && method === 'GET') {
       const id = decodeURIComponent(path.split('/')[2]);

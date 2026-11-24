@@ -1,10 +1,11 @@
 import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
-import { t } from '../../i18n';
+import { getLang, t } from '../../i18n';
 import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { request, get, type AnimalDto, type PenDto } from '../api';
-import { animalBadge, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusWord, timeEl } from '../common';
+import { absTime, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, statusWord, timeEl } from '../common';
+import { demoTag } from '../demo';
 import { openAnimalForm } from './animal';
 
 // the four statuses of the server filter (GET /animals?status=); the Overview KPI cards link here with ?status=
@@ -12,6 +13,7 @@ const CHIPS = ['', 'ok', 'warning', 'danger', 'offline'] as const;
 
 export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.herd.title'));
+  el.classList.add('herd-page');
   ctx.setActions(html`<button type="button" class="btn btn-primary btn-sm" id="add" data-write>${raw(icon('plus', 20))}${t('a.herd.add')}</button>`);
   const stopGuard = offlineGuard(document.body);
   const fromUrl = ctx.query.get('status') ?? '';
@@ -24,6 +26,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const hashOf = (items: AnimalDto[], next: string | null) => items.map((a) => `${a.id}|${a.name}|${a.tag}|${a.status}|${a.penId}|${a.collarId}|${a.lastHeartRate}|${a.pulseThreat?.level}|${a.lastSeenAt}`).join(';') + `#${next ?? ''}`;
   const penName = (id: string | null) => pens.find((p) => p.id === id)?.name ?? t('a.herd.noPen');
   const alive = () => el.isConnected;
+  const clock = new Intl.DateTimeFormat(getLang(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  function contact(a: AnimalDto): Safe {
+    const date = a.lastSeenAt ? Date.parse(a.lastSeenAt) : NaN;
+    const text = t('a.herd.contact', { time: Number.isFinite(date) ? clock.format(date) : t('a.rel.never') });
+    return Number.isFinite(date) ? html`<time datetime="${a.lastSeenAt}" title="${absTime(a.lastSeenAt)}">${text}</time>` : html`${text}`;
+  }
 
   setHtml(el, html`
     <div class="toolbar">
@@ -52,12 +60,19 @@ export const mount: AppView['mount'] = (el, ctx) => {
   }).catch(() => {});
 
   const rowsDesktop = (items: AnimalDto[]): Safe => html`
-    <div class="table-wrap herd-table-wrap"><table class="table herd-table"><thead><tr>${['tag', 'name', 'species', 'pen', 'collar', 'status', 'pulse', 'seen'].map((c) => html`<th scope="col">${t(`a.herd.c.${c}` as 'a.herd.c.tag')}</th>`)}</tr></thead>
-    <tbody>${items.map((a) => html`<tr class="row-link"><td class="num"><a class="row-a" href="/app/herd/${a.id}">${a.tag}</a></td><td>${a.name}</td><td>${speciesName(a.species)}</td><td>${penName(a.penId)}</td><td>${a.collarId ?? t('a.herd.noCollar')}</td><td>${animalBadge(a)}</td><td>${a.lastHeartRate != null ? html`<span class="num">${a.lastHeartRate}</span> ${pulseThreatBadge(a.pulseThreat)}` : '—'}</td><td>${timeEl(a.lastSeenAt)}</td></tr>`)}</tbody></table></div>`;
+    <div class="table-wrap herd-table-wrap"><table class="table herd-table"><thead><tr>${(['tag', 'name', 'species', 'pen', 'status', 'pulse', 'seen'] as const).map((c) => html`<th scope="col">${t(`a.herd.c.${c}`)}</th>`)}</tr></thead>
+    <tbody>${items.map((a) => html`<tr class="row-link"><td class="num"><a class="row-a" href="/app/herd/${a.id}">${a.tag}</a></td><td><strong>${a.name}</strong> ${demoTag(a.isDemo)}<small class="caption muted herd-collar">${a.collarId ?? t('a.herd.noCollar')}</small></td><td>${speciesName(a.species)}</td><td>${penName(a.penId)}</td><td>${statusPill(a.status)}</td><td>${a.lastHeartRate != null ? html`<span class="num">${a.lastHeartRate}</span> ${pulseThreatBadge(a.pulseThreat)}` : '—'}</td><td class="muted">${timeEl(a.lastSeenAt)}</td></tr>`)}</tbody></table></div>`;
   const rowsCards = (items: AnimalDto[]): Safe => html`
-    <ul class="cards herd-cards">${items.map((a) => html`<li><a class="card-row" href="/app/herd/${a.id}"><span class="card-main"><strong>${a.name}</strong><span class="caption muted">${speciesName(a.species)} · ${a.tag} · ${penName(a.penId)}${a.lastHeartRate != null ? ` · ${t('a.animal.bpm', { n: a.lastHeartRate })}` : ''}</span></span><span class="card-side">${pulseThreatBadge(a.pulseThreat)}</span></a></li>`)}</ul>`;
+    <ul class="cards herd-cards">${items.map((a) => html`<li><a class="card-row" href="/app/herd/${a.id}"><span class="herd-card-title"><strong>${a.name}</strong> <span class="caption muted num">${a.tag}</span> ${demoTag(a.isDemo)}</span><span class="herd-card-status">${statusPill(a.status)}</span><span class="caption muted herd-card-detail">${speciesName(a.species)} · ${penName(a.penId)} · ${contact(a)}${a.lastHeartRate != null ? html` · ${t('a.animal.bpm', { n: a.lastHeartRate })} ${pulseThreatBadge(a.pulseThreat)}` : ''}</span></a></li>`)}</ul>`;
 
   function syncChips(): void { $$('.chip-btn', el).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.status ?? '') === st.status))); }
+  function syncStatusUrl(): void {
+    const url = new URL(location.href);
+    if (st.status) url.searchParams.set('status', st.status);
+    else url.searchParams.delete('status');
+    history.replaceState(history.state, '', url);
+    syncChips();
+  }
 
   function draw(): void {
     if (!st.loaded) { results.innerHTML = skeleton(6).s; return; }
@@ -66,7 +81,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       results.innerHTML = (filtered
         ? emptyState(t('a.herd.noMatch'), undefined, html`<button type="button" class="btn btn-secondary" id="reset">${t('a.herd.reset')}</button>`)
         : emptyState(t('a.herd.empty'), undefined, html`<button type="button" class="btn btn-primary" id="empty-add" data-write>${t('a.herd.add')}</button>`)).s;
-      $('#reset', results)?.addEventListener('click', () => { st.search = ''; st.status = ''; st.pen = ''; q.value = ''; clear.hidden = true; $<HTMLSelectElement>('#pen', el)!.value = ''; syncChips(); void load(true); });
+      $('#reset', results)?.addEventListener('click', () => { st.search = ''; st.status = ''; st.pen = ''; q.value = ''; clear.hidden = true; $<HTMLSelectElement>('#pen', el)!.value = ''; syncStatusUrl(); void load(true); });
       $('#empty-add', results)?.addEventListener('click', () => openAnimalForm(ctx, undefined, () => { void load(true, true); ctx.refreshChrome(); }));
       return;
     }
@@ -104,7 +119,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let timer = 0;
   q.addEventListener('input', () => { clear.hidden = !q.value; window.clearTimeout(timer); timer = window.setTimeout(() => { st.search = q.value.trim(); void load(true); }, 300); });
   clear.addEventListener('click', () => { q.value = ''; clear.hidden = true; st.search = ''; void load(true); q.focus(); });
-  $$('.chip-btn', el).forEach((b) => b.addEventListener('click', () => { st.status = b.dataset.status ?? ''; syncChips(); void load(true); }));
+  $$('.chip-btn', el).forEach((b) => b.addEventListener('click', () => { st.status = b.dataset.status ?? ''; syncStatusUrl(); void load(true); }));
   $<HTMLSelectElement>('#pen', el)!.addEventListener('change', (e) => { st.pen = (e.target as HTMLSelectElement).value; void load(true); });
   $('#add')!.addEventListener('click', () => openAnimalForm(ctx, undefined, () => { void load(true, true); ctx.refreshChrome(); }));
   void load(true);

@@ -162,7 +162,7 @@
   {
     "name": "offline: last data stays on screen with \"Данные на HH:MM, нет сети\" and the shell banner",
     "ok": true,
-    "extra": "{\"cap\":\"Данные на 11:00, нет сети\",\"still\":true,\"banner\":\"Нет подключения к сети. Показаны данные на 24 нояб. 2026 г., 06:00\"}"
+    "extra": "{\"cap\":\"Данные на 11:08, нет сети\",\"still\":true,\"banner\":\"Нет подключения к сети. Показаны данные на 24 нояб. 2026 г., 06:08\"}"
   },
   {
     "name": "empty step 1: exactly ONE primary action \"+ Новая зона\", KPIs hidden, 3 steps listed",

@@ -1,8 +1,9 @@
 import { $, $$, esc, html, raw, setHtml, type Safe } from '../../dom';
 import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
+import { navigate } from '../../router';
 import type { AppView } from '../app';
-import { collarControlApi, del, get, net, post, request, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
+import { collarControlApi, del, get, net, onNet, post, request, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
 import { demoTag } from '../demo';
 import { absTime, animalBadge, confirmDialog, controlModeLabel, emptyState, errorState, errText, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, timeAgo, toast } from '../common';
 import { formModal } from '../forms';
@@ -39,7 +40,9 @@ const centroid = (p: PenDto): [number, number] => {
 
 export const mount: AppView['mount'] = async (el, ctx) => {
   ctx.setTitle(t('a.map.title'));
-  ctx.setActions('');
+  const canEditBoundaries = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
+  const fromFence = ctx.query.get('from') === 'fence';
+  ctx.setActions(fromFence ? html`<a class="btn btn-secondary btn-sm" href="/app/fence">${t('a.fence.title')}</a>` : '');
   el.classList.add('map-page');
   const stopGuard = offlineGuard(document.body);
   let animals: AnimalDto[] = [];
@@ -111,7 +114,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
           <button type="button" class="map-btn glass-light" id="m-out" aria-label="${t('a.map.zoomOut')}">${raw(icon('minus', 22))}</button>
           <button type="button" class="map-btn glass-light" id="m-fit" aria-label="${t('a.map.fitAll')}">${raw(icon('corners-out', 22))}</button>
           <button type="button" class="map-btn glass-light" id="m-loc" aria-label="${t('a.map.locate')}">${raw(icon('crosshair-simple', 22))}</button>
-          <button type="button" class="map-btn glass-light" id="m-draw" aria-label="${t('a.map.draw')}" title="${t('a.map.draw')}">${raw(icon('pencil-simple', 22))}</button>
+          ${canEditBoundaries ? html`<button type="button" class="map-btn glass-light" id="m-draw" aria-label="${t('a.map.draw')}" title="${t('a.map.draw')}">${raw(icon('pencil-simple', 22))}</button>` : ''}
         </div>
       </div>
       <aside class="map-panel glass-light" id="panel" data-sheet="peek" aria-label="${t('a.map.sheet')}">
@@ -138,17 +141,17 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
           <h2 class="title-2" style="margin:0;">${sel.name} · ${sel.tag}</h2>
           ${isManualGps
-            ? html`<span class="badge badge-warning" title="${t('a.map.dragHintManual')}">${t('a.map.posSourceManual')}</span>`
+            ? html`<span class="badge badge-warning" title="${ctx.isOwner ? t('a.map.dragHintManual') : t('a.animal.ownerModes')}">${t('a.map.posSourceManual')}</span>`
             : html`<span class="badge badge-sm">${t('a.map.posSourceGps')}</span>`}
         </div>
         <p style="margin:0.25rem 0;">${animalBadge(sel)}</p>
         <p class="muted">${speciesName(sel.species)} · ${sel.penId ? pens.find((p) => p.id === sel.penId)?.name ?? '' : t('a.map.noPen')}</p>
         <p>${sel.lastHeartRate != null ? html`${pulseThreatBadge(sel.pulseThreat)} <span class="num">${t('a.animal.bpm', { n: sel.lastHeartRate })}</span> · ` : ''}<span class="muted">${sel.lat == null ? t('a.map.noPos') : `${timeAgo(sel.lastSeenAt)}`}</span></p>
         ${sel.pulseThreat?.sourceNoteRu ? html`<p class="caption muted pulse-source-note-box">${sel.pulseThreat.sourceNoteRu}</p>` : ''}
-        ${isManualGps ? html`<p class="caption manual-gps-note">${t('a.map.dragHintManual')}</p>` : ''}
+        ${isManualGps && ctx.isOwner ? html`<p class="caption manual-gps-note">${t('a.map.dragHintManual')}</p>` : ''}
         <div class="row-actions" style="margin-top:0.75rem;flex-wrap:wrap;gap:0.5rem;">
           <a class="btn btn-primary btn-sm" href="/app/herd/${sel.id}">${t('a.map.openProfile')}</a>
-          ${sel.collarId ? html`
+          ${sel.collarId && (ctx.isOwner || isManualGps) ? html`
             <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-ctrl-mode" style="display:inline-flex;align-items:center;gap:0.35rem;">
               ${isManualGps ? raw(icon('map-trifold', 16) + ' ' + esc(t('a.map.ctrlAuto'))) : raw(icon('crosshair-simple', 16) + ' ' + esc(t('a.map.ctrlGpsManual')))}
             </button>` : ''}
@@ -199,9 +202,9 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         ? html`
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1.25rem;margin-bottom:0.5rem;">
             <h3 class="title-3" style="margin:0;">${t('a.map.pens')} (${pens.length})</h3>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-draw-inline" style="display:inline-flex;align-items:center;gap:0.3rem;">
+            ${canEditBoundaries ? html`<button type="button" class="btn btn-secondary btn-sm" id="btn-draw-inline" ${net.offline ? raw('disabled') : ''} style="display:inline-flex;align-items:center;gap:0.3rem;">
               ${raw(icon('pencil-simple', 16))} ${t('a.map.draw')}
-            </button>
+            </button>` : ''}
           </div>
           <ul class="pen-list" style="margin:0;padding:0;list-style:none;">
             ${pens.map((p) => html`
@@ -211,7 +214,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
                   <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</strong>
                   <span class="caption muted" style="white-space:nowrap;">· ${t('a.map.penCount', { n: p.animalsCount })}${p.areaHa ? ` · ${t('a.map.penArea', { n: p.areaHa.toFixed(1) })}` : ''}</span>
                 </span>
-                ${!p.isDemo ? html`
+                ${ctx.isOwner && !p.isDemo ? html`
                   <button type="button" class="btn btn-ghost btn-sm" data-delete-pen="${p.id}" data-name="${p.name}" title="${t('a.map.penDeleteTitle')}" aria-label="${t('a.map.penDeleteTitle')}" style="padding:4px 6px;color:var(--danger);flex-shrink:0;">
                     ${raw(icon('trash', 16))}
                   </button>
@@ -223,9 +226,9 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         : html`
           <div style="margin-top:1.25rem;">
             <p class="muted">${t('a.map.noPens')}</p>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-draw-inline" style="margin-top:0.5rem;width:100%;display:inline-flex;align-items:center;justify-content:center;gap:0.4rem;">
+            ${canEditBoundaries ? html`<button type="button" class="btn btn-primary btn-sm" id="btn-draw-inline" ${net.offline ? raw('disabled') : ''} style="margin-top:0.5rem;width:100%;display:inline-flex;align-items:center;justify-content:center;gap:0.4rem;">
               ${raw(icon('pencil-simple', 18))} ${t('a.map.draw')}
-            </button>
+            </button>` : ''}
           </div>
         `}`.s;
     $<HTMLInputElement>('#mq', panelBody)?.addEventListener('input', (e) => {
@@ -289,7 +292,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   function markerEl(a: AnimalDto): HTMLElement {
     const b = document.createElement('button');
     b.type = 'button';
-    const isDraggable = a.controlMode === 'GPS_MANUAL' || (dragOn && !!a.isDemo);
+    const isDraggable = ctx.isOwner && (a.controlMode === 'GPS_MANUAL' || (dragOn && !!a.isDemo));
     b.className = `amark ${statusClass(a)}${a.isDemo ? ' demo' : ''}${a.id === selected ? ' sel' : ''}${isDraggable ? ' draggable' : ''}`;
     b.setAttribute('aria-label', `${a.name}${a.isDemo ? ` (${t('a.demo.tag')})` : ''}, ${a.status === 'danger' ? t('a.st.danger') : a.status === 'offline' ? t('a.st.offline') : t('a.st.ok')}`);
     b.addEventListener('click', (e) => { e.stopPropagation(); select(a.id, false); });
@@ -306,7 +309,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       const aObj = animals.find((x) => x.id === id);
       const isGpsManual = aObj?.controlMode === 'GPS_MANUAL';
       const isDemoDrag = dragOn && !!aObj?.isDemo;
-      const canDrag = isDemoDrag || isGpsManual;
+      const canDrag = ctx.isOwner && (isDemoDrag || isGpsManual);
       const mk = new ML!.Marker({ element: node, draggable: canDrag }).setLngLat([lng, lat]).addTo(map!);
       if (canDrag) {
         // MapLibre's marker drag listens on the map's mousedown, so do not stop propagation;
@@ -408,7 +411,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   function updateDrawLayers(): void {
     if (!map || !mapReady) return;
-    const prim = cssVar('--primary');
+    const color = cssVar('--warn-fill');
     const src = map.getSource('draw-temp') as import('maplibre-gl').GeoJSONSource | undefined;
     let feat: any = null;
     if (drawPoints.length >= 3) {
@@ -423,8 +426,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       src.setData(fc as any);
     } else {
       map.addSource('draw-temp', { type: 'geojson', data: fc as any });
-      map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw-temp', paint: { 'fill-color': prim, 'fill-opacity': 0.25 } });
-      map.addLayer({ id: 'draw-line', type: 'line', source: 'draw-temp', paint: { 'line-color': prim, 'line-width': 3, 'line-dasharray': [2, 1] } });
+      map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw-temp', paint: { 'fill-color': color, 'fill-opacity': 0.14 } });
+      map.addLayer({ id: 'draw-line', type: 'line', source: 'draw-temp', paint: { 'line-color': color, 'line-width': 3, 'line-dasharray': [2, 1] } });
     }
   }
 
@@ -432,11 +435,13 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const undoBtn = $<HTMLButtonElement>('#draw-undo', el);
     const finishBtn = $<HTMLButtonElement>('#draw-finish', el);
     const countEl = $('#draw-count', el);
-    const drawBtn = $('#m-draw', el);
+    const drawBtn = $<HTMLButtonElement>('#m-draw', el);
+    const inlineBtn = $<HTMLButtonElement>('#btn-draw-inline', el);
 
-    if (drawBtn) drawBtn.classList.toggle('active', drawing);
+    if (drawBtn) { drawBtn.classList.toggle('active', drawing); drawBtn.disabled = net.offline && !drawing; }
+    if (inlineBtn) inlineBtn.disabled = net.offline;
     if (undoBtn) undoBtn.disabled = drawPoints.length === 0;
-    if (finishBtn) finishBtn.disabled = drawPoints.length < 3;
+    if (finishBtn) finishBtn.disabled = net.offline || drawPoints.length < 3;
     if (countEl) {
       if (drawPoints.length < 3) {
         countEl.textContent = t('a.map.drawPoints', { n: drawPoints.length });
@@ -488,7 +493,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   }
 
   function startDrawing(): void {
-    if (!mapReady || !map) return;
+    if (!mapReady || !map || net.offline || !canEditBoundaries) return;
     if ('vibrate' in navigator) { try { navigator.vibrate([20]); } catch {} }
     drawing = true;
     drawPoints = [];
@@ -520,6 +525,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   }
 
   function finishDrawing(): void {
+    if (net.offline || !canEditBoundaries) return;
     if (drawPoints.length < 3) {
       toast(t('a.map.penMinPoints'));
       return;
@@ -555,6 +561,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         ` : ''}
       `,
       async onSubmit(form) {
+        if (net.offline) return t('a.fence.offline');
         const v = (n: string) => (form.elements.namedItem(n) as HTMLInputElement)?.value?.trim();
         const name = v('name');
         if (!name) return t('a.err.required');
@@ -582,6 +589,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
           drawPanel();
           toast(t('a.map.penSaved'));
           stopDrawing();
+          if (fromFence && !disposed) void navigate('/app/fence', { replace: true });
         } catch (e) {
           throw e;
         }
@@ -613,7 +621,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         if (disposed) return;
         mapReady = true;
         $('#map-notice', el)!.hidden = true;
-        if (ctx.query.get('draw') === '1' && !net.offline && (ctx.isOwner || ctx.farm.workerCanEditBoundaries)) startDrawing();
+        if (ctx.query.get('draw') === '1') startDrawing();
         if (dataReady) {
           drawPens(); renderMarkers();
           const at = ctx.query.get('at')?.split(',').map(Number);
@@ -696,6 +704,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   void loadInitialData();
   void initMap();
+  const stopDrawNet = onNet(updateDrawToolbar);
 
   $('#m-in', el)!.addEventListener('click', () => map?.zoomIn());
   $('#m-out', el)!.addEventListener('click', () => map?.zoomOut());
@@ -849,6 +858,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     map?.remove();
     map = null;
     el.classList.remove('map-page');
+    stopDrawNet();
     stopGuard();
   };
 };

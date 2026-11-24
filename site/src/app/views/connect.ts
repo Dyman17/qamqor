@@ -198,6 +198,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const live = $('#live', el)!;
     const actions = $('#s3-actions', el)!;
     const waiting = () => { live.innerHTML = `<span class="pulse-dot" aria-hidden="true"></span><span>${t('a.cn.waiting')}</span>`; actions.innerHTML = ''; };
+    setLeaveGuard(() => confirmDialog({
+      title: t('a.cn.leaveWaitTitle'), text: t('a.cn.leaveWaitText'),
+      confirmLabel: t('a.cn.leave'), cancelLabel: t('a.cn.stay'),
+    }));
     waiting();
     const poll = async () => {
       window.clearTimeout(pollTimer);
@@ -209,6 +213,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           const c = await get<CollarDto>(`/devices/${encodeURIComponent(deviceId)}`);
           if (!el.isConnected) return;
           if (c.status === 'ONLINE' || c.lastSeenAt) { // an unbound collar is UNASSIGNED but has a lastSeenAt once it pinged
+            setLeaveGuard(null);
             const unbound = !c.animalId;
             live.innerHTML = `<span class="ok-mark" aria-hidden="true">${icon('check-circle', 28)}</span><strong>${unbound ? t('a.cn.signal') : t('a.cn.online')}</strong>`;
             if (unbound) { await offerBind(c.deviceId); return; }
@@ -219,6 +224,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         } catch { /* keep waiting; the banner shows the network state */ }
       }
       if (Date.now() - started > GIVE_UP_MS) {
+        setLeaveGuard(null);
         live.innerHTML = `<span>${t('a.cn.timeout')}</span>`;
         actions.innerHTML = `<button type="button" class="btn btn-primary" id="again">${t('a.cn.again')}</button><a class="btn btn-secondary" href="/app/collars">${t('a.cn.finish')}</a>`;
         $('#again', el)!.addEventListener('click', () => step3());

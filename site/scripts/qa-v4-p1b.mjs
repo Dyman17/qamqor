@@ -144,7 +144,9 @@ try {
     await p.eval(`window.__mock.emit({ type: 'telemetry', animalId: 'a4', deviceId: 'COLLAR-03', latitude: 43.65, longitude: 51.15, inFence: true, lastSeenAt: new Date().toISOString() })`);
     await sleep(900);
     const a2 = await kpis(p);
-    check('stream event: a fresh ping ends "no connection" for a connected collar (a4 offline -> ok)', a2.offline === after.offline - 1 && a2.ok === after.ok + 1, JSON.stringify(a2));
+    // Since bb4fd89, only a fresh snapshot can clear a warning or an offline status.
+    // A normal telemetry event has no information about currently active alerts.
+    check('stream event: a fresh ping updates contact time without clearing the offline status', a2.offline === after.offline && a2.ok === after.ok && await p.eval(`[...document.querySelectorAll('.ov-table tbody tr')].some((r) => r.textContent.includes('#0310') && Date.now() - Date.parse(r.querySelector('time')?.dateTime) < 10000)`), JSON.stringify(a2));
     await p.eval(`window.__mock.emit({ type: 'telemetry', animalId: 'a2', deviceId: 'COLLAR-02', latitude: 43.65, longitude: 51.15, inFence: true, lastSeenAt: new Date(Date.now() - 60000).toISOString() })`);
     await sleep(350);
     check('late telemetry does not undo a newer breach', (await kpis(p)).danger === a2.danger);

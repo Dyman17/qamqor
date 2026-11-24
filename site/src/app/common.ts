@@ -13,16 +13,22 @@ export function timeAgo(iso: string | null | undefined): string {
   const diff = (time - Date.now()) / 1000;
   const abs = Math.abs(diff);
   if (abs < 45) return t('a.rel.now');
-  const rtf = new Intl.RelativeTimeFormat(getLang() === 'kk' ? 'ru' : getLang(), { numeric: 'auto' });
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  return rtf.format(Math.round(diff / 86400), 'day');
+  const unit = abs < 3600 ? 'minute' : abs < 86400 ? 'hour' : 'day';
+  const value = Math.round(diff / (unit === 'minute' ? 60 : unit === 'hour' ? 3600 : 86400));
+  const lang = getLang();
+  if (lang === 'kk') {
+    // Some Chromium builds have numeric date support but no Kazakh relative-time strings.
+    const time = t(unit === 'minute' ? 'a.units.min' : unit === 'hour' ? 'a.units.h' : 'a.rel.days', { n: Math.abs(value) });
+    return t(value < 0 ? 'a.rel.past' : 'a.rel.future', { time });
+  }
+  return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(value, unit);
 }
 export function absTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(getLang() === 'kk' ? 'ru' : getLang(), { dateStyle: 'medium', timeStyle: 'short' });
+  const lang = getLang();
+  return d.toLocaleString(lang, { dateStyle: lang === 'kk' ? 'short' : 'medium', timeStyle: 'short' });
 }
 export const timeEl = (iso: string | null | undefined): Safe => html`<time datetime="${iso ?? ''}" title="${absTime(iso)}">${timeAgo(iso)}</time>`;
 

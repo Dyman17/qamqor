@@ -1,0 +1,942 @@
+[
+  {
+    "name": "Herd deep link warning and 1024 table",
+    "ok": true,
+    "detail": "0555"
+  },
+  {
+    "name": "Herd status ok",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Herd status warning",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Herd status danger",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Herd status offline",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Herd tag search",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Herd pen filter",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/320 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/768 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "REAL/1280 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/320 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/768 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 1 create, edit, all fields, required validation and 409",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 3 position, GPS, zone, last contact",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 4 pulse and threat details",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 7 daily limit endpoint and rendered counters",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 8 events and period-based track",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 9 live pulse/GPS scoped stream and write controls",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 5 GPS Manual placement and persistent mode banner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 6 all three queued signals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 5 return to AUTO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · no collar, signal controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · 2 unlink, assign, delete with confirmations",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "MANUAL/1280 · no horizontal overflow or browser errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence default, navigation, map and animal count",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence list selects a zone",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence vertex mouse drag moves handle",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Save modal role and initial focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Save modal Shift+Tab traps focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Save modal Tab wraps to Cancel",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Save modal Esc returns focus and skips PATCH",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PATCH mouse body contains only closed Polygon, first vertex moved east/north",
+    "ok": true,
+    "detail": "{\"polygon\":{\"type\":\"Polygon\",\"coordinates\":[[[51.14744693101639,43.64824876605775],[51.156,43.648],[51.156,43.653],[51.147,43.653],[51.14744693101639,43.64824876605775]]]}}"
+  },
+  {
+    "name": "Mouse edit persists after full reload",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence ArrowRight 1 m, Shift+ArrowUp 10 m and Enter PATCH",
+    "ok": true,
+    "detail": "{\"polygon\":{\"type\":\"Polygon\",\"coordinates\":[[[51.14745934564466,43.6483392310478],[51.156,43.648],[51.156,43.653],[51.147,43.653],[51.14745934564466,43.6483392310478]]]}}"
+  },
+  {
+    "name": "Keyboard edit persists after reload",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence midpoint adds a vertex",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence Delete removes the focused vertex",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence Delete stops at 3 vertices",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Invalid polygon shows API error and retains all draft handles",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Retry submits identical draft after rejection",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence Esc opens discard confirmation",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Cancelling discard restores handle focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Confirm discard returns focus to Edit and sends no PATCH",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Owner can rename a zone and delete it with confirmation",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "New zone opens real map drawing, POSTs a polygon and returns to Fence",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Touch drag at 375 moves a vertex",
+    "ok": true,
+    "detail": "{\"before\":[64,372],\"after\":[82,354]}"
+  },
+  {
+    "name": "Fence offline retains zones and draft, blocks save and creation",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence reconnect saves the touch draft",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence loading",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence empty",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence error and retry",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence disabled, worker without B",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Fence worker with B can edit but cannot delete",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K2 REAL manual GPS drag survives reload",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K2 REAL AUTO clears manual point",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K2 MANUAL manual GPS drag survives reload",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K2 MANUAL AUTO clears manual point",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 REAL hides demo strip",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 MANUAL owner can create and drag a demo animal",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 herd labels demo animals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 overview labels demo animals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 AUTO scenario running",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 back to REAL",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K1 worker does not see demo panel",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K3 list → collar, assign/unassign, 3 queued signals, 320px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K3 worker deep link shows collar without Delete",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Profile worker retains W writes, O-only controls disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Profile worker without B cannot assign a pen in the edit form",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K4 short code rejected in the field",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K4 duplicate code has localized conflict",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K4 claims code, waiting state fits at 320",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K4 leaving during the wait prompts, Esc stays",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "K4 waiting polls the actual QAM device ID",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 320 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 375 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 768 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1024 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1280 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1440 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk relative time is localized in the profile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 320 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 375 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 768 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1024 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1280 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1440 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 320 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 375 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 768 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1024 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1280 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk 1440 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "kk · no console errors, all three screens",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 320 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 375 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 768 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1024 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1280 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1440 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 320 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 375 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 768 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1024 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1280 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1440 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 320 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 375 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 768 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1024 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1280 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru 1440 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "ru · no console errors, all three screens",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 320 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 375 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 768 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1024 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1280 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1440 /app/herd · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 320 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 375 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 768 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1024 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1280 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1440 /app/herd/a1 · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 320 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 375 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 768 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1024 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1280 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en 1440 /app/fence · no horizontal scroll",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "en · no console errors, all three screens",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Lighthouse accessibility /app/herd",
+    "ok": true,
+    "detail": "100/100"
+  },
+  {
+    "name": "Lighthouse accessibility /app/fence",
+    "ok": true,
+    "detail": "100/100"
+  }
+]
