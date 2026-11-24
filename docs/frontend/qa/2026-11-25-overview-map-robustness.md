@@ -16,3 +16,13 @@ P1b now waits for specific DOM, map rendering, or request states with named time
 | `npm run build` | Passed with the 900 kB threshold warning for the MapLibre bundle |
 
 The browser runs used a local Vite preview and [the mocked API](../../../site/scripts/qa-mock-api.mjs). The contrast check sampled real OpenFreeMap tiles. Screenshots and result files from these runs went to temporary directories. The production API, physical devices, and browsers outside Chromium were beyond this verification.
+
+## Review fixes
+
+- The 10-second fallback starts at mini-map mount, before the MapLibre import, and is canceled on recovery or teardown.
+- An idle event inside the 1.5-second error window schedules recovery for the end of that window. A new error cancels the pending recovery.
+- P1b measures fallback timing from mini-map mount and checks recovery after a final idle. The two telemetry pings are one second apart, so the second contact time confirms the stream processed the event after the stale update.
+
+P1b passed 167/167 in each of three consecutive runs, with identical check names and outcomes. The fallback appeared 9.992–10.036 seconds after mount while tile metadata was held. In a separate Chromium probe with the JavaScript chunk held, it appeared after 9.989 seconds and cleared when the chunk was released.
+
+P1a passed 169/169. P2 passed 221/221 with Lighthouse configured, including 100/100 accessibility for Herd and Fence. The first P2 run had two setup failures because `LIGHTHOUSE_MODULE` was unset. TypeScript, CSS variable validation, and the production build passed. The build still reports the MapLibre chunk size warning.

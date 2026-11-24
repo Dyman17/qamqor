@@ -40,8 +40,8 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
   const markers = new Map<string, { m: MLMarker; el: HTMLAnchorElement; status: string; name: string }>();
   let clusterMarkers: MLMarker[] = [];
   let penMarkers: MLMarker[] = [];
-  let errAt = 0;
-  let failTimer = 0;
+  let errAt = -Infinity;
+  let recoveryTimer = 0;
   let ro: ResizeObserver | null = null;
 
   const mk = (a: AnimalDto): HTMLAnchorElement => {
@@ -140,6 +140,12 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
     if (n) { map.fitBounds(b, { padding: 40, maxZoom: 16, duration: 0 }); fitted = true; }
   }
 
+  const failTimer = window.setTimeout(o.onFail, 10000);
+  const recover = () => {
+    window.clearTimeout(failTimer);
+    o.onOk();
+  };
+
   void (async () => {
     try {
       const mod = await loadMapLibre();
@@ -153,20 +159,22 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
       });
       if (destroyed) { map.remove(); map = null; return; }
       map.getCanvas().setAttribute('aria-label', o.label);
-      failTimer = window.setTimeout(o.onFail, 10000);
       // The style can accept overlays before the basemap's sources finish loading.
       map.on('style.load', drawPenLayers);
       map.on('load', () => { loaded = true; });
       map.on('error', (e) => {
         console.warn('[site] mini-map error:', e?.error?.message ?? e);
         if (destroyed) return;
-        errAt = Date.now();
+        errAt = performance.now();
+        window.clearTimeout(recoveryTimer);
         o.onFail();
       });
       map.on('idle', () => {
-        if (destroyed || !loaded || Date.now() - errAt < 1500) return;
-        window.clearTimeout(failTimer);
-        o.onOk();
+        if (destroyed || !loaded) return;
+        window.clearTimeout(recoveryTimer);
+        const remaining = 1500 - (performance.now() - errAt);
+        if (remaining > 0) recoveryTimer = window.setTimeout(recover, Math.ceil(remaining));
+        else recover();
       });
       if (typeof ResizeObserver !== 'undefined') {
         ro = new ResizeObserver(() => { if (map) { map.resize(); drawMarkers(); } });
@@ -178,6 +186,8 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
       o.onStart();
     } catch (e) {
       console.warn('[site] mini-map failed to start:', e);
+      window.clearTimeout(failTimer);
+      window.clearTimeout(recoveryTimer);
       if (!destroyed) o.onFail();
     }
   })();
@@ -199,6 +209,7 @@ export function createMiniMap(host: HTMLElement, o: MiniMapOpts): MiniMap {
     destroy() {
       destroyed = true;
       window.clearTimeout(failTimer);
+      window.clearTimeout(recoveryTimer);
       ro?.disconnect();
       markers.forEach((v) => v.m.remove());
       markers.clear();

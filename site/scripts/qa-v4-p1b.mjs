@@ -135,16 +135,19 @@ try {
   {
     const p = await open(1280, 900, { setup: `(() => {
       window.__mock.withWarning = true;
+      const mountObserver = new MutationObserver(() => {
+        if (!document.getElementById('ov-map')) return;
+        window.__mapMountedAt = performance.now();
+        mountObserver.disconnect();
+      });
+      mountObserver.observe(document, { childList: true, subtree: true });
       const fetchMock = window.fetch;
       const style = { version: 8, sources: { pending: { type: 'raster', url: location.origin + '/__qa/pending-tiles' } },
         layers: [{ id: 'pending', type: 'raster', source: 'pending' }] };
       const styleGate = new Promise(resolve => { window.__releaseStyle = () => resolve(Response.json(style)); });
       window.fetch = (input, init) => {
         const url = typeof input === 'string' ? input : input.url;
-        if (url === 'https://tiles.openfreemap.org/styles/positron') {
-          window.__styleRequestedAt = performance.now();
-          return styleGate;
-        }
+        if (url === 'https://tiles.openfreemap.org/styles/positron') return styleGate;
         if (url.endsWith('/__qa/pending-tiles')) {
           window.__tilesPending = true;
           return new Promise((_, reject) => input.signal.addEventListener('abort', () => reject(input.signal.reason), { once: true }));
@@ -165,16 +168,25 @@ try {
     await waitForFunction(p, '10-second map failure fallback while tile metadata is held',
       `document.querySelector('#ov-map-fail')?.hidden === false`, 12000);
     const fallback = await p.eval(`({
-      elapsed: Math.round(performance.now() - window.__styleRequestedAt),
+      elapsed: Math.round(performance.now() - window.__mapMountedAt),
       markers: document.querySelectorAll('#ov-map .ov-mk').length,
     })`);
     check('mini map: the 10-second failure fallback preserves the markers',
-      fallback.elapsed >= 9900 && fallback.markers === 4, JSON.stringify(fallback));
+      fallback.elapsed >= 9900 && fallback.elapsed <= 11000 && fallback.markers === 4, JSON.stringify(fallback));
     await p.eval(`void window.__qaMiniMap.setStyle({ version: 8, sources: {}, layers: [] }, { diff: false })`);
     await waitForFunction(p, 'zone polygon to redraw and fallback to clear after style replacement',
       `(() => { const map = window.__qaMiniMap; return document.querySelector('#ov-map-fail')?.hidden && ${polygonRendered}; })()`);
     check('mini map: replacement style restores the polygon and leaves one marker per positioned animal',
       await p.eval(`document.querySelectorAll('#ov-map .ov-mk').length === 4 && document.querySelectorAll('#ov-map .ov-pen-chip').length === 1`));
+    const failedBeforeRecovery = await p.eval(`(() => {
+      const map = window.__qaMiniMap;
+      map.fire('error', { error: new Error('QA transient error') });
+      map.fire('idle');
+      return !document.getElementById('ov-map-fail').hidden;
+    })()`);
+    await waitForFunction(p, 'fallback to clear after the final idle inside the error window',
+      `document.getElementById('ov-map-fail').hidden`, 5000);
+    check('mini map: the final idle schedules recovery after a transient error', failedBeforeRecovery);
     p.close();
   }
 
@@ -236,27 +248,28 @@ try {
     const before = await kpis(p);
     const nOv = await calls(p, '/analytics\\/overview/'), nAn = await calls(p, '/\\/animals/');
     check('stream is open (mock received GET /device/stream)', await p.eval(`window.__mock.streams.length >= 1`));
-    const emit = (animalId, deviceId, inFence, ago = 0) => p.eval(`(() => {
-      const lastSeenAt = new Date(Date.now() - ${ago}).toISOString();
+    const eventTime = await p.eval('Date.now()');
+    const emit = (animalId, deviceId, inFence, time) => p.eval(`(() => {
+      const lastSeenAt = new Date(${time}).toISOString();
       window.__mock.emit({ type: 'telemetry', animalId: '${animalId}', deviceId: '${deviceId}',
         latitude: 43.66, longitude: 51.2, inFence: ${inFence}, lastSeenAt });
       return lastSeenAt;
     })()`);
     const contact = (animalId) => `document.querySelector('.ov-table a[href="/app/herd/${animalId}"]')?.closest('tr').querySelector('time')?.dateTime`;
-    const breach = await emit('a2', 'COLLAR-02', false);
+    const breach = await emit('a2', 'COLLAR-02', false, eventTime);
     await waitForFunction(p, 'the breach contact time to appear in the animal row', `${contact('a2')} === '${breach}'`);
     const after = await kpis(p);
     check('stream event: animal a2 ok -> danger without a new request (KPI moved, sum still == total)', after.ok === before.ok - 1 && after.danger === before.danger + 1 && after.ok + after.warning + after.danger + after.offline === after.total, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     check('stream event: no extra /analytics/overview or /animals request', (await calls(p, '/analytics\\/overview/')) === nOv && (await calls(p, '/\\/animals/')) === nAn);
-    const ping = await emit('a4', 'COLLAR-03', true);
+    const ping = await emit('a4', 'COLLAR-03', true, eventTime - 1000);
     await waitForFunction(p, 'the offline animal’s new contact time', `${contact('a4')} === '${ping}'`);
     const a2 = await kpis(p);
     // Since bb4fd89, only a fresh snapshot can clear a warning or an offline status.
     // A normal telemetry event has no information about currently active alerts.
     check('stream event: a fresh ping updates contact time without clearing the offline status', a2.offline === after.offline && a2.ok === after.ok, JSON.stringify(a2));
-    await emit('a2', 'COLLAR-02', true, 60000);
+    await emit('a2', 'COLLAR-02', true, eventTime - 60000);
     // A later event on the same stream proves the stale event has been processed and the table repainted.
-    const nextPing = await emit('a4', 'COLLAR-03', true);
+    const nextPing = await emit('a4', 'COLLAR-03', true, eventTime);
     await waitForFunction(p, 'the contact update following the stale event', `${contact('a4')} === '${nextPing}'`);
     check('late telemetry preserves the newer breach and contact time', (await kpis(p)).danger === a2.danger &&
       await p.eval(`${contact('a2')} === '${breach}'`));
