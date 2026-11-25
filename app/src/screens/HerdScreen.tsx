@@ -5,10 +5,36 @@ import { api, timeAgo } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { StateBox, STATUS_LABEL, DemoBadge } from '../components';
 import { AnimalStatus } from '../types';
+import { getHerdEmptyState } from './herdEmptyState';
+
+const herdEmptyCopy = {
+  ru: {
+    emptyHerd: 'Животных нет',
+    noSearchMatches: 'По этому запросу ничего не найдено',
+    noStatusMatches: 'Нет животных с выбранным статусом',
+    clearFilters: 'Сбросить фильтры',
+  },
+  en: {
+    emptyHerd: 'No animals in the herd',
+    noSearchMatches: 'No animals match your search',
+    noStatusMatches: 'No animals have the selected status',
+    clearFilters: 'Clear filters',
+  },
+  // Draft translations pending native-speaker review.
+  kk: {
+    emptyHerd: 'Табында мал жоқ',
+    noSearchMatches: 'Іздеу бойынша мал табылмады',
+    noStatusMatches: 'Таңдалған күйдегі мал жоқ',
+    clearFilters: 'Сүзгілерді тазалау',
+  },
+};
+
+// The mobile app currently displays Russian copy.
+const copy = herdEmptyCopy.ru;
 
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { colors, spacing, typography, sz, fs, hit } = t;
+  const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
   const [search, setSearch] = useState('');
@@ -18,18 +44,25 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? 'Загон' : 'Без границы');
   const all = animals.data ?? [];
   const q = search.trim().toLowerCase();
-  const filtered = all.filter(
-    (a) =>
-      (filter === 'all' || a.status === filter) &&
-      (!q || a.name.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q)),
-  );
+  const searchMatches = q
+    ? all.filter((a) => a.name.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q))
+    : all;
+  const filtered = filter === 'all' ? searchMatches : searchMatches.filter((a) => a.status === filter);
+  const emptyState = animals.loading || animals.error
+    ? null
+    : getHerdEmptyState(all.length, searchMatches.length, filtered.length);
+
+  const clearFilters = () => {
+    setSearch('');
+    setFilter('all');
+  };
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={typography.title1}>Стадо ({all.length})</Text>
-        <TouchableOpacity style={styles.btnAdd} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
-          <Text style={styles.btnAddText}>+ Животное</Text>
+        <TouchableOpacity style={styles.actionButton} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
+          <Text style={styles.actionButtonText}>+ Животное</Text>
         </TouchableOpacity>
       </View>
 
@@ -64,8 +97,17 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       <StateBox
         loading={animals.loading && !animals.data}
         error={animals.error}
-        empty={!animals.loading && !animals.error && filtered.length === 0 ? 'Животных нет' : null}
+        empty={emptyState ? copy[emptyState] : null}
         onRetry={animals.reload}
+        emptyAction={emptyState && emptyState !== 'emptyHerd' && (
+          <TouchableOpacity
+            style={[styles.actionButton, styles.clearFiltersButton]}
+            onPress={clearFilters}
+            accessibilityRole="button"
+          >
+            <Text style={styles.actionButtonText}>{copy.clearFilters}</Text>
+          </TouchableOpacity>
+        )}
       />
 
       <FlatList
@@ -117,8 +159,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     paddingHorizontal: spacing.lg,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  btnAdd: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md },
-  btnAddText: { ...typography.caption, color: colors.onPrimary, fontWeight: '700' },
+  actionButton: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md },
+  actionButtonText: { ...typography.caption, color: colors.onPrimary, fontWeight: '700' },
+  clearFiltersButton: { alignSelf: 'center', minHeight: sizes.touch, justifyContent: 'center' },
   searchBar: {
     backgroundColor: colors.surface1,
     borderRadius: radius.md,

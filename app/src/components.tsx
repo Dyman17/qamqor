@@ -8,7 +8,8 @@ export const StateBox: React.FC<{
   error?: string | null;
   empty?: string | null;
   onRetry?: () => void;
-}> = ({ loading, error, empty, onRetry }) => {
+  emptyAction?: React.ReactNode;
+}> = ({ loading, error, empty, onRetry, emptyAction }) => {
   const { colors, spacing, typography, radius, sizes } = useTheme();
   if (loading) {
     return (
@@ -41,8 +42,9 @@ export const StateBox: React.FC<{
   }
   if (empty) {
     return (
-      <View style={{ padding: spacing.xl }}>
+      <View style={{ padding: spacing.xl, gap: spacing.md }}>
         <Text style={[typography.body, { color: colors.ink2, textAlign: 'center' }]}>{empty}</Text>
+        {emptyAction}
       </View>
     );
   }
