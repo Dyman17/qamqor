@@ -1,0 +1,7 @@
+node_modules
+raw
+scripts
+qa-screenshots
+qa-deep-screenshots
+*.log
+.env*
