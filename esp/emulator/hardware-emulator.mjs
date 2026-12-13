@@ -191,9 +191,12 @@ export class Base {
     if (r.status !== 200) return r;
     this.stats.heartbeats++;
     for (const code of Object.keys(Object.fromEntries(this.cache))) { const c = this.cache.get(code); if (c.command) delete c.command; }
+    // The remaining lifetime comes from the server's own clock: the base clock (virtual here) may differ from it.
+    const serverNow = Date.parse(r.json.serverTime);
+    const localExpiry = (iso) => new Date(now + (Date.parse(iso) - serverNow)).toISOString();
     for (const p of r.json.pending) {
       const c = this.cache.get(p.code) ?? {};
-      this.cache.set(p.code, { ...c, command: { id: p.commandId, type: p.type, seq: p.cmdSeq, argument: p.argument, expiresAt: p.expiresAt } });
+      this.cache.set(p.code, { ...c, command: { id: p.commandId, type: p.type, seq: p.cmdSeq, argument: p.argument, expiresAt: localExpiry(p.expiresAt) } });
     }
     for (const n of r.json.nextIntervals) this.cache.set(n.code, { ...(this.cache.get(n.code) ?? {}), nextInterval: n.sec });
     for (const ch of r.json.cfgChanged) {
