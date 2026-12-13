@@ -128,6 +128,13 @@ class QamqorApiClient {
   createAnimal(input: { name: string; tag: string; species: Animal['species']; breed?: string; penId?: string }) {
     return this.request<Animal>('/animals', { method: 'POST', body: JSON.stringify(input) });
   }
+  /** POST /animals/steer (boundary-edit right): reassigns the animals to the pen; offline ones are listed in skippedOffline. */
+  steerAnimals(animalIds: string[], targetPenId: string) {
+    return this.request<{ updated: number; skippedOffline: string[] }>('/animals/steer', {
+      method: 'POST',
+      body: JSON.stringify({ animalIds, targetPenId }),
+    });
+  }
   getAnimal(id: string) {
     return this.request<Animal>(`/animals/${id}`);
   }

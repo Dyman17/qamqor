@@ -8,4 +8,12 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const Cow: Icon;
   export const Bell: Icon;
   export const Broadcast: Icon;
+  export const Check: Icon;
+  export const CheckCircle: Icon;
+  export const CheckSquare: Icon;
+  export const Square: Icon;
+  export const ArrowRight: Icon;
+  export const ArrowUUpLeft: Icon;
+  export const ArrowsLeftRight: Icon;
+  export const WarningCircle: Icon;
 }

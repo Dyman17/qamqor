@@ -4,12 +4,14 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-nati
 import { useTheme, Theme } from '../theme/scale';
 import { api, errorText, timeAgo } from '../services/api';
 import { useLoad } from '../state/useLoad';
+import { useSession } from '../state/session';
 import { StateBox, STATUS_LABEL, CONN_LABEL, DemoBadge } from '../components';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const { canEditBoundaries } = useSession();
   const animalId: string = route?.params?.animalId;
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -107,6 +109,18 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                 <Text style={styles.gridVal}>{timeAgo(a.lastSeenAt)}</Text>
               </View>
             </View>
+
+            {canEditBoundaries && (
+              <TouchableOpacity
+                style={styles.btnMap}
+                hitSlop={hit(44)}
+                disabled={busy}
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })}
+              >
+                <Text style={styles.btnMapText}>Перегнать</Text>
+              </TouchableOpacity>
+            )}
 
             {a.collarId && (
               <TouchableOpacity style={styles.btnMap} hitSlop={hit(44)} disabled={busy} onPress={() => assign(null)}>

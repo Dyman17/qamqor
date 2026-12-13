@@ -10,6 +10,8 @@ interface Session {
   farm: MembershipDto | null;
   role: Role | null;
   isOwner: boolean;
+  /** boundary edit and group move: owner, or worker while the farm switch is on (server: PermissionsGuard) */
+  canEditBoundaries: boolean;
   /** stored session is still being restored */
   restoring: boolean;
   /** farm data mode; anything but REAL means demo data is present */
@@ -43,6 +45,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [farmId, setFarmId] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(true);
   const [dataMode, setDataMode] = useState<DataMode>('REAL');
+  const [workerEdit, setWorkerEdit] = useState(false);
   const tokenRef = React.useRef<string | null>(null);
   const snapRef = React.useRef<{ user: UserDto; memberships: MembershipDto[] } | null>(null);
 
@@ -135,12 +138,16 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!farmId) return;
     api
       .getFarm(farmId)
-      .then((f) => setDataMode(f.dataMode ?? 'REAL'))
+      .then((f) => {
+        setDataMode(f.dataMode ?? 'REAL');
+        setWorkerEdit(f.workerCanEditBoundaries === true);
+      })
       .catch(() => {});
   }, [farmId]);
 
   useEffect(() => {
     setDataMode('REAL');
+    setWorkerEdit(false);
     refreshMode();
     if (!farmId) return;
     const id = setInterval(refreshMode, 60000);
@@ -161,6 +168,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       farm,
       role: farm?.role ?? null,
       isOwner: farm?.role === 'OWNER',
+      canEditBoundaries: farm?.role === 'OWNER' || (farm?.role === 'WORKER' && workerEdit),
       restoring,
       dataMode,
       setDataMode,
@@ -171,7 +179,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       selectFarm,
       changeFarm,
     };
-  }, [user, memberships, farmId, restoring, dataMode, refreshMode, signIn, signOut, selectFarm, changeFarm]);
+  }, [user, memberships, farmId, restoring, dataMode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

@@ -3,6 +3,10 @@ import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, ScrollVi
 import { useTheme, Theme } from '../theme/scale';
 import { api, timeAgo } from '../services/api';
 import { useLoad } from '../state/useLoad';
+import { useSession } from '../state/session';
+import { CheckSquare } from 'phosphor-react-native/lib/module/icons/CheckSquare';
+import { Square } from 'phosphor-react-native/lib/module/icons/Square';
+import { toggleId, pruneSelection } from './steerLogic';
 import { StateBox, STATUS_LABEL, DemoBadge } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
@@ -38,6 +42,9 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const styles = useMemo(() => createStyles(t), [t]);
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
   const [search, setSearch] = useState('');
+  const { canEditBoundaries } = useSession();
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
 
@@ -52,6 +59,17 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     ? null
     : getHerdEmptyState(all.length, searchMatches.length, filtered.length);
 
+  const picked = pruneSelection(selected, all);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected([]);
+  };
+  const steer = () => {
+    if (picked.length === 0) return;
+    navigation.navigate('Steer', { animalIds: picked });
+    stopSelecting();
+  };
+
   const clearFilters = () => {
     setSearch('');
     setFilter('all');
@@ -61,9 +79,21 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={typography.title1}>Стадо ({all.length})</Text>
-        <TouchableOpacity style={styles.actionButton} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
-          <Text style={styles.actionButtonText}>+ Животное</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {canEditBoundaries && all.length > 0 && (
+            <TouchableOpacity
+              style={[styles.actionButton, styles.actionButtonAlt]}
+              hitSlop={hit(36)}
+              onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.actionButtonText, { color: colors.primary }]}>{selecting ? 'Отмена' : 'Выбрать'}</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={styles.actionButton} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
+            <Text style={styles.actionButtonText}>+ Животное</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.searchBar}>
@@ -118,8 +148,14 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.row}
-            onPress={() => navigation.navigate('Profile', { animalId: item.id })}
+            accessibilityRole={selecting ? 'checkbox' : 'button'}
+            accessibilityState={selecting ? { checked: selected.includes(item.id) } : undefined}
+            onPress={() => (selecting ? setSelected((s) => toggleId(s, item.id)) : navigation.navigate('Profile', { animalId: item.id }))}
+            onLongPress={canEditBoundaries && !selecting ? () => { setSelecting(true); setSelected([item.id]); } : undefined}
           >
+            {selecting && (selected.includes(item.id)
+              ? <CheckSquare color={colors.primary} size={t.fs(26)} weight="fill" />
+              : <Square color={colors.ink3} size={t.fs(26)} weight="regular" />)}
             <View
               style={[
                 styles.dot,
@@ -146,6 +182,21 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </TouchableOpacity>
         )}
       />
+      {selecting && (
+        <View style={styles.selectBar}>
+          <Text style={[typography.caption, { color: colors.ink2 }]}>Выбрано: {picked.length}</Text>
+          <TouchableOpacity
+            style={[styles.steerBtn, picked.length === 0 && styles.steerBtnOff]}
+            disabled={picked.length === 0}
+            hitSlop={hit(44)}
+            onPress={steer}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: picked.length === 0 }}
+          >
+            <Text style={[styles.actionButtonText, { fontSize: typography.bodyL.fontSize }, picked.length === 0 && { color: colors.disabledText }]}>Перегнать</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 };
@@ -160,6 +211,10 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
   actionButton: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md },
+  actionButtonAlt: { backgroundColor: colors.surface1 },
+  selectBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md, paddingBottom: spacing.lg },
+  steerBtn: { minHeight: sizes.btnSm, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.btn, backgroundColor: colors.primary },
+  steerBtnOff: { backgroundColor: colors.surface1 },
   actionButtonText: { ...typography.caption, color: colors.onPrimary, fontWeight: '700' },
   clearFiltersButton: { alignSelf: 'center', minHeight: sizes.touch, justifyContent: 'center' },
   searchBar: {

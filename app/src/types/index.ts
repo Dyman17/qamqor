@@ -3,13 +3,15 @@
 export type Role = 'OWNER' | 'WORKER';
 export type AnimalStatus = 'ok' | 'danger' | 'warning' | 'offline';
 export type DataMode = 'REAL' | 'MANUAL' | 'AUTO';
+export type CollarControlMode = 'AUTO' | 'GPS_MANUAL' | 'MANUAL';
+export type PositionSource = 'GPS' | 'MANUAL';
 export type ConnState = 'ONLINE' | 'OFFLINE' | 'UNASSIGNED';
 
 export interface UserDto {
   id: string;
   email: string;
   fullName: string;
-  phone?: string;
+  phone: string | null;
 }
 
 export interface MembershipDto {
@@ -27,7 +29,7 @@ export interface AuthResponse {
 export interface FarmDto {
   id: string;
   name: string;
-  description?: string;
+  description: string | null;
   timezone: string;
   workerCanEditBoundaries: boolean;
   myRole: Role;
@@ -40,8 +42,10 @@ export interface Animal {
   name: string;
   tag: string;
   species: 'CATTLE' | 'HORSE' | 'CAMEL' | 'SHEEP' | 'GOAT';
-  gender?: string;
-  breed?: string | null;
+  gender: 'MALE' | 'FEMALE' | 'UNKNOWN';
+  breed: string | null;
+  birthDate: string | null;
+  photoUrl: string | null;
   penId: string | null;
   collarId: string | null;
   lat: number | null;
@@ -60,9 +64,17 @@ export interface Animal {
     normalMax: number;
     baseline: number;
     deltaPercent: number;
+    source: string;
+    sourceNoteRu: string;
+    isAssumption: boolean;
   } | null;
   status: AnimalStatus;
   isDemo: boolean;
+  /** null = the animal has no collar */
+  controlMode: CollarControlMode | null;
+  positionSource: PositionSource;
+  controlModeSince: string | null;
+  controlModeExpiresAt: string | null;
 }
 
 export interface Collar {
@@ -75,6 +87,10 @@ export interface Collar {
   lastSeenAt: string | null;
   code: string | null;
   isDemo: boolean;
+  controlMode: CollarControlMode;
+  positionSource: PositionSource;
+  controlModeSince: string | null;
+  controlModeExpiresAt: string | null;
 }
 
 export interface GeoJSONPolygon {

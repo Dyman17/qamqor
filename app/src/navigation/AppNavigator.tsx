@@ -21,6 +21,7 @@ import { AnimalProfileScreen } from '../screens/AnimalProfileScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { AddAnimalScreen } from '../screens/AddAnimalScreen';
 import { FarmSelectScreen } from '../screens/FarmSelectScreen';
+import { SteerScreen } from '../screens/SteerScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -117,6 +118,7 @@ export function AppNavigator() {
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Profile" component={AnimalProfileScreen} />
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
+            <Stack.Screen name="Steer" component={SteerScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
           </>
         )}
