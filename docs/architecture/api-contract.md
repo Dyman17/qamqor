@@ -159,7 +159,7 @@ interface CollarResponseDto {       // то, что получил бы ошей
 | `POST /animals/:id/unassign-collar` | W | — | `AnimalDto` |
 | `POST /animals/steer` | B | `{animalIds: string[], targetPenId: string}` | `{updated: number, skippedOffline: string[]}`; `penId` меняется у всех выбранных (чужое животное или загон -> 404, ничего не записывается); `skippedOffline` — id животных без ошейника или с ошейником офлайн: они обновлены, но новую границу получат только при следующем пинге |
 
-`POST /animals/:id/steer` из README не создаётся: перегон групповой (спека S4), поэтому единый `POST /animals/steer`. Приложение вызова пока не делает, добавит.
+`POST /animals/:id/steer` из README не создаётся: перегон групповой (спека S4), поэтому единый `POST /animals/steer`. Приложение вызывает с экрана «Перегон» (`SteerScreen.tsx`).
 
 Оповещения `GEOFENCE_BREACH`, `GPS_LOST`, `DEVICE_OFFLINE` не создаются повторно, пока оповещение с тем же ключом `ACTIVE` или `ACKNOWLEDGED`; заново они взводятся только после того, как условие исчезло (`RESOLVED`). Снятие ошейника и удаление животного закрывают его открытые `DEVICE_OFFLINE` и `GPS_LOST`. Пинг с `timestamp` не новее `lastSeenAt` животного не двигает его, повтор `(deviceId, timestamp)` не пишется и не считается в лимитах. JWT, выданные не позже смены пароля (с точностью до секунды), недействительны.
 
