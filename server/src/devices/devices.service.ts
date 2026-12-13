@@ -6,10 +6,12 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto } from './dto/device.dto';
+import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto, CreateCommandDto } from './dto/device.dto';
+import { DeviceCommandsService, LORA_COMMAND_MIN_TTL_SEC, LORA_COMMAND_SET_POLL, toCommandView } from './device-commands.service';
+import { fromProcessEnv, loraFloor, transportIntervals } from './intervals';
 import { generateDeviceSecret, hashDeviceSecret } from './device-secret';
 import { DeviceStatus } from '@prisma/client';
-import { ConnState, computeConnState } from './connectivity';
+import { ConnState, computeConnState, deviceThresholdMs } from './connectivity';
 import { controlModeExpiresAt } from './control-mode';
 import { loadAppConfig } from '../config/config';
 
@@ -31,6 +33,8 @@ export const COLLAR_SELECT = {
   controlModeSince: true,
   controlActivityAt: true,
   autonomousSignals: true,
+  lastIssuedIntervalSec: true,
+  lastTransport: true,
   cfgVersion: true,
   cfgAckVersion: true,
   cfgAckAt: true,
@@ -92,7 +96,7 @@ export function toCollarDto(d: any): CollarDto {
     deviceId: d.deviceId,
     code: d.code ?? null,
     // Derived from the last ping on every read; the stored Device.status is not trusted.
-    status: computeConnState({ hasAnimal: !!d.animal, lastSeenAt: last }),
+    status: computeConnState({ hasAnimal: !!d.animal, lastSeenAt: last }, Date.now(), deviceThresholdMs(d)),
     animalId: d.animal?.id ?? null,
     animalName: d.animal?.name ?? null,
     signalRssi: d.signal ?? null,
@@ -110,7 +114,11 @@ export function toCollarDto(d: any): CollarDto {
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly commands: DeviceCommandsService;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.commands = new DeviceCommandsService(prisma);
+  }
 
   private async findOwned(farmId: string, deviceId: string) {
     const device = await this.prisma.device.findFirst({ where: { deviceId, farmId } });
@@ -228,8 +236,20 @@ export class DevicesService {
     await this.prisma.device.delete({ where: { id: device.id } });
   }
 
+  /**
+   * Operator test of the collar's speaker / buzzer / vibration. Wi-Fi: unchanged (the collar gets it in the reply of
+   * its next ping). LoRa: lora-protocol v1 has no radio command for it, so it is refused with 409 LORA_TEST_NOT_SUPPORTED
+   * instead of a command that can never be delivered.
+   */
   async queueTestSignal(userId: string, farmId: string, deviceId: string, dto: TestSignalDto) {
     const device = await this.findOwned(farmId, deviceId);
+    if ((device as any).lastTransport === 'LORA') {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'LORA_TEST_NOT_SUPPORTED',
+        message: 'Этот ошейник на связи через LoRa: тест звука и вибрации по радио не поддерживается',
+      });
+    }
     let commandStr: string;
     if (dto.signal === 'BUZZER') commandStr = 'TEST_BUZZER';
     else if (dto.signal === 'SPEAKER') commandStr = 'TEST_SPEAKER';
@@ -248,6 +268,59 @@ export class DevicesService {
         payload: { requestedBy: userId },
       },
     });
-    return { commandId: command.id };
+    return {
+      commandId: command.id,
+      state: 'QUEUED' as const,
+      transport: 'WIFI' as const,
+      expectedDeliveryBy: this.expectedDeliveryBy(device, 0),
+      ttlSec: null,
+    };
+  }
+
+  /** "Roughly by": last contact + the interval the collar was told + the base's heartbeat (LoRa only). */
+  private expectedDeliveryBy(device: any, heartbeatSec: number, now: number = Date.now()): string | null {
+    const ti = transportIntervals(fromProcessEnv);
+    const interval = device.lastIssuedIntervalSec ?? (device.lastTransport === 'LORA' ? ti.loraNormal : 300);
+    const last = device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).getTime() : null;
+    if (last === null) return null;
+    let t = last + (interval + heartbeatSec) * 1000;
+    if (t < now) t = now + (interval + heartbeatSec) * 1000; // the collar is overdue: count from now
+    return new Date(t).toISOString();
+  }
+
+  /** POST /devices/:id/commands: a radio command for a LoRa collar (SET_POLL_SECONDS). */
+  async queueCommand(userId: string, farmId: string, deviceId: string, dto: CreateCommandDto) {
+    const device: any = await this.findOwned(farmId, deviceId);
+    if (device.lastTransport !== 'LORA') {
+      throw new ConflictException({ statusCode: 409, code: 'COMMAND_REQUIRES_LORA', message: 'Радиокоманды доступны только ошейнику на связи через LoRa' });
+    }
+    const gw: any = device.lastGatewayId
+      ? await this.prisma.gateway.findUnique({ where: { id: device.lastGatewayId }, select: { minIntervalSec: true } })
+      : null;
+    const floor = loraFloor(gw?.minIntervalSec);
+    if (dto.seconds < floor) {
+      throw new BadRequestException({ statusCode: 400, code: 'POLL_BELOW_MINIMUM', message: `Интервал опроса по LoRa не меньше ${floor} с`, minSeconds: floor });
+    }
+    const ti = transportIntervals(fromProcessEnv);
+    const ttlSec = Math.max(LORA_COMMAND_MIN_TTL_SEC, 3 * (device.lastIssuedIntervalSec ?? ti.loraNormal));
+    const now = new Date();
+    const row = await this.commands.createLora(device, LORA_COMMAND_SET_POLL, dto.seconds, ttlSec, userId, now);
+    return {
+      commandId: row.id,
+      state: 'QUEUED' as const,
+      transport: 'LORA' as const,
+      seq: Number(row.seq),
+      expectedDeliveryBy: this.expectedDeliveryBy(device, ti.heartbeat, now.getTime()),
+      ttlSec,
+    };
+  }
+
+  /** GET /devices/:id/commands/:commandId (404 for a command of another device or farm). */
+  async getCommand(farmId: string, deviceId: string, commandId: string) {
+    const device = await this.findOwned(farmId, deviceId);
+    await this.commands.expireDue(new Date(), device.deviceId);
+    const row = await this.prisma.deviceCommand.findFirst({ where: { id: commandId, deviceId: device.deviceId } });
+    if (!row) throw new NotFoundException('Команда не найдена');
+    return toCommandView(row);
   }
 }

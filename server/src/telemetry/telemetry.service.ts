@@ -25,6 +25,8 @@ import { AUTO_RESET_DATA, isControlModeExpired, leaveGpsManual } from '../device
 import { CollarConfigService } from '../collar-config/collar-config.service';
 import { GatewayPrincipal, gatewayForbiddenDevice } from '../gateways/gateway-auth';
 import { gatewayOnlyViolation } from '../devices/device-auth.guard';
+import { DeviceCommandsService } from '../devices/device-commands.service';
+import { loraNextInterval, transportIntervals } from '../devices/intervals';
 
 export type ZoneName = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
 
@@ -123,11 +125,9 @@ export const COMMAND_REDELIVER_WINDOW_MS = 20_000;
 /** A backfill (queued) sample may be this old (hardware-v1). */
 export const BACKFILL_MAX_AGE_SEC = 86_400;
 /**
- * (deviceId, bootId, seq) is unique, but seq is a uint16 and wraps within one boot after ~22 days at 30 s. A key
- * that collides with a row at least this far apart in time is a wrapped counter, not a retransmission (those
- * arrive within the 24 h queue window): the old row's key is freed and the new packet is stored.
+ * (deviceId, bootId, seq) is unique FOR EVER: the protocol forbids a seq wrap within one boot (seq 0xFFFF is the last
+ * packet of a boot, the next one needs a new bootId), so a repeated key is always a duplicate, however old the first copy.
  */
-export const SEQ_WRAP_MIN_MS = 7 * 24 * 3600_000;
 
 /** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
 const EXTENDED_FIELDS = [
@@ -153,6 +153,7 @@ export class TelemetryService {
     private readonly signals: SignalsService,
     private readonly live: LiveViewersService = new LiveViewersService(),
     private readonly collarConfig: CollarConfigService = new CollarConfigService(prisma, configService),
+    private readonly commands: DeviceCommandsService = new DeviceCommandsService(prisma),
   ) {}
 
   /**
@@ -461,7 +462,6 @@ export class TelemetryService {
           signal: dto.signal, heartRate: hr, satellites: dto.satellites ?? null,
           isOutsideGeofence: device.animal?.isOutsideGeofence ?? false, timestamp: pingTime, ...extras,
         },
-        pingTime.getTime(),
       );
       if (claim.duplicate) {
         seqDuplicate = true;
@@ -472,6 +472,24 @@ export class TelemetryService {
       }
     }
     const touchDevice = !historical && !seqDuplicate;
+
+    // hardware-v1: signals the collar delivered on its own (events) go to the history at their real time, once per
+    // packet: only the packet that won the (bootId, seq) claim gets here. ZONE events stay in Telemetry.events (the
+    // server's own zone, from the position, decides alerts).
+    if (extended && gateway && hasSeq && !seqDuplicate && animal && device.farmId && dto.events?.length) {
+      const delivered = dto.events
+        .filter((e) => e.type === 'SIGNAL' && (e.level === 'SOUND' || e.level === 'VIBRATION'))
+        .map((e) => ({ level: e.level as 'SOUND' | 'VIBRATION', at: new Date(now0.getTime() - e.ageSec * 1000) }));
+      if (delivered.length) {
+        await this.signals.recordDelivered({
+          farmId: device.farmId,
+          timezone: device.farm?.timezone ?? 'Asia/Aqtau',
+          animal: { id: animal.id, name: animal.name, isDemo: !!animal.isDemo },
+          deviceId: device.deviceId,
+          events: delivered,
+        });
+      }
+    }
 
     if (animal && evalFix) {
       const evaluation = this.geofenceService.evaluateLocation(
@@ -733,7 +751,26 @@ export class TelemetryService {
       : this.live.isLive(device.farmId, lingerSec)
         ? liveInterval
         : normalInterval;
-    const nextInterval = outside ? Math.min(baseInterval, emergencyInterval) : baseInterval;
+    let nextInterval = outside ? Math.min(baseInterval, emergencyInterval) : baseInterval;
+    // hardware-v1 (2.8): LoRa never goes under max(60 s, the base's minIntervalSec) and its live mode is capped;
+    // a cellular collar has its own floor. WIFI (and a legacy ping) keeps the computation above, 1 s live included.
+    const intervalEnv = (k: string) => this.configService.get<string>(k);
+    if (transport === 'LORA') {
+      const ti = transportIntervals(intervalEnv);
+      nextInterval = loraNextInterval(ti, {
+        gatewayMinSec: gateway?.minIntervalSec,
+        live: claimed && this.loraLive(device.farmId, lingerSec, ti.loraLiveMax),
+        outside: outside && !historical,
+        pollSecOverride: device.pollSecOverride,
+      });
+    } else if (transport === 'CELL') {
+      nextInterval = Math.max(nextInterval, transportIntervals(intervalEnv).cellMin);
+    }
+    // The offline threshold of this collar follows the interval last issued to it (3 x, see intervals.ts).
+    if (extended && touchDevice && device.lastIssuedIntervalSec !== nextInterval) {
+      await this.prisma.device.update({ where: { id: device.id }, data: { lastIssuedIntervalSec: nextInterval } });
+      device.lastIssuedIntervalSec = nextInterval;
+    }
 
     let warningMessage: string;
     switch (zone) {
@@ -778,8 +815,8 @@ export class TelemetryService {
     // (same id, the firmware ignores a repeated id) until it was delivered COMMAND_MAX_DELIVERIES times or
     // COMMAND_REDELIVER_WINDOW_MS passed since its first delivery, then it is marked EXECUTED: a reply that
     // was lost to a client timeout does not lose the command.
-    let command: { id: string; type: 'TEST_SOUND' | 'TEST_SPEAKER' | 'TEST_BUZZER' | 'TEST_VIBRATION' } | undefined;
-    for (let i = 0; i < 5 && !command; i++) {
+    let command: DeviceTelemetryResponseDto['command'];
+    for (let i = 0; i < 5 && !command && transport !== 'LORA'; i++) {
       const pending: any = await this.prisma.deviceCommand.findFirst({
         where: { deviceId: device.deviceId, status: 'PENDING', command: { in: ['TEST_SOUND', 'TEST_SPEAKER', 'TEST_BUZZER', 'TEST_VIBRATION'] } },
         orderBy: { createdAt: 'asc' },
@@ -807,6 +844,10 @@ export class TelemetryService {
       if (claimedCmd.count === 1) command = { id: pending.id, type: pending.command as any };
       break; // a lost race (a parallel ping took this delivery): none this ping
     }
+
+    // hardware-v1: a LoRa collar's commands are radio commands (cmdSeq): the ack of the previous one is applied, then the
+    // oldest outstanding one is handed to the base (SENT). It becomes EXECUTED only through a later ackCmd.
+    if (transport === 'LORA') command = await this.loraCommandStep(device, dto, { seqDuplicate, historical, now });
 
     try {
       // The pulse of this ping, or the stored one while it is still fresh (<= 120 s); never an old value.
@@ -859,6 +900,10 @@ export class TelemetryService {
       configVersion = cfg.version;
     }
 
+    if (extended && gateway && device.farmId && !seqDuplicate) {
+      await this.linkAlerts(device, dto, { cfg, historical, nextInterval, cfgAckChanged, nowMs });
+    }
+
     return {
       success: true,
       mode: device.farm?.dataMode === 'AUTO' ? 'AUTO' : device.farm?.dataMode === 'MANUAL' ? 'PILOT' : 'REAL',
@@ -880,30 +925,84 @@ export class TelemetryService {
     };
   }
 
+  /** Live (accelerated) mode of a LoRa collar: the farm is watched and the live session is younger than `maxSec`. */
+  private loraLive(farmId: string, lingerSec: number, maxSec: number): boolean {
+    if (!this.live.isLive(farmId, lingerSec)) return false;
+    const since = this.live.liveSince(farmId);
+    return since === null || this.live.now() - since < maxSec * 1000;
+  }
+
+  /** Ack of the previous radio command, expiry, and the next command for the base (LoRa pings only). */
+  private async loraCommandStep(
+    device: any,
+    dto: DeviceTelemetryDto,
+    ctx: { seqDuplicate: boolean; historical: boolean; now: Date },
+  ): Promise<DeviceTelemetryResponseDto['command']> {
+    const { seqDuplicate, historical, now } = ctx;
+    if (dto.ackCmd !== undefined && !seqDuplicate) await this.commands.applyAck(device, dto.ackCmd, now);
+    await this.commands.expireDue(now, device.deviceId);
+    await this.commands.expireLegacyOnLora(device.deviceId);
+    if (historical || seqDuplicate) return undefined; // a queued packet's answer never reaches a collar
+    const next = (await this.commands.nextForDevices([device.deviceId], now)).get(device.deviceId);
+    if (!next) return undefined;
+    await this.commands.markSent(next, now);
+    return DeviceCommandsService.wire(next) as any;
+  }
+
+  /** COLLAR_AUTONOMOUS, CONFIG_STALE and BATTERY_LOW of a packet that came through a base. All dedupe per collar. */
+  private async linkAlerts(
+    device: any,
+    dto: DeviceTelemetryDto,
+    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; nextInterval: number; cfgAckChanged: boolean; nowMs: number },
+  ): Promise<void> {
+    const animal = device.animal;
+    const who = { farmId: device.farmId as string, animalId: animal?.id ?? null, animalName: animal?.name ?? null, deviceId: device.deviceId as string, isDemo: !!animal?.isDemo };
+    try {
+      if (dto.autonomous === true && (dto.events?.length || dto.backfill === true)) {
+        const ev = dto.events ?? [];
+        await this.alertsService.triggerCollarAutonomous({
+          ...who,
+          signals: ev.filter((e) => e.type === 'SIGNAL').length,
+          breaches: ev.filter((e) => e.type === 'ZONE' && (e.zone === 'RED' || e.zone === 'ESCAPE')).length,
+        });
+      }
+      if (ctx.historical) return;
+      // CONFIG_STALE: on the link, but the collar still reports another version long after the change.
+      const cfg = ctx.cfg;
+      if (cfg && dto.cfgVersion !== undefined) {
+        if (cfg.stale === false) {
+          if (ctx.cfgAckChanged) await this.alertsService.resolveConfigStale(device.deviceId);
+        } else if (cfg.stale && cfg.hasFence && device.cfgVersionAt) {
+          const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
+          if (age > (2 * ctx.nextInterval + 600) * 1000) await this.alertsService.triggerConfigStale(who);
+        }
+      }
+      // BATTERY_LOW only while COLLAR_BATTERY_ENABLED is on (the field is a 400 otherwise, so it is unset).
+      if (dto.batteryMv !== undefined) {
+        const low = this.num('BATTERY_LOW_MV', 3500);
+        if (dto.batteryMv <= low) await this.alertsService.triggerBatteryLow({ ...who, batteryMv: dto.batteryMv });
+        else if (dto.batteryMv >= low + 150 && typeof device.lastBatteryMv === 'number' && device.lastBatteryMv < low + 150) {
+          await this.alertsService.resolveBatteryLow(device.deviceId);
+        }
+      }
+    } catch (e) {
+      // An alert problem must not lose the packet that has been stored already.
+      this.logger.warn(`link alerts failed: ${(e as Error).message}`);
+    }
+  }
+
   /**
    * Inserts the row that owns (deviceId, bootId, seq). `duplicate: true` = the key already exists (a retransmission,
-   * or the loser of a race). A wrapped uint16 counter (existing row >= SEQ_WRAP_MIN_MS away) frees the old key.
+   * or the loser of a race); the key is never freed, whatever the age of the existing row.
    */
-  private async claimSeq(data: Record<string, any>, pingMs: number): Promise<{ duplicate: boolean; id: string | null }> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const row = await this.prisma.telemetry.create({ data: data as any });
-        return { duplicate: false, id: row.id };
-      } catch (e) {
-        if (!isUniqueViolation(e)) throw e;
-        const existing: any = await this.prisma.telemetry.findFirst({
-          where: { deviceId: data.deviceId, bootId: data.bootId, seq: data.seq },
-          select: { id: true, timestamp: true },
-        });
-        if (!existing) continue; // the holder vanished meanwhile: try once more
-        if (attempt === 0 && Math.abs(pingMs - new Date(existing.timestamp).getTime()) >= SEQ_WRAP_MIN_MS) {
-          await this.prisma.telemetry.updateMany({ where: { id: existing.id, seq: data.seq }, data: { seq: null } });
-          continue;
-        }
-        return { duplicate: true, id: null };
-      }
+  private async claimSeq(data: Record<string, any>): Promise<{ duplicate: boolean; id: string | null }> {
+    try {
+      const row = await this.prisma.telemetry.create({ data: data as any });
+      return { duplicate: false, id: row.id };
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      return { duplicate: true, id: null };
     }
-    return { duplicate: true, id: null };
   }
 
   /**

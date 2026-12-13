@@ -14,6 +14,8 @@ export interface GatewayPrincipal {
   id: string;
   farmId: string;
   name: string;
+  /** Gateway.minIntervalSec: lower bound (with the global 60 s floor) of nextInterval through this base. */
+  minIntervalSec: number;
 }
 
 export function generateGatewayKey(): { key: string; keyHash: string; keyPrefix: string } {
@@ -43,7 +45,7 @@ export async function authenticateGateway(prisma: PrismaService, limiter: RateLi
       );
     }
   }
-  return { id: gw.id, farmId: gw.farmId, name: gw.name };
+  return { id: gw.id, farmId: gw.farmId, name: gw.name, minIntervalSec: typeof gw.minIntervalSec === 'number' ? gw.minIntervalSec : 60 };
 }
 
 /**

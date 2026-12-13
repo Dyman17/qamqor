@@ -190,7 +190,7 @@ export class DeviceTelemetryDto implements DeviceTelemetryRequestDto {
   @Type(() => TelemetryEventInput)
   events?: TelemetryEventInput[];
 
-  /** Executed command sequence number. Validated and ignored until the command phase. */
+  /** cmdSeq of the radio command the collar executed. Gateway only; the only way a LoRa command becomes EXECUTED. */
   @IsOptional()
   @IsInt()
   @Min(0)

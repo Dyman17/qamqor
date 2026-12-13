@@ -74,7 +74,7 @@ export interface DeviceTelemetryRequestDto {
   cfgVersion?: number;
   autonomous?: boolean;
   events?: TelemetryEventDto[];
-  /** Accepted, ignored until the command phase. */
+  /** cmdSeq (uint32) of the radio command the collar executed. Gateway only; EXECUTED only through this. */
   ackCmd?: number;
 }
 
@@ -95,7 +95,18 @@ export interface DeviceTelemetryResponseDto {
   serverTime: string;
   nextInterval: number;
   configVersion: number;
-  command?: { id: string; type: 'TEST_SOUND' | 'TEST_SPEAKER' | 'TEST_BUZZER' | 'TEST_VIBRATION' };
+  /**
+   * Wi-Fi: a TEST_* command (delivered directly). LoRa (hardware-v1): the oldest outstanding radio command of the
+   * collar, `type: 'SET_POLL_SECONDS'` with `seq` (cmdSeq), `argument` (seconds) and `expiresAt`; handing it to the base
+   * makes it SENT, only the collar's `ackCmd` makes it EXECUTED.
+   */
+  command?: {
+    id: string;
+    type: 'TEST_SOUND' | 'TEST_SPEAKER' | 'TEST_BUZZER' | 'TEST_VIBRATION' | 'SET_POLL_SECONDS';
+    seq?: number;
+    argument?: number;
+    expiresAt?: string;
+  };
   /** null = boundary not set / invalid or unreliable fix (zone UNKNOWN). */
   inFence: boolean | null;
   zone: Zone | 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';

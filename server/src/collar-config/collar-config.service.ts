@@ -143,18 +143,19 @@ export class CollarConfigService {
       const nextUntil = nowSec + CFG_VALIDITY_SEC;
       const r = await this.prisma.device.updateMany({
         where: { id: device.id, cfgVersion: curV === null ? null : BigInt(curV) },
-        data: { cfgVersion: BigInt(nextV), cfgBlobHash: plan.blobHash, cfgValidUntil: BigInt(nextUntil) },
+        data: { cfgVersion: BigInt(nextV), cfgBlobHash: plan.blobHash, cfgValidUntil: BigInt(nextUntil), cfgVersionAt: new Date(nowMs) },
       });
       if (r.count === 1) {
         device.cfgVersion = BigInt(nextV);
         device.cfgBlobHash = plan.blobHash;
         device.cfgValidUntil = BigInt(nextUntil);
+        device.cfgVersionAt = new Date(nowMs);
         break;
       }
       // Lost the race: take the winner's state and decide again.
       const fresh: any = await this.prisma.device.findUnique({ where: { id: device.id } });
       if (!fresh) break;
-      device.cfgVersion = fresh.cfgVersion; device.cfgBlobHash = fresh.cfgBlobHash; device.cfgValidUntil = fresh.cfgValidUntil;
+      device.cfgVersion = fresh.cfgVersion; device.cfgBlobHash = fresh.cfgBlobHash; device.cfgValidUntil = fresh.cfgValidUntil; device.cfgVersionAt = fresh.cfgVersionAt;
     }
     const version = num(device.cfgVersion) ?? 0;
     const validUntil = num(device.cfgValidUntil);

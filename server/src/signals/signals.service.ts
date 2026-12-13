@@ -119,6 +119,43 @@ export class SignalsService {
     return out;
   }
 
+  /**
+   * Signals the collar already delivered on its own (autonomous operation, reported as events, possibly hours
+   * late): recorded at their real time and counted. They cannot be suppressed any more; when a daily limit is
+   * exceeded as a result, SIGNAL_LIMIT_REACHED is raised once for that day (docs/architecture/hardware-v1-system.md 1.4).
+   */
+  async recordDelivered(args: {
+    farmId: string;
+    timezone: string;
+    animal: { id: string; name: string; isDemo?: boolean };
+    deviceId: string;
+    events: Array<{ level: 'SOUND' | 'VIBRATION'; at: Date }>;
+  }): Promise<number> {
+    if (!args.events.length) return 0;
+    await this.prisma.signalEvent.createMany({
+      data: args.events.map((e) => ({ farmId: args.farmId, animalId: args.animal.id, deviceId: args.deviceId, level: e.level, at: e.at })),
+    });
+    const rows = await this.prisma.signalLimit.findMany({ where: { farmId: args.farmId } });
+    for (const level of ['SOUND', 'VIBRATION'] as const) {
+      const mine = args.events.filter((e) => e.level === level);
+      if (!mine.length) continue;
+      const limit = effectiveLimit(rows.find((r) => r.level === level));
+      if (limit === null) continue;
+      const days = new Map<string, ReturnType<typeof dayWindow>>();
+      for (const e of mine) { const w = dayWindow(e.at, args.timezone); days.set(w.day, w); }
+      for (const w of days.values()) {
+        const used = await this.prisma.signalEvent.count({ where: { animalId: args.animal.id, level, at: { gte: w.start, lt: w.end } } });
+        if (used > limit) {
+          await this.alerts.triggerSignalLimit({
+            farmId: args.farmId, animalId: args.animal.id, animalName: args.animal.name, deviceId: args.deviceId,
+            level, day: w.day, isDemo: args.animal.isDemo,
+          });
+        }
+      }
+    }
+    return args.events.length;
+  }
+
   private async inCooldown(
     animalId: string,
     level: 'SOUND' | 'VIBRATION',

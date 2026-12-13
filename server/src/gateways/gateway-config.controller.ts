@@ -9,7 +9,7 @@ export const GATEWAY_API_LEVEL = 2;
 
 /**
  * GET /api/v1/gateway/config - for the base itself (bearer key). hardware-v1, branch hardware-v1, not in production.
- * Heartbeat, commands and intervals are the next phase and are NOT here.
+ * The heartbeat (commands, intervals) is POST /api/v1/gateway/heartbeat, see gateway-heartbeat.controller.ts.
  */
 @Controller('api/v1/gateway')
 export class GatewayConfigController {
@@ -34,6 +34,6 @@ export class GatewayConfigController {
       const r = await this.collar.resolve(d);
       out.push({ code: d.code, cfgVersion: r.version, hasFence: r.hasFence });
     }
-    return { apiLevel: GATEWAY_API_LEVEL, gatewayId: gw.id, minIntervalSec: gateway?.minIntervalSec ?? 30, devices: out };
+    return { apiLevel: GATEWAY_API_LEVEL, gatewayId: gw.id, minIntervalSec: gateway?.minIntervalSec ?? 60, devices: out };
   }
 }

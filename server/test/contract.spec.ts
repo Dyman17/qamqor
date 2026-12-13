@@ -28,6 +28,7 @@ import { pageOf } from '../src/common/pagination';
 import { toErrorBody } from '../src/common/api-exception.filter';
 import { forbiddenFarm, forbiddenRole } from '../src/common/errors';
 import { routesOf } from './helpers/routes';
+import { GatewayHeartbeatController } from '../src/gateways/gateway-heartbeat.controller';
 
 const V = '/api/v1';
 const EXPECTED_ROUTES = [
@@ -47,7 +48,8 @@ const EXPECTED_ROUTES = [
   `POST ${V}/devices/:id/test-signal`, `DELETE ${V}/devices/:id`,
   `PATCH ${V}/devices/:id/control-mode`, `PUT ${V}/devices/:id/manual-position`,
   // hardware-v1 (branch hardware-v1, not in production)
-  `PATCH ${V}/devices/:id/autonomous-signals`, `GET ${V}/device/geofence`, `GET ${V}/gateway/config`,
+  `PATCH ${V}/devices/:id/autonomous-signals`, `GET ${V}/device/geofence`, `GET ${V}/gateway/config`, `POST ${V}/gateway/heartbeat`,
+  `POST ${V}/devices/:id/commands`, `GET ${V}/devices/:id/commands/:commandId`,
   `GET ${V}/gateways`, `GET ${V}/gateways/:id`, `POST ${V}/gateways`, `PATCH ${V}/gateways/:id`,
   `POST ${V}/gateways/:id/rotate-key`, `DELETE ${V}/gateways/:id`,
   `GET ${V}/alerts`, `GET ${V}/alerts/stats`, `POST ${V}/alerts/read-all`, `PATCH ${V}/alerts/:id/status`,
@@ -65,7 +67,7 @@ describe('route inventory matches the contract', () => {
     const actual = [
       AppController, AuthController, FarmsController, AnimalsController, GeofenceController,
       DevicesController, CollarControlController, AlertsController, AnalyticsController, TelemetryController, SimulationController,
-      GatewaysController, GatewayConfigController, DeviceGeofenceController,
+      GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController,
     ].flatMap(routesOf);
     expect(actual.sort()).toEqual([...EXPECTED_ROUTES].sort());
   });

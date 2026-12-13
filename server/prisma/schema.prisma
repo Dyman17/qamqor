@@ -62,6 +62,20 @@ enum AlertType {
   GPS_LOST
   DEVICE_RESTORED
   SIGNAL_LIMIT_REACHED
+  // hardware-v1 (migration 0017). Open set for clients: unknown types must render neutrally.
+  GATEWAY_OFFLINE
+  GATEWAY_RESTORED
+  COLLAR_AUTONOMOUS
+  CONFIG_STALE
+  BATTERY_LOW
+}
+
+// hardware-v1 (migration 0017): how a base reaches the internet.
+enum Backhaul {
+  CELL
+  WIFI
+  ETHERNET
+  UNKNOWN
 }
 
 /// REAL = only real collars; MANUAL = owner-driven pilot demo; AUTO = server-driven demo scenario.
@@ -190,6 +204,14 @@ model Device {
   // Config version the collar reported as applied (telemetry cfgVersion), and when.
   cfgAckVersion     BigInt?
   cfgAckAt          DateTime?
+  // hardware-v1 (migration 0017). When cfgVersion last changed (CONFIG_STALE baseline).
+  cfgVersionAt      DateTime?
+  // The nextInterval the server issued last to a hardware-v1 ping (offline threshold = 3 x this).
+  lastIssuedIntervalSec Int?
+  // Poll interval set by an executed SET_POLL_SECONDS command (LoRa normal cadence of this collar).
+  pollSecOverride   Int?
+  // Last allocated command sequence number (uint32, monotonic; allocated by an atomic increment). 0 = none yet.
+  cmdSeqCounter     BigInt           @default(0)
   farmId            String?
   farm              Farm?            @relation(fields: [farmId], references: [id], onDelete: SetNull)
   animalId          String?          @unique
@@ -368,8 +390,15 @@ model DeviceCommand {
   // delivery, then marked EXECUTED: a reply lost to a client timeout must not lose the command.
   deliveredAt   DateTime?
   deliveryCount Int       @default(0)
+  // hardware-v1 (migration 0017): LoRa commands. seq = per-device monotonic uint32 (cmdSeq of the radio protocol);
+  // status gains SENT / EXPIRED. WIFI commands keep seq = null.
+  seq        BigInt?
+  sentAt     DateTime?
+  ackedAt    DateTime?
+  expiresAt  DateTime?
   createdAt  DateTime  @default(now())
 
+  @@unique([deviceId, seq])
   @@index([deviceId, status])
   @@map("device_commands")
 }
@@ -449,9 +478,25 @@ model Gateway {
   keyPrefix      String
   lat            Float?
   lng            Float?
-  minIntervalSec Int         @default(30)
+  // Lower bound of nextInterval for LoRa through this base; the server never goes under 60 s (lora-protocol.md).
+  minIntervalSec Int         @default(60)
   revokedAt      DateTime?
   keyRotatedAt   DateTime?
+  // Heartbeat state (migration 0017).
+  lastHeartbeatAt DateTime?
+  firmwareVersion String?
+  backhaul       Backhaul?
+  backhaulRssi   Int?
+  queueDepth     Int?
+  uptimeSec      Int?
+  clockSkewMs    Int?
+  /// [{code, rssi, snr, lastHeardAt}] collars of this farm the base heard (capped, expiring).
+  heard          Json?
+  /// [{code, lastHeardAt}] codes the base heard but does not know; shown to the farm as codes only.
+  unknownHeard   Json?
+  /// Set by the watcher when GATEWAY_OFFLINE was raised; cleared by the heartbeat that restores the base.
+  offlineSince   DateTime?
+  restoredAt     DateTime?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 

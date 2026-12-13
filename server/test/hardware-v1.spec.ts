@@ -14,7 +14,7 @@ import { GatewayAuthGuard, GatewayRequiredGuard } from '../src/gateways/gateway-
 import { GatewaysService } from '../src/gateways/gateways.service';
 import { GatewayConfigController } from '../src/gateways/gateway-config.controller';
 import { TelemetryController } from '../src/telemetry/telemetry.controller';
-import { TelemetryService, SEQ_WRAP_MIN_MS } from '../src/telemetry/telemetry.service';
+import { TelemetryService } from '../src/telemetry/telemetry.service';
 import { LiveViewersService } from '../src/telemetry/live-viewers.service';
 import { GeofenceService } from '../src/geofences/geofence.service';
 import { AlertsService } from '../src/alerts/alerts.service';
@@ -302,15 +302,17 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
       expect(rows()).toHaveLength(3);
     });
 
-    it('a wrapped uint16 counter (same key, a week later) is stored, not mistaken for a retransmission', async () => {
-      const old = new Date(Date.now() - SEQ_WRAP_MIN_MS - 3600_000);
+    it('a repeated (bootId, seq) is a duplicate however old the first copy: no seq wrap inside a boot, no replay hole', async () => {
+      const old = new Date(Date.now() - 30 * 24 * 3600_000);
       await prisma.telemetry.create({ data: { deviceId: `QAM-${CODE_A}`, timestamp: old, seq: 42, bootId: 8n } });
       const r = await lora(CODE_A, { seq: 42, bootId: 8 });
       expect(r.status).toBe(200);
-      expect(rows()).toHaveLength(2);
-      expect(rows().filter((t) => t.seq === 42)).toHaveLength(1); // the old row gave up its key
-      const again = await lora(CODE_A, { seq: 42, bootId: 8, timestamp: iso(1000) });
-      expect(again.json.sound).toBe(false);
+      expect(r.json.sound).toBe(false);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toMatchObject({ seq: 42, bootId: 8n, timestamp: old }); // the old row keeps its key
+      expect(dev().lastSeq ?? null).toBeNull(); // a duplicate does not touch the device
+      // the next boot restarts the counter
+      expect((await lora(CODE_A, { seq: 42, bootId: 9, timestamp: iso(1000) })).status).toBe(200);
       expect(rows()).toHaveLength(2);
     });
 

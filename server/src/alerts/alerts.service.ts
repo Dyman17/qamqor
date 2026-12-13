@@ -274,6 +274,98 @@ export class AlertsService {
   }
 
   // ==========================================
+  // hardware-v1: base and collar-link alerts. All are idempotent per dedupeKey (partial unique index of 0007).
+  // ==========================================
+
+  /** The base stopped sending heartbeats (all collars behind it are blind). One ACTIVE alert per base. */
+  async triggerGatewayOffline(data: { farmId: string; gatewayId: string; gatewayName: string; lastHeartbeatAt: Date }, db: any = this.prisma) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      type: AlertType.GATEWAY_OFFLINE,
+      severity: AlertSeverity.CRITICAL,
+      message: `Потеряна база «${data.gatewayName}»: состояние её ошейников неизвестно. Последний сигнал базы: ${data.lastHeartbeatAt.toISOString()}.`,
+      dedupeKey: `${AlertType.GATEWAY_OFFLINE}:${data.gatewayId}`,
+    }, db);
+  }
+
+  /** The base is back: close its GATEWAY_OFFLINE alert and leave a GATEWAY_RESTORED note (only if one was open). */
+  async resolveGatewayOffline(data: { farmId: string; gatewayId: string; gatewayName: string }) {
+    const closed = await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.GATEWAY_OFFLINE}:${data.gatewayId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+    if (closed.count === 0) return null;
+    return this.prisma.alert.create({
+      data: {
+        farmId: data.farmId,
+        type: AlertType.GATEWAY_RESTORED,
+        severity: AlertSeverity.INFO,
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        message: `База «${data.gatewayName}» снова на связи.`,
+      },
+    });
+  }
+
+  /** One summary per autonomous episode of a collar (events produced while it had no link). */
+  async triggerCollarAutonomous(data: {
+    farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; signals: number; breaches: number; isDemo?: boolean;
+  }) {
+    const who = data.animalName ? `животное "${data.animalName}"` : 'без животного';
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.COLLAR_AUTONOMOUS,
+      severity: AlertSeverity.INFO,
+      message: `Ошейник ${data.deviceId} (${who}) работал автономно, без связи. За время обрыва: сигналов ${data.signals}, выходов за границу ${data.breaches}.`,
+      dedupeKey: `${AlertType.COLLAR_AUTONOMOUS}:${data.deviceId}`,
+      isDemo: data.isDemo,
+    });
+  }
+
+  /** The collar is on the link but did not take its new config within the allowed time. */
+  async triggerConfigStale(data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; isDemo?: boolean }) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.CONFIG_STALE,
+      severity: AlertSeverity.WARNING,
+      message: `Ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''} на связи, но не принял новый загон: границы на ошейнике устарели.`,
+      dedupeKey: `${AlertType.CONFIG_STALE}:${data.deviceId}`,
+      isDemo: data.isDemo,
+    });
+  }
+
+  async resolveConfigStale(deviceId: string) {
+    await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.CONFIG_STALE}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+  }
+
+  async triggerBatteryLow(data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; batteryMv: number; isDemo?: boolean }) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.BATTERY_LOW,
+      severity: AlertSeverity.WARNING,
+      message: `Низкий заряд ошейника ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''}: ${data.batteryMv} мВ.`,
+      dedupeKey: `${AlertType.BATTERY_LOW}:${data.deviceId}`,
+      isDemo: data.isDemo,
+    });
+  }
+
+  async resolveBatteryLow(deviceId: string) {
+    await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.BATTERY_LOW}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+  }
+
+  // ==========================================
   // QUERY & RESOLUTION APIS
   // ==========================================
 

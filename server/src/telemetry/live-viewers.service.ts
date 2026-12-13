@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 
 /** Max concurrent SSE streams one user may hold open. */
 export const MAX_STREAMS_PER_USER = 5;
+const DEFAULT_LINGER_SEC = 120;
 
 export function tooManyStreams(): HttpException {
   return new HttpException(
@@ -26,9 +27,17 @@ export class LiveViewersService {
   private readonly viewers = new Map<string, number>();
   private readonly lastLeft = new Map<string, number>();
   private readonly perUser = new Map<string, number>();
+  /** Start of the current live session of a farm (hardware-v1: caps the LoRa accelerated mode). */
+  private readonly sessionStart = new Map<string, number>();
 
   /** Registers a viewer of the farm; the returned function (idempotent) removes it. */
-  join(farmId: string): () => void {
+  join(farmId: string, lingerSec: number = DEFAULT_LINGER_SEC): () => void {
+    // A new session starts when nobody was watching (or the last one left longer than the linger ago); a reload
+    // within the linger continues the session.
+    const left = this.lastLeft.get(farmId);
+    if ((this.viewers.get(farmId) ?? 0) === 0 && (left === undefined || this.now() - left >= lingerSec * 1000)) {
+      this.sessionStart.set(farmId, this.now());
+    }
     this.viewers.set(farmId, (this.viewers.get(farmId) ?? 0) + 1);
     this.lastLeft.delete(farmId);
     this.pruneLeft();
@@ -57,7 +66,13 @@ export class LiveViewersService {
     if (left === undefined) return false;
     if (this.now() - left < lingerSec * 1000) return true;
     this.lastLeft.delete(farmId);
+    this.sessionStart.delete(farmId);
     return false;
+  }
+
+  /** When the current live session of the farm began (ms), or null when it is not live. */
+  liveSince(farmId: string): number | null {
+    return this.sessionStart.get(farmId) ?? null;
   }
 
   userStreams(userId: string): number {

@@ -42,8 +42,8 @@ describe('battery is removed everywhere', () => {
       path.join(root, 'prisma', 'seed.ts'),
     ];
     // hardware-v1 (branch hardware-v1): the opt-in field batteryMv (COLLAR_BATTERY_ENABLED, off by default) is the
-    // only allowed spelling; anything else with "battery" is still an offender.
-    const allowed = /COLLAR_BATTERY_ENABLED|lastBatteryMv|batteryMv/g;
+    // only allowed spelling (plus the BATTERY_LOW alert, raised only with that flag); anything else with "battery" is still an offender.
+    const allowed = /COLLAR_BATTERY_ENABLED|lastBatteryMv|batteryMv|BATTERY_LOW(_MV)?|(trigger|resolve)BatteryLow/g;
     const offenders = files.filter((f) => /battery/i.test(fs.readFileSync(f, 'utf8').replace(allowed, '')));
     expect(offenders).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { computeConnState } from '../devices/connectivity';
+import { computeConnState, deviceThresholdMs } from '../devices/connectivity';
 import { controlModeExpiresAt } from '../devices/control-mode';
 import { controlModeTtlMs } from '../devices/devices.service';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
@@ -41,7 +41,7 @@ export interface AnimalDto {
 
 /** What `toAnimalDto` needs from Prisma (never selects any secret). */
 export const ANIMAL_INCLUDE: Prisma.AnimalInclude = {
-  device: { select: { deviceId: true, lastHeartbeatAt: true, controlMode: true, controlModeSince: true, controlActivityAt: true } },
+  device: { select: { deviceId: true, lastHeartbeatAt: true, lastIssuedIntervalSec: true, lastTransport: true, controlMode: true, controlModeSince: true, controlActivityAt: true } },
   alerts: {
     where: { status: 'ACTIVE', type: { in: ['GPS_LOST', 'SIGNAL_LIMIT_REACHED'] } },
     select: { id: true },
@@ -58,7 +58,7 @@ export const ANIMAL_INCLUDE: Prisma.AnimalInclude = {
  */
 export function animalStatus(a: any, now: number = Date.now()): AnimalStatus {
   if (a.isOutsideGeofence) return 'danger';
-  const conn = computeConnState({ hasAnimal: true, lastSeenAt: a.device?.lastHeartbeatAt ?? null }, now);
+  const conn = computeConnState({ hasAnimal: true, lastSeenAt: a.device?.lastHeartbeatAt ?? null }, now, deviceThresholdMs(a.device));
   if (!a.device || conn === 'OFFLINE') return 'offline';
   if (a.alerts?.length) return 'warning';
   return 'ok';
