@@ -41,6 +41,13 @@ enum CollarControlMode {
   MANUAL
 }
 
+// hardware-v1 (branch hardware-v1, migration 0016): how a ping reached the server.
+enum Transport {
+  WIFI
+  LORA
+  CELL
+}
+
 enum DeviceStatus {
   ONLINE
   OFFLINE
@@ -123,6 +130,7 @@ model Farm {
   signalLimits    SignalLimit[]
   signalEvents    SignalEvent[]
   invitations     Invitation[]
+  gateways        Gateway[]
 
   @@map("farms")
 }
@@ -161,6 +169,27 @@ model Device {
   // position, test command). A non-AUTO mode reverts to AUTO CONTROL_MODE_TTL_MIN after the last activity.
   controlModeSince  DateTime?
   controlActivityAt DateTime?
+  // hardware-v1 (migration 0016). All nullable: written only by pings that carry the new fields.
+  lastTransport     Transport?
+  lastGatewayId     String?          // id of the gateway whose authenticated ping was the last LoRa one
+  lastRssi          Float?
+  lastSnr           Float?
+  lastSeq           Int?             // uint16
+  lastBootId        BigInt?          // uint32
+  lastBatteryMv     Int?
+  lastActivity      Int?
+  lastTemperatureC  Float?
+  autonomousSince   DateTime?
+  // Explicit per-device opt-in to autonomous collar signals (policyFlags bit0). null/false = shadow mode.
+  autonomousSignals Boolean?
+  // Collar config (QLC1 blob) bookkeeping: monotonic uint32 version, hash of the blob content without
+  // validUntil, and the validUntil (unix s) the current version carries.
+  cfgVersion        BigInt?
+  cfgBlobHash       String?
+  cfgValidUntil     BigInt?
+  // Config version the collar reported as applied (telemetry cfgVersion), and when.
+  cfgAckVersion     BigInt?
+  cfgAckAt          DateTime?
   farmId            String?
   farm              Farm?            @relation(fields: [farmId], references: [id], onDelete: SetNull)
   animalId          String?          @unique
@@ -227,6 +256,8 @@ model Geofence {
   polygonJson Json
   isActive    Boolean  @default(true)
   isDemo      Boolean  @default(false)
+  // Human-facing counter, +1 on every polygon edit (migration 0016). Not the collar config version.
+  revision    Int      @default(1)
 
   animals     Animal[]
 
@@ -252,7 +283,26 @@ model Telemetry {
   isOutsideGeofence Boolean  @default(false)
   timestamp         DateTime
   createdAt         DateTime @default(now())
+  // hardware-v1 (migration 0016). All nullable.
+  transport         Transport?
+  gatewayId         String?
+  gateway           Gateway? @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
+  rssi              Float?
+  snr               Float?
+  seq               Int?             // uint16
+  bootId            BigInt?          // uint32
+  batteryMv         Int?
+  activity          Int?
+  motionState       String?
+  temperatureC      Float?
+  ageSec            Int?             // raw value of the request
+  backfill          Boolean?
+  autonomous        Boolean?
+  cfgVersion        BigInt?          // config version the collar reported
+  events            Json?
 
+  @@unique([deviceId, bootId, seq], name: "telemetry_dedupe")
+  @@index([gatewayId, timestamp(sort: Desc)])
   @@index([deviceId, timestamp(sort: Desc)])
   @@index([animalId, timestamp(sort: Desc)])
   @@map("telemetry")
@@ -386,4 +436,27 @@ model SignalEvent {
   @@index([farmId, animalId, at])
   @@index([animalId, level, at])
   @@map("signal_events")
+}
+
+// hardware-v1 (migration 0016): LoRa/cellular base station of a farm. Authenticates with a bearer key of which
+// only the SHA-256 is stored; the key is shown once (create / rotate-key).
+model Gateway {
+  id             String      @id @default(uuid())
+  farmId         String
+  farm           Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  name           String
+  keyHash        String      @unique
+  keyPrefix      String
+  lat            Float?
+  lng            Float?
+  minIntervalSec Int         @default(30)
+  revokedAt      DateTime?
+  keyRotatedAt   DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  telemetries    Telemetry[]
+
+  @@index([farmId])
+  @@map("gateways")
 }

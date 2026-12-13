@@ -1,5 +1,11 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
   ValidateIf,
+  ValidateNested,
   IsInt,
   IsISO8601,
   IsNotEmpty,
@@ -11,7 +17,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { DeviceTelemetryRequestDto } from '@qamqor/contracts';
+import { DeviceTelemetryRequestDto, TelemetryEventDto } from '@qamqor/contracts';
 
 const hasCoords = (o: any) =>
   (o.latitude !== undefined && o.latitude !== null) ||
@@ -33,7 +39,12 @@ export class DeviceTelemetryDto implements DeviceTelemetryRequestDto {
   deviceId?: string;
 
   /** ISO 8601 with a time zone designator; the acceptance window is checked by the service. */
-  @ValidateIf((o) => o.timestamp !== undefined || (o.latitude !== undefined && o.latitude !== null) || (o.longitude !== undefined && o.longitude !== null))
+  // With a fix the timestamp is required, unless a LoRa packet carries `ageSec` instead.
+  @ValidateIf(
+    (o) =>
+      o.timestamp !== undefined ||
+      (o.ageSec === undefined && ((o.latitude !== undefined && o.latitude !== null) || (o.longitude !== undefined && o.longitude !== null))),
+  )
   @IsISO8601({ strict: true, strictSeparator: true })
   @Matches(/(Z|[+-]\d{2}:?\d{2})$/, { message: 'timestamp: нужен часовой пояс (Z или +hh:mm)' })
   @MaxLength(40)
@@ -89,4 +100,120 @@ export class DeviceTelemetryDto implements DeviceTelemetryRequestDto {
   @Min(20)
   @Max(250)
   heartRate?: number | null;
+
+  // ---- hardware-v1 (branch hardware-v1, not in production): all optional; see docs/architecture/api-contract.md ----
+
+  /** Default WIFI. LORA needs a valid gateway key (otherwise 400). */
+  @IsOptional()
+  @IsIn(['WIFI', 'LORA', 'CELL'])
+  transport?: 'WIFI' | 'LORA' | 'CELL';
+
+  /** RSSI measured by the base, dBm. Gateway only. The legacy `signal` keeps its -130..0 range. */
+  @IsOptional()
+  @IsNumber()
+  @Min(-150)
+  @Max(0)
+  rssi?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-30)
+  @Max(20)
+  snr?: number;
+
+  /** uint16 packet counter of the collar; with `bootId` the dedupe key (deviceId, bootId, seq). Gateway only. */
+  @ValidateIf((o) => o.seq !== undefined || o.bootId !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  seq?: number;
+
+  /** uint32 boot counter of the collar. Gateway only. */
+  @ValidateIf((o) => o.seq !== undefined || o.bootId !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(4294967295)
+  bootId?: number;
+
+  /** Age of the sample when the base forwarded it; the server derives timestamp = receivedAt - ageSec (timestamp wins when both are sent). */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(86400)
+  ageSec?: number;
+
+  /** A queued sample (up to 24 h old): never signals, never moves lastSeenAt back. Gateway only. */
+  @IsOptional()
+  @IsBoolean()
+  backfill?: boolean;
+
+  /** Accepted only while COLLAR_BATTERY_ENABLED=true (otherwise 400 like any unknown field). */
+  @IsOptional()
+  @IsInt()
+  @Min(2500)
+  @Max(4500)
+  batteryMv?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  activity?: number;
+
+  @IsOptional()
+  @IsIn(['LYING', 'STANDING', 'WALKING', 'RUNNING'])
+  motionState?: 'LYING' | 'STANDING' | 'WALKING' | 'RUNNING';
+
+  /** Board / air temperature at the collar, NOT body temperature. */
+  @IsOptional()
+  @IsNumber()
+  @Min(-40)
+  @Max(85)
+  temperatureC?: number;
+
+  /** Config version the collar runs (its appliedConfigVersion); 0 = no fence installed. Drives `cfg.stale`. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(4294967295)
+  cfgVersion?: number;
+
+  /** The packet was produced during / after autonomous operation. Gateway only. */
+  @IsOptional()
+  @IsBoolean()
+  autonomous?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => TelemetryEventInput)
+  events?: TelemetryEventInput[];
+
+  /** Executed command sequence number. Validated and ignored until the command phase. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(4294967295)
+  ackCmd?: number;
+}
+
+/** One entry of `events`; declared separately so that the whitelist (F1) also covers nested fields. */
+export class TelemetryEventInput implements TelemetryEventDto {
+  @IsIn(['SIGNAL', 'ZONE'])
+  type!: 'SIGNAL' | 'ZONE';
+
+  @IsOptional()
+  @IsIn(['SOUND', 'VIBRATION'])
+  level?: 'SOUND' | 'VIBRATION';
+
+  @IsOptional()
+  @IsIn(['GREEN', 'YELLOW', 'ORANGE', 'RED', 'ESCAPE', 'UNKNOWN'])
+  zone?: 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
+
+  /** Seconds before the packet's reference time (see ageSec). */
+  @IsInt()
+  @Min(0)
+  @Max(86400)
+  ageSec!: number;
 }

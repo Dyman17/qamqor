@@ -30,7 +30,11 @@ export const COLLAR_SELECT = {
   controlMode: true,
   controlModeSince: true,
   controlActivityAt: true,
-  animal: { select: { id: true, name: true } },
+  autonomousSignals: true,
+  cfgVersion: true,
+  cfgAckVersion: true,
+  cfgAckAt: true,
+  animal: { select: { id: true, name: true, activeGeofenceId: true } },
 } as const;
 
 export type { ConnState } from './connectivity';
@@ -55,6 +59,27 @@ export interface CollarDto {
   controlModeSince: string | null;
   /** When it lapses back to AUTO without operator activity (null in AUTO): for a persistent badge. */
   controlModeExpiresAt: string | null;
+  /** hardware-v1 (branch hardware-v1): is the collar carrying the current fence? */
+  geofenceSync: GeofenceSyncDto;
+  /** Autonomous collar signals opted in for this collar (default false = shadow mode). */
+  autonomousSignals: boolean;
+}
+
+export interface GeofenceSyncDto {
+  /** NO_FENCE (animal has no fence) | NOT_PREPARED (no config built yet) | PENDING (collar reported another version) | SYNCED. */
+  state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED';
+  /** Version the server currently holds for the collar (uint32), null = never built. */
+  configVersion: number | null;
+  /** Version the collar last reported as applied, null = never reported. */
+  appliedVersion: number | null;
+  appliedAt: string | null;
+}
+
+export function geofenceSyncOf(d: any): GeofenceSyncDto {
+  const version = d.cfgVersion === null || d.cfgVersion === undefined ? null : Number(d.cfgVersion);
+  const applied = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
+  const state = !d.animal?.activeGeofenceId ? 'NO_FENCE' : version === null ? 'NOT_PREPARED' : applied === version ? 'SYNCED' : 'PENDING';
+  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null };
 }
 
 export function positionSourceOf(controlMode: string | null | undefined): PositionSource {
@@ -78,6 +103,8 @@ export function toCollarDto(d: any): CollarDto {
     positionSource: positionSourceOf(d.controlMode),
     controlModeSince: d.controlMode && d.controlMode !== 'AUTO' && d.controlModeSince ? new Date(d.controlModeSince).toISOString() : null,
     controlModeExpiresAt: controlModeExpiresAt(d, controlModeTtlMs())?.toISOString() ?? null,
+    geofenceSync: geofenceSyncOf(d),
+    autonomousSignals: d.autonomousSignals === true,
   };
 }
 
@@ -180,6 +207,17 @@ export class DevicesService {
       data: {
         ...(dto.animalId !== undefined && { animalId: dto.animalId }),
       },
+      select: COLLAR_SELECT,
+    });
+    return toCollarDto(updated);
+  }
+
+  /** Explicit opt-in to autonomous signals (default off). The config version follows by itself (policyFlags change the blob). */
+  async setAutonomousSignals(farmId: string, deviceId: string, enabled: boolean) {
+    const device = await this.findOwned(farmId, deviceId);
+    const updated = await this.prisma.device.update({
+      where: { id: device.id },
+      data: { autonomousSignals: enabled },
       select: COLLAR_SELECT,
     });
     return toCollarDto(updated);

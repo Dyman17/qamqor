@@ -22,6 +22,9 @@ import type { CollarControlMode, PositionSource } from '@qamqor/shared';
 import { LiveViewersService, MAX_STREAMS_PER_USER, tooManyStreams } from './live-viewers.service';
 import { DEFAULT_SIGNAL_COOLDOWN_SEC } from '../signals/signals.service';
 import { AUTO_RESET_DATA, isControlModeExpired, leaveGpsManual } from '../devices/control-mode';
+import { CollarConfigService } from '../collar-config/collar-config.service';
+import { GatewayPrincipal, gatewayForbiddenDevice } from '../gateways/gateway-auth';
+import { gatewayOnlyViolation } from '../devices/device-auth.guard';
 
 export type ZoneName = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
 
@@ -117,6 +120,23 @@ export const COMMAND_MAX_DELIVERIES = 2;
 /** ... or until this long after the first delivery. */
 export const COMMAND_REDELIVER_WINDOW_MS = 20_000;
 
+/** A backfill (queued) sample may be this old (hardware-v1). */
+export const BACKFILL_MAX_AGE_SEC = 86_400;
+/**
+ * (deviceId, bootId, seq) is unique, but seq is a uint16 and wraps within one boot after ~22 days at 30 s. A key
+ * that collides with a row at least this far apart in time is a wrapped counter, not a retransmission (those
+ * arrive within the 24 h queue window): the old row's key is freed and the new packet is stored.
+ */
+export const SEQ_WRAP_MIN_MS = 7 * 24 * 3600_000;
+
+/** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
+const EXTENDED_FIELDS = [
+  'transport', 'rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'batteryMv', 'activity', 'motionState',
+  'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd',
+] as const;
+
+const isUniqueViolation = (e: any) => e?.code === 'P2002';
+
 @Injectable()
 export class TelemetryService {
   private readonly logger = new Logger(TelemetryService.name);
@@ -132,6 +152,7 @@ export class TelemetryService {
     private readonly configService: ConfigService,
     private readonly signals: SignalsService,
     private readonly live: LiveViewersService = new LiveViewersService(),
+    private readonly collarConfig: CollarConfigService = new CollarConfigService(prisma, configService),
   ) {}
 
   /**
@@ -288,10 +309,29 @@ export class TelemetryService {
   async processDeviceTelemetry(
     device: any,
     dto: DeviceTelemetryDto,
+    ctx: { gateway?: GatewayPrincipal | null } = {},
   ): Promise<DeviceTelemetryResponseDto> {
     if (!device || device.deviceId !== dto.deviceId) {
       throw new UnauthorizedException(DEVICE_AUTH_ERROR);
     }
+
+    // ---- hardware-v1: new optional fields (a legacy ping skips all of this) ----
+    const gateway = ctx.gateway ?? null;
+    const extended = !!gateway || EXTENDED_FIELDS.some((f) => (dto as any)[f] !== undefined);
+    if (extended) {
+      if (gateway && device.farmId !== gateway.farmId) throw gatewayForbiddenDevice();
+      if (!gateway) {
+        const v = gatewayOnlyViolation(dto);
+        if (v) throw new BadRequestException(v);
+      }
+      // batteryMv stays "an unknown field" until the owner enables COLLAR_BATTERY_ENABLED.
+      if (dto.batteryMv !== undefined && this.configService.get<string>('COLLAR_BATTERY_ENABLED', 'false') !== 'true') {
+        throw new BadRequestException('property batteryMv should not exist');
+      }
+    }
+    const transport: 'WIFI' | 'LORA' | 'CELL' = dto.transport ?? (gateway ? 'LORA' : 'WIFI');
+    const backfill = dto.backfill === true;
+    const hasSeq = !!gateway && dto.seq !== undefined && dto.bootId !== undefined;
 
     // Anti-replay and timestamp window
     const hasFix = typeof dto.latitude === 'number' && typeof dto.longitude === 'number';
@@ -300,10 +340,15 @@ export class TelemetryService {
     const acc = dto.accuracy as number;
     // A pulse-only ping (no GPS fix, e.g. indoors) may omit the timestamp: server time is used.
     const now0 = new Date();
-    const pingTime = dto.timestamp ? new Date(dto.timestamp) : now0;
+    // Time of the sample: `timestamp` wins, then receivedAt - ageSec (LoRa), else the server time.
+    const pingTime = dto.timestamp
+      ? new Date(dto.timestamp)
+      : dto.ageSec !== undefined
+        ? new Date(now0.getTime() - dto.ageSec * 1000)
+        : now0;
     const now = new Date();
     const nowMs = now.getTime();
-    const maxAgeMs = this.num('TELEMETRY_MAX_AGE_SEC', 600) * 1000;
+    const maxAgeMs = Math.max(this.num('TELEMETRY_MAX_AGE_SEC', 600), backfill ? BACKFILL_MAX_AGE_SEC : 0) * 1000;
     const maxFutureMs = this.num('TELEMETRY_MAX_FUTURE_SEC', 120) * 1000;
     const skew = pingTime.getTime() - nowMs; // negative = in the past
     if (Number.isNaN(skew) || skew < -maxAgeMs || skew > maxFutureMs) {
@@ -347,12 +392,18 @@ export class TelemetryService {
     const eSpeed = manualGps ? 0 : dto.speedKmh;
 
     // A retried ping (same device + timestamp) is answered but not counted again.
-    const duplicate = !!(await this.prisma.telemetry.findFirst({
-      where: { deviceId: device.deviceId, timestamp: pingTime },
-      select: { id: true },
-    }));
+    // A packet with (bootId, seq) is deduplicated by that key below (a database unique constraint), not by time.
+    let duplicate = hasSeq
+      ? false
+      : !!(await this.prisma.telemetry.findFirst({
+          where: { deviceId: device.deviceId, timestamp: pingTime },
+          select: { id: true },
+        }));
     // An older or equal timestamp must not move the animal backwards.
-    const stale = !manualGps && hasFix && !!(animal?.lastSeenAt && pingTime.getTime() <= new Date(animal.lastSeenAt).getTime());
+    let stale = !manualGps && hasFix && !!(animal?.lastSeenAt && pingTime.getTime() <= new Date(animal.lastSeenAt).getTime());
+    // A queued (backfill) sample is history: no signals, no device status, alerts carry the event time.
+    const historical = backfill;
+    let seqDuplicate = false;
 
     const prevOutside: boolean = device.animal?.isOutsideGeofence ?? false;
     let isOutside: boolean = prevOutside;
@@ -381,6 +432,46 @@ export class TelemetryService {
     const rawHr: number | null = typeof dto.heartRate === 'number' ? dto.heartRate : null;
     const hr: number | null = rawHr !== null ? smoothHeartRate(device.animal?.lastHeartRate, rawHr) : null;
     const polygon = animal?.activeGeofence?.polygonJson ?? null;
+
+    // What the new fields add to the stored row (empty for a legacy ping, so its row is unchanged).
+    const extras: Record<string, unknown> = {};
+    if (extended) {
+      const put = (k: string, v: unknown) => { if (v !== undefined) extras[k] = v; };
+      put('transport', transport);
+      if (gateway) put('gatewayId', gateway.id);
+      put('rssi', dto.rssi); put('snr', dto.snr); put('seq', dto.seq);
+      put('bootId', dto.bootId !== undefined ? BigInt(dto.bootId) : undefined);
+      put('batteryMv', dto.batteryMv); put('activity', dto.activity); put('motionState', dto.motionState);
+      put('temperatureC', dto.temperatureC); put('ageSec', dto.ageSec); put('backfill', dto.backfill);
+      put('autonomous', dto.autonomous);
+      put('cfgVersion', dto.cfgVersion !== undefined ? BigInt(dto.cfgVersion) : undefined);
+      if (dto.events?.length) {
+        put('events', dto.events.map((e) => ({ ...e, ageSec: undefined, at: new Date(now0.getTime() - e.ageSec * 1000).toISOString() })));
+      }
+    }
+
+    // Claim (deviceId, bootId, seq) BEFORE any side effect: the unique index decides which of two concurrent
+    // copies of a packet is the first; the other one gets the quiet duplicate treatment.
+    let claimedRowId: string | null = null;
+    if (hasSeq) {
+      const claim = await this.claimSeq(
+        {
+          deviceId: device.deviceId, animalId: animal?.id,
+          latitude: hasFix ? lat : null, longitude: hasFix ? lng : null, accuracy: hasFix ? acc : null,
+          signal: dto.signal, heartRate: hr, satellites: dto.satellites ?? null,
+          isOutsideGeofence: device.animal?.isOutsideGeofence ?? false, timestamp: pingTime, ...extras,
+        },
+        pingTime.getTime(),
+      );
+      if (claim.duplicate) {
+        seqDuplicate = true;
+        duplicate = true;
+        stale = true;
+      } else {
+        claimedRowId = claim.id;
+      }
+    }
+    const touchDevice = !historical && !seqDuplicate;
 
     if (animal && evalFix) {
       const evaluation = this.geofenceService.evaluateLocation(
@@ -420,13 +511,14 @@ export class TelemetryService {
         const escalation =
           !stale &&
           !duplicate &&
+          !historical &&
           this.episodeEscalation(
             animal.id,
             zone,
             nowMs,
             this.numNonNeg('ESCALATION_RESET_SEC', DEFAULT_ESCALATION_RESET_SEC) * 1000,
           );
-        if (controlMode === 'MANUAL' || stale || duplicate) {
+        if (controlMode === 'MANUAL' || stale || duplicate || historical) {
           // MANUAL: no automatic zone signals, only the operator's commands. A stale or retried ping never
           // delivers (or records) a signal either.
           sound = false;
@@ -471,6 +563,7 @@ export class TelemetryService {
               longitude: eLng,
               isDemo: !!animal.isDemo,
               freshBreach: !prevOutside,
+              ...(historical && { occurredAt: pingTime }),
             });
           }
         } else if (prevOutside && device.farmId) {
@@ -494,6 +587,7 @@ export class TelemetryService {
             animalName: animal.name,
             deviceId: device.deviceId,
             isDemo: !!animal.isDemo,
+            ...(historical && { occurredAt: pingTime }),
           });
         }
       }
@@ -544,13 +638,32 @@ export class TelemetryService {
     // every DEVICE_WRITE_MIN_MS (a 1 s ping loop must not rewrite the row every second).
     const lastBeat = device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).getTime() : 0;
     const wasOffline = device.status === DeviceStatus.OFFLINE;
-    if (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS) {
+    // A changed config acknowledgement is written at once (the throttle must not hide it).
+    const cfgAckChanged = dto.cfgVersion !== undefined && (device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
+    if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS || cfgAckChanged)) {
+      const linkData: Record<string, unknown> = {};
+      if (extended) {
+        if (gateway) {
+          Object.assign(linkData, {
+            lastTransport: transport, lastGatewayId: gateway.id,
+            ...(dto.rssi !== undefined && { lastRssi: dto.rssi }), ...(dto.snr !== undefined && { lastSnr: dto.snr }),
+            ...(hasSeq && { lastSeq: dto.seq, lastBootId: BigInt(dto.bootId as number) }),
+          });
+        }
+        if (dto.batteryMv !== undefined) linkData.lastBatteryMv = dto.batteryMv;
+        if (dto.activity !== undefined) linkData.lastActivity = dto.activity;
+        if (dto.temperatureC !== undefined) linkData.lastTemperatureC = dto.temperatureC;
+        if (dto.autonomous === true) linkData.autonomousSince = device.autonomousSince ?? now;
+        if (dto.autonomous === false) linkData.autonomousSince = null;
+        if (dto.cfgVersion !== undefined) Object.assign(linkData, { cfgAckVersion: BigInt(dto.cfgVersion), cfgAckAt: now });
+      }
       await this.prisma.device.update({
         where: { id: device.id },
         data: {
-          signal: dto.signal ?? null,
+          signal: dto.signal ?? (gateway && dto.rssi !== undefined ? Math.round(dto.rssi) : null),
           status: DeviceStatus.ONLINE,
           lastHeartbeatAt: now,
+          ...linkData,
         },
       });
     }
@@ -560,7 +673,7 @@ export class TelemetryService {
     // lasted longer than the offline threshold).
     const offlineThresholdMs = this.num('OFFLINE_AFTER_MISSED_PINGS', 3) * normalInterval * 1000;
     // The first ping after a process restart (no track entry) also checks: the watcher's mark may predate it.
-    if (animal && device.farmId && (wasOffline || !st || (lastBeat > 0 && nowMs - lastBeat > offlineThresholdMs))) {
+    if (touchDevice && animal && device.farmId && (wasOffline || !st || (lastBeat > 0 && nowMs - lastBeat > offlineThresholdMs))) {
       await this.alertsService.restoreDevice({
         farmId: device.farmId,
         animalId: animal.id,
@@ -579,8 +692,13 @@ export class TelemetryService {
       !!st &&
       (st.zone !== zone || (!!animal && isOutside !== prevOutside) || st.lowAccuracy !== lowAccuracy);
     const heartRateAppeared = hr !== null && !(st?.hadHeartRate);
-    const store = !duplicate && (!st || nowMs - st.storedAt >= storeMinMs || changed || heartRateAppeared);
-    if (store) {
+    const store =
+      !duplicate &&
+      (claimedRowId !== null || !st || nowMs - st.storedAt >= storeMinMs || changed || heartRateAppeared || !!dto.events?.length);
+    if (claimedRowId !== null) {
+      // The row was written when the (bootId, seq) key was claimed; only the zone result is added now.
+      if (isOutside !== prevOutside) await this.prisma.telemetry.update({ where: { id: claimedRowId }, data: { isOutsideGeofence: isOutside } });
+    } else if (store) {
       await this.prisma.telemetry.create({
         data: {
           deviceId: device.deviceId,
@@ -593,6 +711,7 @@ export class TelemetryService {
           satellites: dto.satellites ?? null,
           isOutsideGeofence: isOutside,
           timestamp: pingTime,
+          ...extras,
         },
       });
     }
@@ -723,7 +842,7 @@ export class TelemetryService {
         vibrate,
         lastSeenAt: pingTime.toISOString(),
         serverTime: now.toISOString(),
-        rssi: dto.signal ?? null,
+        rssi: dto.signal ?? dto.rssi ?? null,
         controlMode,
         positionSource: manualGps ? 'MANUAL' : 'GPS',
       });
@@ -731,12 +850,22 @@ export class TelemetryService {
       this.logger.warn(`Failed to broadcast telemetry event: ${(e as Error).message}`);
     }
 
+    // hardware-v1: a request that used a new field (or a base key) learns the real config version; a legacy
+    // ping keeps the old constant and gets no `cfg`, so its response is byte for byte what it was.
+    let configVersion = 1;
+    let cfg: DeviceTelemetryResponseDto['cfg'];
+    if (extended) {
+      cfg = await this.collarConfig.telemetryCfg(device, dto.cfgVersion, nowMs);
+      configVersion = cfg.version;
+    }
+
     return {
       success: true,
       mode: device.farm?.dataMode === 'AUTO' ? 'AUTO' : device.farm?.dataMode === 'MANUAL' ? 'PILOT' : 'REAL',
       serverTime: now.toISOString(),
       nextInterval,
-      configVersion: 1,
+      configVersion,
+      ...(cfg && { cfg }),
       command,
       inFence,
       zone,
@@ -749,6 +878,32 @@ export class TelemetryService {
       warningMessage,
       controlMode,
     };
+  }
+
+  /**
+   * Inserts the row that owns (deviceId, bootId, seq). `duplicate: true` = the key already exists (a retransmission,
+   * or the loser of a race). A wrapped uint16 counter (existing row >= SEQ_WRAP_MIN_MS away) frees the old key.
+   */
+  private async claimSeq(data: Record<string, any>, pingMs: number): Promise<{ duplicate: boolean; id: string | null }> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const row = await this.prisma.telemetry.create({ data: data as any });
+        return { duplicate: false, id: row.id };
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+        const existing: any = await this.prisma.telemetry.findFirst({
+          where: { deviceId: data.deviceId, bootId: data.bootId, seq: data.seq },
+          select: { id: true, timestamp: true },
+        });
+        if (!existing) continue; // the holder vanished meanwhile: try once more
+        if (attempt === 0 && Math.abs(pingMs - new Date(existing.timestamp).getTime()) >= SEQ_WRAP_MIN_MS) {
+          await this.prisma.telemetry.updateMany({ where: { id: existing.id, seq: data.seq }, data: { seq: null } });
+          continue;
+        }
+        return { duplicate: true, id: null };
+      }
+    }
+    return { duplicate: true, id: null };
   }
 
   /**

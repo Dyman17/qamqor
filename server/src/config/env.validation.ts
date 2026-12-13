@@ -54,6 +54,11 @@ export function validateEnv(env: Record<string, string | undefined>): Record<str
     errors.push('LIVE_PING_INTERVAL_SEC must be an integer between 1 and 60');
   }
 
+  for (const key of ['COLLAR_BATTERY_ENABLED', 'COLLAR_GEOFENCE_BY_CODE']) {
+    const v = env[key];
+    if (v !== undefined && v !== '' && v !== 'true' && v !== 'false') errors.push(`${key} must be "true" or "false"`);
+  }
+
   const hops = env.TRUST_PROXY_HOPS;
   if (hops !== undefined && hops !== '' && !(Number.isInteger(Number(hops)) && Number(hops) >= 0)) {
     errors.push('TRUST_PROXY_HOPS must be a non-negative integer');

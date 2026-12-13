@@ -41,7 +41,10 @@ describe('battery is removed everywhere', () => {
       path.join(root, 'prisma', 'schema.prisma'),
       path.join(root, 'prisma', 'seed.ts'),
     ];
-    const offenders = files.filter((f) => /battery/i.test(fs.readFileSync(f, 'utf8')));
+    // hardware-v1 (branch hardware-v1): the opt-in field batteryMv (COLLAR_BATTERY_ENABLED, off by default) is the
+    // only allowed spelling; anything else with "battery" is still an offender.
+    const allowed = /COLLAR_BATTERY_ENABLED|lastBatteryMv|batteryMv/g;
+    const offenders = files.filter((f) => /battery/i.test(fs.readFileSync(f, 'utf8').replace(allowed, '')));
     expect(offenders).toEqual([]);
   });
 

@@ -52,6 +52,7 @@ export class AlertsService {
     longitude?: number | null;
     dedupeKey: string;
     isDemo?: boolean;
+    createdAt?: Date;
   }, db: any = this.prisma) {
     // An ACKNOWLEDGED alert is still "open": the condition has not cleared, so it is not re-raised.
     const open = await db.alert.findFirst({ where: { dedupeKey: data.dedupeKey, status: { in: OPEN_STATUSES } } });
@@ -81,6 +82,8 @@ export class AlertsService {
      * BREACH_RESOLVED_COOLDOWN_MS ago is not re-created, so a resolved alert does not come back on the next ping.
      */
     freshBreach?: boolean;
+    /** Time of the event for a queued (backfill) sample; the alert is stamped with it instead of "now". */
+    occurredAt?: Date;
   }) {
     const dedupeKey = `${AlertType.GEOFENCE_BREACH}:${data.animalId}`;
     const existing = await this.prisma.alert.findFirst({
@@ -121,11 +124,12 @@ export class AlertsService {
       longitude: data.longitude,
       dedupeKey,
       isDemo: data.isDemo,
+      ...(data.occurredAt && { createdAt: data.occurredAt }),
     });
   }
 
   /** The fix is too inaccurate to judge the position (zone UNKNOWN). One ACTIVE alert per animal. */
-  async triggerGpsLost(data: { farmId: string; animalId: string; animalName: string; deviceId: string; isDemo?: boolean }) {
+  async triggerGpsLost(data: { farmId: string; animalId: string; animalName: string; deviceId: string; isDemo?: boolean; occurredAt?: Date }) {
     const dedupeKey = `${AlertType.GPS_LOST}:${data.animalId}`;
     const existing = await this.prisma.alert.findFirst({ where: { dedupeKey, status: { in: OPEN_STATUSES } } });
     if (existing) return existing;
@@ -138,6 +142,7 @@ export class AlertsService {
       message: `Ненадёжный GPS-сигнал у животного "${data.animalName}": положение не определено.`,
       dedupeKey,
       isDemo: data.isDemo,
+      ...(data.occurredAt && { createdAt: data.occurredAt }),
     });
   }
 

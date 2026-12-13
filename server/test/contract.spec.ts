@@ -11,6 +11,9 @@ import { AnalyticsController } from '../src/analytics/analytics.controller';
 import { TelemetryController } from '../src/telemetry/telemetry.controller';
 import { CollarControlController } from '../src/telemetry/collar-control.controller';
 import { SimulationController } from '../src/simulation/simulation.controller';
+import { GatewaysController } from '../src/gateways/gateways.controller';
+import { GatewayConfigController } from '../src/gateways/gateway-config.controller';
+import { DeviceGeofenceController } from '../src/collar-config/device-geofence.controller';
 import { toAnimalDto, animalStatus } from '../src/animals/mappers';
 import { toAlertDto } from '../src/alerts/mappers';
 import { toCollarDto } from '../src/devices/devices.service';
@@ -43,6 +46,10 @@ const EXPECTED_ROUTES = [
   `GET ${V}/devices`, `GET ${V}/devices/:id`, `POST ${V}/devices`, `PATCH ${V}/devices/:id`,
   `POST ${V}/devices/:id/test-signal`, `DELETE ${V}/devices/:id`,
   `PATCH ${V}/devices/:id/control-mode`, `PUT ${V}/devices/:id/manual-position`,
+  // hardware-v1 (branch hardware-v1, not in production)
+  `PATCH ${V}/devices/:id/autonomous-signals`, `GET ${V}/device/geofence`, `GET ${V}/gateway/config`,
+  `GET ${V}/gateways`, `GET ${V}/gateways/:id`, `POST ${V}/gateways`, `PATCH ${V}/gateways/:id`,
+  `POST ${V}/gateways/:id/rotate-key`, `DELETE ${V}/gateways/:id`,
   `GET ${V}/alerts`, `GET ${V}/alerts/stats`, `POST ${V}/alerts/read-all`, `PATCH ${V}/alerts/:id/status`,
   `GET ${V}/analytics/overview`,
   `POST ${V}/device/telemetry`,
@@ -58,6 +65,7 @@ describe('route inventory matches the contract', () => {
     const actual = [
       AppController, AuthController, FarmsController, AnimalsController, GeofenceController,
       DevicesController, CollarControlController, AlertsController, AnalyticsController, TelemetryController, SimulationController,
+      GatewaysController, GatewayConfigController, DeviceGeofenceController,
     ].flatMap(routesOf);
     expect(actual.sort()).toEqual([...EXPECTED_ROUTES].sort());
   });
@@ -92,7 +100,7 @@ describe('response shapes (key snapshots)', () => {
 
   it('CollarDto', () => {
     const d = toCollarDto({ deviceId: 'QAM-1', signal: -70, firmwareVersion: '1.0.0', lastHeartbeatAt: new Date(), animal: { id: 'a1', name: 'M' }, secretHash: 'x', isSimulated: true });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status']);
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status'].sort());
     expect(d.isDemo).toBe(true);
     expect(JSON.stringify(d)).not.toMatch(forbidden);
   });

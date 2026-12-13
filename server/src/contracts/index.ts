@@ -49,6 +49,41 @@ export interface DeviceTelemetryRequestDto {
   satellites?: number;
   /** Pulse, BPM (20..250); null or absent = no sensor contact. */
   heartRate?: number | null;
+
+  // ---- hardware-v1 (branch hardware-v1, not in production). All optional; LoRa-link fields need a gateway key. ----
+  /** Default WIFI. LORA is accepted only with a valid gateway key (otherwise 400). */
+  transport?: 'WIFI' | 'LORA' | 'CELL';
+  /** dBm measured by the base, -150..0. `signal` keeps its -130..0 range. */
+  rssi?: number;
+  snr?: number;
+  /** uint16; with bootId the dedupe key. */
+  seq?: number;
+  /** uint32. */
+  bootId?: number;
+  /** 0..86400: the server derives timestamp = receivedAt - ageSec (timestamp wins when both are sent). */
+  ageSec?: number;
+  /** Queued sample (window 24 h): no signals, lastSeenAt never moves back. */
+  backfill?: boolean;
+  /** 2500..4500; accepted only while COLLAR_BATTERY_ENABLED=true. */
+  batteryMv?: number;
+  activity?: number;
+  motionState?: 'LYING' | 'STANDING' | 'WALKING' | 'RUNNING';
+  /** Board/air temperature, not body temperature. */
+  temperatureC?: number;
+  /** Config version the collar runs (0 = none). */
+  cfgVersion?: number;
+  autonomous?: boolean;
+  events?: TelemetryEventDto[];
+  /** Accepted, ignored until the command phase. */
+  ackCmd?: number;
+}
+
+export interface TelemetryEventDto {
+  type: 'SIGNAL' | 'ZONE';
+  level?: 'SOUND' | 'VIBRATION';
+  zone?: 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
+  /** Seconds before the packet's reference time. */
+  ageSec: number;
 }
 
 export interface DeviceTelemetryResponseDto {
@@ -74,6 +109,13 @@ export interface DeviceTelemetryResponseDto {
   warningMessage?: string;
   /** Control mode of the collar (AUTO when absent). MANUAL = no automatic zone signals, GPS_MANUAL = the operator's point is used. */
   controlMode?: 'AUTO' | 'GPS_MANUAL' | 'MANUAL';
+  /**
+   * hardware-v1 (branch hardware-v1): only present when the request used a new field (transport, seq, rssi,
+   * cfgVersion, ...); a plain legacy ping gets exactly the old body (configVersion 1, no `cfg`).
+   * `version` is the per-device monotonic uint32 config version (also `configVersion` then); `stale` only when the
+   * request carried `cfgVersion`.
+   */
+  cfg?: { version: number; hasFence: boolean; stale?: boolean };
 }
 
 // ==========================================

@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { DevicesService } from './devices.service';
 import { DeviceIdPipe } from './device-id.pipe';
-import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto } from './dto/device.dto';
+import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto, SetAutonomousSignalsDto } from './dto/device.dto';
 import { FarmAccessGuard } from '../farms/farm-access.guard';
 import { PermissionsGuard } from '../farms/permissions.guard';
 import { FarmRoles, RequireBoundaryEdit } from '../farms/roles.decorator';
@@ -88,6 +88,17 @@ export class DevicesController {
     @FarmId() farmId: string,
   ) {
     return this.devicesService.queueTestSignal(user.id, farmId, deviceId, dto);
+  }
+
+  /** hardware-v1 (branch hardware-v1): owner-only opt-in to autonomous collar signals; off by default. */
+  @Patch(':id/autonomous-signals')
+  @FarmRoles('OWNER')
+  async setAutonomousSignals(
+    @Param('id', DeviceIdPipe) deviceId: string,
+    @Body() dto: SetAutonomousSignalsDto,
+    @FarmId() farmId: string,
+  ) {
+    return this.devicesService.setAutonomousSignals(farmId, deviceId, dto.enabled);
   }
 
   @Delete(':id')

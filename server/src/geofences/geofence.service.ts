@@ -306,7 +306,7 @@ export class GeofenceService {
         data: {
           ...(dto.name && { name: dto.name.trim() }),
           ...(dto.color && { color: dto.color }),
-          ...(dto.polygon && { polygonJson: dto.polygon as any }),
+          ...(dto.polygon && { polygonJson: dto.polygon as any, revision: { increment: 1 } }),
         },
       });
 

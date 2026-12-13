@@ -25,7 +25,8 @@ const DEFAULTS: Record<string, () => Row> = {
   farm: () => ({ workerCanEditBoundaries: false, timezone: 'Asia/Aqtau', dataMode: 'REAL', simSpeed: 1, simHerd: 8, simUntil: null, simLeaseUntil: null, description: null }),
   animal: () => ({ isDemo: false, isOutsideGeofence: false, gender: 'UNKNOWN', activeGeofenceId: null, lastLatitude: null, lastLongitude: null, lastAccuracy: null, lastSeenAt: null }),
   device: () => ({ isSimulated: false, status: 'INACTIVE', signal: null, lastHeartbeatAt: null, animalId: null, farmId: null }),
-  geofence: () => ({ isDemo: false, isActive: true, color: '#10B981' }),
+  geofence: () => ({ isDemo: false, isActive: true, color: '#10B981', revision: 1 }),
+  gateway: () => ({ minIntervalSec: 30, revokedAt: null, keyRotatedAt: null, lat: null, lng: null }),
   alert: () => ({ isDemo: false, isRead: false, status: 'ACTIVE', severity: 'WARNING', resolvedAt: null, dedupeKey: null, animalId: null, deviceId: null, latitude: null, longitude: null }),
   telemetry: () => ({ isOutsideGeofence: false }),
   signalEvent: () => ({}),
@@ -33,6 +34,15 @@ const DEFAULTS: Record<string, () => Row> = {
   signalLimit: () => ({}),
   farmMember: () => ({ role: 'WORKER' }),
 };
+
+/** Prisma's `{ increment: n }` update operator. */
+function applyData(row: Row, data: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(data)) {
+    out[k] = v && typeof v === 'object' && !(v instanceof Date) && typeof (v as any).increment === 'number' ? (row[k] ?? 0) + (v as any).increment : v;
+  }
+  return out;
+}
 
 const ms = (v: any) => (v instanceof Date ? v.getTime() : v);
 
@@ -66,7 +76,7 @@ export class FakePrisma {
   [k: string]: any;
 
   constructor() {
-    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand']) {
+    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand', 'gateway']) {
       this.tables[t] = [];
       this[t] = this.model(t);
     }
@@ -179,6 +189,9 @@ export class FakePrisma {
     const op = <T>(fn: () => T): Promise<T> => { self.calls++; return Promise.resolve().then(fn); };
     const unique = (data: Row, existing?: Row) => {
       if (table === 'device' && rows().some((r) => r !== existing && r.deviceId === data.deviceId)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId'] } });
+      if (table === 'gateway' && rows().some((r) => r !== existing && r.keyHash === data.keyHash)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['keyHash'] } });
+      // hardware-v1: UNIQUE (deviceId, bootId, seq); NULLs never collide (as in PostgreSQL)
+      if (table === 'telemetry' && data.seq != null && data.bootId != null && rows().some((r) => r !== existing && r.deviceId === data.deviceId && r.bootId === data.bootId && r.seq === data.seq)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId', 'bootId', 'seq'] } });
       if (table === 'animal' && rows().some((r) => r !== existing && r.farmId === data.farmId && r.tagNumber === data.tagNumber)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['farmId', 'tagNumber'] } });
     };
     return {
@@ -215,14 +228,14 @@ export class FakePrisma {
       update: ({ where, data, include }: Row) => op(() => {
         const r = find(where)[0];
         if (!r) throw Object.assign(new Error(`${table} not found`), { code: 'P2025' });
-        const next = { ...r, ...data, updatedAt: new Date() };
+        const next = { ...r, ...applyData(r, data), updatedAt: new Date() };
         unique(next, r);
-        Object.assign(r, data, { updatedAt: new Date() });
+        Object.assign(r, applyData(r, data), { updatedAt: new Date() });
         return self.withInclude(table, r, include);
       }),
       updateMany: ({ where, data }: Row) => op(() => {
         const hit = find(where);
-        for (const r of hit) Object.assign(r, data, { updatedAt: new Date() });
+        for (const r of hit) Object.assign(r, applyData(r, data), { updatedAt: new Date() });
         return { count: hit.length };
       }),
       deleteMany: ({ where }: Row = {}) => op(() => {

@@ -36,6 +36,15 @@ l += `CADPCT ${Math.round(lv.cadenceAirtime.oneWay60sPercent * 1e5)} ${Math.roun
 l += `BLOB ${lv.configBlob.maxBytes} ${lv.configBlob.maxVertices} ${lv.configBlob.fragmentDataMaxBytes} ${lv.configBlob.maxFragments}\n`;
 writeFileSync(join(build, 'lora-vectors.txt'), l);
 
+// Config blobs built by the SERVER (server/test/config-blob-vectors.spec.ts) -> parsed by the real C++ parser.
+const bv = JSON.parse(readFileSync(join(here, 'vectors', 'config-blobs.json'), 'utf8'));
+let b = '';
+for (const c of bv.cases) {
+  const vs = (c.vertices ?? []).flat();
+  b += `BLOBV ${c.name} ${c.expect} ${c.crc32} ${c.configVersion ?? 0} ${c.validUntil ?? 0} ${c.policyFlags ?? 0} ${c.boundaryMarginM ?? 0} ${(c.vertices ?? []).length} ${c.hex} ${vs.join(' ')}\n`;
+}
+writeFileSync(join(build, 'blob-vectors.txt'), b);
+
 // ---- compile ----
 const args = process.argv.slice(2);
 const base = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fno-exceptions', '-O1', '-g', '-D_GLIBCXX_ASSERTIONS'];

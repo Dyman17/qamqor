@@ -1,0 +1,39 @@
+import { Controller, Get, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { CollarConfigService } from '../collar-config/collar-config.service';
+import { CurrentGateway, GatewayPrincipal, GatewayRequiredGuard } from './gateway-auth';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit';
+
+/** Server API level for bases: >= 2 means the extended telemetry fields of hardware-v1 are understood. */
+export const GATEWAY_API_LEVEL = 2;
+
+/**
+ * GET /api/v1/gateway/config - for the base itself (bearer key). hardware-v1, branch hardware-v1, not in production.
+ * Heartbeat, commands and intervals are the next phase and are NOT here.
+ */
+@Controller('api/v1/gateway')
+export class GatewayConfigController {
+  constructor(private readonly prisma: PrismaService, private readonly collar: CollarConfigService) {}
+
+  @Get('config')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RateLimitGuard, GatewayRequiredGuard)
+  @RateLimit('gateway-config', { limit: 60, windowMs: 60_000 })
+  async config(@CurrentGateway() gw: GatewayPrincipal) {
+    const [gateway, devices]: [any, any[]] = await Promise.all([
+      this.prisma.gateway.findUnique({ where: { id: gw.id }, select: { minIntervalSec: true } }),
+      this.prisma.device.findMany({
+        where: { farmId: gw.farmId, isSimulated: false },
+        include: { animal: { include: { activeGeofence: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    const out: Array<{ code: string; cfgVersion: number; hasFence: boolean }> = [];
+    for (const d of devices) {
+      if (!d.code) continue;
+      const r = await this.collar.resolve(d);
+      out.push({ code: d.code, cfgVersion: r.version, hasFence: r.hasFence });
+    }
+    return { apiLevel: GATEWAY_API_LEVEL, gatewayId: gw.id, minIntervalSec: gateway?.minIntervalSec ?? 30, devices: out };
+  }
+}

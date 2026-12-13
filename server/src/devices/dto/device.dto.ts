@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsNumber, Max, Min, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsNumber, Max, Min, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 
 export class RegisterDeviceDto {
   /** 8-digit code of the ESP32: the owner "claims" the collar with it. */
@@ -47,4 +47,10 @@ export class ManualPositionDto {
   @Min(-180)
   @Max(180)
   longitude!: number;
+}
+
+export class SetAutonomousSignalsDto {
+  /** true = the collar may signal on its own (policyFlags bit0). Default for every collar: false. */
+  @IsBoolean()
+  enabled!: boolean;
 }

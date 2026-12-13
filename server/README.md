@@ -59,6 +59,13 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 - `GET /api/v1/device/telemetry` — просмотр сырых данных телеметрии
 - `GET /api/v1/device/stream` — поток событий реального времени (Server-Sent Events)
 
+Железо v1, ветка `hardware-v1`, не в проде (подробности: `docs/architecture/api-contract.md`, раздел «Железо v1»):
+
+- `POST /api/v1/gateways` (O) — создать базу, ключ `qgw_...` показывается один раз; `GET /api/v1/gateways`, `GET /api/v1/gateways/:id` (W); `PATCH /api/v1/gateways/:id`, `POST /api/v1/gateways/:id/rotate-key`, `DELETE /api/v1/gateways/:id` (O, отзыв)
+- `GET /api/v1/gateway/config` (Б) — для самой базы, `Authorization: Bearer <ключ>`: `apiLevel`, версии конфигурации ошейников фермы
+- `GET /api/v1/device/geofence` (Д/Б) — конфигурация ошейника: блоб `QLC1`, версия, ETag/304; без ключа базы только при `COLLAR_GEOFENCE_BY_CODE=true`
+- `PATCH /api/v1/devices/:id/autonomous-signals` (O) — явное разрешение автономных сигналов ошейника (по умолчанию выключено)
+
 Оповещения и аналитика (W):
 
 - `GET /api/v1/alerts`, `GET /api/v1/alerts/stats`, `POST /api/v1/alerts/read-all`, `PATCH /api/v1/alerts/:id/status`
@@ -93,6 +100,8 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 | `APP_BASE_URL` | база ссылок в письмах (необязательна) |
 | `DEMO_MODES_ENABLED` | демо-режимы (ручной и авто); по умолчанию `true`; `false` = маршруты симуляции отвечают 404 (кроме чтения состояния), симулятор не стартует |
 | `SIM_TICK_SEC` / `SIM_DEMO_OFFLINE_SEC` | период тика симулятора (10 с) и сжатый демо-порог «ошейник молчит» сценария AUTO (90 с; только для демо) |
+| `COLLAR_BATTERY_ENABLED` | `true` разрешает необязательное поле телеметрии `batteryMv`; по умолчанию `false` (поле = неизвестное поле, 400) |
+| `COLLAR_GEOFENCE_BY_CODE` | `true` разрешает `GET /api/v1/device/geofence` без ключа базы (только по 8-значному коду); по умолчанию `false` |
 | `SEED_OWNER_PASSWORD` | только для `prisma:seed` в разработке; пусто = случайный пароль, печатается один раз |
 
 Почтовый провайдер пока не выбран владельцем: письма (приглашения, сброс пароля) пишет `ConsoleMailer`. В production он логирует только адресата и тему, ничего не доставляя.
