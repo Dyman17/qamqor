@@ -35,7 +35,9 @@ export async function launch(port = 9333, extraArgs = []) {
     port,
     async newPage() {
       const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-      return connect(t.webSocketDebuggerUrl, () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => undefined));
+      const page = await connect(t.webSocketDebuggerUrl, () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => undefined));
+      await page.send('Page.bringToFront'); // a background tab drops mouse and key input in recent Edge
+      return page;
     },
     async close() { proc.kill(); await new Promise((r) => setTimeout(r, 400)); try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } },
   };
