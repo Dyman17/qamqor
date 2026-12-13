@@ -89,7 +89,7 @@ function setNet(p: Partial<NetState>): void {
 }
 export function onNet(cb: (s: NetState) => void): () => void { netListeners.add(cb); return () => netListeners.delete(cb); }
 window.addEventListener('online', () => setNet({ offline: false }));
-window.addEventListener('offline', () => setNet({ offline: true }));
+window.addEventListener('offline', () => setNet({ offline: true, waking: false }));
 
 export const getToken = (): string | null => token;
 export function setSession(t: string | null): void {
@@ -112,6 +112,10 @@ export function authHeaders(): Record<string, string> {
 }
 
 export const REQUEST_TIMEOUT_MS = 20000;
+/** A request still pending after this long while online shows the "server is waking up" banner (cold start). */
+export const WAKING_HINT_MS = 4000;
+/** Requests that have raised the hint and are still pending; the hint is dropped when the last one aborts. */
+let hintRaisers = 0;
 /** Writes get longer: a cold-started server can need most of a minute to answer a login. */
 export const WRITE_TIMEOUT_MS = 45000;
 
@@ -126,9 +130,19 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   const ctl = new AbortController();
   let timedOut = false;
   const timer = window.setTimeout(() => { timedOut = true; ctl.abort(); }, method === 'GET' || method === 'DELETE' ? REQUEST_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  let raisedHint = false;
+  const hintTimer = window.setTimeout(() => {
+    if (!navigator.onLine) return;
+    raisedHint = true; hintRaisers++;
+    setNet({ waking: true });
+  }, WAKING_HINT_MS);
   const onCallerAbort = () => ctl.abort();
   if (opts.signal) { if (opts.signal.aborted) ctl.abort(); else opts.signal.addEventListener('abort', onCallerAbort, { once: true }); }
-  const done = () => { window.clearTimeout(timer); opts.signal?.removeEventListener('abort', onCallerAbort); };
+  const done = () => {
+    window.clearTimeout(timer); window.clearTimeout(hintTimer);
+    opts.signal?.removeEventListener('abort', onCallerAbort);
+    if (raisedHint) { raisedHint = false; hintRaisers--; }
+  };
   let res: Response;
   let json: unknown = null;
   try {
@@ -142,8 +156,13 @@ export async function request<T>(method: string, path: string, body?: unknown, o
       }
     }
   } catch (e) {
+    const hadHint = raisedHint;
     done();
-    if ((e as Error).name === 'AbortError' && !timedOut) throw e;
+    if ((e as Error).name === 'AbortError' && !timedOut) {
+      // the caller gave up (navigation): nothing answered, so do not leave our own hint on screen
+      if (hadHint && hintRaisers === 0) setNet({ waking: false });
+      throw e;
+    }
     const online = navigator.onLine;
     setNet({ offline: !online, server: false, waking: online });
     throw new ApiError(0, 'NETWORK', timedOut ? 'timeout' : 'network');

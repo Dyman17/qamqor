@@ -3,7 +3,7 @@ import { $, html, raw, setHtml, type Safe } from '../dom';
 import { applyI18n, bindLangSwitch, onLang, getLang, t } from '../i18n';
 import { navigate, type RouteCtx, type View } from '../router';
 import { icon } from '../ui/icons';
-import { ApiError, getToken, post, setFarmId, setSession, type AuthResponse } from './api';
+import { ApiError, getToken, net, onNet, post, setFarmId, setSession, type AuthResponse } from './api';
 import { errText } from './common';
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -47,6 +47,7 @@ function layout(title: string, form: Safe, extra: Safe | string = '', showCow = 
         </div>
         <div class="auth-card">
           <h1 class="display">${title}</h1>
+          <div class="banner banner-warn" id="auth-waking" role="status" hidden></div>
           <div class="form-summary" id="summary" role="alert" hidden></div>
           ${form}
           ${extra}
@@ -175,7 +176,18 @@ const view: View = {
     bindLangSwitch(root);
     root.querySelectorAll<HTMLElement>('[data-lang-current]').forEach((n) => { n.setAttribute('aria-pressed', String(n.dataset.langCurrent === getLang())); });
     wirePw(root);
-    const off = onLang(() => { void navigate(location.pathname + location.search, { replace: true }); });
+    const offLang = onLang(() => { void navigate(location.pathname + location.search, { replace: true }); });
+    // cold start: same hint as in the app while a request is pending (api.ts raises net.waking after ~4 s)
+    const wakingBox = $('#auth-waking', root);
+    const drawWaking = () => {
+      const on = net.waking && !net.offline;
+      if (!wakingBox) return;
+      wakingBox.hidden = !on;
+      wakingBox.innerHTML = on ? html`${raw(icon('warning', 20))}<span>${t('a.banner.waking')}</span>`.s : '';
+    };
+    drawWaking();
+    const offNet = onNet(drawWaking);
+    const off = () => { offLang(); offNet(); };
     const form = $<HTMLFormElement>('#form', root);
     const submit = $<HTMLButtonElement>('#submit', root);
     if (!form || !submit) return off;

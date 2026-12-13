@@ -113,11 +113,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   const threatDetails = (a: AnimalDto): Safe => {
     const pt = a.pulseThreat;
+    const hasNorm = typeof pt?.normalMin === 'number' && typeof pt?.normalMax === 'number';
     if (!pt || pt.level === 'UNKNOWN') {
       return html`
         <div class="pulse-source-box">
           <div class="pulse-source-head">
-            <span>${t('a.animal.normSpecies', { species: speciesName(a.species) })} <strong>${pt?.normalMin ?? '—'}–${pt?.normalMax ?? '—'} ${t('a.animal.bpmUnit')}</strong></span>
+            ${hasNorm ? html`<span>${t('a.animal.normSpecies', { species: speciesName(a.species) })} <strong>${pt?.normalMin}–${pt?.normalMax} ${t('a.animal.bpmUnit')}</strong></span>` : ''}
             <span class="pulse-source-tag">${pt?.source ?? 'Merck'}</span>
           </div>
           <span class="caption muted">${t('a.animal.restNote')}</span>
@@ -129,7 +130,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     return html`
       <div class="pulse-source-box ${isCrit ? 'is-crit' : isElev ? 'is-elev' : ''}">
         <div class="pulse-source-head">
-          <span>${t('a.animal.normPlain')} <strong class="num">${pt.normalMin}–${pt.normalMax}</strong> ${t('a.animal.bpmUnit')} · ${t('a.animal.baseline')} <strong class="num">${pt.baseline}</strong> (${sign}${pt.deltaPercent}%)</span>
+          <span>${hasNorm ? html`${t('a.animal.normPlain')} <strong class="num">${pt.normalMin}–${pt.normalMax}</strong> ${t('a.animal.bpmUnit')} · ` : ''}${t('a.animal.baseline')} <strong class="num">${pt.baseline}</strong> (${sign}${pt.deltaPercent}%)</span>
           <span class="pulse-source-tag ${pt.isAssumption ? 'is-assumption' : ''}">
             ${pt.source ?? 'Merck Veterinary Manual'}${pt.isAssumption ? ` (${t('a.animal.pulseAssumption')})` : ''}
           </span>

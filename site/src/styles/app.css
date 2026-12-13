@@ -139,6 +139,7 @@ body.is-locked { overflow: hidden; }
 
 .banners { position: sticky; top: 0; z-index: 40; }
 .banner { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: 6px var(--page-gutter, var(--space-4)); font-weight: 600; font-size: var(--fs-caption); line-height: var(--lh-caption); background: var(--pill-warn-bg); color: var(--warning); }
+.banner[hidden] { display: none; }
 .banner-danger { background: var(--signal); color: var(--on-primary); }
 .banner-warn { background: var(--pill-warn-bg); color: var(--warning); }
 .banner-more { margin-left: auto; opacity: .85; }
