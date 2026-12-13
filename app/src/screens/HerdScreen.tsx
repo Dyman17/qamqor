@@ -10,6 +10,7 @@ import { toggleId, pruneSelection } from './steerLogic';
 import { StateBox, STATUS_LABEL, DemoBadge } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
+import { PositionsBanner } from './PositionsBanner';
 
 const herdEmptyCopy = {
   ru: {
@@ -47,6 +48,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [selected, setSelected] = useState<string[]>([]);
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
+  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
 
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? 'Загон' : 'Без границы');
   const all = animals.data ?? [];
@@ -95,6 +97,8 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </TouchableOpacity>
         </View>
       </View>
+
+      {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} />}
 
       <View style={styles.searchBar}>
         <TextInput

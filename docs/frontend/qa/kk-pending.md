@@ -276,3 +276,137 @@ Status: draft
 | `a.co.claim` | Принять ошейник по коду | Accept collar by code | Қарғыбауды код арқылы қабылдау (Н) | Ошейники и подключение | от 320 px | draft, ждёт носителя |
 | `a.co.quickAdd` | Быстро добавить | Quick add | Жылдам қосу (С) | Ошейники | от 320 px | draft, ждёт носителя |
 | `a.set.data.demoCounts` | Животных: {animals} · Демо-оповещений: {alerts} | Animals: {animals} · Demo alerts: {alerts} | Жануарлар: {animals} · Демо-хабарламалар: {alerts} (С) | Настройки, автоматический режим | от 320 px | draft, ждёт носителя |
+
+## HW1. Железо v1: базы, связь, команды (ветка hardware-v1, 2026-12-14)
+
+| ключ | ru | en | kk (черновик) | где показывается | ограничение по ширине | статус |
+|---|---|---|---|---|---|---|
+| `a.gw.tabs` | Разделы ошейников | Collar sections | Қарғыбау бөлімдері (В) | Ошейники, переключатель | от 320 px | draft, ждёт носителя |
+| `a.gw.title` | Базы | Bases | Базалық станциялар (Н) | Ошейники, вкладка и заголовок | от 320 px | draft, ждёт носителя |
+| `a.gw.intro` | База принимает радиопакеты ошейников по LoRa и передаёт их на сервер. | A base receives the collars' LoRa packets and passes them to the server. | Базалық станция қарғыбаулардың LoRa пакеттерін қабылдап, серверге жібереді. (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.add` | Добавить базу | Add a base | Базалық станция қосу (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.create` | Создать | Create | Жасау (В) | Базы, форма | от 320 px | draft, ждёт носителя |
+| `a.gw.nameLabel` | Название базы | Base name | Станция атауы (С) | Базы, форма | от 320 px | draft, ждёт носителя |
+| `a.gw.nameHint` | Например, «Ферма, склад». По названию вы отличите базы друг от друга. | For example, "Farm, barn". The name tells your bases apart. | Мысалы, «Ферма, қойма». Атау арқылы станцияларды ажыратасыз. (С) | Базы, форма | от 320 px | draft, ждёт носителя |
+| `a.gw.created` | База создана | Base created | Станция жасалды (С) | Базы, уведомление | от 320 px | draft, ждёт носителя |
+| `a.gw.keyTitle` | Ключ базы «{name}» | Key of base "{name}" | «{name}» станциясының кілті (С) | Базы, диалог ключа | от 320 px | draft, ждёт носителя |
+| `a.gw.keyWarn` | Ключ показывается один раз. Скопируйте его и впишите в прошивку базы сейчас: позже посмотреть его нельзя, можно только выпустить новый. | The key is shown only once. Copy it and put it into the base firmware now: you cannot view it later, only issue a new one. | Кілт бір рет көрсетіледі. Қазір көшіріп, станцияның микробағдарламасына жазыңыз: кейін оны көру мүмкін емес, тек жаңасын шығаруға болады. (С) | Базы, диалог ключа | от 320 px | draft, ждёт носителя |
+| `a.gw.keyLabel` | Ключ базы | Base key | Станция кілті (С) | Базы, диалог ключа | от 320 px | draft, ждёт носителя |
+| `a.gw.copy` | Копировать | Copy | Көшіру (В) | Базы, диалог ключа | от 320 px | draft, ждёт носителя |
+| `a.gw.keyDone` | Я сохранил ключ | I have saved the key | Кілтті сақтадым (С) | Базы, диалог ключа | от 320 px | draft, ждёт носителя |
+| `a.gw.rename` | Переименовать | Rename | Атын өзгерту (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.renameTitle` | Переименовать базу | Rename the base | Станцияның атын өзгерту (С) | Базы, форма | от 320 px | draft, ждёт носителя |
+| `a.gw.rotate` | Новый ключ | New key | Жаңа кілт (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.rotateTitle` | Выпустить новый ключ для «{name}»? | Issue a new key for "{name}"? | «{name}» үшін жаңа кілт шығару керек пе? (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.rotateText` | Старый ключ перестанет работать сразу: база не сможет передавать данные, пока вы не впишете новый ключ в её прошивку. Ошейники в это время останутся без связи с сервером. | The old key stops working immediately: the base cannot send data until you put the new key into its firmware. Meanwhile the collars have no link to the server. | Ескі кілт бірден жұмысын тоқтатады: жаңа кілтті микробағдарламаға жазғанша станция деректерді жібере алмайды. Бұл кезде қарғыбаулар сервермен байланыссыз қалады. (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.rotateDo` | Выпустить ключ | Issue key | Кілт шығару (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.revoke` | Отозвать | Revoke | Қайтарып алу (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.revokeTitle` | Отозвать базу «{name}»? | Revoke base "{name}"? | «{name}» станциясын қайтарып алу керек пе? (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.revokeText` | Ключ базы будет отключён навсегда, вернуть его нельзя. Ошейники, которые слышит только эта база, останутся без связи с сервером, и примерно через 15 минут по ним придут оповещения. История остаётся. | The base key is disabled for good and cannot be restored. Collars that only this base hears lose their link to the server, and alerts about them follow in about 15 minutes. History is kept. | Станция кілті біржола өшіріледі, оны қайтаруға болмайды. Тек осы станция есітетін қарғыбаулар сервермен байланыссыз қалады, шамамен 15 минуттан кейін олар бойынша хабарламалар келеді. Тарих сақталады. (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.revokeDo` | Отозвать базу | Revoke the base | Станцияны қайтарып алу (С) | Базы, подтверждение | от 320 px | draft, ждёт носителя |
+| `a.gw.revoked` | База отозвана | Base revoked | Станция қайтарып алынды (С) | Базы, уведомление | от 320 px | draft, ждёт носителя |
+| `a.gw.revokedNote` | Ключ отозван. База больше не принимает данные. | The key is revoked. The base no longer accepts data. | Кілт қайтарып алынған. Станция енді деректерді қабылдамайды. (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.empty` | Баз пока нет | No bases yet | Станциялар әзірге жоқ (С) | Базы, пустое состояние | от 320 px | draft, ждёт носителя |
+| `a.gw.emptyHint` | Добавьте базу, если ошейники работают по LoRa. Ошейникам с Wi-Fi она не нужна. | Add a base if your collars use LoRa. Wi-Fi collars do not need one. | Қарғыбаулар LoRa арқылы жұмыс істесе, станция қосыңыз. Wi-Fi қарғыбауларына ол қажет емес. (С) | Базы, пустое состояние | от 320 px | draft, ждёт носителя |
+| `a.gw.workerHint` | Добавлять базы может только владелец фермы. | Only the farm owner can add bases. | Станция қосуды тек ферма иесі жасай алады. (С) | Базы, работник | от 320 px | draft, ждёт носителя |
+| `a.gw.unsupported` | Базы на этом сервере пока недоступны | Bases are not available on this server yet | Бұл серверде станциялар әзірге қолжетімсіз (С) | Базы, старый сервер | от 320 px | draft, ждёт носителя |
+| `a.gw.unsupportedHint` | Сервер не поддерживает базы. Ошейники работают как раньше. | The server does not support bases. Collars work as before. | Сервер станцияларды қолдамайды. Қарғыбаулар бұрынғыдай жұмыс істейді. (С) | Базы, старый сервер | от 320 px | draft, ждёт носителя |
+| `a.gw.link.ONLINE` | На связи | Online | Байланыста (В) | Базы, статус | от 320 px | draft, ждёт носителя |
+| `a.gw.link.OFFLINE` | Нет связи | No connection | Байланыс жоқ (В) | Базы, статус | от 320 px | draft, ждёт носителя |
+| `a.gw.link.NEVER_SEEN` | Ещё не выходила на связь | Never connected | Әлі байланысқа шыққан жоқ (С) | Базы, статус | от 320 px | draft, ждёт носителя |
+| `a.gw.link.REVOKED` | Отозвана | Revoked | Қайтарып алынған (С) | Базы, статус | от 320 px | draft, ждёт носителя |
+| `a.gw.bh.CELL` | Сотовая сеть | Cellular | Ұялы желі (С) | Базы, канал в интернет | от 320 px | draft, ждёт носителя |
+| `a.gw.bh.WIFI` | Wi-Fi | Wi-Fi | Wi-Fi (В) | Базы, канал в интернет | от 320 px | draft, ждёт носителя |
+| `a.gw.bh.ETHERNET` | Кабель (Ethernet) | Cable (Ethernet) | Кабель (Ethernet) (С) | Базы, канал в интернет | от 320 px | draft, ждёт носителя |
+| `a.gw.bh.UNKNOWN` | Не определён | Unknown | Анықталмаған (С) | Базы, канал в интернет | от 320 px | draft, ждёт носителя |
+| `a.gw.lastHb` | Последний сигнал базы | Last signal from the base | Станцияның соңғы сигналы (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.never` | ни разу | never | ешқашан (В) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.backhaul` | Канал в интернет | Internet link | Интернет арнасы (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.queue` | Очередь на отправку, пакетов | Send queue, packets | Жіберу кезегі, пакет (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.heard` | Слышит ошейников: {n} | Collars heard: {n} | Есітілген қарғыбаулар: {n} (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.heardNone` | Ни одного ошейника не слышно | No collars heard | Бірде-бір қарғыбау есітілмейді (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.offlineNote` | База не на связи. Данные ошейников, которые слышит только она, не поступают и могут быть устаревшими. | The base is offline. Data from collars that only it hears is not arriving and may be outdated. | Станция байланыста емес. Тек соны есітетін қарғыбаулардың деректері келмейді және ескірген болуы мүмкін. (С) | Базы, предупреждение | от 320 px | draft, ждёт носителя |
+| `a.gw.unknownTitle` | Найдены неизвестные ошейники | Unknown collars found | Белгісіз қарғыбаулар табылды (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.unknownHint` | База слышит эти коды, но в вашей ферме их нет. Если это ваш новый ошейник, примите его. | The base hears these codes, but they are not in your farm. If it is your new collar, accept it. | Станция бұл кодтарды есітеді, бірақ олар фермаңызда жоқ. Бұл жаңа қарғыбауыңыз болса, қабылдаңыз. (С) | Базы | от 320 px | draft, ждёт носителя |
+| `a.gw.claim` | Принять | Accept | Қабылдау (В) | Базы, неизвестный код | от 320 px | draft, ждёт носителя |
+| `a.gw.claimOwner` | Принять код может владелец фермы. | Only the farm owner can accept a code. | Кодты ферма иесі ғана қабылдай алады. (С) | Базы, работник | от 320 px | draft, ждёт носителя |
+| `a.gw.keyPrefix` | Ключ: {prefix}… | Key: {prefix}… | Кілт: {prefix}… (В) | Базы | от 320 px | draft, ждёт носителя |
+| `a.al.t.unknown` | Другое событие | Other event | Басқа оқиға (С) | Оповещения, неизвестный тип | от 320 px | draft, ждёт носителя |
+| `a.al.t.GATEWAY_OFFLINE` | База не на связи | Base offline | Станция байланыста емес (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.t.GATEWAY_RESTORED` | Связь с базой восстановлена | Base back online | Станциямен байланыс қалпына келді (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.t.COLLAR_AUTONOMOUS` | Ошейник работает автономно | Collar is running on its own | Қарғыбау дербес жұмыс істеп тұр (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.t.CONFIG_STALE` | Ошейник не получил новый загон | Collar has not received the new fence | Қарғыбау жаңа қораны алған жоқ (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.t.BATTERY_LOW` | Низкий заряд ошейника | Collar battery is low | Қарғыбаудың заряды аз (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.toGateways` | К базам | To bases | Станцияларға (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.unknown` | новое событие | new event | жаңа оқиға (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.GATEWAY_OFFLINE` | база не на связи | base is offline | станция байланыста емес (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.GATEWAY_RESTORED` | связь с базой восстановлена | base is back online | станциямен байланыс қалпына келді (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.COLLAR_AUTONOMOUS` | ошейник работает автономно | collar is running on its own | қарғыбау дербес жұмыс істеп тұр (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.CONFIG_STALE` | ошейник не получил новый загон | collar has not received the new fence | қарғыбау жаңа қораны алған жоқ (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.BATTERY_LOW` | низкий заряд ошейника | collar battery is low | қарғыбаудың заряды аз (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.unknown` | Положение животных неизвестно или устарело. | Animal positions are unknown or outdated. | Малдың орны белгісіз немесе ескірген. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.gw` | База не на связи. | A base is offline. | Станция байланыста емес. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.gwNamed` | База «{name}» не на связи с {time}. | Base "{name}" has been offline since {time}. | «{name}» станциясы {time} бері байланыста емес. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.stale` | Нет свежих данных от ошейников: {n}. | No fresh data from collars: {n}. | Қарғыбаулардан жаңа деректер жоқ: {n}. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.crit` | Есть активное критичное оповещение. | There is an active critical alert. | Белсенді шұғыл хабарлама бар. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.since` | Данные устарели с {time}. | Data has been outdated since {time}. | Деректер {time} бері ескірген. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.noCollars` | Ни у одного животного нет ошейника: положение неизвестно. | No animal has a collar: positions are unknown. | Бірде-бір малда қарғыбау жоқ: орны белгісіз. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.partial` | Подтверждено на месте: {n} из {total}. | Confirmed in place: {n} of {total}. | Орнында расталды: {n} / {total}. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.noCollar` | Без ошейника: {n}. | Without a collar: {n}. | Қарғыбаусыз: {n}. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.noPen` | Без загона: {n}. | Without a pen: {n}. | Қорасыз: {n}. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.ov.hl.toBases` | Базы | Bases | Станциялар (С) | Обзор, кнопка | от 320 px | draft, ждёт носителя |
+| `a.ov.alertsNone` | Оповещений нет. | No alerts. | Хабарламалар жоқ. (В) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.co.tr.WIFI` | Wi-Fi | Wi-Fi | Wi-Fi (В) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.tr.LORA` | LoRa | LoRa | LoRa (В) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.tr.CELL` | Сотовая сеть | Cellular | Ұялы желі (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.tr.unknown` | не определён | unknown | анықталмаған (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.snr` | SNR {n} дБ | SNR {n} dB | SNR {n} дБ (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.linkTitle` | Связь | Link | Байланыс (В) | Ошейник | от 320 px | draft, ждёт носителя |
+| `a.co.transport` | Канал | Channel | Арна (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.base` | База | Base | Станция (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.lastPacket` | Последний пакет | Last packet | Соңғы пакет (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.loraNotRealtime` | По LoRa данные приходят раз в несколько минут, это не режим реального времени. | Over LoRa, data arrives every few minutes; it is not real time. | LoRa арқылы деректер бірнеше минут сайын келеді, бұл нақты уақыт режимі емес. (С) | Ошейник, связь | от 320 px | draft, ждёт носителя |
+| `a.co.fenceTitle` | Загон в ошейнике | Fence in the collar | Қарғыбаудағы қора (С) | Ошейник | от 320 px | draft, ждёт носителя |
+| `a.co.fenceVer` | Версия на сервере: {server}, в ошейнике: {collar} | Server version: {server}, in collar: {collar} | Серверде нұсқа: {server}, қарғыбауда: {collar} (С) | Ошейник | от 320 px | draft, ждёт носителя |
+| `a.co.sync.synced` | В ошейнике текущий загон | The collar has the current fence | Қарғыбауда ағымдағы қора бар (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.syncedH` | Ошейник подтвердил, что получил актуальную версию границы. | The collar confirmed it received the current boundary version. | Қарғыбау шекараның ағымдағы нұсқасын алғанын растады. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.pending` | Загон ждёт передачи в ошейник | The fence is waiting to be sent to the collar | Қора қарғыбауға жіберілуін күтіп тұр (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.pendingH` | Граница изменилась. Ошейник получит её при следующем выходе на связь; по LoRa это может занять несколько минут. Пока он работает по прежней границе. | The boundary changed. The collar gets it the next time it connects; over LoRa that can take several minutes. Until then it uses the previous boundary. | Шекара өзгерді. Қарғыбау оны келесі байланысқа шыққанда алады; LoRa арқылы бұл бірнеше минутқа созылуы мүмкін. Ол уақытқа дейін ескі шекара бойынша жұмыс істейді. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.stale` | Загон долго не доходит до ошейника | The fence has not reached the collar for a long time | Қора қарғыбауға ұзақ жетпей тұр (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.staleH` | Ошейник на связи, но не подтвердил новую границу дольше 30 минут. Он продолжает работать по прежней. Проверьте базу и связь. | The collar is online but has not confirmed the new boundary for over 30 minutes. It keeps using the previous one. Check the base and the link. | Қарғыбау байланыста, бірақ жаңа шекараны 30 минуттан астам растаған жоқ. Ол ескі шекара бойынша жұмыс істеуде. Станция мен байланысты тексеріңіз. (Н) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.unknown` | Состояние загона неизвестно | Fence state is unknown | Қора күйі белгісіз (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.unknownH` | Ошейник не на связи: узнать, какая граница в нём сейчас, нельзя. | The collar is offline: there is no way to tell which boundary it holds now. | Қарғыбау байланыста емес: қазір онда қандай шекара бар екенін білу мүмкін емес. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.neverApplied` | Ошейник ещё не подтвердил загон | The collar has not confirmed the fence yet | Қарғыбау қораны әлі растаған жоқ (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.neverAppliedH` | Загон подготовлен, но ошейник ещё ни разу не подтвердил его получение. | The fence is prepared, but the collar has never confirmed receiving it. | Қора дайындалған, бірақ қарғыбау оны алғанын әлі бір рет те растаған жоқ. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.noFence` | Загона нет | No fence | Қора жоқ (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.noFenceH` | У животного нет загона, передавать в ошейник нечего. | The animal has no fence, so there is nothing to send to the collar. | Малдың қорасы жоқ, қарғыбауға жіберетін ештеңе жоқ. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.notPrepared` | Загон для ошейника ещё не подготовлен | The fence is not prepared for the collar yet | Қарғыбау үшін қора әлі дайындалмаған (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.notPreparedH` | Конфигурация для ошейника создаётся, когда он или база запрашивают её у сервера. | The collar configuration is created when the collar or a base requests it from the server. | Қарғыбау конфигурациясы оны қарғыбау немесе станция серверден сұраған кезде жасалады. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.loraNoTest` | Проверка звука и вибрации недоступна для ошейника на LoRa: в радиопротоколе нет такой команды. Проверку можно сделать только на ошейнике с Wi-Fi. | Sound and vibration tests are not available for a LoRa collar: the radio protocol has no such command. They work only on a Wi-Fi collar. | LoRa қарғыбауында дыбыс пен дірілді тексеру қолжетімсіз: радиохаттамада мұндай команда жоқ. Тексеруді тек Wi-Fi қарғыбауында жасауға болады. (С) | Ошейник, проверка сигналов | от 320 px | draft, ждёт носителя |
+| `a.co.cmdNeedsLora` | Команда доступна только ошейнику на связи через LoRa. | The command is available only for a collar connected via LoRa. | Команда тек LoRa арқылы байланыстағы қарғыбауға қолжетімді. (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollBelow` | Интервал опроса по LoRa не может быть меньше 60 с. | The LoRa poll interval cannot be below 60 s. | LoRa сұрау аралығы 60 с-тан аз бола алмайды. (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollTitle` | Интервал опроса (LoRa) | Poll interval (LoRa) | Сұрау аралығы (LoRa) (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollHint` | Как часто ошейник выходит на связь. Не меньше {min} с. Чем чаще, тем быстрее садится батарея. Команда дойдёт, когда ошейник выйдет на связь. | How often the collar connects. Not below {min} s. More often drains the battery faster. The command arrives when the collar next connects. | Қарғыбау қаншалықты жиі байланысқа шығады. {min} с-тан кем емес. Жиі болған сайын батарея тез отырады. Команда қарғыбау байланысқа шыққанда жетеді. (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollLabel` | Секунд между выходами на связь | Seconds between check-ins | Байланыс аралығы, секунд (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollSend` | Передать ошейнику | Send to the collar | Қарғыбауға жіберу (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollSecs` | Интервал: {n} с. | Interval: {n} s. | Аралық: {n} с. (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.pollRange` | Введите целое число от {min} до {max}. | Enter a whole number from {min} to {max}. | {min} мен {max} аралығындағы бүтін санды енгізіңіз. (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.co.cmdExecutedAt` | Исполнена: ошейник подтвердил {time} | Executed: the collar confirmed at {time} | Орындалды: қарғыбау {time} растады (С) | Ошейник, команда | от 320 px | draft, ждёт носителя |
+| `a.cmd.QUEUED` | В очереди | Queued | Кезекте (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.QUEUEDH` | Команда ждёт, пока база заберёт её. | The command waits for the base to pick it up. | Команда станция алғанша күтіп тұр. (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.SENT` | Передана базе | Handed to the base | Станцияға берілді (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.SENTH` | Ошейник ещё не подтвердил исполнение. | The collar has not confirmed it yet. | Қарғыбау орындалғанын әлі растаған жоқ. (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.EXECUTED` | Исполнена | Executed | Орындалды (В) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.EXECUTEDH` | Ошейник подтвердил команду. | The collar confirmed the command. | Қарғыбау команданы растады. (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.EXPIRED` | Не доставлена | Not delivered | Жеткізілмеді (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.EXPIREDH` | Срок команды истёк без подтверждения ошейника. Можно отправить снова. | The command expired without the collar confirming it. You can send it again. | Команда мерзімі қарғыбау растамай аяқталды. Қайта жіберуге болады. (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.unknown` | Состояние неизвестно | State unknown | Күйі белгісіз (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.unknownH` | Сервер вернул незнакомое состояние. Считать команду исполненной нельзя. | The server returned an unfamiliar state. Do not treat the command as executed. | Сервер таныс емес күй қайтарды. Команданы орындалды деп санауға болмайды. (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.cmd.lost` | Не удаётся узнать состояние команды | Cannot find out the command state | Команда күйін білу мүмкін емес (С) | Ошейник, состояние команды | от 320 px | draft, ждёт носителя |
+| `a.co.autoTitle` | Автономные сигналы ошейника | Autonomous collar signals | Қарғыбаудың дербес сигналдары (С) | Ошейник, владелец | от 320 px | draft, ждёт носителя |
+| `a.co.autoLabel` | Разрешить ошейнику подавать сигналы самому | Let the collar give signals on its own | Қарғыбауға сигналды өзі беруге рұқсат ету (С) | Ошейник, владелец | от 320 px | draft, ждёт носителя |
+| `a.co.autoHint` | По умолчанию выключено: ошейник только записывает события и сам не подаёт звук и вибрацию. Включать можно только после проверки на оборудовании и с согласия ветеринара. | Off by default: the collar only records events and does not sound or vibrate on its own. Turn on only after hardware testing and with a vet's approval. | Әдепкіде өшірулі: қарғыбау тек оқиғаларды жазады, дыбыс пен дірілді өзі бермейді. Құрылғыда тексергеннен кейін және ветеринар келіскенде ғана қосыңыз. (Н) | Ошейник, владелец | от 320 px | draft, ждёт носителя |
+| `a.co.autoConfirmTitle` | Включить автономные сигналы? | Turn on autonomous signals? | Дербес сигналдарды қосу керек пе? (С) | Ошейник, диалог | от 320 px | draft, ждёт носителя |
+| `a.co.autoConfirmText` | Ошейник сам будет подавать звук и вибрацию у границы, даже когда нет связи с сервером. Включайте только после проверки на оборудовании и согласования с ветеринаром. Продолжить? | The collar will sound and vibrate near the boundary on its own, even without a link to the server. Turn it on only after hardware testing and with a vet's approval. Continue? | Қарғыбау шекара маңында, тіпті сервермен байланыссыз да, дыбыс пен дірілді өзі береді. Құрылғыда тексергеннен кейін және ветеринармен келісіп қана қосыңыз. Жалғастыру керек пе? (Н) | Ошейник, диалог | от 320 px | draft, ждёт носителя |
+| `a.co.autoConfirmOk` | Подтверждаю, включить | Confirm, turn on | Растаймын, қосу (С) | Ошейник, диалог | от 320 px | draft, ждёт носителя |
+| `a.ov.allOk` (изменён) | Все животные на месте, данные свежие | All animals are in place, data is fresh | Барлық мал өз орнында, деректер жаңа (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |

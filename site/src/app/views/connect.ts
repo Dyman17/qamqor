@@ -50,11 +50,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
   async function step1(): Promise<void> {
     wipe();
     total = 2;
+    const q = ctx.query.get('code') ?? '';
+    const prefillCode = DEVICE_CODE_RE.test(q) ? q : '';
     let animals: AnimalDto[] = [];
     try { animals = (await loadHerd()).filter((a) => !a.collarId && !a.isDemo); } catch { /* optional */ }
     setHtml(el, html`<section class="narrow-page panel-block connect-panel">${stepper(1, total)}<h2 class="title-1 step-title">${t('a.cn.s1')}</h2><p>${t('a.cn.intro')}</p>
       <form id="f1" class="form" novalidate>
-        <div class="field"><label for="did">${t('a.cn.idLabel')}</label><input class="input num" id="did" inputmode="numeric" pattern="[0-9]{8}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8" aria-describedby="did-hint did-err"><p class="hint" id="did-hint">${t('a.cn.idHint')}</p><p class="field-error" id="did-err" hidden></p></div>
+        <div class="field"><label for="did">${t('a.cn.idLabel')}</label><input class="input num" id="did" value="${prefillCode}" inputmode="numeric" pattern="[0-9]{8}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8" aria-describedby="did-hint did-err"><p class="hint" id="did-hint">${t('a.cn.idHint')}</p><p class="field-error" id="did-err" hidden></p></div>
         <div class="field"><label for="dan">${t('a.cn.animal')} <span class="opt">(${t('a.reg.optional')})</span></label><select class="select" id="dan"><option value="">${t('a.animal.f.none')}</option>${animals.map((a) => html`<option value="${a.id}">${a.name} · ${a.tag}</option>`)}</select><p class="hint">${t('a.cn.animalHint')}</p></div>
         <p class="field-error" id="f1-err" role="alert" hidden></p>
         <button class="btn btn-primary btn-block" type="submit" id="create" data-write>${t('a.cn.create')}</button>

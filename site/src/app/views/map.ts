@@ -3,11 +3,13 @@ import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import { navigate } from '../../router';
 import type { AppView } from '../app';
-import { collarControlApi, del, get, net, onNet, post, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
+import { collarControlApi, del, get, listGateways, net, onNet, post, type AnimalDto, type GatewayDto, type PenDto, type PulseThreatDto } from '../api';
 import { demoTag } from '../demo';
 import { absTime, animalBadge, confirmDialog, controlModeLabel, emptyState, errorState, errText, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, timeAgo, toast } from '../common';
 import { formModal } from '../forms';
 import { loadHerd } from '../paging';
+import { computeHeadline } from '../headline';
+import { headlineText } from '../hw';
 import { openAnimalForm } from './animal';
 import { getSim, onSim } from '../demo';
 import { mountDemoPanel } from './demo-panel';
@@ -34,6 +36,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   el.classList.add('map-page');
   const stopGuard = offlineGuard(document.body);
   let animals: AnimalDto[] = [];
+  let gateways: GatewayDto[] | null = null; // bases, only to say honestly that positions may be outdated (null on an old server)
   let pens: PenDto[] = [];
   let updatedAt = Date.now();
   let dataReady = false;
@@ -174,6 +177,10 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       });
       return;
     }
+    const staleNote = (): Safe => {
+      const h = computeHeadline(animals, gateways, [], Date.now());
+      return h.kind === 'unknown' ? html`<div class="warn-box gw-stale" role="note">${raw(icon('warning', 24))}<p>${headlineText(h, [], (iso) => absTime(iso))}</p></div>` : html``;
+    };
     const out = animals.filter((a) => a.status === 'danger').length;
     const off = animals.filter((a) => a.status === 'offline').length;
     const list = visible();
@@ -182,6 +189,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       <h2 class="title-2 panel-title">${t('a.map.sum')}</h2>
       ${tiles}
       ${status ? html`<p>${statusPill(status)} <a class="btn btn-ghost btn-sm" href="/app/map">${t('a.herd.reset')}</a></p>` : ''}
+      ${staleNote()}
       <p class="caption muted" title="${absTime(new Date(updatedAt).toISOString())}">${t('a.state.updated', { time: timeAgo(new Date(updatedAt).toISOString()) })}</p>
       ${animals.length ? html`<div class="search"><label class="sr-only" for="mq">${t('a.map.search')}</label>${raw(icon('magnifying-glass', 20, 'search-ico'))}<input class="input" id="mq" type="search" placeholder="${t('a.map.search')}" value="${query}" autocomplete="off"></div>
         <ul class="plist" aria-label="${t('a.map.list')}">${list.map((a) => html`<li><button type="button" class="prow ${a.id === selected ? 'sel' : ''}" data-id="${a.id}"><span class="mk ${statusClass(a)}${a.isDemo ? ' demo' : ''}" aria-hidden="true"></span><span class="prow-main"><strong>${a.name}${demoTag(a.isDemo)}</strong><span class="caption muted">${a.tag}${a.lat == null ? ` · ${t('a.map.noPos')}` : ''}</span></span><span class="prow-side">${animalBadge(a)}</span></button></li>`)}</ul>`
@@ -686,6 +694,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       $('#retry', panelBody)?.addEventListener('click', () => {
         panelBody.innerHTML = skeleton(3).s;
         void loadInitialData();
+  void listGateways().then((g) => { gateways = g; if (!disposed && g) drawPanel(); }).catch(() => undefined);
       });
     }
   };

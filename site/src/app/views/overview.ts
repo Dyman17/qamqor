@@ -3,7 +3,9 @@ import { getLang, t } from '../../i18n';
 import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { ApiError, get, net, onNet, type AlertDto, type AlertType, type AnimalDto, type AnimalStatus, type PenDto } from '../api';
+import { ApiError, get, listGateways, net, onNet, type AlertDto, type AnimalDto, type AnimalStatus, type GatewayDto, type PenDto } from '../api';
+import { computeHeadline } from '../headline';
+import { alertEvent, headlineText, alertVisual, isGatewayAlert } from '../hw';
 import { STATUS_ICON, errText, offlineGuard, speciesName, statusPill, statusWord } from '../common';
 import { openStream, type StreamHandle } from '../stream';
 import { createMiniMap, type MiniMap } from '../overview-map';
@@ -38,14 +40,6 @@ const REFRESH_MS = 60000;
 const REFRESH_MAX_MS = 300000;
 const STREAM_STALE_MS = 50000;
 const TABLE_ROWS = 8;
-const ALERT_ICON: Record<AlertType, { icon: string; tone: string }> = {
-  GEOFENCE_BREACH: { icon: 'warning-circle', tone: 'danger' },
-  GEOFENCE_RETURN: { icon: 'check-circle', tone: 'ok' },
-  DEVICE_OFFLINE: { icon: 'wifi-slash', tone: 'offline' },
-  DEVICE_RESTORED: { icon: 'wifi-high', tone: 'ok' },
-  GPS_LOST: { icon: 'warning', tone: 'warning' },
-  SIGNAL_LIMIT_REACHED: { icon: 'info', tone: 'info' },
-};
 
 const tzOf = (tz: string): string | undefined => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch { return undefined; } };
 /** HH:mm in the farm's time zone; with the day when it is not today. */
@@ -88,6 +82,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let animals: AnimalDto[] = [];
   let alerts: AlertDto[] = [];
   let pens: PenDto[] = [];
+  let gateways: GatewayDto[] | null = null; // null: old server, or the read failed: nothing is claimed about bases
   let totalDevices = 0;
   let loaded = false;
   let loadErr: unknown = null;
@@ -129,12 +124,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
     ctl = new AbortController();
     const signal = ctl.signal;
     try {
-      const [ov, p] = await Promise.all([get<OverviewDto>('/analytics/overview', { signal }), get<PenDto[]>('/geofences', { signal })]);
+      const [ov, p, gws] = await Promise.all([get<OverviewDto>('/analytics/overview', { signal }), get<PenDto[]>('/geofences', { signal }), listGateways().catch(() => null)]);
       if (!alive()) return;
       animals = ov.liveAnimals;
       alerts = ov.recentAlerts;
       totalDevices = ov.stats.totalDevices;
       pens = p;
+      gateways = gws;
       pendingTelemetry.forEach(applyTelemetry);
       loaded = true; loadErr = null; failCount = 0; lastDataAt = Date.now();
     } catch (e) {
@@ -299,19 +295,24 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let lastSb = '';
   function drawStatus(): void {
     const c = counts(animals);
+    const h = computeHeadline(animals, gateways, alerts, Date.now());
+    // animals without a collar are "offline" on the server, but that is a missing collar, not a lost link: say it separately
     const parts = (['danger', 'offline', 'warning'] as const).filter((s) => c[s] > 0).map((s) => `${statusWord(s)}: ${c[s]}`);
-    const sev: 'ok' | 'danger' | 'warning' = c.danger + c.offline > 0 ? 'danger' : c.warning > 0 ? 'warning' : 'ok';
-    const text = parts.length ? parts.join('. ') + '.' : t('a.ov.allOk');
+    const sev: 'ok' | 'danger' | 'warning' = c.danger + c.offline > 0 || h.reasons.includes('gateway') || h.reasons.includes('critical') || h.kind === 'issues' && h.counts.criticalOpen > 0 ? 'danger'
+      : c.warning > 0 || h.kind === 'unknown' || h.kind === 'partial' || h.kind === 'noCollars' ? 'warning' : 'ok';
+    const text = headlineText(h, parts, (iso) => fmtAt(iso, tz));
     const first = c.danger ? 'danger' : c.offline ? 'offline' : null;
-    const sig = `${sev}|${text}|${first}`;
+    const toBases = h.reasons.includes('gateway');
+    const sig = `${sev}|${text}|${first}|${toBases}`;
     if (sig === lastSb) return;
     lastSb = sig;
     const sb = $('#ov-sb', root)!;
     sb.className = `ov-statusbar ov-sb-${sev}`;
     $('#ov-sb-text', root)!.innerHTML = `${icon(sev === 'ok' ? 'check-circle' : sev === 'danger' ? 'warning-circle' : 'warning', 24)}<span>${html`${text}`.s}</span>`;
     const b = $<HTMLAnchorElement>('#ov-sb-btn', root)!;
-    b.hidden = !first;
-    if (first) b.href = `/app/map?status=${first}`;
+    b.hidden = !first && !toBases;
+    if (toBases) { b.href = '/app/collars/gateways'; b.textContent = t('a.ov.hl.toBases'); }
+    else if (first) { b.href = `/app/map?status=${first}`; b.textContent = t('a.ov.show'); }
   }
 
   function drawKpis(): void {
@@ -323,16 +324,17 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let lastAlerts = '';
   function drawAlerts(): void {
     const box = $('#ov-alerts', root)!;
-    const sig = alerts.map((a) => `${a.id}:${a.status}:${a.createdAt}:${a.animalName}`).join('|') + getLang();
+    const sig = alerts.map((a) => `${a.id}:${a.status}:${a.createdAt}:${a.animalName}`).join('|') + getLang() + (alerts.length ? '' : computeHeadline(animals, gateways, alerts, Date.now()).kind);
     if (sig === lastAlerts) return;
     lastAlerts = sig;
     keepFocus(box, () => {
-      if (!alerts.length) { box.innerHTML = html`<p class="ov-none">${raw(icon('check-circle', 24))}<span>${t('a.ov.alertsEmpty')}</span></p>`.s; return; }
+      if (!alerts.length) { const calm = computeHeadline(animals, gateways, alerts, Date.now()).kind !== 'unknown'; // "all is well" only when the data is fresh
+        box.innerHTML = html`<p class="ov-none">${raw(icon(calm ? 'check-circle' : 'info', 24))}<span>${calm ? t('a.ov.alertsEmpty') : t('a.ov.alertsNone')}</span></p>`.s; return; }
       box.innerHTML = html`<ul class="ov-alert-list">${alerts.slice(0, 5).map((a) => {
-        const ic = ALERT_ICON[a.type] ?? ALERT_ICON.GPS_LOST;
-        const ev = t(`a.ov.ev.${a.type}`);
+        const ic = alertVisual(a.type);
+        const ev = alertEvent(a.type);
         const title = a.animalName ? `${a.animalName} · ${ev}` : ev.charAt(0).toUpperCase() + ev.slice(1);
-        return html`<li><a class="ov-alert" href="${a.animalId ? `/app/herd/${encodeURIComponent(a.animalId)}` : '/app/alerts'}">
+        return html`<li><a class="ov-alert" href="${isGatewayAlert(a.type) ? '/app/collars/gateways' : a.animalId ? `/app/herd/${encodeURIComponent(a.animalId)}` : '/app/alerts'}">
           <span class="ov-alert-ico ov-tone-${ic.tone}">${raw(icon(ic.icon, 24))}</span>
           <span class="ov-alert-main"><span class="ov-alert-title">${title}</span>
           <span class="caption muted">${a.penName ? `${a.penName} · ` : ''}<time datetime="${a.createdAt}">${fmtAt(a.createdAt, tz)}</time></span></span></a></li>`;
@@ -382,7 +384,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     else { window.clearTimeout(timer); timer = window.setTimeout(tick, wait); }
   };
   document.addEventListener('visibilitychange', onVisible);
-  capTimer = window.setInterval(drawUpdated, 20000);
+  capTimer = window.setInterval(() => { drawUpdated(); if (mode === 'dash') drawStatus(); }, 20000); // freshness is a function of time: re-judge it without new data
 
   render(); // loading skeleton
   stream = openStream({}, onStream);

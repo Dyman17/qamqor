@@ -3,7 +3,9 @@ import { getLang, t } from '../../i18n';
 import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { request, get, type AnimalDto, type PenDto } from '../api';
+import { request, get, listGateways, type AnimalDto, type GatewayDto, type PenDto } from '../api';
+import { computeHeadline } from '../headline';
+import { headlineText } from '../hw';
 import { startPolling } from '../poll';
 import { absTime, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, statusWord, timeEl } from '../common';
 import { demoTag } from '../demo';
@@ -74,6 +76,14 @@ export const mount: AppView['mount'] = (el, ctx) => {
     syncChips();
   }
 
+  let gateways: GatewayDto[] | null = null;
+  /** Only a warning, never a reassurance: positions may be outdated (a base is offline or a collar has been silent). */
+  function staleNote(): Safe {
+    const h = computeHeadline(st.items, gateways, [], Date.now());
+    return h.kind === 'unknown' ? html`<div class="warn-box gw-stale" role="note">${raw(icon('warning', 24))}<p>${headlineText(h, [], (iso) => absTime(iso))}</p></div>` : html``;
+  }
+  void listGateways().then((g) => { gateways = g; if (alive() && st.loaded && g) draw(); }).catch(() => undefined);
+
   function draw(): void {
     if (!st.loaded) { results.innerHTML = skeleton(6).s; return; }
     if (!st.items.length) {
@@ -85,7 +95,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       $('#empty-add', results)?.addEventListener('click', () => openAnimalForm(ctx, undefined, () => { void load(true, true); ctx.refreshChrome(); }));
       return;
     }
-    results.innerHTML = (html`${rowsDesktop(st.items)}${rowsCards(st.items)}${st.next ? html`<p class="more"><button type="button" class="btn btn-secondary" id="more">${t('a.herd.more')}</button></p>` : ''}`).s;
+    results.innerHTML = (html`${staleNote()}${rowsDesktop(st.items)}${rowsCards(st.items)}${st.next ? html`<p class="more"><button type="button" class="btn btn-secondary" id="more">${t('a.herd.more')}</button></p>` : ''}`).s;
     $('#more', results)?.addEventListener('click', () => void load(false));
     $$('tr.row-link', results).forEach((tr) => tr.addEventListener('click', (e) => { if (!(e.target as Element).closest('a')) { const a = $('a', tr) as HTMLAnchorElement; void navigate(a.pathname); } }));
   }

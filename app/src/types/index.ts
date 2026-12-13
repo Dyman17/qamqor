@@ -91,6 +91,24 @@ export interface Collar {
   positionSource: PositionSource;
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
+  /** hardware v1: absent on an old server */
+  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null };
+  autonomousSignals?: boolean;
+}
+
+export interface Gateway {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  status: 'ACTIVE' | 'REVOKED';
+  linkStatus: 'ONLINE' | 'OFFLINE' | 'NEVER_SEEN';
+  lastHeartbeatAt: string | null;
+  firmwareVersion: string | null;
+  backhaul: 'CELL' | 'WIFI' | 'ETHERNET' | 'UNKNOWN' | null;
+  backhaulRssi: number | null;
+  queueDepth: number | null;
+  collarsHeard: { deviceId: string; code: string; animalName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string }[];
+  unknownHeard: { code: string; lastHeardAt: string }[];
 }
 
 export interface GeoJSONPolygon {
@@ -115,7 +133,12 @@ export type AlertType =
   | 'DEVICE_OFFLINE'
   | 'DEVICE_RESTORED'
   | 'SIGNAL_LIMIT_REACHED'
-  | 'GPS_LOST';
+  | 'GPS_LOST'
+  | 'GATEWAY_OFFLINE'
+  | 'GATEWAY_RESTORED'
+  | 'COLLAR_AUTONOMOUS'
+  | 'CONFIG_STALE'
+  | 'BATTERY_LOW';
 
 export interface AlertItem {
   id: string;

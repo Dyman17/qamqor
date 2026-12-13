@@ -1,19 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { api, errorText, timeAgo } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { StateBox, DemoBadge } from '../components';
-import { AlertType } from '../types';
-
-const TITLES: Record<AlertType, string> = {
-  GEOFENCE_BREACH: 'Вышло за границу',
-  GEOFENCE_RETURN: 'Вернулось в границу',
-  DEVICE_OFFLINE: 'Нет связи с ошейником',
-  DEVICE_RESTORED: 'Связь восстановлена',
-  SIGNAL_LIMIT_REACHED: 'Достигнут лимит сигналов',
-  GPS_LOST: 'Потеряно GPS',
-};
+import { KNOWN_ALERT_TYPES, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
 
 export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
@@ -21,6 +12,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const styles = useMemo(() => createStyles(t), [t]);
   const alerts = useLoad(() => api.getAlerts(), navigation);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<AlertFilter>('all');
 
   const setStatus = async (id: string, status: 'ACKNOWLEDGED' | 'RESOLVED') => {
     try {
@@ -32,17 +24,39 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     }
   };
 
-  const items = alerts.data ?? [];
+  const all = alerts.data ?? [];
+  const items = all.filter((a) => matchesAlertFilter(a.type, filter));
+  // chips only for types that exist in the list (plus the active one), so the row stays short
+  const chips: AlertFilter[] = ['all', ...KNOWN_ALERT_TYPES.filter((x) => all.some((a) => a.type === x) || filter === x), ...(all.some((a) => matchesAlertFilter(a.type, 'other')) || filter === 'other' ? (['other'] as const) : [])];
 
   return (
     <View style={styles.container}>
       <Text style={[typography.title1, styles.header]}>Оповещения</Text>
       {actionError && <Text style={[typography.caption, { color: colors.signal, marginBottom: spacing.sm }]}>{actionError}</Text>}
 
+      {all.length > 0 && (
+        <View style={{ marginBottom: spacing.md }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} accessibilityLabel="Тип оповещения">
+            {chips.map((c) => (
+              <TouchableOpacity
+                key={c}
+                style={[styles.filterChip, filter === c && styles.filterChipActive]}
+                hitSlop={hit(36)}
+                onPress={() => setFilter(c)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: filter === c }}
+              >
+                <Text style={[styles.chipText, filter === c && styles.chipTextActive]}>{c === 'all' ? 'Все' : c === 'other' ? 'Другое' : alertTitle(c)}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
       <StateBox
         loading={alerts.loading && !alerts.data}
         error={alerts.error}
-        empty={!alerts.loading && !alerts.error && items.length === 0 ? 'Оповещений нет' : null}
+        empty={!alerts.loading && !alerts.error && items.length === 0 ? (all.length ? 'Нет оповещений этого типа' : 'Оповещений нет') : null}
         onRetry={alerts.reload}
       />
 
@@ -63,7 +77,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     { flexShrink: 1, color: critical ? colors.signal : warning ? colors.warning : colors.ink },
                   ]}
                 >
-                  {TITLES[item.type] ?? item.type}
+                  {alertTitle(item.type)}
                 </Text>
                 {item.isDemo && <DemoBadge />}
                 <Text style={styles.cardTime}>{timeAgo(item.createdAt)}</Text>
@@ -102,6 +116,11 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
   StyleSheet.create({
+  filterRow: { gap: spacing.sm, paddingRight: spacing.lg },
+  filterChip: { minHeight: sizes.touch, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface1, borderWidth: 1, borderColor: colors.borderSubtle, justifyContent: 'center' },
+  filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { ...typography.caption, color: colors.ink },
+  chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
   container: {
     flex: 1,
     backgroundColor: colors.surface0,

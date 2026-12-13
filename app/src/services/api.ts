@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import {
   Animal,
   Collar,
+  Gateway,
   AlertItem,
   AlertStats,
   AuthResponse,
@@ -161,6 +162,18 @@ class QamqorApiClient {
   getCollars() {
     return this.request<Collar[]>('/devices');
   }
+  /** Bases (hardware v1), read-only. null = this server has no /gateways route (old server): show nothing. Asked once per run when missing. */
+  async getGateways(): Promise<Gateway[] | null> {
+    if (this.gatewaysMissing) return null;
+    try {
+      const list = await this.request<Gateway[]>('/gateways');
+      return Array.isArray(list) ? list : null;
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) { this.gatewaysMissing = true; return null; }
+      throw e;
+    }
+  }
+  private gatewaysMissing = false;
   getGeofences() {
     return this.request<GeofencePen[]>('/geofences');
   }

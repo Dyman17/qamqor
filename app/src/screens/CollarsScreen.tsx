@@ -5,6 +5,8 @@ import { api, errorText, COLLAR_CODE_RE, timeAgo } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox, CONN_LABEL, DemoBadge } from '../components';
+import { backhaulLabel, GATEWAY_LINK_LABEL } from '../services/hw';
+import type { Gateway } from '../types';
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
@@ -12,6 +14,8 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const styles = useMemo(() => createStyles(t), [t]);
   const { isOwner } = useSession();
   const collars = useLoad(() => api.getCollars(), navigation);
+  // read-only status of the bases; null on an old server (no /gateways) or on a failed read: the section is simply absent
+  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,6 +95,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       <FlatList
         data={items}
         keyExtractor={(item) => item.deviceId}
+        ListHeaderComponent={gateways.data ? <GatewaySection list={gateways.data} isOwner={isOwner} /> : null}
         refreshing={collars.loading && !!collars.data}
         onRefresh={collars.reload}
         renderItem={({ item }) => (
@@ -120,6 +125,39 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
           </View>
         )}
       />
+    </View>
+  );
+};
+
+const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean }> = ({ list, isOwner }) => {
+  const t = useTheme();
+  const { colors, spacing, typography, radius } = t;
+  const live = list.filter((g) => g.status !== 'REVOKED');
+  if (!live.length) return null;
+  return (
+    <View style={{ marginBottom: spacing.lg, gap: spacing.sm }} accessibilityLabel="Базы">
+      <Text style={typography.bodyL}>Базы ({live.length})</Text>
+      {live.map((g) => (
+        <View key={g.id} style={{ backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle, gap: spacing.xs }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Text style={[typography.bodyL, { flexShrink: 1 }]}>{g.name}</Text>
+            <View style={{ backgroundColor: g.linkStatus === 'ONLINE' ? colors.surface2 : colors.surface0, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2, borderWidth: g.linkStatus === 'ONLINE' ? 0 : 1, borderColor: colors.signal }}>
+              <Text style={[typography.caption, { fontWeight: '700', color: g.linkStatus === 'OFFLINE' ? colors.signal : colors.ink }]}>{GATEWAY_LINK_LABEL[g.linkStatus] ?? 'Состояние неизвестно'}</Text>
+            </View>
+          </View>
+          <Text style={[typography.caption, { color: colors.ink2 }]}>
+            Последний сигнал: {g.lastHeartbeatAt ? timeAgo(g.lastHeartbeatAt) : 'ни разу'} · Канал: {backhaulLabel(g.backhaul)}{g.backhaulRssi != null ? ` ${g.backhaulRssi} дБм` : ''} · Очередь: {g.queueDepth ?? '—'} · Слышит ошейников: {g.collarsHeard.length}
+          </Text>
+          {g.linkStatus === 'OFFLINE' && (
+            <Text style={[typography.caption, { color: colors.ink }]}>База не на связи: данные её ошейников не поступают и могут быть устаревшими.</Text>
+          )}
+          {g.unknownHeard.length > 0 && (
+            <Text style={[typography.caption, { color: colors.ink2 }]}>
+              Слышит неизвестные коды: {g.unknownHeard.map((u) => u.code).join(', ')}.{isOwner ? ' Если это ваш ошейник, добавьте его кнопкой «+ Добавить».' : ' Принять код может владелец фермы.'}
+            </Text>
+          )}
+        </View>
+      ))}
     </View>
   );
 };

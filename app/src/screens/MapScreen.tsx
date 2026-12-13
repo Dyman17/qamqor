@@ -8,6 +8,7 @@ import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
 import { Animal } from '../types';
+import { PositionsBanner } from './PositionsBanner';
 
 const PAD = 36;
 // default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
@@ -112,6 +113,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
+  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
@@ -285,6 +287,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
       <View style={styles.sheet}>
         <View style={styles.sheetHandle} />
+        {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} />}
         {pilot && (
           <View style={{ gap: spacing.sm }}>
             {unplaced.length > 0 && (
