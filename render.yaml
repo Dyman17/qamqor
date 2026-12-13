@@ -32,6 +32,10 @@ services:
         value: 7d
       - key: CORS_ORIGINS
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: TRUST_PROXY_HOPS
         value: "1"
       - key: NORMAL_PING_INTERVAL_SEC

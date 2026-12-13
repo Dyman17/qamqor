@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ResendMailer } from './resend-mailer';
 
 export interface MailMessage {
   to: string;
@@ -39,4 +40,15 @@ export class ConsoleMailer implements Mailer {
     }
     this.logger.log(`To: ${message.to}\nSubject: ${message.subject}\n\n${message.text}`);
   }
+}
+
+/**
+ * Picks the transport: Resend when both RESEND_API_KEY and MAIL_FROM are set (non-blank),
+ * otherwise the console mailer exactly as before.
+ */
+export function createMailer(env: NodeJS.ProcessEnv = process.env): Mailer {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const from = env.MAIL_FROM?.trim();
+  if (apiKey && from) return new ResendMailer(apiKey, from);
+  return new ConsoleMailer();
 }
