@@ -116,6 +116,12 @@ describe('HTTP layer (real Nest app, production config, fake database)', () => {
     expect(ok.headers.get('access-control-allow-origin')).toBe('https://ok.example');
   });
 
+  it('CORS: X-Next-Cursor is exposed so browser clients (site, Expo web) can page /animals and /alerts', async () => {
+    const ok = await fetch(`${base}/health`, { headers: { origin: 'https://ok.example' } });
+    const exposed = (ok.headers.get('access-control-expose-headers') ?? '').toLowerCase().split(',').map((h) => h.trim());
+    expect(exposed).toContain('x-next-cursor');
+  });
+
   it('telemetry: no code + invalid body -> 400 with code null (identification precedes validation, no schema leak)', async () => {
     const r = await post({ junk: true });
     expect(r.status).toBe(400);

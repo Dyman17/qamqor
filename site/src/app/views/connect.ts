@@ -4,6 +4,7 @@ import { setLeaveGuard } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, DEVICE_CODE_RE, get, net, onNet, patch, registerCollarByCode, type AnimalDto, type CollarDto } from '../api';
+import { loadHerd } from '../paging';
 import { confirmDialog, copyText, errText, forbiddenState, offlineGuard } from '../common';
 
 const POLL_MS = 10_000;
@@ -50,7 +51,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     wipe();
     total = 2;
     let animals: AnimalDto[] = [];
-    try { animals = (await get<AnimalDto[]>('/animals?limit=100')).filter((a) => !a.collarId && !a.isDemo); } catch { /* optional */ }
+    try { animals = (await loadHerd()).filter((a) => !a.collarId && !a.isDemo); } catch { /* optional */ }
     setHtml(el, html`<section class="narrow-page panel-block connect-panel">${stepper(1, total)}<h2 class="title-1 step-title">${t('a.cn.s1')}</h2><p>${t('a.cn.intro')}</p>
       <form id="f1" class="form" novalidate>
         <div class="field"><label for="did">${t('a.cn.idLabel')}</label><input class="input num" id="did" inputmode="numeric" pattern="[0-9]{8}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8" aria-describedby="did-hint did-err"><p class="hint" id="did-hint">${t('a.cn.idHint')}</p><p class="field-error" id="did-err" hidden></p></div>
@@ -169,7 +170,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   // after the first signal of a collar without an animal: offer to bind it right away
   async function offerBind(id: string): Promise<void> {
     let free: AnimalDto[] = [];
-    try { free = (await get<AnimalDto[]>('/animals?limit=100')).filter((a) => !a.collarId && !a.isDemo); } catch { /* binding is optional */ }
+    try { free = (await loadHerd()).filter((a) => !a.collarId && !a.isDemo); } catch { /* binding is optional */ }
     const box = $('#s3-actions', el);
     if (!box || !el.isConnected) return;
     const link = html`<a class="btn btn-secondary" href="/app/collars/${encodeURIComponent(id)}">${t('a.cn.goCollar')}</a>`;

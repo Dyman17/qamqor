@@ -14,6 +14,9 @@ import {
   MembershipDto,
   UserDto,
 } from '../types';
+import { MAX_PAGES, loadAllPages, pagePath, type PageResult } from './paging';
+
+const ALERT_MAX_PAGES = 10;
 
 // Base URL: EXPO_PUBLIC_API_URL, else app.json extra.apiUrl, else the deployed server.
 export const API_BASE_URL = (
@@ -63,6 +66,10 @@ class QamqorApiClient {
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    return (await this.requestFull<T>(path, options)).data;
+  }
+
+  private async requestFull<T>(path: string, options: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...(options.headers as Record<string, string>),
@@ -87,9 +94,21 @@ class QamqorApiClient {
       }
       throw new ApiError(response.status, code, message);
     }
-    if (response.status === 204) return undefined as T;
+    if (response.status === 204) return { data: undefined as T, headers: response.headers };
     const text = await response.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    return { data: (text ? JSON.parse(text) : undefined) as T, headers: response.headers };
+  }
+
+  /** GET one page of a cursor-paged list: the next cursor comes in the X-Next-Cursor header (CORS-exposed by the server). */
+  private async requestPage<T>(path: string): Promise<PageResult<T>> {
+    const r = await this.requestFull<T[]>(path);
+    return { data: r.data ?? [], next: r.headers.get('x-next-cursor') };
+  }
+  /** All pages of a paged list (deduplicated by id). `truncated` is true when the page cap cut the list. */
+  private async loadAll<T extends { id: string }>(base: string, maxPages = MAX_PAGES) {
+    const r = await loadAllPages<T>((cursor) => this.requestPage<T>(pagePath(base, cursor)), maxPages);
+    if (r.truncated) console.warn(`[qamqor] ${base}: list truncated at ${r.items.length} rows`);
+    return r;
   }
 
   // --- auth ---
@@ -121,8 +140,9 @@ class QamqorApiClient {
   }
 
   // --- data ---
-  getAnimals() {
-    return this.request<Animal[]>('/animals?limit=100');
+  /** The whole herd: every page of GET /animals (100 per page). */
+  async getAnimals() {
+    return (await this.loadAll<Animal>('/animals')).items;
   }
   /** POST /animals (W). Returns the created animal. */
   createAnimal(input: { name: string; tag: string; species: Animal['species']; breed?: string; penId?: string }) {
@@ -144,8 +164,9 @@ class QamqorApiClient {
   getGeofences() {
     return this.request<GeofencePen[]>('/geofences');
   }
-  getAlerts() {
-    return this.request<AlertItem[]>('/alerts?limit=100');
+  /** Alerts, newest first: up to ALERT_MAX_PAGES pages (the history can be long; the badge count comes from /alerts/stats). */
+  async getAlerts() {
+    return (await this.loadAll<AlertItem>('/alerts', ALERT_MAX_PAGES)).items;
   }
   getAlertStats() {
     return this.request<AlertStats>('/alerts/stats');

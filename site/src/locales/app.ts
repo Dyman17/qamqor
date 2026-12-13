@@ -130,6 +130,7 @@ export const app = def({
     'a.first.title': 'Создайте первую ферму', 'a.first.name': 'Название', 'a.first.tz': 'Часовой пояс', 'a.first.submit': 'Создать ферму',
     'a.first.worker': 'У вас пока нет доступа к ферме. Попросите владельца прислать приглашение.',
 
+    'a.paging.truncated': 'Список обрезан: показано {n} животных. Часть стада не загружена.',
     'a.map.title': 'Карта', 'a.map.loading': 'Загружаем карту', 'a.map.error': 'Не удалось загрузить карту', 'a.map.mapFail': 'Подложка карты не загрузилась. Животные и загоны доступны списком.',
     'a.map.sum': 'Сводка по стаду', 'a.map.out': 'Вне зоны', 'a.map.noConn': 'Нет связи', 'a.map.total': 'Всего', 'a.map.search': 'Поиск по стаду',
     'a.map.fitAll': 'Ко всему стаду', 'a.map.zoomIn': 'Приблизить', 'a.map.zoomOut': 'Отдалить', 'a.map.locate': 'Моё положение', 'a.map.locateFail': 'Положение недоступно в браузере',
@@ -489,6 +490,7 @@ export const app = def({
     'a.first.title': 'Create your first farm', 'a.first.name': 'Name', 'a.first.tz': 'Time zone', 'a.first.submit': 'Create a farm',
     'a.first.worker': 'You do not have access to a farm yet. Ask the owner to send you an invitation.',
 
+    'a.paging.truncated': 'The list is cut off: {n} animals shown. Part of the herd was not loaded.',
     'a.map.title': 'Map', 'a.map.loading': 'Loading the map', 'a.map.error': 'Could not load the map', 'a.map.mapFail': 'The base map did not load. Animals and pens are available as a list.',
     'a.map.sum': 'Herd summary', 'a.map.out': 'Out of zone', 'a.map.noConn': 'No connection', 'a.map.total': 'Total', 'a.map.search': 'Search the herd',
     'a.map.fitAll': 'Fit the herd', 'a.map.zoomIn': 'Zoom in', 'a.map.zoomOut': 'Zoom out', 'a.map.locate': 'My location', 'a.map.locateFail': 'Location is not available in the browser',

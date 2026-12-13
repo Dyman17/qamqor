@@ -3,10 +3,11 @@ import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import { navigate } from '../../router';
 import type { AppView } from '../app';
-import { collarControlApi, del, get, net, onNet, post, request, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
+import { collarControlApi, del, get, net, onNet, post, type AnimalDto, type PenDto, type PulseThreatDto } from '../api';
 import { demoTag } from '../demo';
 import { absTime, animalBadge, confirmDialog, controlModeLabel, emptyState, errorState, errText, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, timeAgo, toast } from '../common';
 import { formModal } from '../forms';
+import { loadHerd } from '../paging';
 import { openAnimalForm } from './animal';
 import { getSim, onSim } from '../demo';
 import { mountDemoPanel } from './demo-panel';
@@ -17,19 +18,6 @@ import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
 const CLUSTER_MIN = 30;
 
 type MLMap = import('maplibre-gl').Map;
-
-async function fetchAll(): Promise<AnimalDto[]> {
-  // server max page size is 100 (server/src/common/pagination.ts PAGE_MAX_LIMIT): one request for a normal herd
-  const byId = new Map<string, AnimalDto>();
-  let cursor: string | null = null;
-  for (let i = 0; i < 10; i++) {
-    const r: { data: AnimalDto[]; next: string | null } = await request<AnimalDto[]>('GET', `/animals?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    for (const a of r.data) byId.set(a.id, a);
-    cursor = r.next;
-    if (!cursor) break;
-  }
-  return [...byId.values()];
-}
 
 const centroid = (p: PenDto): [number, number] => {
   const ring = p.polygon.coordinates[0] ?? [];
@@ -240,7 +228,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     $$('.prow', panelBody).forEach((b) => b.addEventListener('click', () => select(b.dataset.id!, true)));
     $('#p-add', panelBody)?.addEventListener('click', () => void openAnimalForm(ctx, undefined, async () => {
       try {
-        animals = await fetchAll();
+        animals = await loadHerd();
         drawPanel();
         renderMarkers();
         ctx.refreshChrome();
@@ -678,7 +666,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   const loadInitialData = async (): Promise<void> => {
     try {
-      [animals, pens] = await Promise.all([fetchAll(), get<PenDto[]>('/geofences')]);
+      [animals, pens] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
       if (disposed || !el.isConnected) return;
       dataReady = true;
       updatedAt = Date.now();
@@ -739,7 +727,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   // ---- demo panel (owner, MANUAL / AUTO) ----
   async function reload(): Promise<void> {
-    const [a, p] = await Promise.all([fetchAll(), get<PenDto[]>('/geofences')]);
+    const [a, p] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
     if (disposed) return;
     animals = a; pens = p; updatedAt = Date.now();
     if (selected && !animals.some((x) => x.id === selected)) selected = null;
@@ -823,7 +811,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const tick = async () => {
     if (!document.hidden && !disposed && dataReady && !dragging) {
       try {
-        const fresh = await fetchAll();
+        const fresh = await loadHerd();
         if (disposed) return;
         const hash = fresh.map((a) => `${a.id}:${a.lat}:${a.lng}:${a.status}:${a.lastHeartRate}:${a.controlMode}`).join('|');
         if (hash !== lastTickHash) {

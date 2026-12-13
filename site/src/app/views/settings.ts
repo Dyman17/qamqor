@@ -4,6 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, del, get, patch, post, put, setSession, simApi, type AnimalDto, type CollarResponseDto, type DataMode, type FarmDto, type InvitationDto, type MembersResponse, type PenDto, type SignalLimitDto, type SimEvent, type SimSpeed, type SimulationDto } from '../api';
+import { loadHerd } from '../paging';
 import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
 import { confirmDialog, copyText, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 
@@ -111,7 +112,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
   void loadInto(el, async () => {
     const [s, animals, pens] = await Promise.all([
       simApi.get(fid),
-      get<AnimalDto[]>('/animals?limit=100').catch(() => [] as AnimalDto[]),
+      loadHerd().catch(() => [] as AnimalDto[]),
       get<PenDto[]>('/geofences').catch(() => [] as PenDto[]),
     ]);
     return { s, animals, pens };
@@ -126,7 +127,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
       try {
         const [freshS, freshA, freshP] = await Promise.all([
           simApi.get(fid),
-          get<AnimalDto[]>('/animals?limit=100').catch(() => [] as AnimalDto[]),
+          loadHerd().catch(() => [] as AnimalDto[]),
           get<PenDto[]>('/geofences').catch(() => [] as PenDto[]),
         ]);
         s = freshS; animals = freshA; pens = freshP;

@@ -4,6 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, del, get, patch, post, type AnimalDto, type CollarDto } from '../api';
+import { loadHerd } from '../paging';
 import { collarBadge, confirmDialog, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 import { rssi } from './collars';
 import { handOffSecret } from './connect';
@@ -16,7 +17,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const reload = () => void navigate(location.pathname, { replace: true, stay: true });
 
   void loadInto(el, async () => {
-    const [c, animals] = await Promise.all([get<CollarDto>(`/devices/${encodeURIComponent(id)}`), get<AnimalDto[]>('/animals?limit=100').catch(() => [] as AnimalDto[])]);
+    const [c, animals] = await Promise.all([get<CollarDto>(`/devices/${encodeURIComponent(id)}`), loadHerd().catch(() => [] as AnimalDto[])]);
     return { c, animals };
   }, ({ c, animals }) => {
     const free = animals.filter((a) => !a.collarId);

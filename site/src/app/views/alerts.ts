@@ -4,6 +4,7 @@ import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { patch, post, request, type AlertDto, type AlertType } from '../api';
 import { demoTag } from '../demo';
+import { startPolling } from '../poll';
 import { errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
 
 const TYPES: AlertType[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN', 'DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GPS_LOST'];
@@ -107,25 +108,19 @@ export const mount: AppView['mount'] = (el, ctx) => {
   }));
   void load(true);
 
-  // Auto-refresh alerts: 5 s in REAL mode, 10 s in AUTO mode; the first page only, so "load more" is not reset needlessly
-  let timer = 0;
-  const poll = async () => {
-    if (!document.hidden && !st.next && st.loaded && el.isConnected) {
-      const my = ++seq;
-      const p = new URLSearchParams({ limit: '50' });
-      if (st.status) p.set('status', st.status);
-      if (st.type) p.set('type', st.type);
-      try {
-        const r = await request<AlertDto[]>('GET', `/alerts?${p}`);
-        if (my === seq && el.isConnected) {
-          // unchanged list: leave the DOM (and the buttons under the cursor) alone
-          const h = hashOf(r.data, r.next);
-          if (h !== lastHash) { lastHash = h; st.items = r.data; st.next = r.next; draw(); ctx.refreshChrome(); }
-        }
-      } catch { /* the shell banner reports the network state */ }
+  // Auto-refresh alerts every 5 s; the first page only, so "load more" is not reset needlessly
+  const stopPolling = startPolling(async () => {
+    if (st.next || !st.loaded || !el.isConnected) return;
+    const my = ++seq;
+    const p = new URLSearchParams({ limit: '50' });
+    if (st.status) p.set('status', st.status);
+    if (st.type) p.set('type', st.type);
+    const r = await request<AlertDto[]>('GET', `/alerts?${p}`);
+    if (my === seq && el.isConnected) {
+      // unchanged list: leave the DOM (and the buttons under the cursor) alone
+      const h = hashOf(r.data, r.next);
+      if (h !== lastHash) { lastHash = h; st.items = r.data; st.next = r.next; draw(); ctx.refreshChrome(); }
     }
-    if (el.isConnected) timer = window.setTimeout(() => void poll(), 5000);
-  };
-  timer = window.setTimeout(() => void poll(), 5000);
-  return () => { seq++; window.clearTimeout(timer); stop(); };
+  }, 5000);
+  return () => { seq++; stopPolling(); stop(); };
 };

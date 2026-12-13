@@ -4,6 +4,7 @@ import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, get, post, type CollarDto } from '../api';
 import { collarBadge, emptyState, errText, loadInto, offlineGuard, timeEl, toast } from '../common';
+import { startPolling } from '../poll';
 
 export const rssi = (c: CollarDto): string => (c.signalRssi == null ? '—' : t('a.co.rssi', { n: c.signalRssi }));
 
@@ -18,7 +19,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   );
   const stop = offlineGuard(document.body);
   const alive = () => el.isConnected;
-  let pollTimer: number | null = null;
+  let stopPoll: () => void = () => {};
   let adding = false;
   let busy = false;
   let lastListHash = '';
@@ -172,22 +173,18 @@ export const mount: AppView['mount'] = (el, ctx) => {
   void loadInto(listWrap, () => get<CollarDto[]>('/devices'), (list) => renderTableAndCards(list));
 
   // polling lives outside the render callback: it starts even if the first load failed, and is cleared on unmount
-  let polling = false;
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = window.setInterval(async () => {
-    if (!alive() || document.hidden || busy || polling) return;
-    polling = true;
-    try {
-      const fresh = await get<CollarDto[]>('/devices');
-      if (!alive() || busy) return;
-      const hash = fresh.map((c) => `${c.deviceId}:${c.status}:${c.animalId}:${c.lastSeenAt}`).join('|');
-      // also recovers a first load that failed (the error block is still on screen)
-      if (hash !== lastListHash || listWrap.querySelector('.state-block.error')) renderTableAndCards(fresh);
-    } catch { /* the shell banner reports the network state */ } finally { polling = false; }
+  stopPoll();
+  stopPoll = startPolling(async () => {
+    if (!alive() || busy) return;
+    const fresh = await get<CollarDto[]>('/devices');
+    if (!alive() || busy) return;
+    const hash = fresh.map((c) => `${c.deviceId}:${c.status}:${c.animalId}:${c.lastSeenAt}`).join('|');
+    // also recovers a first load that failed (the error block is still on screen)
+    if (hash !== lastListHash || listWrap.querySelector('.state-block.error')) renderTableAndCards(fresh);
   }, 5000);
 
   return () => {
-    if (pollTimer) clearInterval(pollTimer);
+    stopPoll();
     stop();
   };
 };

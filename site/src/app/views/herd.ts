@@ -4,6 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { request, get, type AnimalDto, type PenDto } from '../api';
+import { startPolling } from '../poll';
 import { absTime, emptyState, errorState, offlineGuard, pulseThreatBadge, skeleton, speciesName, statusPill, statusWord, timeEl } from '../common';
 import { demoTag } from '../demo';
 import { openAnimalForm } from './animal';
@@ -21,7 +22,6 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let pens: PenDto[] = [];
   let seq = 0;
   let lastHash = '';
-  let polling = false;
   let paged = false; // "Load more" was used: the list is longer than page 1
   const hashOf = (items: AnimalDto[], next: string | null) => items.map((a) => `${a.id}|${a.name}|${a.tag}|${a.status}|${a.penId}|${a.collarId}|${a.lastHeartRate}|${a.pulseThreat?.level}|${a.lastSeenAt}`).join(';') + `#${next ?? ''}`;
   const penName = (id: string | null) => pens.find((p) => p.id === id)?.name ?? t('a.herd.noPen');
@@ -124,11 +124,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
   $('#add')!.addEventListener('click', () => openAnimalForm(ctx, undefined, () => { void load(true, true); ctx.refreshChrome(); }));
   void load(true);
 
-  // Фоновое автообновление списка каждые 3 секунды без потери фокуса/поиска
+  // Фоновое автообновление списка каждые 5 секунд (как в остальных разделах) без потери фокуса/поиска
   // not while a manual load is running, not past page 1 ("Load more" was used: a refresh would drop the extra pages), never overlapping
-  const pollTimer = window.setInterval(async () => {
-    if (!alive() || document.hidden || st.loading || st.search || paged || polling) return;
-    polling = true;
+  const stopPolling = startPolling(async () => {
+    if (!alive() || st.loading || st.search || paged) return;
     const mySeq = seq;
     try {
       const p = new URLSearchParams({ limit: '50' });
@@ -143,8 +142,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
       st.items = r.data;
       st.next = r.next;
       draw();
-    } catch { /* the shell banner reports the network state */ } finally { polling = false; }
-  }, 3000);
+    } catch { /* the shell banner reports the network state */ }
+  }, 5000);
 
-  return () => { window.clearTimeout(timer); window.clearInterval(pollTimer); stopGuard(); seq++; };
+  return () => { window.clearTimeout(timer); stopPolling(); stopGuard(); seq++; };
 };
