@@ -1,0 +1,50 @@
+{
+  "status": "draft-structural-only",
+  "directionNote": "Header direction byte in nonce: 0 collar->base, 1 base->collar. CONFIG_ACK, CONFIG_PROGRESS, TELEMETRY, CMD_ACK, STATUS are collar uplinks; CONFIG_BEGIN/FRAGMENT/COMMIT and COMMAND are base downlinks inside a collar RX1 window.",
+  "note": "Structural size and airtime vectors only. No AES key, nonce, ciphertext, MIC, or crypto KAT is asserted.",
+  "headerFields": [
+    { "name": "version", "bytes": 1 },
+    { "name": "type", "bytes": 1 },
+    { "name": "senderId", "bytes": 4 },
+    { "name": "senderBootId", "bytes": 4 },
+    { "name": "txSeq", "bytes": 2 }
+  ],
+  "micBytes": 8,
+  "frameFormula": "sum(headerFields.bytes) + plaintextBytes + micBytes",
+  "frames": [
+    { "type": "TELEMETRY", "typeByte": 1, "fields": [{ "name": "sampleBootId", "bytes": 4 }, { "name": "sampleSeq", "bytes": 2 }, { "name": "fixTime", "bytes": 4 }, { "name": "lat", "bytes": 4 }, { "name": "lon", "bytes": 4 }, { "name": "accuracyM", "bytes": 2 }, { "name": "batteryMv", "bytes": 2 }, { "name": "flags", "bytes": 1 }], "plaintextBytes": 23, "frameBytes": 43 },
+    { "type": "CMD_ACK", "typeByte": 2, "fields": [{ "name": "cmdSeq", "bytes": 4 }, { "name": "status", "bytes": 1 }, { "name": "appliedConfigVersion", "bytes": 4 }], "plaintextBytes": 9, "frameBytes": 29 },
+    { "type": "CONFIG_BEGIN", "typeByte": 16, "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "totalBytes", "bytes": 2 }, { "name": "fragmentCount", "bytes": 1 }, { "name": "reserved", "bytes": 1 }, { "name": "blobCRC32", "bytes": 4 }], "plaintextBytes": 12, "frameBytes": 32 },
+    { "type": "CONFIG_FRAGMENT-max", "typeByte": 17, "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "fragmentIndex", "bytes": 1 }, { "name": "fragmentCount", "bytes": 1 }, { "name": "data", "bytes": 229 }], "plaintextBytes": 235, "frameBytes": 255 },
+    { "type": "CONFIG_COMMIT", "typeByte": 18, "fields": [{ "name": "configVersion", "bytes": 4 }], "plaintextBytes": 4, "frameBytes": 24 },
+    { "type": "CONFIG_ACK", "typeByte": 19, "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "status", "bytes": 1 }], "plaintextBytes": 5, "frameBytes": 25 },
+    { "type": "CONFIG_PROGRESS", "typeByte": 20, "direction": "collar->base", "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "receivedMask", "bytes": 1 }, { "name": "state", "bytes": 1 }], "plaintextBytes": 6, "frameBytes": 26 },
+    { "type": "COMMAND", "typeByte": 32, "fields": [{ "name": "cmdSeq", "bytes": 4 }, { "name": "command", "bytes": 1 }, { "name": "argument", "bytes": 2 }, { "name": "expiresAt", "bytes": 4 }], "plaintextBytes": 11, "frameBytes": 31 },
+    { "type": "STATUS", "typeByte": 33, "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "lastCmdSeq", "bytes": 4 }], "plaintextBytes": 8, "frameBytes": 28 }
+  ],
+  "configBlob": {
+    "fields": [{ "name": "configVersion", "bytes": 4 }, { "name": "vertexCount", "bytes": 1 }, { "name": "vertices", "bytesPerVertex": 8, "maxCount": 64 }, { "name": "boundaryMarginM", "bytes": 2 }, { "name": "validUntil", "bytes": 4 }, { "name": "policyFlags", "bytes": 1 }],
+    "fixedBytes": 12,
+    "maxVertices": 64,
+    "maxBytes": 524,
+    "fragmentDataMaxBytes": 229,
+    "maxFragments": 3,
+    "maxBlobFragmentDataBytes": [229, 229, 66],
+    "maxBlobFragmentFrameBytes": [255, 255, 92]
+  },
+  "configTransferAirtime": {
+    "note": "Ideal base downlinks for a 524-byte blob: BEGIN 32 B + fragments 255/255/92 B + COMMIT 24 B, same LoRa assumptions as cadenceAirtime. Excludes retries and collar uplinks.",
+    "frameToaMs": { "24": 370.688, "25": 411.648, "26": 411.648, "29": 411.648, "32": 452.608, "92": 944.128, "255": 2295.808 },
+    "baseDownlinkTotalMs": 6359.04
+  },
+  "cadenceAirtime": {
+    "assumptions": { "sf": 10, "bandwidthHz": 125000, "codingRate": "4/5", "preambleSymbols": 8, "phyCrc": true, "explicitHeader": true, "payloadFormulaHeaderH": 0, "lowDataRateOptimize": 0 },
+    "telemetryFrameBytes": 43,
+    "payloadSymbols": 53,
+    "toaMs": 534.528,
+    "oneWay60sPercent": 0.89088,
+    "oneWay300sPercent": 0.178176,
+    "oneWay600sPercent": 0.089088,
+    "note": "Formula estimates only; excludes replies, retries and measurement error. Not a legal duty-cycle determination."
+  }
+}
