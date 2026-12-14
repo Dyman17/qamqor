@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toMapAnimals, toMapFences } from './convert.ts';
+import { fencesToGeoJSON } from './geojson.ts';
 
 const NOW = Date.parse('2026-12-15T12:00:00Z');
 const a = (over: object = {}) => ({ id: 'a1', name: 'Бурёнка', status: 'ok', lat: 43.6, lng: 51.1, collarId: 'c', lastSeenAt: new Date(NOW - 60000).toISOString(), isDemo: false, ...over });
@@ -24,4 +25,16 @@ test('fence coordinates [lng, lat] become {lat, lng}', () => {
 });
 test('a pen without a polygon gives an empty ring (skipped later by the GeoJSON converter)', () => {
   assert.deepEqual(toMapFences([{ id: 'p', name: 'x', isDemo: false, polygon: null }], (p) => p.name)[0].ring, []);
+});
+
+test('a null vertex or a non-array coordinate never throws: the fence is skipped and counted', () => {
+  const bad = [
+    { id: 'p1', name: 'a', isDemo: false, polygon: { coordinates: [[[51.1, 43.6], null, [51.2, 43.7], [51.3, 43.6]]] } },
+    { id: 'p2', name: 'b', isDemo: false, polygon: { coordinates: 'x' } },
+    { id: 'p3', name: 'c', isDemo: false, polygon: { coordinates: [[[51.1, 43.6], [51.2, 43.6], [51.2, 43.7]]] } },
+  ] as never;
+  const fences = toMapFences(bad, (p) => p.name);
+  const r = fencesToGeoJSON(fences);
+  assert.equal(r.skipped, 2);
+  assert.equal(r.collection.features.length, 1);
 });

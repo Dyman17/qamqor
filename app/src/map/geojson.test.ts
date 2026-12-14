@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animalsToGeoJSON, CLUSTER_ABOVE, fencesToGeoJSON, herdBounds, iconName, isLngLat, shouldCluster } from './geojson.ts';
+import { animalsToGeoJSON, CLUSTER_ABOVE, fencesToGeoJSON, herdBounds, iconName, isLngLat, nearestFeature, shouldCluster } from './geojson.ts';
 import type { MapAnimal, MapFence } from './types.ts';
 
 const an = (id: string, lat: number | null, lng: number | null, over: Partial<MapAnimal> = {}): MapAnimal => ({ id, label: id, status: 'ok', lat, lng, confidence: 'fresh', a11y: id, ...over });
@@ -63,4 +63,19 @@ test('50 animals convert and keep their ids', () => {
   const r = animalsToGeoJSON(list);
   assert.equal(r.collection.features.length, 50);
   assert.equal(new Set(r.collection.features.map((f) => f.id)).size, 50);
+});
+
+test('a 0,0 point is invalid: skipped and counted, it never stretches the first fit', () => {
+  const r = animalsToGeoJSON([an('z', 0, 0), an('ok', 43.6, 51.1)]);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.collection.features.length, 1);
+  const b = herdBounds(r.collection, { type: 'FeatureCollection', features: [] });
+  assert.ok(b && b[1] > 40 && b[0] > 40);
+});
+test('a tap picks the feature nearest to the finger, not the first listed', () => {
+  const pt = (id: string, lng: number, lat: number) => ({ id, geometry: { type: 'Point', coordinates: [lng, lat] } });
+  const near = nearestFeature([51.1001, 43.6], [pt('far', 51.2, 43.6), pt('near', 51.1002, 43.6)]);
+  assert.equal(near?.id, 'near');
+  assert.equal(nearestFeature(null, [pt('a', 1, 1)])?.id, 'a');
+  assert.equal(nearestFeature([1, 1], []), null);
 });

@@ -38,11 +38,19 @@ export function toMapAnimals(list: readonly AnimalLike[], now: number, text: { l
   });
 }
 
+/** a fence whose vertices are not all [lng, lat] number pairs keeps an EMPTY ring: the GeoJSON step skips and counts it (never throws) */
 export function toMapFences(list: readonly PenLike[], label: (p: PenLike) => string): MapFence[] {
-  return list.map((p) => ({
-    id: p.id,
-    label: label(p),
-    // GeoJSON order is [lng, lat]
-    ring: (p.polygon?.coordinates?.[0] ?? []).map((c) => ({ lng: c[0], lat: c[1] })),
-  }));
+  return list.map((p) => {
+    const raw = p?.polygon?.coordinates?.[0];
+    const ring: MapFence['ring'] = [];
+    let bad = !Array.isArray(raw);
+    if (Array.isArray(raw)) {
+      for (const c of raw) {
+        // GeoJSON order is [lng, lat]; a null vertex or a non-array becomes a NaN vertex, which the validator rejects
+        if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') ring.push({ lng: c[0], lat: c[1] });
+        else ring.push({ lng: Number.NaN, lat: Number.NaN });
+      }
+    }
+    return { id: p.id, label: label(p), ring: bad ? [] : ring };
+  });
 }

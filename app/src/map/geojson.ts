@@ -24,6 +24,9 @@ export interface FeatureCollection<F> {
 export const isLngLat = (lng: unknown, lat: unknown): boolean =>
   typeof lng === 'number' && typeof lat === 'number' && Number.isFinite(lng) && Number.isFinite(lat) && lng >= -180 && lng <= 180 && lat >= -90 && lat <= 90;
 
+/** a coordinate the map may draw: in range AND not exactly 0,0 (a missing fix is often reported as 0,0: it would pull the whole view to the sea) */
+export const isDrawable = (lng: unknown, lat: unknown): boolean => isLngLat(lng, lat) && !(lng === 0 && lat === 0);
+
 /** the name of the icon image of a status (one image per shape, drawn by scripts/gen-map-icons.mjs) */
 export const iconName = (status: string): string => `animal-${statusShape(status)}`;
 
@@ -36,7 +39,7 @@ export function animalsToGeoJSON(animals: readonly MapAnimal[]): { collection: F
       unlocated++; // not an error: the animal simply has no position yet
       continue;
     }
-    if (!isLngLat(a.lng, a.lat)) {
+    if (!isDrawable(a.lng, a.lat)) {
       skipped++;
       continue;
     }
@@ -56,8 +59,12 @@ export function fencesToGeoJSON(fences: readonly MapFence[]): { collection: Feat
   for (const f of fences) {
     const ring: Position[] = [];
     let bad = false;
+    if (!Array.isArray(f.ring)) {
+      skipped++;
+      continue;
+    }
     for (const p of f.ring) {
-      if (!isLngLat(p.lng, p.lat)) {
+      if (!p || !isDrawable(p.lng, p.lat)) {
         bad = true;
         break;
       }
@@ -105,3 +112,23 @@ export function herdBounds(animals: FeatureCollection<PointFeature>, fences: Fea
 /** clusters only when many animals are drawn: more than 30 */
 export const CLUSTER_ABOVE = 30;
 export const shouldCluster = (drawn: number): boolean => drawn > CLUSTER_ABOVE;
+
+/** a tap picks the feature NEAREST to the finger, not the first one the engine listed (animals standing close together) */
+export function nearestFeature<F extends { geometry?: { type?: string; coordinates?: unknown } | null }>(tap: readonly [number, number] | null | undefined, features: readonly F[]): F | null {
+  if (!tap || !isLngLat(tap[0], tap[1])) return features[0] ?? null;
+  const k = Math.cos((tap[1] * Math.PI) / 180);
+  let best: F | null = null;
+  let bestD = Infinity;
+  for (const f of features) {
+    const c = f.geometry?.type === 'Point' && Array.isArray(f.geometry.coordinates) ? (f.geometry.coordinates as unknown[]) : null;
+    if (!c || !isLngLat(c[0], c[1])) continue;
+    const dx = ((c[0] as number) - tap[0]) * k;
+    const dy = (c[1] as number) - tap[1];
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = f;
+    }
+  }
+  return best ?? features[0] ?? null;
+}
