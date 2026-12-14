@@ -1,32 +1,34 @@
 import type { AlertType, Gateway } from '../types';
 import type { Headline } from './positionsHeadline';
 import type { Fmt } from '../i18n/translate.ts';
-import type { TFn } from '../i18n/types';
+import type { MsgKey, TFn } from '../i18n/types';
 
 // Titles for every alert type; a type the app does not know yet gets a neutral line, never the raw key.
-const ALERT_TITLES: Record<AlertType, string> = {
-  GEOFENCE_BREACH: 'Вышло за границу',
-  GEOFENCE_RETURN: 'Вернулось в границу',
-  DEVICE_OFFLINE: 'Нет связи с ошейником',
-  DEVICE_RESTORED: 'Связь восстановлена',
-  SIGNAL_LIMIT_REACHED: 'Достигнут лимит сигналов',
-  GPS_LOST: 'Потеряно GPS',
-  GATEWAY_OFFLINE: 'База не на связи',
-  GATEWAY_RESTORED: 'Связь с базой восстановлена',
-  COLLAR_AUTONOMOUS: 'Ошейник работает автономно',
-  CONFIG_STALE: 'Ошейник не подтвердил изменение загона',
-  BATTERY_LOW: 'Низкий заряд ошейника',
-};
-export const KNOWN_ALERT_TYPES = Object.keys(ALERT_TITLES) as AlertType[];
-export const isKnownAlertType = (type: string): type is AlertType => type in ALERT_TITLES;
-export const alertTitle = (type: string): string => (isKnownAlertType(type) ? ALERT_TITLES[type] : 'Другое событие');
+const ALERT_TITLE_KEYS = {
+  GEOFENCE_BREACH: 'alertType.GEOFENCE_BREACH',
+  GEOFENCE_RETURN: 'alertType.GEOFENCE_RETURN',
+  DEVICE_OFFLINE: 'alertType.DEVICE_OFFLINE',
+  DEVICE_RESTORED: 'alertType.DEVICE_RESTORED',
+  SIGNAL_LIMIT_REACHED: 'alertType.SIGNAL_LIMIT_REACHED',
+  GPS_LOST: 'alertType.GPS_LOST',
+  GATEWAY_OFFLINE: 'alertType.GATEWAY_OFFLINE',
+  GATEWAY_RESTORED: 'alertType.GATEWAY_RESTORED',
+  COLLAR_AUTONOMOUS: 'alertType.COLLAR_AUTONOMOUS',
+  CONFIG_STALE: 'alertType.CONFIG_STALE',
+  BATTERY_LOW: 'alertType.BATTERY_LOW',
+} as const satisfies Record<AlertType, MsgKey>;
+export const KNOWN_ALERT_TYPES = Object.keys(ALERT_TITLE_KEYS) as AlertType[];
+export const isKnownAlertType = (type: string): type is AlertType => Object.prototype.hasOwnProperty.call(ALERT_TITLE_KEYS, type);
+export const alertTitle = (t: TFn, type: string): string => t(isKnownAlertType(type) ? ALERT_TITLE_KEYS[type] : 'alertType.other');
 /** Alert filter chips: 'all', one per known type, 'other' for a type this version does not know. */
 export type AlertFilter = 'all' | AlertType | 'other';
 export const matchesAlertFilter = (type: string, f: AlertFilter): boolean => f === 'all' || (f === 'other' ? !isKnownAlertType(type) : type === f);
 
-export const BACKHAUL_LABEL: Record<string, string> = { CELL: 'Сотовая сеть', WIFI: 'Wi-Fi', ETHERNET: 'Кабель (Ethernet)', UNKNOWN: 'Не определён' };
-export const backhaulLabel = (b: Gateway['backhaul']): string => (b ? BACKHAUL_LABEL[b] ?? BACKHAUL_LABEL.UNKNOWN : '—');
-export const GATEWAY_LINK_LABEL: Record<Gateway['linkStatus'], string> = { ONLINE: 'На связи', OFFLINE: 'Нет связи', NEVER_SEEN: 'Ещё не выходила на связь' };
+const BACKHAUL_KEYS = { CELL: 'gw.bh.CELL', WIFI: 'gw.bh.WIFI', ETHERNET: 'gw.bh.ETHERNET', UNKNOWN: 'gw.bh.UNKNOWN' } as const;
+export const backhaulLabel = (t: TFn, b: Gateway['backhaul']): string =>
+  b ? t(Object.prototype.hasOwnProperty.call(BACKHAUL_KEYS, b) ? BACKHAUL_KEYS[b as keyof typeof BACKHAUL_KEYS] : 'gw.bh.UNKNOWN') : '—';
+const LINK_KEYS = { ONLINE: 'gw.link.ONLINE', OFFLINE: 'gw.link.OFFLINE', NEVER_SEEN: 'gw.link.NEVER_SEEN' } as const;
+export const gatewayLinkLabel = (t: TFn, s: string): string => t(Object.prototype.hasOwnProperty.call(LINK_KEYS, s) ? LINK_KEYS[s as keyof typeof LINK_KEYS] : 'gw.link.unknown');
 
 /** Words for the honest headline; null when there is nothing to warn about (the app never shows a reassurance of its own). */
 export function headlineWarning(h: Headline, parts: string[], t: TFn, fmt: Fmt): string | null {

@@ -1,17 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alertPatchErrorText, alertPatchNeedsRefresh, cardErrorVisible } from './alertStatus.ts';
+import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible } from './alertStatus.ts';
+import { createT, txText } from '../i18n/translate.ts';
 
-const apiErr = (status: number, message = 'x') => Object.assign(new Error(message), { status, code: 'CONFLICT' });
+const apiErr = (status: number, code = 'CONFLICT') => Object.assign(new Error('x'), { status, code });
 
-test('409 on a status change says the alert is already closed', () => {
-  assert.equal(alertPatchErrorText(apiErr(409), 'Конфликт: такая запись уже существует'), 'Оповещение уже закрыто');
+test('409 on a status change says the alert is already closed (unchanged Russian wording)', () => {
+  assert.equal(txText(createT('ru'), alertPatchErrorTx(apiErr(409))), 'Оповещение уже закрыто');
+  assert.notEqual(txText(createT('kk'), alertPatchErrorTx(apiErr(409))), 'Оповещение уже закрыто');
 });
 
-test('other errors keep the generic text', () => {
-  assert.equal(alertPatchErrorText(apiErr(500), 'generic'), 'generic');
-  assert.equal(alertPatchErrorText(new Error('offline'), 'generic'), 'generic');
-  assert.equal(alertPatchErrorText(null, 'generic'), 'generic');
+test('other errors keep the message of their code', () => {
+  assert.equal(txText(createT('ru'), alertPatchErrorTx(apiErr(500, 'RATE_LIMITED'))), 'Слишком много запросов, попробуйте позже');
+  assert.deepEqual(alertPatchErrorTx(apiErr(500, 'NEW_CODE')), { k: 'err.generic' });
+  assert.deepEqual(alertPatchErrorTx(new Error('offline')), { k: 'err.network' });
+  assert.deepEqual(alertPatchErrorTx(null), { k: 'err.network' });
 });
 
 test('404 and 409 ask for a refresh, nothing else does', () => {
@@ -22,8 +25,9 @@ test('404 and 409 ask for a refresh, nothing else does', () => {
 });
 
 test('a stored card error is hidden once the row status changed since the failure', () => {
-  const e = { key: 'u/f', id: 'a1', text: 't', status: 'ACTIVE' };
-  assert.equal(cardErrorVisible(e, 'u/f', { id: 'a1', status: 'ACTIVE' }), 't');
+  const t = { k: 'err.generic' } as const;
+  const e = { key: 'u/f', id: 'a1', text: t, status: 'ACTIVE' };
+  assert.equal(cardErrorVisible(e, 'u/f', { id: 'a1', status: 'ACTIVE' }), t);
   assert.equal(cardErrorVisible(e, 'u/f', { id: 'a1', status: 'RESOLVED' }), null);
   assert.equal(cardErrorVisible(e, 'u/other', { id: 'a1', status: 'ACTIVE' }), null);
   assert.equal(cardErrorVisible(e, 'u/f', { id: 'a2', status: 'ACTIVE' }), null);

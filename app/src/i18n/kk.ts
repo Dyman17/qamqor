@@ -99,15 +99,15 @@ export const kk: KkDict = {
 
   // --- positions headline
   'headline.outside': 'Қорадан тыс: {n}', // С draft
-  'headline.unknown': 'Малдың орны белгісіз немесе ескірген.', // С draft
-  'headline.gatewayNamed': '«{name}» станциясы {when} бастап байланыста жоқ.', // Н draft
-  'headline.gateway': 'Станция байланыста жоқ.', // С draft
-  'headline.stale': 'Қарғыбаулардан жаңа деректер жоқ: {n}.', // С draft
-  'headline.critical': 'Белсенді сыни ескерту бар.', // Н draft
-  'headline.since': 'Деректер {when} бастап ескірген.', // С draft
+  'headline.unknown': 'Малдың орны белгісіз немесе ескірген.', // С site
+  'headline.gatewayNamed': '«{name}» станциясы {when} бері байланыста емес.', // С site
+  'headline.gateway': 'Станция байланыста емес.', // С site
+  'headline.stale': 'Қарғыбаулардан жаңа деректер жоқ: {n}.', // С site
+  'headline.critical': 'Белсенді шұғыл хабарлама бар.', // С site
+  'headline.since': 'Деректер {when} бері ескірген.', // С site
   'headline.confirmed': 'Орнында расталды: {total} ішінен {confirmed}.', // С draft
-  'headline.noCollar': 'Қарғыбаусыз: {n}.', // С draft
-  'headline.noPen': 'Қорасыз: {n}.', // С draft
+  'headline.noCollar': 'Қарғыбаусыз: {n}.', // С site
+  'headline.noPen': 'Қорасыз: {n}.', // С site
 
   // --- herd
   'herd.title': 'Табын ({n})', // В glossary
@@ -184,4 +184,60 @@ export const kk: KkDict = {
   'add.pen': 'Қора (міндетті емес)', // С site
   'add.save': 'Сақтау', // В glossary
   'add.err.required': 'Лақап атын және бирка нөмірін көрсетіңіз', // С draft
+
+  // --- alerts
+  'alerts.urgencyNotice': 'Қосымша әзірге push-хабарламалар жібермейді. Шұғыл ескерту қарғыбау немесе станция сервермен байланыста болғанда және телефонда не планшетте интернет болғанда ғана мүмкін. Желі болмаса, оқиғалар кешірек пайда болуы мүмкін. Қазір журналды қолмен тексеріңіз', // Н draft
+  'alerts.filter.a11y': 'Ескерту түрі', // С site
+  'alerts.filter.all': 'Барлығы', // В site
+  'alerts.filter.other': 'Басқа', // С draft
+  'alerts.filterCaption': 'Жүктелген жазбалар бойынша сүзгі', // Н draft
+  'alerts.empty.noMatchLoaded': 'Жүктелген жазбаларда сәйкестік жоқ', // С draft
+  'alerts.empty.noneOfType': 'Бұл түрдегі ескертулер жоқ', // С draft
+  'alerts.empty.none': 'Ескертулер жоқ', // С site
+  'alerts.loopIncomplete': 'Тарих толық жүктелген жоқ', // С draft
+  'alerts.reload': 'Қайта жүктеу', // С draft
+  'alerts.moreFailed': 'Жалғасын жүктеу мүмкін болмады', // С draft
+  'alerts.loadMore': 'Тағы жүктеу', // С draft
+  'alerts.stale': 'Жаңарту мүмкін болмады, тізім ескірген болуы мүмкін', // С draft
+  'alerts.ack': 'Қабылдау', // С site
+  'alerts.close': 'Жабу', // В glossary
+  'alerts.err.closed': 'Ескерту бұрын жабылған', // С draft
+  'alertType.GEOFENCE_BREACH': 'Шекарадан шықты', // В site
+  'alertType.GEOFENCE_RETURN': 'Шекараға оралды', // С site
+  'alertType.DEVICE_OFFLINE': 'Қарғыбаумен байланыс жоқ', // С draft
+  'alertType.DEVICE_RESTORED': 'Байланыс қалпына келді', // С site
+  'alertType.SIGNAL_LIMIT_REACHED': 'Сигнал лимитіне жетті', // В site
+  'alertType.GPS_LOST': 'GPS жоқ', // Н site
+  'alertType.GATEWAY_OFFLINE': 'Станция байланыста емес', // С site
+  'alertType.GATEWAY_RESTORED': 'Станциямен байланыс қалпына келді', // С site
+  'alertType.COLLAR_AUTONOMOUS': 'Қарғыбау дербес жұмыс істеп тұр', // С site
+  'alertType.CONFIG_STALE': 'Қарғыбау қора өзгерісін растаған жоқ', // С site
+  'alertType.BATTERY_LOW': 'Қарғыбаудың заряды аз', // С site
+  'alertType.other': 'Басқа оқиға', // С site
+
+  // --- collars and bases
+  'collars.title': 'Қарғыбаулар ({n})', // Н site
+  'collars.add': '+ Қосу', // С draft
+  'collars.codeHint': 'Қарғыбаудың 8 таңбалы цифрлық кодын енгізіңіз (микробағдарламада көрсетілген)', // С site
+  'collars.code.a11y': 'Қарғыбау коды, 8 сан', // С site
+  'collars.err.code': 'Қарғыбау коды дәл 8 саннан тұруы керек', // С site
+  'collars.addSubmit': 'Қарғыбау қосу', // С site
+  'collars.added': '{code} қарғыбауы сәтті қосылды', // С site
+  'collars.empty': 'Қарғыбаулар әзірге жоқ', // С site
+  'gw.title': 'Станциялар ({n})', // С site
+  'gw.a11y': 'Станциялар', // С site
+  'gw.link.ONLINE': 'Байланыста', // В site
+  'gw.link.OFFLINE': 'Байланыс жоқ', // В site
+  'gw.link.NEVER_SEEN': 'Әлі байланысқа шыққан жоқ', // С site
+  'gw.link.unknown': 'Күйі белгісіз', // С draft
+  'gw.bh.CELL': 'Ұялы желі', // С site
+  'gw.bh.WIFI': 'Wi-Fi', // В site
+  'gw.bh.ETHERNET': 'Кабель (Ethernet)', // С site
+  'gw.bh.UNKNOWN': 'Анықталмаған', // С site
+  'gw.rssi': '{n} дБм', // С site
+  'gw.never': 'ешқашан', // С site
+  'gw.summary': 'Соңғы сигнал: {last} · Арна: {channel} · Кезек: {queue} · Есітілген қарғыбаулар: {heard}', // С site
+  'gw.offlineNote': 'Станция байланыста емес: оның қарғыбауларының деректері келмейді және ескірген болуы мүмкін.', // С draft
+  'gw.unknownOwner': 'Белгісіз кодтар естіледі: {codes}. Бұл сіздің қарғыбауыңыз болса, оны «+ Қосу» батырмасымен қосыңыз.', // Н draft
+  'gw.unknownWorker': 'Белгісіз кодтар естіледі: {codes}. Кодты тек ферма иесі қабылдай алады.', // Н draft
 };

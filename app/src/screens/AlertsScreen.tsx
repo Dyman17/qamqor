@@ -6,20 +6,17 @@ import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorText } from '../services/errors';
-import { alertPatchErrorText, alertPatchNeedsRefresh, cardErrorVisible, type CardError } from '../services/alertStatus';
+import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible, type CardError } from '../services/alertStatus';
 import { useAlertHistory } from '../state/useAlertHistory';
 import { useSession } from '../state/session';
 import { StateBox, DemoBadge } from '../components';
 import { KNOWN_ALERT_TYPES, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
 
-export const URGENCY_NOTICE =
-  'Приложение пока не присылает push-уведомления. Срочное оповещение возможно только при связи ошейника или базы с сервером и наличии интернета на телефоне или планшете. Без сети события могут появиться позже. Сейчас проверяйте журнал вручную';
-
 const ALWAYS_CHIPS: AlertFilter[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN'];
 
 export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const insets = useSafeAreaInsets();
@@ -55,7 +52,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       const updated = await api.setAlertStatus(id, status);
       target.update(updated); // the server's row is authoritative: no walk per tap
     } catch (e) {
-      setCardError({ key: forKey, id, text: alertPatchErrorText(e, errorText(e, tr)), status: statusBefore });
+      setCardError({ key: forKey, id, text: alertPatchErrorTx(e), status: statusBefore });
       // the alert is gone or already changed elsewhere: the list is stale
       if (alertPatchNeedsRefresh(e)) target.refresh();
     } finally {
@@ -93,13 +90,13 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const header = (
     <View>
       <Text accessibilityRole="header" style={[typography.title1, styles.header]}>
-        Оповещения
+        {tr('nav.alerts')}
       </Text>
       <View style={styles.notice}>
-        <Text style={[typography.bodySm, { color: colors.ink }]}>{URGENCY_NOTICE}</Text>
+        <Text style={[typography.bodySm, { color: colors.ink }]}>{tr('alerts.urgencyNotice')}</Text>
       </View>
       <View style={{ marginBottom: spacing.md }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} accessibilityLabel="Тип оповещения">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} accessibilityLabel={tr('alerts.filter.a11y')}>
           {chips.map((c) => (
             <TouchableOpacity
               key={c}
@@ -108,12 +105,12 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               accessibilityRole="button"
               accessibilityState={{ selected: filter === c }}
             >
-              <Text style={[styles.chipText, filter === c && styles.chipTextActive]}>{c === 'all' ? 'Все' : c === 'other' ? 'Другое' : alertTitle(c)}</Text>
+              <Text style={[styles.chipText, filter === c && styles.chipTextActive]}>{c === 'all' ? tr('alerts.filter.all') : c === 'other' ? tr('alerts.filter.other') : alertTitle(tr, c)}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
         {filter !== 'all' && snap.next && (
-          <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.sm }]}>Фильтр по загруженным записям</Text>
+          <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.sm }]}>{tr('alerts.filterCaption')}</Text>
         )}
       </View>
     </View>
@@ -126,23 +123,23 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       onRetry={() => refresh()}
     />
   ) : items.length === 0 && snap.next ? (
-    <StateBox empty="В загруженных записях совпадений нет" />
+    <StateBox empty={tr('alerts.empty.noMatchLoaded')} />
   ) : items.length === 0 && !snap.loop ? (
-    <StateBox empty={all.length ? 'Нет оповещений этого типа' : 'Оповещений нет'} />
+    <StateBox empty={all.length ? tr('alerts.empty.noneOfType') : tr('alerts.empty.none')} />
   ) : null;
 
   const footer = !snap.loaded ? null : snap.loop ? (
     <View style={styles.footer}>
-      <Text style={[typography.body, { color: colors.ink, textAlign: 'center' }]}>История загружена не полностью</Text>
-      {button('Загрузить заново', () => refresh({ reset: true }), snap.loading === 'refresh')}
+      <Text style={[typography.body, { color: colors.ink, textAlign: 'center' }]}>{tr('alerts.loopIncomplete')}</Text>
+      {button(tr('alerts.reload'), () => refresh({ reset: true }), snap.loading === 'refresh')}
     </View>
   ) : snap.moreError ? (
     <View style={styles.footer}>
-      <Text style={[typography.body, { color: colors.signal, textAlign: 'center' }]}>Не удалось загрузить продолжение</Text>
-      {button('Повторить', more, busyMore || snap.loading !== null)}
+      <Text style={[typography.body, { color: colors.signal, textAlign: 'center' }]}>{tr('alerts.moreFailed')}</Text>
+      {button(tr('common.retry'), more, busyMore || snap.loading !== null)}
     </View>
   ) : snap.next ? (
-    <View style={styles.footer}>{button('Загрузить ещё', more, busyMore || snap.loading !== null)}</View>
+    <View style={styles.footer}>{button(tr('alerts.loadMore'), more, busyMore || snap.loading !== null)}</View>
   ) : null;
 
   return (
@@ -151,9 +148,9 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         // outside the scrolling list: visible however deep the user has scrolled
         <View style={[styles.column, { paddingTop: topPad }]}>
           <View style={styles.staleBar} accessibilityLiveRegion="polite">
-            <Text style={[typography.caption, { color: colors.ink, flex: 1 }]}>Не удалось обновить, список может быть устаревшим</Text>
+            <Text style={[typography.caption, { color: colors.ink, flex: 1 }]}>{tr('alerts.stale')}</Text>
             <TouchableOpacity style={styles.staleBtn} onPress={() => refresh()} disabled={snap.loading === 'refresh'} accessibilityRole="button" accessibilityState={{ disabled: snap.loading === 'refresh', busy: snap.loading === 'refresh' }}>
-              <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>Повторить</Text>
+              <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>{tr('common.retry')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -183,17 +180,17 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     { flexShrink: 1, color: critical ? colors.signal : warning ? colors.warning : colors.ink },
                   ]}
                 >
-                  {alertTitle(item.type)}
+                  {alertTitle(tr, item.type)}
                 </Text>
                 {item.isDemo && <DemoBadge />}
                 <Text style={styles.cardTime}>{fmt.ago(item.createdAt)}</Text>
               </View>
               <Text style={[typography.body, { color: colors.ink, marginVertical: spacing.xs }]}>
-                {[item.animalName, item.penName].filter(Boolean).join(' · ') || item.message}
+                {[item.animalName, item.penName].filter(Boolean).join(' · ')}
               </Text>
               {err && (
                 <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal, marginTop: spacing.xs }]}>
-                  {err}
+                  {txt(err)}
                 </Text>
               )}
               <View style={styles.actions}>
@@ -203,17 +200,17 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     accessibilityRole="button"
                     onPress={() => navigation.navigate('Profile', { animalId: item.animalId })}
                   >
-                    <Text style={styles.btnText}>Профиль</Text>
+                    <Text style={styles.btnText}>{tr('common.profile')}</Text>
                   </TouchableOpacity>
                 )}
                 {item.status === 'ACTIVE' && (
                   <TouchableOpacity style={[styles.btnSecondary, busy && styles.btnBusy]} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')}>
-                    <Text style={styles.btnText}>Принято</Text>
+                    <Text style={styles.btnText}>{tr('alerts.ack')}</Text>
                   </TouchableOpacity>
                 )}
                 {item.status !== 'RESOLVED' && (
                   <TouchableOpacity style={[styles.btnPrimary, busy && styles.btnBusy]} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} onPress={() => setStatus(item.id, 'RESOLVED')}>
-                    <Text style={styles.btnPrimaryText}>Закрыть</Text>
+                    <Text style={styles.btnPrimaryText}>{tr('alerts.close')}</Text>
                   </TouchableOpacity>
                 )}
               </View>

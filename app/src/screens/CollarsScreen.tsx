@@ -3,16 +3,18 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Activity
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api, COLLAR_CODE_RE } from '../services/api';
-import { errorText } from '../services/errors';
+import { errorTx } from '../services/errors';
+import { tx } from '../i18n/translate';
+import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox, connLabel, DemoBadge } from '../components';
-import { backhaulLabel, GATEWAY_LINK_LABEL } from '../services/hw';
+import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
 import type { Gateway } from '../types';
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, radius, sizes, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { isOwner } = useSession();
@@ -22,8 +24,8 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<Tx | null>(null);
+  const [notice, setNotice] = useState<Tx | null>(null);
 
   const onCode = (v: string) => {
     setCode(v.replace(/[^0-9]/g, '').slice(0, 8));
@@ -31,18 +33,18 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   };
 
   const submit = async () => {
-    if (!COLLAR_CODE_RE.test(code)) return setFormError('Код ошейника состоит ровно из 8 цифр');
+    if (!COLLAR_CODE_RE.test(code)) return setFormError(tx('collars.err.code'));
     setBusy(true);
     setFormError(null);
     try {
       const res = await api.registerCollarByCode(code);
       void res;
-      setNotice(`Ошейник ${code} добавлен`);
+      setNotice(tx('collars.added', { code }));
       setCode('');
       setAdding(false);
       collars.reload();
     } catch (e) {
-      setFormError(errorText(e, tr));
+      setFormError(errorTx(e));
     } finally {
       setBusy(false);
     }
@@ -53,17 +55,17 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={typography.title1}>Ошейники ({items.length})</Text>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: items.length })}</Text>
         {isOwner && (
           <TouchableOpacity style={styles.btnAdd} hitSlop={hit(36)} onPress={() => setAdding(!adding)} accessibilityRole="button">
-            <Text style={styles.btnAddText}>{adding ? 'Отмена' : '+ Добавить'}</Text>
+            <Text style={styles.btnAddText}>{adding ? tr('common.cancel') : tr('collars.add')}</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {adding && (
         <View style={styles.addBox}>
-          <Text style={typography.caption}>Введите 8-значный код ошейника (он указан в прошивке)</Text>
+          <Text style={typography.caption}>{tr('collars.codeHint')}</Text>
           <TextInput
             style={styles.codeInput}
             value={code}
@@ -72,26 +74,26 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             maxLength={8}
             placeholder="00000000"
             placeholderTextColor={colors.ink3}
-            accessibilityLabel="Код ошейника, 8 цифр"
+            accessibilityLabel={tr('collars.code.a11y')}
           />
-          {formError && <Text style={[typography.caption, { color: colors.signal }]}>{formError}</Text>}
+          {formError && <Text style={[typography.caption, { color: colors.signal }]}>{txt(formError)}</Text>}
           <TouchableOpacity
             style={[styles.btnSubmit, !COLLAR_CODE_RE.test(code) && { opacity: 0.5 }]}
             onPress={submit}
             disabled={busy || !COLLAR_CODE_RE.test(code)}
             accessibilityRole="button"
           >
-            {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnSubmitText}>Добавить ошейник</Text>}
+            {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnSubmitText}>{tr('collars.addSubmit')}</Text>}
           </TouchableOpacity>
         </View>
       )}
 
-      {notice && <Text style={[typography.caption, { color: colors.ok, marginBottom: spacing.sm }]}>{notice}</Text>}
+      {notice && <Text style={[typography.caption, { color: colors.ok, marginBottom: spacing.sm }]}>{txt(notice)}</Text>}
 
       <StateBox
         loading={collars.loading && !collars.data}
         error={collars.error}
-        empty={!collars.loading && !collars.error && items.length === 0 ? 'Ошейников пока нет' : null}
+        empty={!collars.loading && !collars.error && items.length === 0 ? tr('collars.empty') : null}
         onRetry={collars.reload}
       />
 
@@ -112,7 +114,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                 </View>
               </View>
               <Text style={styles.subText}>
-                {item.animalName ?? 'Не привязан'} · {fmt.ago(item.lastSeenAt)}
+                {item.animalName ?? tr('common.unbound')} · {fmt.ago(item.lastSeenAt)}
               </Text>
             </View>
 
@@ -122,7 +124,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                 hitSlop={hit(36)}
                 onPress={() => navigation.navigate('Profile', { animalId: item.animalId })}
               >
-                <Text style={styles.btnActionText}>Профиль</Text>
+                <Text style={styles.btnActionText}>{tr('common.profile')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -134,30 +136,35 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
 
 const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean }> = ({ list, isOwner }) => {
   const t = useTheme();
-  const { fmt } = useI18n();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, radius } = t;
   const live = list.filter((g) => g.status !== 'REVOKED');
   if (!live.length) return null;
   return (
-    <View style={{ marginBottom: spacing.lg, gap: spacing.sm }} accessibilityLabel="Базы">
-      <Text style={typography.bodyL}>Базы ({live.length})</Text>
+    <View style={{ marginBottom: spacing.lg, gap: spacing.sm }} accessibilityLabel={tr('gw.a11y')}>
+      <Text style={typography.bodyL}>{tr('gw.title', { n: live.length })}</Text>
       {live.map((g) => (
         <View key={g.id} style={{ backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle, gap: spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
             <Text style={[typography.bodyL, { flexShrink: 1 }]}>{g.name}</Text>
             <View style={{ backgroundColor: g.linkStatus === 'ONLINE' ? colors.surface2 : colors.surface0, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2, borderWidth: g.linkStatus === 'ONLINE' ? 0 : 1, borderColor: colors.signal }}>
-              <Text style={[typography.caption, { fontWeight: '700', color: g.linkStatus === 'OFFLINE' ? colors.signal : colors.ink }]}>{GATEWAY_LINK_LABEL[g.linkStatus] ?? 'Состояние неизвестно'}</Text>
+              <Text style={[typography.caption, { fontWeight: '700', color: g.linkStatus === 'OFFLINE' ? colors.signal : colors.ink }]}>{gatewayLinkLabel(tr, g.linkStatus)}</Text>
             </View>
           </View>
           <Text style={[typography.caption, { color: colors.ink2 }]}>
-            Последний сигнал: {g.lastHeartbeatAt ? fmt.ago(g.lastHeartbeatAt) : 'ни разу'} · Канал: {backhaulLabel(g.backhaul)}{g.backhaulRssi != null ? ` ${g.backhaulRssi} дБм` : ''} · Очередь: {g.queueDepth ?? '—'} · Слышит ошейников: {g.collarsHeard.length}
+            {tr('gw.summary', {
+              last: g.lastHeartbeatAt ? fmt.ago(g.lastHeartbeatAt) : tr('gw.never'),
+              channel: `${backhaulLabel(tr, g.backhaul)}${g.backhaulRssi != null ? ` ${tr('gw.rssi', { n: g.backhaulRssi })}` : ''}`,
+              queue: g.queueDepth != null ? fmt.num(g.queueDepth) : '—',
+              heard: g.collarsHeard.length,
+            })}
           </Text>
           {g.linkStatus === 'OFFLINE' && (
-            <Text style={[typography.caption, { color: colors.ink }]}>База не на связи: данные её ошейников не поступают и могут быть устаревшими.</Text>
+            <Text style={[typography.caption, { color: colors.ink }]}>{tr('gw.offlineNote')}</Text>
           )}
           {g.unknownHeard.length > 0 && (
             <Text style={[typography.caption, { color: colors.ink2 }]}>
-              Слышит неизвестные коды: {g.unknownHeard.map((u) => u.code).join(', ')}.{isOwner ? ' Если это ваш ошейник, добавьте его кнопкой «+ Добавить».' : ' Принять код может владелец фермы.'}
+              {tr(isOwner ? 'gw.unknownOwner' : 'gw.unknownWorker', { codes: g.unknownHeard.map((u) => u.code).join(', ') })}
             </Text>
           )}
         </View>

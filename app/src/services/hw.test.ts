@@ -43,3 +43,20 @@ test('headlineWarning: nothing to warn about -> null (no reassurance of its own)
   assert.equal(headlineWarning(h, [], tKk, fKk), null);
   assert.ok(ru['headline.unknown'].length > 0);
 });
+
+test('alert titles and base labels: every known type has a title in both languages, an unknown one a neutral line', async () => {
+  const { KNOWN_ALERT_TYPES, alertTitle, backhaulLabel, gatewayLinkLabel } = await import('./hw.ts');
+  assert.equal(KNOWN_ALERT_TYPES.length, 11);
+  for (const t of [tRu, tKk]) {
+    const titles = KNOWN_ALERT_TYPES.map((x) => alertTitle(t, x));
+    assert.equal(new Set(titles).size, titles.length, 'titles must be distinct');
+    assert.equal(alertTitle(t, 'FROM_THE_FUTURE'), t('alertType.other'));
+    assert.ok(!alertTitle(t, 'FROM_THE_FUTURE').includes('FROM_THE_FUTURE'));
+  }
+  assert.equal(alertTitle(tRu, 'GEOFENCE_BREACH'), 'Вышло за границу');
+  assert.equal(backhaulLabel(tRu, 'CELL'), 'Сотовая сеть');
+  assert.equal(backhaulLabel(tRu, 'SOMETHING' as never), 'Не определён');
+  assert.equal(backhaulLabel(tRu, null), '—');
+  assert.equal(gatewayLinkLabel(tRu, 'NEVER_SEEN'), 'Ещё не выходила на связь');
+  assert.equal(gatewayLinkLabel(tKk, 'WEIRD'), tKk('gw.link.unknown'));
+});
