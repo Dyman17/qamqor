@@ -53,3 +53,6 @@ site/qa-screenshots/
 
 # P3 illustration masters (attribution stays tracked)
 /docs/frontend/generated-images/*.png
+
+# Customer contract: personal data, never commit
+/docs/contract/
