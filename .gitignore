@@ -56,3 +56,7 @@ site/qa-screenshots/
 
 # Customer contract: personal data, never commit
 /docs/contract/
+
+# Internal contract notes: the repository is public, keep them local
+/docs/plans/contract-product-requirements.md
+/docs/plans/android-app-v2.md
