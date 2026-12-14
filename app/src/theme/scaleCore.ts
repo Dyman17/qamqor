@@ -15,6 +15,17 @@ export const MIN_FONT = 11;
 /** real dp: the minimum touch target (brief A3: 48, not 44) */
 export const MIN_TOUCH = 48;
 
+/** real dp: the minimum for a primary field action (steer, send, save), at every phone scale */
+export const MIN_PRIMARY = 56;
+
+/** lifts the scaled control sizes to their real minimums: every tappable one is >= 48, the primary actions >= 56 */
+export function liftSizes<T extends Record<string, number>>(sizes: T): T {
+  const out: Record<string, number> = { ...sizes };
+  for (const k of ['touch', 'fab', 'btnCompact']) if (k in out) out[k] = Math.max(MIN_TOUCH, out[k]);
+  for (const k of ['btn', 'btnSm']) if (k in out) out[k] = Math.max(MIN_PRIMARY, out[k]);
+  return out as T;
+}
+
 export type Rounder = (n: number) => number;
 
 export interface Scale {

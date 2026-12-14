@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo } from 'react';
 import { PixelRatio, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usableWidth } from '../navigation/layout';
-import { makeScaleWith, Scale } from './scaleCore';
+import { makeScaleWith, liftSizes, Scale } from './scaleCore';
 import {
   colors,
   radius as radiusBase,
@@ -67,9 +67,9 @@ export function makeTheme(w: number): Theme {
     sp.md = scale.sz(8);
   }
   // the touch size is a real 48 dp, never shrunk with the phone scale
-  const sizes = scaleRecord(sizesBase, scale.sz);
-  // every control that can be tapped is at least 48 real dp in both directions (no hitSlop reaching into neighbours)
-  for (const k of ['touch', 'fab', 'btnSm', 'btnCompact'] as const) sizes[k] = Math.max(48, sizes[k]);
+  // every control that can be tapped is at least 48 real dp in both directions (no hitSlop reaching into neighbours); the
+  // primary field actions (steer, send, save) at least 56
+  const sizes = liftSizes(scaleRecord(sizesBase, scale.sz));
   return {
     scale,
     colors,

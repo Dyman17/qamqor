@@ -223,7 +223,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
   StyleSheet.create({
   container: {
     flex: 1,
@@ -233,7 +233,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   backButton: {
     marginBottom: spacing.md,
-    minHeight: sizes.touch,
+    minHeight: sizes.touch, minWidth: sizes.touch,
     justifyContent: 'center',
   },
   backText: {
@@ -286,8 +286,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     marginTop: sz(2),
   },
   btnMap: {
+    ...mainButtonStyle(scale.w), // the main action: up to 320 dp on tablets, full width on phones
     backgroundColor: colors.surface2,
-    minHeight: sizes.touch,
+    minHeight: sizes.btn, minWidth: sizes.touch,
     borderRadius: radius.btn,
     alignItems: 'center',
     justifyContent: 'center',
@@ -362,7 +363,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     color: colors.ink2,
   },
   triggerActionBtn: {
-    minHeight: sizes.btnCompact,
+    minHeight: sizes.btnCompact, minWidth: sizes.touch,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.surface2,
     borderRadius: radius.sm,

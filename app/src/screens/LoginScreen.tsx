@@ -151,7 +151,7 @@ export const LoginScreen: React.FC = () => {
           <TouchableOpacity
             accessibilityRole="button"
             disabled={busy}
-            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48, opacity: busy ? 0.5 : 1 }}
+            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48, minWidth: 48, opacity: busy ? 0.5 : 1 }}
             onPress={() => {
               setError(null);
               setMode(mode === 'login' ? 'register' : 'login');
@@ -207,7 +207,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   input: {
     backgroundColor: colors.surface0,
     borderRadius: radius.md,
-    minHeight: sizes.touch,
+    minHeight: sizes.touch, minWidth: sizes.touch,
     paddingHorizontal: spacing.md,
     color: colors.ink,
     borderWidth: 1,
@@ -216,7 +216,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   btnLogin: {
     ...mainButtonStyle(scale.w),
     backgroundColor: colors.primary,
-    minHeight: sizes.btn,
+    minHeight: sizes.btn, minWidth: sizes.touch,
     borderRadius: radius.btn,
     alignItems: 'center',
     justifyContent: 'center',

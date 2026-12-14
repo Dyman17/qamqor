@@ -48,7 +48,7 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
           accessibilityRole="button"
          
           onPress={onRetry}
-          style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md }}
+          style={{ minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: spacing.md }}
         >
           <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700', textDecorationLine: 'underline' }]}>{t('common.retry')}</Text>
         </TouchableOpacity>

@@ -39,7 +39,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('form'), paddingHorizontal: spacing.lg },
     row: {
-      minHeight: sizes.touch,
+      minHeight: sizes.touch, minWidth: sizes.touch,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
@@ -52,5 +52,5 @@ const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
       borderColor: colors.borderSubtle,
     },
     role: { ...typography.caption, color: colors.ink2 },
-    out: { minHeight: sizes.touch, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.xl },
+    out: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.xl },
   });

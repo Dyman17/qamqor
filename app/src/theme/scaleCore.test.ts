@@ -73,3 +73,10 @@ test('slop: touch zone is at least 48 real dp at every width', () => {
 test('hairline is the literal 1', () => {
   assert.equal(makeScaleWith(320, id).hairline, 1);
 });
+
+test('liftSizes: touch sizes >= 48 and primary actions >= 56 real dp at the smallest phone scale', async () => {
+  const { liftSizes } = await import('./scaleCore.ts');
+  const lifted = liftSizes({ touch: 43, fab: 40, btnCompact: 43, btn: 50, btnSm: 47, other: 10 });
+  assert.deepEqual(lifted, { touch: 48, fab: 48, btnCompact: 48, btn: 56, btnSm: 56, other: 10 });
+  assert.equal(liftSizes({ btn: 60, touch: 50 }).btn, 60, 'bigger values stay');
+});

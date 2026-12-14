@@ -57,7 +57,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
 
   return (
     <ScrollView style={[styles.container, { paddingTop: topPad }]} keyboardShouldPersistTaps="handled">
-      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, justifyContent: 'center' }}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
           <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>
@@ -108,21 +108,21 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, scale }: The
     input: {
       backgroundColor: colors.surface2,
       borderRadius: radius.md,
-      minHeight: sizes.touch,
+      minHeight: sizes.touch, minWidth: sizes.touch,
       paddingHorizontal: spacing.md,
       color: colors.ink,
       borderWidth: 1,
       borderColor: colors.borderSubtle,
     },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-    chip: { minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface1 },
+    chip: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface1 },
     chipActive: { backgroundColor: colors.primary },
     chipText: { ...typography.caption, color: colors.ink2 },
     chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
     btn: {
       ...mainButtonStyle(scale.w),
       backgroundColor: colors.primary,
-      minHeight: sizes.btn,
+      minHeight: sizes.btn, minWidth: sizes.touch,
       borderRadius: radius.btn,
       alignItems: 'center',
       justifyContent: 'center',

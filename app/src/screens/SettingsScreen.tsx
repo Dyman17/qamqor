@@ -40,7 +40,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
   return (
     <ScrollView style={[styles.container, { paddingTop: topPad }]}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, justifyContent: 'center' }}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
           <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>
@@ -130,11 +130,11 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     alignItems: 'center',
     paddingTop: spacing.sm,
   },
-  btnSecondary: { ...mainButtonStyle(scale.w), backgroundColor: colors.surface2, minHeight: sizes.btn, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
+  btnSecondary: { ...mainButtonStyle(scale.w), backgroundColor: colors.surface2, minHeight: sizes.btn, minWidth: sizes.touch, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
   btnLogout: {
     ...mainButtonStyle(scale.w),
     backgroundColor: colors.signal,
-    minHeight: sizes.btn,
+    minHeight: sizes.btn, minWidth: sizes.touch,
     justifyContent: 'center',
     padding: spacing.md,
     borderRadius: radius.btn,
