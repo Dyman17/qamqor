@@ -219,6 +219,11 @@ export class FakePrisma {
       findMany: ({ where, include: inc0, select, orderBy, take, cursor, skip }: Row = {}) => op(() => {
         const include = self.relOf(table, inc0, select);
         let r = self.sorted(find(where), orderBy);
+        // Prisma `cursor` (+ `skip`): starts at the cursor row of the whole table; a missing cursor row gives an empty list.
+        if (cursor) {
+          const i = r.findIndex((x) => x.id === cursor.id);
+          r = i < 0 ? [] : r.slice(i + (skip ?? 0));
+        }
         if (take) r = r.slice(0, take);
         return r.map((x) => self.withInclude(table, x, include));
       }),

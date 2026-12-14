@@ -302,10 +302,11 @@ describe('alerts API', () => {
   it('list pages with a cursor and returns AlertDto', async () => {
     const row = (id: string) => ({ id, type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', message: 'm', createdAt: now, isRead: false, animal: null });
     const prisma: any = { alert: { findMany: jest.fn(async () => [row('a'), row('b'), row('c')]) } };
-    const page = await new AlertsService(prisma).listAlerts('u', 'F', { limit: 2, cursor: 'z' });
+    const legacy = '11111111-2222-3333-4444-555555555555';
+    const page = await new AlertsService(prisma).listAlerts('u', 'F', { limit: 2, cursor: legacy });
     expect(page.items.map((x) => x.id)).toEqual(['a', 'b']);
-    expect(page.nextCursor).toBe('b');
-    expect(prisma.alert.findMany.mock.calls[0][0]).toMatchObject({ take: 3, cursor: { id: 'z' }, skip: 1, where: { farmId: 'F' } });
+    expect(page.nextCursor).toBe(`k1.${now.getTime().toString(36)}.b`); // keyset cursor: createdAt ms + id
+    expect(prisma.alert.findMany.mock.calls[0][0]).toMatchObject({ take: 3, cursor: { id: legacy }, skip: 1, where: { farmId: 'F' } });
   });
 
   describe('status change', () => {

@@ -25,7 +25,7 @@ Status: draft (обновлено 2026-11-10: ритм пингов, эпизо�
 - Авторизация приложения: `Authorization: Bearer <JWT>`. Идентификация ошейника: 8-значный код устройства (`code`, цифры), см. [device-code-protocol.md](device-code-protocol.md); секрета у ошейника нет.
 - Ошибки: `{ "statusCode": number, "code": string, "message": string }`. Коды: `VALIDATION`, `UNAUTHENTICATED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`.
 - Права: **O** — только владелец; **W** — владелец и работник; **B** — владелец, либо работник при `farm.workerCanEditBoundaries = true`; **Д** — ошейник; **—** — без авторизации.
-- Пагинация списков (`GET /animals`, `GET /alerts`): `?limit` (1–100, по умолчанию 50) и `?cursor` (id последнего элемента предыдущей страницы). Ответ остаётся массивом; курсор следующей страницы приходит в заголовке `X-Next-Cursor` (его нет на последней странице).
+- Пагинация списков (`GET /animals`, `GET /alerts`): `?limit` (1–100, по умолчанию 50) и `?cursor` (непрозрачная строка: передавайте ровно то, что пришло в `X-Next-Cursor`; для `GET /animals` это id последнего элемента). Ответ остаётся массивом; курсор следующей страницы приходит в заголовке `X-Next-Cursor` (его нет на последней странице).
 
 ## 2. Типы (ответы)
 
@@ -212,7 +212,7 @@ interface CollarResponseDto {       // то, что получил бы ошей
 
 | Метод и путь | Права | Запрос | Ответ |
 |---|---|---|---|
-| `GET /alerts` | W | `?status&type&animalId&cursor` | `AlertDto[]` |
+| `GET /alerts` | W | `?status&type&animalId&cursor` | `AlertDto[]`, порядок `createdAt` по убыванию, затем `id` по возрастанию. Курсор `X-Next-Cursor` — keyset: `k1.<createdAt в мс, base36>.<id>` последней отданной строки (URL-безопасный, <= 64 символов, `createdAt` в БД `TIMESTAMP(3)`, т.е. ровно миллисекунды). Следующая страница: `createdAt < c ИЛИ (createdAt = c И id > i)`, строка курсора не читается, поэтому сдвиг её `createdAt` (сервер переписывает `createdAt` существующих оповещений) ничего не пропускает, а удаление строки не ломает страницу; сдвинутая строка может встретиться повторно. Старый курсор (UUID) принимается как раньше. Любой другой курсор -> `400 VALIDATION` |
 | `GET /alerts/stats` | W | — | `{activeTotal, activeBreaches, offline}` (без battery); `offline` = активные `DEVICE_OFFLINE` |
 | `PATCH /alerts/:id/status` | W | `{status}` | `AlertDto`. Переходы проверяются самим условным `UPDATE` (атомарно, в том числе против автозакрытия): `RESOLVED -> ACKNOWLEDGED` отклоняется `409 CONFLICT` («Оповещение уже закрыто, подтвердить его нельзя. Обновите список»), строка не меняется. Повтор того же статуса идемпотентен и не двигает `resolvedAt`. Повторное открытие в `ACTIVE` работает как раньше (`409`, если уже есть `ACTIVE` того же ключа). Чужое оповещение -> `404` |
 | `POST /alerts/read-all` | W | — | `{updated}` |

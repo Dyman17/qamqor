@@ -3,11 +3,31 @@ import {
   Logger,
   NotFoundException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertType, AlertSeverity, AlertStatus } from '@qamqor/shared';
 import { ALERT_INCLUDE, AlertDto, toAlertDto } from './mappers';
 import { Page, PAGE_DEFAULT_LIMIT } from '../common/pagination';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KEY_CURSOR_RE = /^k1\.([0-9a-z]{1,10})\.([0-9A-Za-z_-]{1,40})$/;
+
+/** Opaque, URL-safe cursor: `k1.<createdAt ms, base36>.<id>` (createdAt is TIMESTAMP(3), so ms is exact). */
+function encodeAlertCursor(row: { createdAt: Date; id: string }): string {
+  return `k1.${row.createdAt.getTime().toString(36)}.${row.id}`;
+}
+
+function parseAlertCursor(raw: string): { kind: 'key'; createdAt: Date; id: string } | { kind: 'id'; id: string } {
+  const m = KEY_CURSOR_RE.exec(raw);
+  if (m) {
+    const createdAt = new Date(parseInt(m[1], 36));
+    if (!Number.isNaN(createdAt.getTime())) return { kind: 'key', createdAt, id: m[2] };
+  } else if (UUID_RE.test(raw)) {
+    return { kind: 'id', id: raw };
+  }
+  throw new BadRequestException('Некорректный курсор страницы');
+}
 
 const OPEN_STATUSES = [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED];
 
@@ -525,16 +545,22 @@ export class AlertsService {
     if (q.animalId) where.animalId = q.animalId;
 
     const limit = q.limit ?? PAGE_DEFAULT_LIMIT;
+    const cur = q.cursor ? parseAlertCursor(q.cursor) : null;
     const rows = await this.prisma.alert.findMany({
-      where,
+      // Keyset: strictly after the last returned row in the order (createdAt desc, id asc). No lookup of the cursor row.
+      where: cur?.kind === 'key'
+        ? { AND: [where, { OR: [{ createdAt: { lt: cur.createdAt } }, { createdAt: cur.createdAt, id: { gt: cur.id } }] }] }
+        : where,
       include: ALERT_INCLUDE,
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       take: limit + 1,
-      ...(q.cursor && { cursor: { id: q.cursor }, skip: 1 }),
+      // Legacy cursor (the bare id of the last row), kept for clients that are mid-paging.
+      ...(cur?.kind === 'id' && { cursor: { id: cur.id }, skip: 1 }),
     });
     const hasMore = rows.length > limit;
-    const items = rows.slice(0, limit).map(toAlertDto);
-    return { items, nextCursor: hasMore && items.length ? items[items.length - 1].id : null };
+    const page = rows.slice(0, limit);
+    const items = page.map(toAlertDto);
+    return { items, nextCursor: hasMore && page.length ? encodeAlertCursor(page[page.length - 1]) : null };
   }
 
   async updateAlertStatus(
