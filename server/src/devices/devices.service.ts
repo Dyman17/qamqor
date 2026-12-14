@@ -119,8 +119,8 @@ export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null): G
   // A cleared config is never "the fence": a new fence over it waits for its own version (the old ack must not count as delivered).
   const state = !hasFence ? 'NO_FENCE' : version === null ? 'NOT_PREPARED' : applied === version && !cleared ? 'SYNCED' : 'PENDING';
   // Without a fence: a config was built (version > 0), so the collar may still hold a polygon until it confirms the clear version.
-  // A Wi-Fi collar never stores a polygon (the server decides for it), so unless it once confirmed a config there is nothing to remove.
-  const nothingStored = version === null || version <= 0 || (d.lastTransport === 'WIFI' && applied === null);
+  // Only a collar behind a base stores a polygon (lastTransport stays null for a Wi-Fi one), so any other that never confirmed a config has nothing to remove.
+  const nothingStored = version === null || version <= 0 || (d.lastTransport !== 'LORA' && applied === null);
   const removal = hasFence || nothingStored ? null : cleared && applied === version ? 'CONFIRMED' : 'PENDING';
   return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection };
 }

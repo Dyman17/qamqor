@@ -4,7 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, commandApi, del, get, listGateways, patch, post, type AnimalDto, type CollarDto, type CommandDto, type GatewayDto } from '../api';
-import { KNOWN_COMMAND_STATES, commandDone, commandRejectReason, commandWord, configRejectReason, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel } from '../hw';
+import { KNOWN_COMMAND_STATES, commandDone, commandRejectReason, commandWord, configRejectReason, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel, type Transport } from '../hw';
 import { ssDel, ssGet, ssSet } from '../../storage';
 import { loadHerd } from '../paging';
 import { absTime, collarBadge, confirmDialog, statusBadge, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
@@ -46,7 +46,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           <p class="caption muted">${t('a.co.offlineRule')}</p></section>
       </div>
       ${hw ? linkBlock(c, link, gateways) : ''}
-      ${hw && c.geofenceSync ? fenceBlock(c) : ''}
+      ${hw && c.geofenceSync ? fenceBlock(c, link.transport) : ''}
       ${hw && ctx.isOwner && lora ? pollBlock() : ''}
       <section class="panel-block" id="test-block"><h2 class="title-2">${t('a.co.testTitle')}</h2>
         ${lora ? loraNoTest() : testButtons()}
@@ -108,9 +108,9 @@ function linkBlock(c: CollarDto, link: ReturnType<typeof linkOf>, gateways: Gate
     ${link.transport === 'LORA' ? html`<p class="caption muted">${t('a.co.loraNotRealtime')}</p>` : ''}</section>`;
 }
 
-function fenceBlock(c: CollarDto): Safe {
+function fenceBlock(c: CollarDto, transport: Transport | null): Safe {
   const s = c.geofenceSync!;
-  const v = syncView(s, c.status === 'ONLINE');
+  const v = syncView(s, c.status === 'ONLINE', Date.now(), transport);
   const word = t(`a.co.sync.${v.key}` as 'a.co.sync.synced');
   const hint = t(`a.co.sync.${v.key}H` as 'a.co.sync.syncedH');
   const kind = v.tone === 'ok' ? 'online' : v.tone === 'warn' ? 'warning' : v.tone === 'off' ? 'offline' : 'none';

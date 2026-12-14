@@ -254,6 +254,7 @@ describe('collar config clear: a removed fence is cleared on the collar (branch 
     it('a collar that never had a config has no removal state', () => {
       // a Wi-Fi collar never stored a polygon: nothing to remove; a LoRa one that never acked may hold it
       expect(geofenceSyncOf(base({ cfgAckVersion: null, lastTransport: 'WIFI' }))).toMatchObject({ state: 'NO_FENCE', removal: null });
+      expect(geofenceSyncOf(base({ cfgAckVersion: null, lastTransport: null }))).toMatchObject({ state: 'NO_FENCE', removal: null }); // what a real Wi-Fi collar has
       expect(geofenceSyncOf(base({ cfgAckVersion: null, lastTransport: 'LORA' }))).toMatchObject({ state: 'NO_FENCE', removal: 'PENDING' });
       expect(geofenceSyncOf({ cfgVersion: null, cfgBlobHash: null, animal: { id: 'a', activeGeofenceId: null } })).toMatchObject({ state: 'NO_FENCE', removal: null });
     });

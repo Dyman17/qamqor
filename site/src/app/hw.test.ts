@@ -65,3 +65,11 @@ test('commands: REJECTED is a terminal state with its own word, never "executed"
   assert.equal(configRejectReason('CRC'), 'a.co.rej.CRC');
   assert.equal(configRejectReason('FUTURE'), '');
 });
+
+test('syncView: a removed fence on a collar that is not LoRa and never confirmed a config is "no fence", not "removal pending"', () => {
+  const s = { state: 'NO_FENCE', appliedAt: null, appliedVersion: null, removal: 'PENDING' as const };
+  assert.deepEqual(syncView(s, true, NOW, null), { tone: 'none', key: 'noFence' });
+  assert.deepEqual(syncView(s, true, NOW, 'WIFI'), { tone: 'none', key: 'noFence' });
+  assert.deepEqual(syncView(s, true, NOW, 'LORA'), { tone: 'warn', key: 'removalPending' });
+  assert.deepEqual(syncView({ ...s, appliedVersion: 2 }, true, NOW, 'WIFI'), { tone: 'warn', key: 'removalPending' });
+});

@@ -53,11 +53,13 @@ export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.$
 export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected'; reason?: CfgRejectionDto['reason'] };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }, collarOnline: boolean, now = Date.now()): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
   // The collar REFUSED the current version: a fact, shown whether or not it is online. For a removal it says the old boundary may stay.
   if (s.rejection) return { tone: 'warn', key: s.state === 'NO_FENCE' ? 'removalRejected' : 'rejected', reason: s.rejection.reason };
   // The fence was removed after the collar had one: "not confirmed yet" and "confirmed" are different facts (an older server sends no `removal`).
+  // Pass `transport` (null = never heard through a base): a collar that is not a LoRa one and never confirmed a config stores no polygon, so there is nothing to remove (a Wi-Fi collar's reads send no transport at all).
+  if (s.state === 'NO_FENCE' && s.removal === 'PENDING' && s.appliedVersion === null && transport !== undefined && transport !== 'LORA') return { tone: 'none', key: 'noFence' };
   if (s.state === 'NO_FENCE' && s.removal === 'PENDING') return { tone: 'warn', key: 'removalPending' };
   if (s.state === 'NO_FENCE' && s.removal === 'CONFIRMED') return { tone: 'ok', key: 'removalDone' };
   if (s.state === 'NO_FENCE') return { tone: 'none', key: 'noFence' };
