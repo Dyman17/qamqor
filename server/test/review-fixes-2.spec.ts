@@ -253,6 +253,7 @@ describe('LoRa packets need (bootId, seq); command allocation and expiry', () =>
     expect(dev.pollSecOverride).toBe(600);
     // a LATER executed command wins: re-acking the old one does not bring its value back
     const later: any = await commands.createLora({ ...device }, 'SET_POLL_SECONDS', 120, 300, 'u');
+    await commands.markSent(later, new Date()); // handed to the base: only a command that was handed out can be acked
     await commands.applyAck(dev, Number(later.seq), new Date());
     expect(dev.pollSecOverride).toBe(120);
     await commands.applyAck(dev, 1, new Date());

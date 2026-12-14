@@ -15,6 +15,7 @@ import { getSim, onSim } from '../demo';
 import { mountDemoPanel } from './demo-panel';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
+import { acceptLiveEvent, laterLastSeenAt } from '../live-order';
 import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
 
 const CLUSTER_MIN = 30;
@@ -791,7 +792,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         const msg = JSON.parse(evt.data);
         if (msg.type === 'telemetry' && (msg.animalId || msg.deviceId)) {
           const target = animals.find((x) => (msg.animalId && x.id === msg.animalId) || (msg.deviceId && x.collarId === msg.deviceId));
-          if (target) {
+          // An old queued / replayed sample must not move the live marker backwards (operator GPS_MANUAL moves are exempt).
+          if (target && acceptLiveEvent(target.lastSeenAt, msg)) {
             if (msg.latitude != null && msg.longitude != null && !pendingDrag.has(target.id) && !(dragging && selected === target.id)) {
               target.lat = msg.latitude;
               target.lng = msg.longitude;
@@ -799,7 +801,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
             if (msg.accuracyM != null) target.accuracyM = msg.accuracyM;
             if (msg.heartRate != null) target.lastHeartRate = msg.heartRate;
             if (msg.pulseThreat) target.pulseThreat = msg.pulseThreat;
-            if (msg.lastSeenAt) target.lastSeenAt = msg.lastSeenAt;
+            if (msg.lastSeenAt) target.lastSeenAt = laterLastSeenAt(target.lastSeenAt, msg.lastSeenAt);
             if (msg.controlMode) target.controlMode = msg.controlMode;
             if (msg.positionSource) target.positionSource = msg.positionSource;
 

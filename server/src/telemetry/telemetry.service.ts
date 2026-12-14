@@ -446,6 +446,8 @@ export class TelemetryService {
     // A queued (backfill) sample is history: no signals, no device status, alerts carry the event time.
     const historical = backfill;
     let seqDuplicate = false;
+    // This sample became the animal's newest position (the forward-only update took it).
+    let positionMoved = false;
 
     let prevOutside: boolean = device.animal?.isOutsideGeofence ?? false;
     let isOutside: boolean = prevOutside;
@@ -577,7 +579,6 @@ export class TelemetryService {
       // The animal row moves FORWARD only, decided by ONE conditional statement (lastSeenAt older than this sample), not by the
       // read at the start of the request: a live packet and a queued one racing each other cannot take lastSeenAt, the position
       // or the outside flag backwards. Whatever lost (or was already behind) is "stale": no signals, no alert changes.
-      let positionMoved = false;
       if (!manualGps && !stale && !lowAccuracy) {
         positionMoved = await this.advanceAnimal(animal.id, pingTime, rerun, {
           lastLatitude: lat,
@@ -617,9 +618,11 @@ export class TelemetryService {
         // GREEN: none; YELLOW: sound; ORANGE/RED: sound+vibration; ESCAPE: none (anti-panic).
         sound = zone === 'YELLOW' || zone === 'ORANGE' || zone === 'RED';
         vibrate = zone === 'ORANGE' || zone === 'RED';
-        if (controlMode === 'MANUAL' || stale || duplicate || historical) {
+        if (controlMode === 'MANUAL' || stale || duplicate || historical || transport === 'LORA') {
           // MANUAL: no automatic zone signals, only the operator's commands. A stale or retried ping never
-          // delivers (or records) a signal either.
+          // delivers (or records) a signal either. LORA: the collar itself decides (zoneAuthority COLLAR, or shadow mode
+          // with no signals) and reports what it delivered as `events` (recorded above, once). The server's prediction is
+          // not an instruction to actuate and is neither recorded nor counted against the daily limit.
           sound = false;
           vibrate = false;
           toneFrequencyHz = 0;
@@ -778,7 +781,7 @@ export class TelemetryService {
 
     // Record a Telemetry point only when it adds information: the zone changed, a breach / return /
     // GPS_LOST transition happened, a pulse appeared, or TELEMETRY_STORE_MIN_SEC passed since the last row.
-    // (The live stream below is broadcast on every ping regardless.)
+    // (The live stream below carries every FRESH ping; stale, retried and queued ones are not broadcast.)
     const fresh = evalFix && !stale;
     const changed =
       fresh &&
@@ -847,7 +850,14 @@ export class TelemetryService {
     }
 
     let warningMessage: string;
-    switch (zone) {
+    switch (transport === 'LORA' && zone !== 'UNKNOWN' ? 'COLLAR_DECIDES' : zone) {
+      case 'COLLAR_DECIDES':
+        warningMessage =
+          zone === 'GREEN' ? 'Zone GREEN: safe grazing.'
+          : zone === 'ESCAPE' ? `Zone ESCAPE (${distanceToBorderMeters} m outside).`
+          : `Zone ${zone}: ${distanceToBorderMeters} m ${zone === 'RED' ? 'outside the border' : 'to the border'}.`;
+        warningMessage += ' LoRa collar: signals are decided and reported by the collar itself.';
+        break;
       case 'GREEN':
         warningMessage = 'Zone GREEN: safe grazing. No signals.';
         break;
@@ -923,7 +933,12 @@ export class TelemetryService {
     // oldest outstanding one is handed to the base (SENT). It becomes EXECUTED only through a later ackCmd.
     if (transport === 'LORA') command = await this.loraCommandStep(device, dto, { seqDuplicate, historical, now });
 
-    try {
+    // The live stream is the CURRENT state: clients apply an event as it is (position, lastSeenAt), so an old sample must never
+    // be broadcast. Not broadcast: a retried packet, a stale one (not newer than the animal's lastSeenAt, or one that lost the
+    // forward-only update), and a queued (historical) one that did not become the animal's newest position. Everything else
+    // stays: a fresh live packet (also with a low accuracy or an UNKNOWN zone), a pulse-only ping, a GPS_MANUAL packet.
+    const broadcastable = !duplicate && !stale && !(historical && !positionMoved);
+    if (broadcastable) try {
       // The pulse of this ping, or the stored one while it is still fresh (<= 120 s); never an old value.
       let streamHr: number | null = hr;
       let streamHrAt: string | null = hr != null ? pingTime.toISOString() : null;
@@ -1028,7 +1043,8 @@ export class TelemetryService {
     if (historical || seqDuplicate) return undefined; // a queued packet's answer never reaches a collar
     const next = (await this.commands.nextForDevices([device.deviceId], now)).get(device.deviceId);
     if (!next) return undefined;
-    await this.commands.markSent(next, now);
+    // SENT is persisted before the answer leaves; a command that was cancelled meanwhile is not handed out.
+    if (!(await this.commands.markSent(next, now))) return undefined;
     return DeviceCommandsService.wire(next) as any;
   }
 

@@ -47,17 +47,18 @@ describePg('telemetry claims and ordering on PostgreSQL', () => {
       expect(breach).toHaveLength(1);
       expect(breach[0]).toMatchObject({ status: 'ACTIVE', severity: 'CRITICAL' });
       expect((await rows())[0].processedAt).not.toBeNull();
-      // side effects ran once: the collar's own SOUND event (1) + the server's zone signals for RED, not doubled by the re-run
+      // side effects ran once: only the collar's own SOUND event (the server's zone prediction for a LoRa collar is neither recorded
+      // nor counted any more), and the re-run of the packet did not record it a second time
       const sounds = await prisma.signalEvent.count({ where: { level: 'SOUND' } });
       const vib = await prisma.signalEvent.count({ where: { level: 'VIBRATION' } });
-      expect(vib).toBe(1);
-      expect(sounds).toBe(2); // 1 delivered by the collar at its time + 1 zone signal
+      expect(vib).toBe(0);
+      expect(sounds).toBe(1); // 1 delivered by the collar at its time
       // and from now on it is a plain duplicate
       const again = await statusOf(w.send(pkt));
       expect(again.status).toBe(200);
       expect(again.body).toMatchObject({ sound: false, vibrate: false });
       expect(await rows()).toHaveLength(1);
-      expect(await prisma.signalEvent.count()).toBe(3);
+      expect(await prisma.signalEvent.count()).toBe(1);
     });
 
     it('a claim left by a dead process: younger than the TTL = 503 + Retry-After, older = taken over and processed', async () => {
@@ -87,19 +88,19 @@ describePg('telemetry claims and ordering on PostgreSQL', () => {
     });
 
     it('12 simultaneous copies of one packet: one row, side effects once, every answer is 200 (duplicate) or 503 (retry)', async () => {
-      const pkt = { seq: 3, bootId: boot, timestamp: iso(-5_000), ...OUTSIDE };
+      const pkt = { seq: 3, bootId: boot, timestamp: iso(-5_000), ...OUTSIDE, events: [{ type: 'SIGNAL', level: 'SOUND', ageSec: 20 }] };
       const res = await Promise.all(Array.from({ length: 12 }, () => statusOf(w.send(pkt))));
       expect(res.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
       expect(res.every((r) => r.status === 200 || r.status === 503)).toBe(true);
-      // the ones that got 200 and carry a signal: only the winner
-      expect(res.filter((r) => r.status === 200 && (r.body.sound || r.body.vibrate))).toHaveLength(1);
+      // nobody is told to sound (a LoRa collar decides itself)
+      expect(res.filter((r) => r.status === 200 && (r.body.sound || r.body.vibrate))).toHaveLength(0);
       expect(await rows()).toHaveLength(1);
       expect(await alertsOf('GEOFENCE_BREACH')).toHaveLength(1);
-      expect(await prisma.signalEvent.count()).toBe(2); // SOUND + VIBRATION of RED, once
+      expect(await prisma.signalEvent.count()).toBe(1); // the collar's reported SOUND, once
     });
 
     it('8 simultaneous takeovers of one abandoned claim: the compare-and-set lets exactly one of them process it', async () => {
-      const pkt = { seq: 9, bootId: boot, timestamp: iso(-5_000), ...OUTSIDE };
+      const pkt = { seq: 9, bootId: boot, timestamp: iso(-5_000), ...OUTSIDE, events: [{ type: 'SIGNAL', level: 'SOUND', ageSec: 20 }] };
       const device = await w.loadDevice();
       const old = new Date(Date.now() - 120_000);
       await prisma.telemetry.create({
@@ -107,9 +108,9 @@ describePg('telemetry claims and ordering on PostgreSQL', () => {
       });
       const res = await Promise.all(Array.from({ length: 8 }, () => statusOf(w.send(pkt))));
       expect(res.every((r) => r.status === 200 || r.status === 503)).toBe(true);
-      expect(res.filter((r) => r.status === 200 && (r.body.sound || r.body.vibrate))).toHaveLength(1);
+      expect(res.filter((r) => r.status === 200 && (r.body.sound || r.body.vibrate))).toHaveLength(0);
       expect(await alertsOf('GEOFENCE_BREACH')).toHaveLength(1);
-      expect(await prisma.signalEvent.count()).toBe(2);
+      expect(await prisma.signalEvent.count()).toBe(1);
       expect((await rows())[0].processedAt).not.toBeNull();
     });
 

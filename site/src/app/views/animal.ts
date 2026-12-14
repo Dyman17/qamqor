@@ -9,6 +9,7 @@ import { alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
+import { acceptLiveEvent, laterLastSeenAt } from '../live-order';
 
 /** Create or edit an animal in a modal form (POST /animals, PATCH /animals/:id). */
 export async function openAnimalForm(ctx: AppCtx, animal: AnimalDto | undefined, onSaved: () => void): Promise<void> {
@@ -428,7 +429,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
       eventSource = openStream({ animalId: id }, (evt) => {
         try {
           const msg = JSON.parse(evt.data);
-          if (msg.type === 'telemetry') {
+          // An old queued / replayed sample must not move the animal backwards (operator GPS_MANUAL moves are exempt).
+          if (msg.type === 'telemetry' && acceptLiveEvent(a.lastSeenAt, msg)) {
             if (msg.heartRate != null) {
               a.lastHeartRate = msg.heartRate;
               a.lastHeartRateAt = msg.lastHeartRateAt || msg.serverTime;
@@ -447,7 +449,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
             if (msg.latitude != null) a.lat = msg.latitude;
             if (msg.longitude != null) a.lng = msg.longitude;
             if (msg.accuracyM != null) a.accuracyM = msg.accuracyM;
-            if (msg.lastSeenAt) a.lastSeenAt = msg.lastSeenAt;
+            if (msg.lastSeenAt) a.lastSeenAt = laterLastSeenAt(a.lastSeenAt, msg.lastSeenAt);
             if (msg.positionSource) a.positionSource = msg.positionSource;
             if (msg.controlMode) a.controlMode = msg.controlMode;
             if (msg.controlModeSince !== undefined) a.controlModeSince = msg.controlModeSince;

@@ -168,23 +168,30 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
       expect((await lora(CODE_A, { rssi: 1 })).status).toBe(400);
     });
 
-    it('same (bootId, seq) again: 200, no second row, no signal, no limits, no alert', async () => {
+    it('same (bootId, seq) again: 200, no second row, the collar-reported signal is not counted twice, no alert', async () => {
+      // A LoRa collar decides about its signals itself: the server neither predicts nor counts them, it only records what the collar reports (events).
       const spyLimits = jest.spyOn(signals, 'applyLimits');
+      const spyRecord = jest.spyOn(signals, 'recordDelivered');
       const spyAlert = jest.spyOn(alerts, 'triggerGeofenceBreach');
-      const p = { ...OUTSIDE, seq: 7, bootId: 3, timestamp: iso() };
+      const p = { ...OUTSIDE, seq: 7, bootId: 3, timestamp: iso(), events: [{ type: 'SIGNAL', level: 'SOUND', ageSec: 5 }] };
       const first = await lora(CODE_A, p);
       expect(first.status).toBe(200);
-      expect(first.json.sound).toBe(true);
-      expect(spyLimits).toHaveBeenCalledTimes(1);
+      expect(first.json.sound).toBe(false); // was true: the server's prediction was sent as an instruction
+      expect(first.json.vibrate).toBe(false);
+      expect(spyLimits).not.toHaveBeenCalled();
+      expect(spyRecord).toHaveBeenCalledTimes(1);
+      expect(prisma.tables.signalEvent).toHaveLength(1);
       expect(spyAlert).toHaveBeenCalledTimes(1);
       const again = await lora(CODE_A, { ...p, timestamp: iso(1500) }); // the base retransmits with a new time
       expect(again.status).toBe(200);
       expect(again.json.sound).toBe(false);
       expect(again.json.vibrate).toBe(false);
       expect(rows()).toHaveLength(1);
-      expect(spyLimits).toHaveBeenCalledTimes(1);
+      expect(spyRecord).toHaveBeenCalledTimes(1);
+      expect(prisma.tables.signalEvent).toHaveLength(1);
       expect(spyAlert).toHaveBeenCalledTimes(1);
       spyLimits.mockRestore();
+      spyRecord.mockRestore();
       spyAlert.mockRestore();
     });
 
@@ -284,14 +291,18 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
 
   // ------------------------------------------------------------------ replay / dedupe state
   describe('dedupe and replay state', () => {
-    it('20 concurrent copies of one packet: exactly one row, one signal decision, all answered 200', async () => {
+    it('20 concurrent copies of one packet: exactly one row, the reported signal counted once, all answered 200', async () => {
       const spyLimits = jest.spyOn(signals, 'applyLimits');
-      const p = { ...OUTSIDE, seq: 500, bootId: 77 };
+      const spyRecord = jest.spyOn(signals, 'recordDelivered');
+      const p = { ...OUTSIDE, seq: 500, bootId: 77, events: [{ type: 'SIGNAL', level: 'SOUND', ageSec: 5 }] };
       const all = await Promise.all(Array.from({ length: 20 }, () => lora(CODE_A, p)));
       expect(all.every((r) => r.status === 200)).toBe(true);
       expect(rows().filter((t) => t.seq === 500 && t.bootId === 77n)).toHaveLength(1);
-      expect(spyLimits).toHaveBeenCalledTimes(1);
-      expect(all.filter((r) => r.json.sound === true)).toHaveLength(1);
+      expect(spyRecord).toHaveBeenCalledTimes(1); // one decision about the packet's signals (was: one applyLimits call)
+      expect(prisma.tables.signalEvent).toHaveLength(1);
+      expect(spyLimits).not.toHaveBeenCalled(); // the server makes no signal decision of its own for a LoRa collar
+      expect(all.filter((r) => r.json.sound === true)).toHaveLength(0); // and instructs nobody to sound
+      spyRecord.mockRestore();
       spyLimits.mockRestore();
     });
 

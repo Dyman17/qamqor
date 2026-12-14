@@ -114,7 +114,7 @@ export class GatewayLinkService {
     for (const code of codes) {
       const cmd = next.get(own.get(code).deviceId);
       if (!cmd) continue;
-      await this.commands.markSent(cmd, now);
+      if (!(await this.commands.markSent(cmd, now))) continue; // SENT is persisted before the answer leaves
       const w = DeviceCommandsService.wire(cmd);
       pending.push({ code, cmdSeq: w.seq, commandId: w.id, type: w.type, ...(w.argument !== undefined && { argument: w.argument }), expiresAt: w.expiresAt });
     }

@@ -132,12 +132,22 @@ export class SignalsService {
     events: Array<{ level: 'SOUND' | 'VIBRATION'; at: Date }>;
   }): Promise<number> {
     if (!args.events.length) return 0;
+    // Idempotent: a packet processed again (a taken-over claim re-runs it with the same event instants) must not count its signals
+    // twice. An event already stored for this animal, level and instant is skipped. (A retransmission never gets here at all.)
+    const times = args.events.map((e) => e.at.getTime());
+    const stored: Array<{ level: string; at: Date }> = await this.prisma.signalEvent.findMany({
+      where: { animalId: args.animal.id, at: { gte: new Date(Math.min(...times)), lte: new Date(Math.max(...times)) } },
+      select: { level: true, at: true },
+    });
+    const have = new Set(stored.map((r) => `${r.level}:${new Date(r.at).getTime()}`));
+    const fresh = args.events.filter((e) => !have.has(`${e.level}:${e.at.getTime()}`));
+    if (!fresh.length) return 0;
     await this.prisma.signalEvent.createMany({
-      data: args.events.map((e) => ({ farmId: args.farmId, animalId: args.animal.id, deviceId: args.deviceId, level: e.level, at: e.at })),
+      data: fresh.map((e) => ({ farmId: args.farmId, animalId: args.animal.id, deviceId: args.deviceId, level: e.level, at: e.at })),
     });
     const rows = await this.prisma.signalLimit.findMany({ where: { farmId: args.farmId } });
     for (const level of ['SOUND', 'VIBRATION'] as const) {
-      const mine = args.events.filter((e) => e.level === level);
+      const mine = fresh.filter((e) => e.level === level);
       if (!mine.length) continue;
       const limit = effectiveLimit(rows.find((r) => r.level === level));
       if (limit === null) continue;
@@ -153,7 +163,7 @@ export class SignalsService {
         }
       }
     }
-    return args.events.length;
+    return fresh.length;
   }
 
   private async inCooldown(

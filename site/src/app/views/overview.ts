@@ -8,6 +8,7 @@ import { computeHeadline } from '../headline';
 import { alertEvent, headlineText, alertVisual, isGatewayAlert } from '../hw';
 import { STATUS_ICON, errText, offlineGuard, speciesName, statusPill, statusWord } from '../common';
 import { openStream, type StreamHandle } from '../stream';
+import { isOperatorPosition, laterLastSeenAt } from '../live-order';
 import { createMiniMap, type MiniMap } from '../overview-map';
 import { demoTag } from '../demo';
 import { openAnimalForm } from './animal';
@@ -31,6 +32,8 @@ interface Telemetry {
   longitude: number | null;
   inFence: boolean | null;
   lastSeenAt: string;
+  positionSource?: string | null;
+  controlMode?: string | null;
 }
 type Mode = 'loading' | 'error' | 'empty' | 'dash';
 
@@ -168,9 +171,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function applyTelemetry(msg: Telemetry): boolean {
     const a = animals.find((x) => x.collarId === msg.deviceId && (!msg.animalId || x.id === msg.animalId));
-    if (!a || (a.lastSeenAt && Date.parse(msg.lastSeenAt) <= Date.parse(a.lastSeenAt))) return false;
+    if (!a || (a.lastSeenAt && Date.parse(msg.lastSeenAt) <= Date.parse(a.lastSeenAt) && !isOperatorPosition(msg))) return false;
     if (msg.latitude != null && msg.longitude != null) { a.lat = msg.latitude; a.lng = msg.longitude; }
-    a.lastSeenAt = msg.lastSeenAt;
+    a.lastSeenAt = laterLastSeenAt(a.lastSeenAt, msg.lastSeenAt) ?? msg.lastSeenAt;
     // The stream carries fence state and a heartbeat, but not active warnings (GPS lost, signal limit).
     // So it may only make a status worse; any improvement waits for the next snapshot (at most REFRESH_MS),
     // otherwise an animal with an active warning would briefly show as "ok".

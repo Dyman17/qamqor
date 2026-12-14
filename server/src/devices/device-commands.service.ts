@@ -125,17 +125,26 @@ export class DeviceCommandsService {
     return out;
   }
 
-  /** Handing a command to the base: QUEUED -> SENT (idempotent; a SENT command stays SENT and keeps its first sentAt). */
-  async markSent(row: any, now: Date): Promise<void> {
-    if (row.status !== 'PENDING') return;
+  /**
+   * Handing a command to the base: QUEUED -> SENT (idempotent; a SENT command stays SENT and keeps its first sentAt).
+   * Returns true only when the command may be handed out: SENT is persisted at this point. A command that was cancelled or expired
+   * after it had been read is NOT handed out (false): the ack of a collar that ran it could not be matched any more.
+   * Callers must await this BEFORE the response that carries the command leaves the server.
+   */
+  async markSent(row: any, now: Date): Promise<boolean> {
+    if (row.status !== 'PENDING') return row.status === 'SENT';
     const r = await this.prisma.deviceCommand.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'SENT', sentAt: now } });
-    if (r.count === 1) { row.status = 'SENT'; row.sentAt = now; }
+    if (r.count === 1) { row.status = 'SENT'; row.sentAt = now; return true; }
+    // Lost the race: a parallel request has handed it out already (SENT), or it was cancelled / expired meanwhile.
+    const cur: any = await this.prisma.deviceCommand.findUnique({ where: { id: row.id }, select: { status: true, sentAt: true } });
+    if (cur?.status === 'SENT') { row.status = 'SENT'; row.sentAt = cur.sentAt; return true; }
+    return false;
   }
 
   /**
    * ackCmd of a gateway-authenticated packet of this device. Idempotent: an already EXECUTED command is untouched.
    * A command that expired after it was handed out is still taken (the collar demonstrably ran it); one that was never
-   * handed out and expired is not. SET_POLL_SECONDS applies its argument to the collar's cadence when it executes.
+   * handed out (QUEUED, or EXPIRED / CANCELLED without sentAt) is not: the collar cannot have received it from this server. SET_POLL_SECONDS applies its argument to the collar's cadence when it executes.
    */
   async applyAck(device: any, ackCmd: number, now: Date): Promise<{ changed: boolean; row: any | null }> {
     const row: any = await this.prisma.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
@@ -147,7 +156,7 @@ export class DeviceCommandsService {
       return { changed: false, row };
     }
     if (row.status === 'CANCELLED') return { changed: false, row };
-    if (row.status === 'EXPIRED' && !row.sentAt) return { changed: false, row };
+    if (row.status === 'PENDING' || (row.status === 'EXPIRED' && !row.sentAt)) return { changed: false, row };
     const r = await this.prisma.deviceCommand.updateMany({
       where: { id: row.id, status: row.status },
       data: { status: 'EXECUTED', ackedAt: now, executedAt: now },
