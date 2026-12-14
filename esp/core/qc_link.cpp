@@ -44,7 +44,7 @@ bool CollarLink::provision(Store* store, bool newKeyInstalled) {
 
 bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t) {
   store_ = store; collarId_ = collarId; baseId_ = baseId; off_ = RadioOff::NONE;
-  boot_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); xfer_ = Xfer::IDLE; mask_ = 0;
+  boot_ = 0; txBoot_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); xfer_ = Xfer::IDLE; mask_ = 0;
   haveCmd_ = false; lastCmdSeq_ = 0; poll_ = kDefaultPollSeconds; pendCfgAck_ = false; pendCmdAck_ = false;
   if (!store) { off_ = RadioOff::STORE; return false; }
   uint8_t b[64]; size_t n = 0;
@@ -58,7 +58,10 @@ bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t
   uint8_t w[8]; putU32(w, prev + 1);
   uint8_t rec[8]; sealRecord(w, 4, rec);
   if (!store->write(StoreRecord::BOOT_COUNTER, rec, 8)) { off_ = RadioOff::COUNTER; return false; }
-  boot_ = prev + 1;
+  // read back: a write that reported success but did not persist must not start a nonce space
+  r = store->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
+  if (r != StoreRead::OK || !openRecord(b, n, 4) || getU32(b) != prev + 1) { off_ = RadioOff::COUNTER; return false; }
+  boot_ = prev + 1; txBoot_ = boot_;
   // 2. replay state
   r = store->read(StoreRecord::REPLAY_BASE, b, sizeof b, &n);
   if (r == StoreRead::OK) {
@@ -226,15 +229,34 @@ RxResult CollarLink::onCommand(const Command& c, bool timeValid, uint32_t utc) {
   return RxResult::APPLIED;
 }
 
+// Nonce = senderId || txBoot || txSeq || direction. Uniqueness argument (no per-frame flash write):
+//  * init() persists boot counter+1 and reads it back BEFORE the first transmission, so a nonce space (txBoot)
+//    is never used by two runs: every run starts at a counter value no earlier run ever used, even when a run
+//    is cut by a power loss at any frame (txSeq is RAM only and simply restarts at 0 under the NEW counter);
+//  * within a run txSeq is handed out once, strictly increasing, and never wraps (0..65535);
+//  * when it is exhausted, reserveBootForTx() takes the next counter value the same way (persist + read back)
+//    before any further transmission.
+// TX_STATE is no longer written or read. Not covered: restoring an old flash snapshot (counter goes back).
+bool CollarLink::reserveBootForTx() {
+  uint8_t b[64]; size_t n = 0;
+  StoreRead r = store_->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
+  if (r != StoreRead::OK || !openRecord(b, n, 4)) { fail(RadioOff::COUNTER); return false; }
+  const uint32_t prev = getU32(b);
+  if (prev != txBoot_) { fail(RadioOff::COUNTER); return false; }       // counter changed under us: cannot prove uniqueness
+  if (prev == 0xFFFFFFFFu) { fail(RadioOff::SEQ_EXHAUSTED); return false; }   // counter space exhausted
+  uint8_t w[4], rec[8]; putU32(w, prev + 1); sealRecord(w, 4, rec);
+  if (!store_->write(StoreRecord::BOOT_COUNTER, rec, 8)) { fail(RadioOff::COUNTER); return false; }
+  r = store_->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
+  if (r != StoreRead::OK || !openRecord(b, n, 4) || getU32(b) != prev + 1) { fail(RadioOff::COUNTER); return false; }
+  txBoot_ = prev + 1; seqNext_ = 0;       // boot_ (session id: sample identity, governor) deliberately unchanged
+  return true;
+}
+
 bool CollarLink::nextTx(Header* h) {
   if (off_ != RadioOff::NONE) return false;
-  if (seqNext_ > 0xFFFFu) { fail(RadioOff::SEQ_EXHAUSTED); return false; }   // txSeq never wraps
-  uint8_t t[6], s[10];
-  putU32(t, boot_); putU16(t + 4, (uint16_t)seqNext_);
-  sealRecord(t, 6, s);
-  if (!store_->write(StoreRecord::TX_STATE, s, 10)) { fail(RadioOff::COUNTER); return false; }   // persist BEFORE TX
-  h->version = kProtoVersion; h->senderId = collarId_; h->bootId = boot_; h->txSeq = (uint16_t)seqNext_;
-  seqNext_++;
+  if (seqNext_ > 0xFFFFu && !reserveBootForTx()) return false;   // txSeq never wraps: new counter value instead
+  h->version = kProtoVersion; h->senderId = collarId_; h->bootId = txBoot_; h->txSeq = (uint16_t)seqNext_;
+  seqNext_++;   // consumed before encryption: a failed seal or budget refusal after this point also burns it
   return true;
 }
 

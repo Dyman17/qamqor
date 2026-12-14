@@ -10,7 +10,7 @@ Zone zoneOf(uint8_t r) { return (Zone)r; }
 
 void ZoneFilter::reset() {
   haveLast_ = false; haveQuar_ = false; confirmedRank_ = 0; haveConfirmed_ = false;
-  worseCount_ = 0; worseMin_ = 0; betterCount_ = 0; betterMax_ = 0; streak_ = 0;
+  worseCount_ = 0; worseMin_ = 0; betterCount_ = 0; betterMax_ = 0; streak_ = 0; nonEscapeRun_ = 0;
 }
 
 
@@ -72,9 +72,18 @@ void ZoneFilter::accept(const Fix& f, uint32_t, const Geofence& fence, ZoneDecis
     if (r >= confirmedRank_) { if (streak_ < 255) streak_++; }
     else streak_ = 0;  // raw better but not enough hysteresis: not consistent with confirmed
   }
+  // ANIMAL SAFETY: an escaping (panicking) animal never gets a signal. confirmedRank_ is the MINIMUM of the
+  // consecutive worse fixes, so Y,O,E confirms YELLOW while the latest fix is ESCAPE, and a confirmed
+  // YELLOW/ORANGE/RED keeps its streak through later ESCAPE fixes. Therefore: a raw-ESCAPE fix is never
+  // eligible (immediately, no confirmation wait), and it restarts the run: after it, confirmWorse
+  // consecutive NON-ESCAPE accepted fixes are needed again (nonEscapeRun_) before any signal.
+  // A rejected fix also restarts the run (see update()).
+  if (r == 4) { nonEscapeRun_ = 0; streak_ = 0; }
+  else if (nonEscapeRun_ < 255) nonEscapeRun_++;
   out->confirmed = zoneOf(confirmedRank_);
   out->confirmations = streak_;
-  out->signalEligible = (confirmedRank_ >= 1 && confirmedRank_ <= 3) && streak_ >= cfg_.confirmWorse;
+  out->signalEligible = r != 4 && nonEscapeRun_ >= cfg_.confirmWorse &&
+                        (confirmedRank_ >= 1 && confirmedRank_ <= 3) && streak_ >= cfg_.confirmWorse;
   if ((confirmedRank_ == 1 || confirmedRank_ == 2) && !(f.accuracyM <= cfg_.maxAccuracyYellowOrangeM)) out->signalEligible = false;
 }
 
@@ -84,7 +93,7 @@ ZoneDecision ZoneFilter::update(const Fix& f, uint32_t nowMs, const Geofence& fe
   out.confirmations = streak_;
   auto reject = [&](FixVerdict v) {
     out.verdict = v; out.signalEligible = false;
-    worseCount_ = 0; betterCount_ = 0; streak_ = 0;   // "N consecutive": a rejected fix breaks every run
+    worseCount_ = 0; betterCount_ = 0; streak_ = 0; nonEscapeRun_ = 0;   // "N consecutive": a rejected fix breaks every run
     return out;
   };
   if (!fence.valid()) return reject(FixVerdict::NO_FENCE);

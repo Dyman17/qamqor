@@ -54,6 +54,8 @@ struct GovInputs {
   bool radioTx = true;
   bool safeFlag = true;
   Zone zone = Zone::UNKNOWN;     // confirmed zone
+  Zone rawZone = Zone::UNKNOWN;  // zone of THIS fix (ZoneDecision::rawZone). ESCAPE => no signal, whatever `zone` says (defence in depth).
+                                 // UNKNOWN (default, e.g. a caller that does not set it) does not deny by itself.
   uint8_t confirmations = 0;
   float distM = 0, hdop = 0;
   uint8_t sats = 0;

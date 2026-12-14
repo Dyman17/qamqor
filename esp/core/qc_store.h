@@ -4,6 +4,8 @@
 #include "qc_common.h"
 namespace qc {
 
+// TX_STATE (2) is no longer written or read by the core (txSeq lives in RAM; the boot counter guarantees nonce
+// uniqueness). The id stays reserved so that it is never reused for something else.
 enum class StoreRecord : uint8_t {
   BOOT_COUNTER = 1, TX_STATE = 2, REPLAY_BASE = 3, CMD_STATE = 4, CONFIG_ACTIVE = 5, GOVERNOR = 6
 };

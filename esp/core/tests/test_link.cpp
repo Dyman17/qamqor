@@ -88,34 +88,7 @@ TEST(link_boot_counter_persisted_before_first_tx) {
   { PStore g; g.failReadOf = (int)StoreRecord::CMD_STATE; CollarLink x; CHECK(!x.init(&g, kCollar, kBase, 0)); CHECK(!x.radioOk()); }
 }
 
-TEST(link_txseq_persisted_before_every_frame_never_wraps_nonces_unique) {
-  PStore s; InsecureTestAead A; CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0));
-  Telemetry t = sampleT(); std::set<uint64_t> seen; int frames = 0; uint8_t f[kMaxFrame]; Uplink k;
-  for (;;) {
-    const int before = s.writes;
-    size_t n = c.buildUplink(A, &t, false, 1000, nullptr, f, sizeof f, &k);
-    if (!n) break;
-    CHECK_EQ(s.writes, before + 1);
-    Header h; decodeHeader(f, n, &h);
-    CHECK(seen.insert(((uint64_t)h.bootId << 16) | h.txSeq).second); CHECK_EQ(h.txSeq, frames);
-    frames++;
-  }
-  CHECK_EQ(frames, 65536); CHECK(!c.radioOk()); CHECK_EQ((int)c.radioOffReason(), (int)RadioOff::SEQ_EXHAUSTED);
-  CHECK_EQ((int)c.buildUplink(A, &t, false, 1000, nullptr, f, sizeof f, &k), 0);
-  CollarLink d; CHECK(d.init(&s, kCollar, kBase, 0)); CHECK(d.radioOk());
-  size_t n = d.buildUplink(A, &t, false, 1000, nullptr, f, sizeof f, &k); Header h; decodeHeader(f, n, &h); CHECK_EQ(h.bootId, 2u); CHECK_EQ(h.txSeq, 0);
-}
-
-TEST(link_txstate_write_failure_means_no_frame_and_radio_off) {
-  PStore s; InsecureTestAead A; CollarLink c; c.init(&s, kCollar, kBase, 0); Telemetry t = sampleT(); Payload p;
-  CHECK(pull(c, A, 0, &p, nullptr, &t));
-  s.failWriteOf = (int)StoreRecord::TX_STATE;
-  uint8_t f[kMaxFrame]; Uplink k;
-  CHECK_EQ((int)c.buildUplink(A, &t, false, 0, nullptr, f, sizeof f, &k), 0);
-  CHECK(!c.radioOk()); CHECK_EQ((int)c.radioOffReason(), (int)RadioOff::COUNTER);
-  s.failWriteOf = -1; CHECK_EQ((int)c.buildUplink(A, &t, false, 0, nullptr, f, sizeof f, &k), 0);
-  Base b; b.a = &A; CHECK_EQ((int)deliver(c, b, b.commit(Blob(1, 4)), 0), (int)RxResult::RADIO_OFF);
-}
+// txSeq / nonce uniqueness tests (no per-frame flash write, exhaustion, power cuts): see test_link_nonce.cpp
 
 TEST(link_never_transmits_inside_rx_window) {
   PStore s; InsecureTestAead A; CollarLink c; c.init(&s, kCollar, kBase, 0); Telemetry t = sampleT(); Payload p;

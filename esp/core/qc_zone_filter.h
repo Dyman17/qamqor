@@ -40,7 +40,8 @@ struct ZoneDecision {
   uint8_t confirmations = 0;           // consecutive accepted fixes consistent with `confirmed`
   float signedM = 0.0f;
   bool uncertainCapped = false;        // |d| < accuracy kept the zone from becoming RED
-  bool signalEligible = false;         // fix OK, confirmed in {YELLOW,ORANGE,RED}, >= 3 consistent fixes
+  bool signalEligible = false;         // fix OK, confirmed in {YELLOW,ORANGE,RED}, >= 3 consistent fixes, RAW zone of this fix not ESCAPE,
+                                       // and >= confirmWorse consecutive non-ESCAPE fixes since the last ESCAPE/rejected fix
 };
 
 class ZoneFilter {
@@ -60,6 +61,7 @@ class ZoneFilter {
   uint8_t worseCount_, worseMin_;
   uint8_t betterCount_, betterMax_;
   uint8_t streak_;
+  uint8_t nonEscapeRun_;     // consecutive accepted fixes whose RAW zone is not ESCAPE (0 after an ESCAPE or rejected fix)
 };
 
 }  // namespace qc

@@ -168,7 +168,9 @@ GovDecision Governor::decide(const GovInputs& in, const SignalRequest& req) {
   if (!in.tempOk) return denyAll(Deny::TEMP);
   if (in.radioTx) return denyAll(Deny::RADIO_TX);
   if (in.safeFlag) return denyAll(Deny::SAFE);
-  if (in.zone == Zone::ESCAPE) return denyAll(Deny::ZONE_ESCAPE);
+  // ESCAPE of the confirmed zone OR of this very fix: an escaping animal never gets a signal (defence in depth
+  // behind ZoneFilter, which already clears signalEligible for a raw-ESCAPE fix).
+  if (in.zone == Zone::ESCAPE || in.rawZone == Zone::ESCAPE) return denyAll(Deny::ZONE_ESCAPE);
   if (in.zone != Zone::YELLOW && in.zone != Zone::ORANGE && in.zone != Zone::RED) return denyAll(Deny::ZONE_NO_SIGNAL);
   if (in.confirmations < 3) return denyAll(Deny::CONFIRMATIONS);
   if (!quietDone_) return denyAll(Deny::QUIET);

@@ -35,7 +35,12 @@ class CollarLink {
   bool init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t nowMs);
   bool radioOk() const { return off_ == RadioOff::NONE; }
   RadioOff radioOffReason() const { return off_; }
+  // Session id: the boot counter value reserved by init(). Constant for the whole run. Use it for everything that
+  // is keyed on "this boot": sampleBootId of queued telemetry, governor bootId, any log identity.
   uint32_t bootId() const { return boot_; }
+  // Boot id placed in frame headers/nonces. Equals bootId() until the 16-bit txSeq space is exhausted; then a NEW
+  // counter value is reserved (persisted + read back) and this advances while bootId() stays unchanged.
+  uint32_t txBootId() const { return txBoot_; }
 
   void setInRxWindow(bool in) { inRx_ = in; }   // collar never transmits inside its own RX window
   void tick(uint32_t nowMs);                    // 30 min partial-transfer timeout
@@ -43,7 +48,8 @@ class CollarLink {
   // Downlink from base. State changes only for authenticated, replay-fresh, well-formed frames.
   RxResult onFrame(Aead& aead, const uint8_t* frame, size_t len, uint32_t nowMs, bool timeValid, uint32_t utcSec);
 
-  // Builds the next uplink frame (0 = nothing to send / deferred). Consumes and persists a fresh txSeq.
+  // Builds the next uplink frame (0 = nothing to send / deferred). Consumes a fresh txSeq (RAM only, no flash write;
+  // consumed BEFORE encryption, so a failed seal also uses it). Nonce uniqueness rests on the persisted boot counter.
   size_t buildUplink(Aead& aead, const Telemetry* sample, bool wantStatus, uint32_t nowMs,
                      AirtimeBudget* budget, uint8_t* out, size_t cap, Uplink* kind);
 
@@ -67,6 +73,7 @@ class CollarLink {
   bool persistCmd();
   bool persistConfig(const uint8_t* blob, size_t len);
   bool nextTx(Header* h);
+  bool reserveBootForTx();     // txSeq exhausted: persist counter+1, read back, then restart txSeq at 0
   RxResult apply(const Payload& p, uint32_t nowMs, bool timeValid, uint32_t utc);
   RxResult onBegin(const ConfigBegin& b, uint32_t nowMs);
   RxResult onFragment(const ConfigFragment& f, uint32_t nowMs);
@@ -77,8 +84,8 @@ class CollarLink {
 
   Store* store_ = nullptr;
   RadioOff off_ = RadioOff::STORE;
-  uint32_t collarId_ = 0, baseId_ = 0, boot_ = 0;
-  uint32_t seqNext_ = 0;     // 0..65536 (65536 = exhausted)
+  uint32_t collarId_ = 0, baseId_ = 0, boot_ = 0, txBoot_ = 0;
+  uint32_t seqNext_ = 0;     // 0..65536 (65536 = exhausted); RAM only
   bool inRx_ = false;
   ReplayWindow replay_;
   // commands
