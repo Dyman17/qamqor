@@ -7,6 +7,6 @@ import { demoBannerShown, topPadding } from './topPad';
 export function useTopPad(gap?: number): number {
   const insets = useSafeAreaInsets();
   const { spacing } = useTheme();
-  const { ready, dataMode } = useSession();
-  return topPadding(insets.top, demoBannerShown(ready, dataMode), gap ?? spacing.lg);
+  const { ready, banner } = useSession();
+  return topPadding(insets.top, demoBannerShown(ready, banner), gap ?? spacing.lg);
 }

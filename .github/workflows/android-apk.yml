@@ -103,6 +103,9 @@ jobs:
           # 2. ELF LOAD segments of every .so must have p_align >= 0x4000.
           mkdir -p so-check
           unzip -q -o "$APK" 'lib/*.so' -d so-check || { echo "::error::unzip of lib/*.so failed"; exit 1; }
+          # the list goes to a file first: a failing find must stop the step, not vanish inside a process substitution
+          find so-check -name '*.so' > so-list.raw || { echo "::error::listing so-check failed"; exit 1; }
+          sort so-list.raw > so-list.txt || { echo "::error::sorting the list failed"; exit 1; }
           BAD=0; TOTAL=0
           while IFS= read -r so; do
             TOTAL=$((TOTAL+1))
@@ -120,7 +123,7 @@ jobs:
             if [ "$ok" -eq 0 ]; then
               echo "NOT 16 KB aligned: ${so#so-check/}"; BAD=$((BAD+1))
             fi
-          done < <(find so-check -name '*.so' | sort)
+          done < so-list.txt
           echo "ELF check: $TOTAL libraries, $BAD not 16 KB aligned"
           if [ "$TOTAL" -eq 0 ]; then echo "::error::the APK has no .so libraries"; exit 1; fi
           [ "$BAD" -eq 0 ] || FAIL=1

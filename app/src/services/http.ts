@@ -1,0 +1,77 @@
+// The transport of the API client, without any React Native or Expo import so node --test can run the real code.
+// One auth generation: every change of the token (sign-in, sign-out, restore) starts a new one. A request remembers the
+// generation it was sent in; a 401 answering it signs out only when that generation is still the current one.
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
+export class HttpCore {
+  private token: string | null = null;
+  private farmId: string | null = null;
+  private gen = 0;
+  private onUnauthorized: (() => void) | null = null;
+
+  private baseUrl: string;
+  private fetchFn: FetchFn;
+  constructor(baseUrl: string, fetchFn: FetchFn) {
+    this.baseUrl = baseUrl;
+    this.fetchFn = fetchFn;
+  }
+
+  setAuthToken(token: string | null) {
+    this.token = token;
+    this.gen++;
+  }
+  setFarmId(id: string | null) {
+    this.farmId = id;
+  }
+  setUnauthorizedHandler(fn: (() => void) | null) {
+    this.onUnauthorized = fn;
+  }
+  /** changes whenever the signed-in user changes; compare before applying a late auth-dependent answer */
+  authGeneration(): number {
+    return this.gen;
+  }
+
+  async requestFull<T>(path: string, options: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
+    const sentGen = this.gen;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+    if (this.farmId) headers['x-farm-id'] = this.farmId;
+    const sentWithToken = !!this.token;
+
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, { ...options, headers });
+
+    if (!response.ok) {
+      let code = 'HTTP_' + response.status;
+      let message = response.statusText || 'Server error';
+      try {
+        const body = await response.json();
+        if (body?.code) code = String(body.code);
+        if (body?.message) message = Array.isArray(body.message) ? body.message.join('; ') : String(body.message);
+      } catch {
+        /* non-JSON error body */
+      }
+      // an answer to a request of an earlier user must not sign out the current one
+      if (response.status === 401 && sentWithToken && sentGen === this.gen) {
+        this.onUnauthorized?.();
+      }
+      throw new ApiError(response.status, code, message);
+    }
+    if (response.status === 204) return { data: undefined as T, headers: response.headers };
+    const text = await response.text();
+    return { data: (text ? JSON.parse(text) : undefined) as T, headers: response.headers };
+  }
+}

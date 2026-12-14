@@ -10,6 +10,7 @@ import { useSession } from '../state/session';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
+import { bindPanelState } from './bindPanel';
 import { useTopPad } from '../state/useTopPad';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
@@ -31,6 +32,8 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
+
+  const bindPanel = bindPanelState({ loading: collars.loading, hasData: collars.data !== null, failed: !!collars.error, freeCount: freeCollars.length });
 
   const run = async (fn: () => Promise<Tx>, conflict?: 'collarBound') => {
     setBusy(true);
@@ -139,12 +142,11 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
           {!a.collarId && (
             <View style={styles.panel}>
               <Text style={typography.title2}>{tr('profile.bindTitle')}</Text>
-              {collars.loading && !collars.data ? (
+              {bindPanel.kind === 'loading' ? (
                 <StateBox loading />
-              ) : collars.error && freeCollars.length === 0 ? (
-                // a failed or unfinished load must not read as "no free collars"
-                <StateBox error={collars.error} onRetry={collars.reload} />
-              ) : freeCollars.length === 0 ? (
+              ) : bindPanel.kind === 'error' ? (
+                <StateBox error={collars.error ?? tr('err.generic')} onRetry={collars.reload} />
+              ) : bindPanel.kind === 'empty' ? (
                 <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.xs }]}>
                   {tr('profile.noFree')}
                 </Text>
@@ -153,7 +155,12 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                   {freeCollars.map((c) => (
                     <View key={c.deviceId} style={styles.triggerItem}>
                       <Text style={[styles.triggerTitle, { flex: 1 }]}>{c.deviceId}</Text>
-                      <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => assign(c.deviceId)}>
+                      <TouchableOpacity
+                        style={[styles.triggerActionBtn, bindPanel.disabled && { opacity: 0.5 }]}
+                        hitSlop={hit(36)}
+                        disabled={busy || bindPanel.disabled}
+                        onPress={() => assign(c.deviceId)}
+                      >
                         <Text style={styles.triggerActionText}>{tr('profile.bind')}</Text>
                       </TouchableOpacity>
                     </View>

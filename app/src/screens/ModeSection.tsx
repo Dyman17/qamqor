@@ -56,7 +56,7 @@ export const ModeSection: React.FC = () => {
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
-  const { farmId, isOwner, dataMode, setDataMode } = useSession();
+  const { farmId, isOwner, dataMode, modeState, beginModeWrite, refreshMode } = useSession();
   const [sim, setSim] = useState<SimulationDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tx: Tx; error?: boolean } | null>(null);
@@ -73,15 +73,17 @@ export const ModeSection: React.FC = () => {
   const current: Animal | undefined = demoAnimals.find((a) => a.id === selected);
 
   const poll = useCallback(async () => {
+    // a late answer (other farm, A -> B -> A, signed-out user, older than a mode change) is dropped by the ticket
+    const w = beginModeWrite('read');
     try {
       const s = await api.getSimulation(farmId!);
+      if (!w.commit(s.dataMode)) return;
       setSim(s);
-      setDataMode(s.dataMode);
       setSpeed(s.speed);
     } catch (e) {
-      setMsg({ tx: errorTx(e), error: true });
+      if (w.fail()) setMsg({ tx: errorTx(e), error: true });
     }
-  }, [farmId, setDataMode]);
+  }, [farmId, beginModeWrite]);
 
   // initial read; while AUTO is on, poll every ~10 s (this component exists only while Settings is open)
   useEffect(() => {
@@ -109,9 +111,18 @@ export const ModeSection: React.FC = () => {
     }
   };
 
-  const applySim = (s: SimulationDto) => {
+  // every simulation / mode change: the answer is applied only if it is still the newest and the same session and farm
+  const mutateSim = async (call: () => Promise<SimulationDto>) => {
+    const w = beginModeWrite('mutation');
+    let s: SimulationDto;
+    try {
+      s = await call();
+    } catch (e) {
+      w.fail();
+      throw e;
+    }
+    if (!w.commit(s.dataMode)) return;
     setSim(s);
-    setDataMode(s.dataMode);
     setSpeed(s.speed);
     animals.reload();
     pens.reload();
@@ -121,7 +132,7 @@ export const ModeSection: React.FC = () => {
     if (m === dataMode) return;
     const go = () =>
       run(async () => {
-        applySim(m === 'AUTO' ? await api.startSimulation(farmId!, { speed }) : await api.setDataMode(farmId!, m));
+        await mutateSim(() => (m === 'AUTO' ? api.startSimulation(farmId!, { speed }) : api.setDataMode(farmId!, m)));
       });
     if (m === 'REAL') {
       Alert.alert(
@@ -216,7 +227,13 @@ export const ModeSection: React.FC = () => {
     <View style={styles.card}>
       <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('mode.title')}</Text>
 
-      {!isOwner ? (
+      {dataMode === null ? (
+        // not confirmed: no mode chips and no demo controls, never a guess
+        <View style={{ gap: spacing.sm }}>
+          <Text style={typography.body}>{tr(modeState.kind === 'error' ? 'notice.mode.failed' : 'notice.mode.checking')}</Text>
+          {modeState.kind === 'error' && btn(tr('common.retry'), refreshMode, true)}
+        </View>
+      ) : !isOwner ? (
         <Text style={typography.body}>{tr('mode.current', { mode: modeKey ? tr(modeKey) : '' })}</Text>
       ) : (
         <>
@@ -255,7 +272,7 @@ export const ModeSection: React.FC = () => {
                     () =>
                       run(async () => {
                         setSpeed(s);
-                        if (sim?.running) applySim(await api.setSimulationSpeed(farmId!, s));
+                        if (sim?.running) await mutateSim(() => api.setSimulationSpeed(farmId!, s));
                       }),
                     busy,
                   ),
@@ -263,9 +280,9 @@ export const ModeSection: React.FC = () => {
               </View>
               <View style={styles.chips}>
                 {sim?.running
-                  ? btn(tr('mode.stop'), () => run(async () => applySim(await api.stopSimulation(farmId!))), true)
-                  : btn(tr('mode.start'), () => run(async () => applySim(await api.startSimulation(farmId!, { speed }))))}
-                {btn(tr('mode.reset'), () => run(async () => applySim(await api.resetSimulation(farmId!))), true)}
+                  ? btn(tr('mode.stop'), () => run(() => mutateSim(() => api.stopSimulation(farmId!))), true)
+                  : btn(tr('mode.start'), () => run(() => mutateSim(() => api.startSimulation(farmId!, { speed }))))}
+                {btn(tr('mode.reset'), () => run(() => mutateSim(() => api.resetSimulation(farmId!))), true)}
               </View>
             </View>
           )}

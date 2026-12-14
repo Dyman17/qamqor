@@ -9,12 +9,14 @@ import { OFFERED_LANGS } from '../i18n/flags';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useSession } from '../state/session';
+import { useTopPad } from '../state/useTopPad';
 
 export const LoginScreen: React.FC = () => {
   const t = useTheme();
   const { colors, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { signIn } = useSession();
+  const topPad = useTopPad(t.spacing.xl); // the status bar is not covered by anything on the login screen
   const { t: tr, tx: txt } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -53,7 +55,7 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={{ flex: 1, backgroundColor: colors.surface0 }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1, backgroundColor: colors.surface0 }} contentContainerStyle={[styles.container, { paddingTop: topPad }]} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
           <Text style={styles.logo}>QAMQOR</Text>
           <Text style={styles.subTitle}>{tr('login.subtitle')}</Text>

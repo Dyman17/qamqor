@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { demoBannerShown, topPadding } from './topPad.ts';
 
 test('the banner is shown only for a ready session in a demo mode', () => {
-  assert.equal(demoBannerShown(true, 'REAL'), false);
+  assert.equal(demoBannerShown(true, null), false);
   assert.equal(demoBannerShown(true, 'AUTO'), true);
   assert.equal(demoBannerShown(true, 'MANUAL'), true);
+  assert.equal(demoBannerShown(true, 'FAILED'), true);
   assert.equal(demoBannerShown(false, 'AUTO'), false);
 });
 

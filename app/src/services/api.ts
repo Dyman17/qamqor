@@ -15,6 +15,7 @@ import {
   MembershipDto,
   UserDto,
 } from '../types';
+import { ApiError, HttpCore } from './http';
 import { MAX_PAGES, loadAllPages, pagePath, type PageResult } from './paging';
 
 // Base URL: EXPO_PUBLIC_API_URL, else app.json extra.apiUrl, else the deployed server.
@@ -24,11 +25,7 @@ export const API_BASE_URL = (
   'https://qamqor-api.onrender.com/api/v1'
 ).replace(/\/+$/, '');
 
-export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string) {
-    super(message);
-  }
-}
+export { ApiError };
 
 export { errorText, errorTx } from './errors';
 
@@ -36,52 +33,28 @@ export { errorText, errorTx } from './errors';
 export const COLLAR_CODE_RE = /^[0-9]{8}$/;
 
 class QamqorApiClient {
-  private token: string | null = null;
-  private farmId: string | null = null;
-  private onUnauthorized: (() => void) | null = null;
+  private core = new HttpCore(API_BASE_URL, (url, init) => fetch(url, init));
 
   setAuthToken(token: string | null) {
-    this.token = token;
+    this.core.setAuthToken(token);
   }
   setFarmId(id: string | null) {
-    this.farmId = id;
+    this.core.setFarmId(id);
   }
   setUnauthorizedHandler(fn: (() => void) | null) {
-    this.onUnauthorized = fn;
+    this.core.setUnauthorizedHandler(fn);
+  }
+  /** changes whenever the signed-in user changes; compare before applying a late auth-dependent answer */
+  authGeneration() {
+    return this.core.authGeneration();
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    return (await this.requestFull<T>(path, options)).data;
+    return (await this.core.requestFull<T>(path, options)).data;
   }
 
-  private async requestFull<T>(path: string, options: RequestInit = {}): Promise<{ data: T; headers: Headers }> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(options.headers as Record<string, string>),
-    };
-    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
-    if (this.farmId) headers['x-farm-id'] = this.farmId;
-
-    const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
-
-    if (!response.ok) {
-      let code = 'HTTP_' + response.status;
-      let message = response.statusText || 'Server error';
-      try {
-        const body = await response.json();
-        if (body?.code) code = String(body.code);
-        if (body?.message) message = Array.isArray(body.message) ? body.message.join('; ') : String(body.message);
-      } catch {
-        /* non-JSON error body */
-      }
-      if (response.status === 401 && this.token) {
-        this.onUnauthorized?.();
-      }
-      throw new ApiError(response.status, code, message);
-    }
-    if (response.status === 204) return { data: undefined as T, headers: response.headers };
-    const text = await response.text();
-    return { data: (text ? JSON.parse(text) : undefined) as T, headers: response.headers };
+  private requestFull<T>(path: string, options: RequestInit = {}) {
+    return this.core.requestFull<T>(path, options);
   }
 
   /** GET one page of a cursor-paged list: the next cursor comes in the X-Next-Cursor header (CORS-exposed by the server). */

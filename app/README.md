@@ -2,7 +2,7 @@
 
 Status: implemented (client of the deployed server; see `docs/architecture/api-contract.md`).
 
-Expo (SDK 52) + React Native + TypeScript. Russian UI. Design: `docs/frontend/app-design-brief.md` (tokens in `src/theme/tokens.ts`, phone scaling in `src/theme/scale.tsx`).
+Expo (SDK 56) + React Native 0.85 + TypeScript. Russian and Kazakh UI (Kazakh is a draft, see the gate below). Design: `docs/frontend/app-design-brief.md` (tokens in `src/theme/tokens.ts`, phone scaling in `src/theme/scale.tsx`).
 
 ## Server
 

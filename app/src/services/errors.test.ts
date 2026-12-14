@@ -51,3 +51,21 @@ test('a CONFLICT gets a specific text only where the screen knows what conflicte
   assert.equal(errorTx(api(404, 'NOT_FOUND'), 'tag').k, 'err.NOT_FOUND');
   assert.equal(errorTx(new TypeError('x'), 'tag').k, 'err.network');
 });
+
+test('LORA_TEST_NOT_SUPPORTED has its own text in both languages and does not suggest retrying', () => {
+  assert.equal(errorTx(api(409, 'LORA_TEST_NOT_SUPPORTED')).k, 'err.LORA_TEST_NOT_SUPPORTED');
+  for (const lang of ['ru', 'kk'] as const) {
+    const text = errorText(api(409, 'LORA_TEST_NOT_SUPPORTED'), createT(lang));
+    assert.notEqual(text, createT(lang)('err.generic'));
+    assert.notEqual(text, createT(lang)('err.CONFLICT')); // not the generic "refresh and retry"
+  }
+  assert.ok(!/повторите|ещё раз/i.test(ru['err.LORA_TEST_NOT_SUPPORTED'].replace('Повторять не нужно', '')));
+});
+
+test('the contextual conflict texts name every possible cause instead of asserting one', () => {
+  // a 409 on adding an animal can be a taken tag or the animal limit; on binding it can be a bound collar, a collar on the animal, or a mixed mode
+  assert.match(ru['err.conflict.tag'], /бирка/);
+  assert.match(ru['err.conflict.tag'], /лимит/);
+  assert.match(ru['err.conflict.collarBound'], /у животного уже есть ошейник/);
+  assert.match(ru['err.conflict.collarBound'], /уже привязан/);
+});

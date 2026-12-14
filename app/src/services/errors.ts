@@ -3,7 +3,7 @@
 import { txText } from '../i18n/translate.ts';
 import type { MsgKey, TFn, Tx } from '../i18n/types';
 
-const KNOWN_CODES = ['UNAUTHENTICATED', 'FORBIDDEN_ROLE', 'FORBIDDEN_FARM', 'NOT_FOUND', 'CONFLICT', 'RATE_LIMITED', 'VALIDATION', 'UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'CMD_SEQ_EXHAUSTED'] as const;
+const KNOWN_CODES = ['UNAUTHENTICATED', 'FORBIDDEN_ROLE', 'FORBIDDEN_FARM', 'NOT_FOUND', 'CONFLICT', 'RATE_LIMITED', 'VALIDATION', 'UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'CMD_SEQ_EXHAUSTED', 'LORA_TEST_NOT_SUPPORTED'] as const;
 
 /** What a screen was doing when the server answered CONFLICT: the general CONFLICT text is neutral, these say what clashed. */
 export type ConflictContext = 'tag' | 'collarCode' | 'collarBound' | 'email';

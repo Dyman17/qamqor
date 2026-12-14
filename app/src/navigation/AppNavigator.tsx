@@ -24,6 +24,7 @@ import { AddAnimalScreen } from '../screens/AddAnimalScreen';
 import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
 import { demoBannerShown } from '../state/topPad';
+import { ModeBanner } from './ModeBanner';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -92,7 +93,7 @@ function MainTabs() {
 
 export function AppNavigator() {
   const { colors } = useTheme();
-  const { user, ready, restoring, dataMode } = useSession();
+  const { user, ready, restoring, banner, refreshMode } = useSession();
   const insets = useSafeAreaInsets();
   const { spacing, typography } = useTheme();
   const { t } = useI18n();
@@ -105,16 +106,7 @@ export function AppNavigator() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
-    {demoBannerShown(ready, dataMode) && (
-      <View
-        accessibilityRole="alert"
-        style={{ backgroundColor: colors.warning, paddingTop: insets.top + 2, paddingBottom: 4, paddingHorizontal: spacing.lg }}
-      >
-        <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700', textAlign: 'center' }]}>
-          {t(dataMode === 'AUTO' ? 'demo.banner.AUTO' : 'demo.banner.MANUAL')}
-        </Text>
-      </View>
-    )}
+    {demoBannerShown(ready, banner) && banner && <ModeBanner kind={banner} onRetry={refreshMode} />}
     <NavigationContainer>
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator
