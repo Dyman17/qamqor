@@ -18,6 +18,8 @@ import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { useLayout } from '../navigation/useLayout';
 import { buildProjection, project, unprojectSafe, type Area } from './mapGeometry';
+import { mapBack } from '../navigation/backLevels';
+import { useHardwareBack } from '../state/useHardwareBack';
 import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from '../navigation/mapSheet';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
@@ -137,6 +139,12 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const pilot = dataMode === 'MANUAL' && isOwner;
   const unplaced = pilot ? list.filter((a) => a.isDemo && (a.lat == null || a.lng == null)) : [];
   const selected: Animal | undefined = list.find((a) => a.id === selectedId);
+  useHardwareBack(navigation, () => {
+    const d = mapBack(selectedId, sheet === 'expanded');
+    if (d === 'clearSelection') setSelectedId(null);
+    else if (d === 'collapseSheet') setSheetRaw(nextSheetState(sheet, layout.lowHeight));
+    return d !== 'leave';
+  });
 
   const area: Area = useMemo(() => ({ w: box.w, top: insetTop, h: visibleH }), [box.w, insetTop, visibleH]);
   const scene = useMemo(() => {

@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
@@ -25,11 +25,18 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const animal = useLoad(() => api.getAnimal(animalId), navigation);
+  // keyed by the animal id: another id in the same mounted screen never shows (or acts on) the previous animal
+  const animal = useLoad(() => api.getAnimal(animalId), navigation, animalId);
+  const currentId = useRef(animalId);
+  currentId.current = animalId;
+  useEffect(() => {
+    setFeedback(null);
+    setBusy(false);
+  }, [animalId]);
   const collars = useLoad(() => api.getCollars(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
 
-  const a = animal.data;
+  const a = animal.data?.id === animalId ? animal.data : null; // never the detail of another animal
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
@@ -37,14 +44,16 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const bindPanel = bindPanelState({ loading: collars.loading, hasData: collars.data !== null, failed: !!collars.error, freeCount: freeCollars.length });
 
   const run = async (fn: () => Promise<Tx>, conflict?: 'collarBound') => {
+    const mine = animalId;
     setBusy(true);
     setFeedback(null);
     try {
-      setFeedback({ text: await fn() });
+      const text = await fn();
+      if (currentId.current === mine) setFeedback({ text });
     } catch (e) {
-      setFeedback({ text: errorTx(e, conflict), error: true });
+      if (currentId.current === mine) setFeedback({ text: errorTx(e, conflict), error: true });
     } finally {
-      setBusy(false);
+      if (currentId.current === mine) setBusy(false);
     }
   };
 

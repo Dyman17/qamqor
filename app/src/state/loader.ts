@@ -11,9 +11,16 @@ export interface LoadState<T> {
 export interface Loader<T> {
   state(): LoadState<T>;
   reload(): Promise<void>;
+  /** the data belongs to something else now (another account, farm or entity): forget it and drop every request in flight */
+  reset(): void;
   /** after this no completion changes the state (unmounted) */
   dispose(): void;
 }
+
+/** what a loaded value belongs to: the account, the farm and, for a detail screen, the entity id. Data of another scope is never shown. */
+export const loadScope = (userId: string | null, farmId: string | null, key?: string | null): string => `${userId ?? ''}|${farmId ?? ''}|${key ?? ''}`;
+
+export const EMPTY_LOADING = Object.freeze({ data: null, failure: null, failed: false, loading: true }) as LoadState<never>;
 
 export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>) => void): Loader<T> {
   let state: LoadState<T> = { data: null, failure: null, failed: false, loading: true };
@@ -28,6 +35,10 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>)
     state: () => state,
     dispose() {
       disposed = true;
+    },
+    reset() {
+      seq++; // a request still in flight belongs to the old scope: its completion is ignored
+      set({ data: null, failure: null, failed: false, loading: true });
     },
     async reload() {
       const mine = ++seq;

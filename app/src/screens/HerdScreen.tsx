@@ -14,6 +14,8 @@ import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { herdBack } from '../navigation/backLevels';
+import { useHardwareBack } from '../state/useHardwareBack';
 
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
@@ -46,6 +48,11 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setSelecting(false);
     setSelected([]);
   };
+  useHardwareBack(navigation, () => {
+    if (herdBack(selecting) === 'leave') return false;
+    stopSelecting();
+    return true;
+  });
   const steer = () => {
     if (picked.length === 0) return;
     navigation.navigate('Steer', { animalIds: picked });

@@ -116,3 +116,33 @@ test('three overlapping reloads resolving 2,3,1: only the third wins', async () 
   assert.equal(loader.state().data, 'three');
   assert.equal(loader.state().loading, false);
 });
+
+test('reset drops the data and a request in flight (account / farm / entity changed)', async () => {
+  const states: { data: string | null; loading: boolean }[] = [];
+  let release: (v: string) => void = () => {};
+  const loader = createLoader<string>(() => new Promise<string>((r) => (release = r)), (s) => states.push({ data: s.data, loading: s.loading }));
+  const p = loader.reload();
+  loader.reset();
+  release('cow 1'); // the answer of the old scope
+  await p;
+  assert.equal(loader.state().data, null, 'the late answer of the old scope is ignored');
+  assert.equal(loader.state().loading, true);
+});
+
+test('reset forgets data that was already loaded', async () => {
+  const loader = createLoader<string>(async () => 'cow 1', () => {});
+  await loader.reload();
+  assert.equal(loader.state().data, 'cow 1');
+  loader.reset();
+  assert.equal(loader.state().data, null);
+});
+
+test('scope: account, farm and entity id all change it', async () => {
+  const { loadScope } = await import('./loader.ts');
+  const base = loadScope('u1', 'f1', 'a1');
+  assert.notEqual(base, loadScope('u2', 'f1', 'a1'));
+  assert.notEqual(base, loadScope('u1', 'f2', 'a1'));
+  assert.notEqual(base, loadScope('u1', 'f1', 'a2'));
+  assert.equal(base, loadScope('u1', 'f1', 'a1'));
+  assert.notEqual(loadScope('u1', null, null), loadScope(null, 'u1', null));
+});

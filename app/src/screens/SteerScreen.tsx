@@ -28,6 +28,8 @@ import {
 } from './steerLogic';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { steerBack } from '../navigation/backLevels';
+import { useHardwareBack } from '../state/useHardwareBack';
 
 type Step = 1 | 2 | 3 | 'result';
 type PenFilter = 'all' | 'none' | string;
@@ -76,6 +78,24 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const [error, setError] = useState<Failure | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
+  // the same screen opened for other animals (new route params) starts over: no stale selection, step, target or result
+  const idsKey = ((route?.params?.animalIds as string[] | undefined) ?? []).join(',');
+  const firstIds = useRef(idsKey);
+  const epoch = useRef(0);
+  useEffect(() => {
+    if (firstIds.current === idsKey) return;
+    firstIds.current = idsKey;
+    epoch.current++; // an answer of the old selection is dropped
+    inFlight.current = false;
+    setBusy(false);
+    setStep(1);
+    setSelected(idsKey ? idsKey.split(',') : []);
+    setPenFilter('all');
+    setTarget(null);
+    setError(null);
+    setResult(null);
+    setUndo(null);
+  }, [idsKey]);
   const inFlight = useRef(false); // a state flag alone lets a fast second tap through
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -99,7 +119,9 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    const ep = epoch.current;
     const runs = await runGroups(groups, (g) => api.steerAnimals(g.animalIds, g.targetPenId));
+    if (ep !== epoch.current) return;
     inFlight.current = false;
     if (!alive.current) return;
     setBusy(false);
@@ -142,7 +164,9 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     setBusy(true);
     setUndo((u) => u && { ...u, error: null });
     const pending = undo?.pending ?? [];
+    const ep = epoch.current;
     const runs = await runGroups(pending, (g) => api.steerAnimals(g.animalIds, g.targetPenId));
+    if (ep !== epoch.current) return;
     inFlight.current = false;
     if (!alive.current) return;
     setBusy(false);
@@ -159,6 +183,14 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   };
 
   const finish = () => navigation.goBack();
+  // Android back: one step first (the same as the on-screen Back), leave from step 1 and from the result
+  useHardwareBack(navigation, () => {
+    const d = steerBack(step, busy);
+    if (d === 'leave') return false;
+    if (d === 'toStep2') setStep(2);
+    else if (d === 'toStep1') setStep(1);
+    return true;
+  });
   const back = () => {
     if (busy) return;
     if (step === 2) setStep(1);
