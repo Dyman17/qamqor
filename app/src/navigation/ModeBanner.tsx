@@ -21,9 +21,11 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
         ? t('demo.banner.MANUAL')
         : kind === 'FAILED'
           ? t('notice.mode.failed')
-          : kind === 'UNVERIFIED'
-            ? t('notice.account.unverified')
-            : t('notice.mode.checking');
+          : kind === 'NOSAVE'
+            ? t('notice.save.restartLogin')
+            : kind === 'NOSAVE_OLD'
+              ? t('notice.save.oldMayReturn')
+              : t('notice.mode.checking');
   return (
     <View
       accessibilityRole="alert"
@@ -41,7 +43,7 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
       }}
     >
       <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700', textAlign: 'center', flexShrink: 1 }]}>{text}</Text>
-      {(kind === 'FAILED' || kind === 'UNVERIFIED') && (
+      {kind === 'FAILED' && (
         <TouchableOpacity
           accessibilityRole="button"
          

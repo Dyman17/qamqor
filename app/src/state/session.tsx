@@ -19,15 +19,14 @@ interface Session {
   canEditBoundaries: boolean;
   /** stored session is still being restored */
   restoring: boolean;
-  /** false: the stored session is kept but /auth/me has not confirmed it yet (offline) */
-  verified: boolean;
+  /** the last sign-in could not be stored: it works now, but a restart needs a new login (or an older account may return) */
+  saveIssue: 'restartLogin' | 'oldMayReturn' | null;
   /** the last sign-out may not survive an app restart: tell the user, offer a retry */
   signOutIssue: boolean;
   retrySignOut: () => void;
   /** the stored session could not be read; it was not touched */
   restoreIssue: boolean;
   retryRestore: () => void;
-  retryVerify: () => void;
   /** farm data mode as the server confirmed it; null while loading or after a failed first read (never assumed REAL) */
   dataMode: DataMode | null;
   modeState: ModeState;
@@ -66,7 +65,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mode = modeRef.current;
 
   // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
-  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, verified: true, signOutIssue: false, restoreIssue: false });
+  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null });
   const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
   if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView });
   const core = coreRef.current;
@@ -76,13 +75,12 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     void core.restore();
   }, [core]);
 
-  const signIn = useCallback((r: AuthResponse) => core.signIn(r), [core]);
+  const signIn = useCallback((r: AuthResponse) => void core.signIn(r), [core]);
   const signOut = useCallback(() => void core.signOut(), [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
   const retrySignOut = useCallback(() => void core.retrySignOut(), [core]);
   const retryRestore = useCallback(() => void core.restore(), [core]);
-  const retryVerify = useCallback(() => void core.verify(), [core]);
 
   const refreshMode = useCallback(() => {
     if (!farmId) return;
@@ -134,15 +132,14 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isOwner: farm?.role === 'OWNER',
       canEditBoundaries: farm?.role === 'OWNER' || (farm?.role === 'WORKER' && workerEdit),
       restoring,
-      verified: view.verified,
+      saveIssue: view.saveIssue,
       signOutIssue: view.signOutIssue,
       retrySignOut,
       restoreIssue: view.restoreIssue,
       retryRestore,
-      retryVerify,
       dataMode: confirmedMode(modeState),
       modeState,
-      banner: ready && !view.verified ? 'UNVERIFIED' : bannerFor(modeState, ready, checkingSlow),
+      banner: view.saveIssue ? (view.saveIssue === 'oldMayReturn' ? 'NOSAVE_OLD' : 'NOSAVE') : bannerFor(modeState, ready, checkingSlow),
       beginModeWrite: mode.begin,
       refreshMode,
       ready,
@@ -151,7 +148,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       selectFarm,
       changeFarm,
     };
-  }, [user, memberships, farmId, restoring, view.verified, view.signOutIssue, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore, retryVerify]);
+  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

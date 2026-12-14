@@ -1,9 +1,14 @@
 import type { MembershipDto, UserDto } from '../types';
 
-// Where the signed-in session lives.
-//  native: the token alone in the secure store (Android Keystore), everything else (user, farms, chosen farm)
-//          in plain storage. SecureStore values are small, so nothing big goes there.
-//  web:    one JSON value in plain storage, exactly as before (SecureStore has no web support).
+// Where the signed-in session lives: ONE record under ONE key (v3).
+//   native: Android Keystore (SecureStore), within its 2048-byte limit.   web: the same single key in AsyncStorage.
+// The record holds the whole truth: token, user id, chosen farm and the small display data. One key = one write, so there is
+// no mixed state to bind or repair. Memberships (large, not secret) are cached in plain storage tagged with the user id and are
+// used only when that id equals the record's; the cache is never a source of identity.
+//
+// Nothing of the older schemes (v1 plain copy, v2 token + snapshot + binding + marker) is read, ever: they are deleted on every
+// start (best effort) and the user signs in once more.
+//
 // The module is pure: both stores are passed in, so it is tested without Expo.
 
 export interface KV {
@@ -20,48 +25,33 @@ export interface StoredSession {
 }
 
 export const KEYS = {
-  /** secure store: the token only */
-  token: 'qamqor.session.token.v2',
-  /** secure store: random non-secret id of the session; the snapshot carries the same id */
-  bind: 'qamqor.session.bind.v2',
-  /** plain storage: session without the token */
-  snapshot: 'qamqor.session.snapshot.v2',
-  /** old plain-storage copy holding the token; the only key used on web */
-  legacy: 'qamqor.session.v1',
-  /** durable "signed out" marker (plain storage and, on native, the secure store). load() honours it before anything else,
-   *  so a deletion that failed during logout cannot bring the session back. A new login removes it after its own save. */
-  signedOut: 'qamqor.session.signedout.v2',
+  record: 'qamqor.session.v3',
+  cache: 'qamqor.cache.v3',
 } as const;
+
+/** old keys: only ever deleted. plain: v1 copy with token, v2 snapshot, v2 marker. secure: v2 token, binding, marker. */
+export const OLD_PLAIN_KEYS = ['qamqor.session.v1', 'qamqor.session.snapshot.v2', 'qamqor.session.signedout.v2'] as const;
+export const OLD_SECURE_KEYS = ['qamqor.session.token.v2', 'qamqor.session.bind.v2', 'qamqor.session.signedout.v2'] as const;
 
 /** SecureStore keeps small values; a documented safe size is 2048 bytes */
 export const MAX_SECURE_BYTES = 2048;
 
-/** What load() found. `unreadable` = a store could not be read right now: nothing is deleted, the caller may retry or offer login. */
+/** the value a logout writes before deleting the record */
+const SIGNED_OUT = JSON.stringify({ v: 3, in: 0 });
+
 export type LoadResult =
-  | { status: 'session'; session: StoredSession; /** stored before bindings existed: must be confirmed by /auth/me, then bind() */ unbound: boolean }
+  | { status: 'session'; session: StoredSession }
   | { status: 'none' }
+  /** a store could not be read right now: nothing was deleted, nothing else was tried */
   | { status: 'unreadable' };
 
-export interface ClearResult {
-  /** every copy was deleted */
-  complete: boolean;
-  /** the signed-out marker was written somewhere */
-  marked: boolean;
-  /** a restart cannot bring the session back: complete or marked. false = tell the user. */
-  durable: boolean;
-}
-
 export interface SessionStore {
-  /** the stored session with its state; never throws */
-  loadResult(): Promise<LoadResult>;
-  /** a restored session or null (nothing, signed out, damaged or unreadable). Never throws. */
-  load(): Promise<StoredSession | null>;
-  /** false when the session could not be stored; it then lives in memory only. Never throws. */
+  /** never throws */
+  load(): Promise<LoadResult>;
+  /** true = the record is stored (one write, read back). false = the session lives in memory only. Never throws. */
   save(s: StoredSession): Promise<boolean>;
-  /** writes the binding for an unbound record whose user was confirmed by the server */
-  bind(s: StoredSession): Promise<boolean>;
-  /** signs out durably: marker first, then every copy removed (each retried). Never throws. */
-  clear(): Promise<ClearResult>;
+  /** logout: overwrite with a signed-out value, then delete; either one succeeding is durable. Never throws. */
+  clear(): Promise<{ durable: boolean }>;
 }
 
 function utf8Bytes(s: string): number {
@@ -78,50 +68,36 @@ function utf8Bytes(s: string): number {
   return n;
 }
 
-type Snapshot = Omit<StoredSession, 'token'> & { bind?: string };
+const isStr = (v: unknown): v is string => typeof v === 'string';
 
-function isSnapshot(v: unknown): v is Snapshot {
-  if (!v || typeof v !== 'object') return false;
-  const o = v as Record<string, unknown>;
-  const u = o.user as Record<string, unknown> | null;
-  return (
-    !!u &&
-    typeof u === 'object' &&
-    typeof u.id === 'string' &&
-    Array.isArray(o.memberships) &&
-    (o.farmId === null || typeof o.farmId === 'string')
-  );
-}
+/** the parsed record: `in:0` signed out, an object signed in, null = corrupt */
+type Rec = { in: 0 } | { in: 1; t: string; u: string; f: string | null; n?: { email: string; fullName: string; phone: string | null } };
 
-function parse(raw: string | null): unknown {
-  if (raw == null) return undefined;
+function parseRecord(raw: string): Rec | null {
+  let v: unknown;
   try {
-    return JSON.parse(raw);
+    v = JSON.parse(raw);
   } catch {
-    return undefined;
+    return null;
   }
-}
-
-function parseLegacy(raw: string | null): StoredSession | null {
-  const v = parse(raw);
-  if (!isSnapshot(v)) return null;
-  const token = (v as { token?: unknown }).token;
-  if (typeof token !== 'string' || !token) return null;
-  return { token, user: v.user, memberships: v.memberships, farmId: v.farmId };
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (o.v !== 3) return null;
+  if (o.in === 0) return { in: 0 };
+  if (o.in !== 1 || !isStr(o.t) || !o.t || !isStr(o.u) || !o.u || !(o.f === null || isStr(o.f))) return null;
+  const n = o.n as Record<string, unknown> | undefined;
+  const display = n && isStr(n.email) && isStr(n.fullName) && (n.phone === null || isStr(n.phone)) ? { email: n.email, fullName: n.fullName, phone: n.phone as string | null } : undefined;
+  return { in: 1, t: o.t, u: o.u, f: o.f as string | null, n: display };
 }
 
 const RETRIES = 3;
 const realDelay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-type Read = { ok: true; value: string | null } | { ok: false };
-
 export function createSessionStore(ports: { secure: KV | null; plain: KV; /** pause between read retries; tests pass a no-op */ delay?: (ms: number) => Promise<void> }): SessionStore {
   const { secure, plain } = ports;
   const delay = ports.delay ?? realDelay;
+  const rec: KV = secure ?? plain; // where the record lives
   let chain: Promise<unknown> = Promise.resolve();
-  let writtenToken: string | null = null; // token known to be in the secure store
-  let writtenBind: string | null = null; // its binding id; null for a session stored before bindings existed
-  let legacyChecked = false; // true only after the legacy copy was really deleted
 
   // one operation at a time, in call order: a clear right after a save must win
   function run<T>(fn: () => Promise<T>): Promise<T> {
@@ -138,18 +114,15 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV; /** pa
       return false;
     }
   };
-
-  /** a removal tried a few times */
-  const removeRetry = async (fn: () => Promise<void>): Promise<boolean> => {
+  const retry = async (fn: () => Promise<void>): Promise<boolean> => {
     for (let i = 0; i < RETRIES; i++) if (await attempt(fn)) return true;
     return false;
   };
 
-  /** a read that is tried a few times: a transient error is not "missing" */
-  async function read(kv: KV, key: string): Promise<Read> {
+  async function readRecord(): Promise<{ ok: true; value: string | null } | { ok: false }> {
     for (let i = 0; i < RETRIES; i++) {
       try {
-        return { ok: true, value: await kv.get(key) };
+        return { ok: true, value: await rec.get(KEYS.record) };
       } catch {
         if (i < RETRIES - 1) await delay(120 * (i + 1));
       }
@@ -157,209 +130,82 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV; /** pa
     return { ok: false };
   }
 
-  async function writeToken(token: string): Promise<boolean> {
-    if (!secure || utf8Bytes(token) > MAX_SECURE_BYTES) return false;
-    if (writtenToken === token) return true;
-    const ok = await attempt(async () => {
-      await secure.set(KEYS.token, token);
-      if ((await secure.get(KEYS.token)) !== token) throw new Error('read-back mismatch');
-    });
-    if (ok) writtenToken = token;
-    return ok;
-  }
-
-  const snapshotJson = (s: StoredSession, bind: string | null) =>
-    JSON.stringify({
-      user: s.user,
-      memberships: s.memberships,
-      farmId: s.farmId,
-      ...(bind ? { bind } : {}),
-    } satisfies Snapshot);
-
-  // the binding id is random and says nothing about the token; it only has to differ between logins
-  const newBind = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-
-  // A new login is written in an order where every interruption leaves the three values (snapshot id, token, keystore id)
-  // disagreeing, and load() then returns null instead of a mix of two users:
-  //   1. snapshot with the new id   (old token + old id: disagree)
-  //   2. token                      (new token + old id: disagree)
-  //   3. keystore id                (all agree)
-  async function writeLogin(sec: KV, s: StoredSession): Promise<boolean> {
-    if (utf8Bytes(s.token) > MAX_SECURE_BYTES) return false;
-    const bind = newBind();
-    if (!(await attempt(() => plain.set(KEYS.snapshot, snapshotJson(s, bind))))) return false;
-    writtenToken = null;
-    writtenBind = null;
-    if (!(await writeToken(s.token))) return false;
-    if (!(await attempt(() => sec.set(KEYS.bind, bind)))) return false;
-    writtenBind = bind;
-    return true;
-  }
-
-  async function removeAll(): Promise<boolean> {
-    writtenToken = null;
-    writtenBind = null;
-    const tries: Promise<boolean>[] = [
-      removeRetry(() => plain.remove(KEYS.snapshot)),
-      removeRetry(() => plain.remove(KEYS.legacy)),
-    ];
-    if (secure) {
-      const s = secure;
-      tries.push(removeRetry(() => s.remove(KEYS.token)));
-      tries.push(removeRetry(() => s.remove(KEYS.bind)));
-    }
-    return (await Promise.all(tries)).every(Boolean);
-  }
-
-  /** the signed-out marker: written to every store that takes it; true when at least one did */
-  async function writeMarker(): Promise<boolean> {
-    const r = await Promise.all([
-      attempt(() => plain.set(KEYS.signedOut, '1')),
-      secure ? attempt(() => secure.set(KEYS.signedOut, '1')) : Promise.resolve(false),
+  async function cleanupOld(): Promise<void> {
+    await Promise.all([
+      ...OLD_PLAIN_KEYS.map((k) => attempt(() => plain.remove(k))),
+      ...(secure ? OLD_SECURE_KEYS.map((k) => attempt(() => secure.remove(k))) : []),
     ]);
-    return r.some(Boolean);
-  }
-  /** a new login removes the marker only after its own save; false when it could not be removed */
-  async function clearMarker(): Promise<boolean> {
-    const r = await Promise.all([removeRetry(() => plain.remove(KEYS.signedOut)), secure ? removeRetry(() => secure.remove(KEYS.signedOut)) : Promise.resolve(true)]);
-    return r.every(Boolean);
-  }
-  /** 'yes' (any store has it) | 'no' (a store answered and none has it) | 'unknown' (no store could be read).
-   *  Residual risk: a marker that only the keystore holds (plain storage refused it) is missed while the keystore cannot be read. */
-  async function markerState(): Promise<'yes' | 'no' | 'unknown'> {
-    const reads = [await read(plain, KEYS.signedOut)];
-    if (secure) reads.push(await read(secure, KEYS.signedOut));
-    if (reads.some((r) => r.ok && r.value != null)) return 'yes';
-    return reads.every((r) => !r.ok) ? 'unknown' : 'no';
   }
 
-  async function loadWeb(): Promise<LoadResult> {
-    const m = await markerState();
-    if (m === 'unknown') return { status: 'unreadable' };
-    if (m === 'yes') {
-      await removeRetry(() => plain.remove(KEYS.legacy));
-      return { status: 'none' };
-    }
-    const r = await read(plain, KEYS.legacy);
-    if (!r.ok) return { status: 'unreadable' };
-    const s = parseLegacy(r.value);
-    if (!s && r.value != null) await attempt(() => plain.remove(KEYS.legacy)); // confirmed corrupt
-    return s ? { status: 'session', session: s, unbound: false } : { status: 'none' };
-  }
-
-  async function loadNative(sec: KV): Promise<LoadResult> {
-    // 0. signed out: nothing below may bring a session back, least of all the legacy copy
-    const m = await markerState();
-    if (m === 'unknown') return { status: 'unreadable' };
-    if (m === 'yes') {
-      await removeAll();
-      return { status: 'none' };
-    }
-
-    // 1. new location. A read error is not "missing": nothing is deleted on it.
-    const tok = await read(sec, KEYS.token);
-    let unreadable = !tok.ok;
-    if (tok.ok && tok.value) {
-      const snapR = await read(plain, KEYS.snapshot);
-      const bindR = await read(sec, KEYS.bind);
-      if (!snapR.ok || !bindR.ok) {
-        unreadable = true;
-      } else {
-        const snap = parse(snapR.value);
-        const snapBind = isSnapshot(snap) ? (snap.bind ?? null) : null;
-        // both ids absent = stored before bindings existed; otherwise they must be equal
-        if (isSnapshot(snap) && snapBind === bindR.value) {
-          writtenToken = tok.value;
-          writtenBind = bindR.value;
-          // a plaintext copy left from the old version is finished off on every start, not only during a migration
-          legacyChecked = await attempt(() => plain.remove(KEYS.legacy));
-          return {
-            status: 'session',
-            session: { token: tok.value, user: snap.user, memberships: snap.memberships, farmId: snap.farmId },
-            unbound: bindR.value === null,
-          };
-        }
-        // confirmed: damaged or the three values disagree -> falls through; leftovers are removed below if nothing else is found
+  async function readCache(userId: string): Promise<{ user: UserDto | null; memberships: MembershipDto[] }> {
+    try {
+      const raw = await plain.get(KEYS.cache);
+      const c = raw ? (JSON.parse(raw) as { userId?: unknown; user?: unknown; memberships?: unknown }) : null;
+      // used only for the user the record names; anything else is ignored
+      if (c && c.userId === userId && Array.isArray(c.memberships)) {
+        const u = c.user as UserDto | undefined;
+        return { user: u && u.id === userId ? u : null, memberships: c.memberships as MembershipDto[] };
       }
+    } catch {
+      /* the cache is optional */
     }
-
-    // 2. old plain-storage copy: migrate once
-    const legR = await read(plain, KEYS.legacy);
-    if (!legR.ok) unreadable = true;
-    const old = legR.ok ? parseLegacy(legR.value) : null;
-    if (old) {
-      // bound and written like a login; the copy is deleted only after that succeeded (the next start tries again otherwise)
-      if (!unreadable && (await writeLogin(sec, old))) {
-        legacyChecked = await attempt(() => plain.remove(KEYS.legacy));
-      }
-      return { status: 'session', session: old, unbound: false };
-    }
-
-    // 3. nothing usable. If a read failed we do not know that: keep everything.
-    if (unreadable) return { status: 'unreadable' };
-    await removeAll();
-    return { status: 'none' };
+    return { user: null, memberships: [] };
   }
-
-  const loadResult = () =>
-    run(async (): Promise<LoadResult> => {
-      try {
-        return secure ? await loadNative(secure) : await loadWeb();
-      } catch {
-        return { status: 'unreadable' };
-      }
-    });
 
   return {
-    loadResult,
-    load: async () => {
-      const r = await loadResult();
-      return r.status === 'session' ? r.session : null;
-    },
+    load: () =>
+      run(async (): Promise<LoadResult> => {
+        try {
+          const r = await readRecord();
+          void cleanupOld(); // best effort on every start; never read
+          if (!r.ok) return { status: 'unreadable' };
+          if (r.value === null) return { status: 'none' };
+          const parsed = parseRecord(r.value);
+          if (!parsed) {
+            await retry(() => rec.remove(KEYS.record)); // confirmed corrupt: clean login
+            return { status: 'none' };
+          }
+          if (parsed.in === 0) {
+            await attempt(() => rec.remove(KEYS.record)); // finish a logout whose delete had failed
+            return { status: 'none' };
+          }
+          const cache = await readCache(parsed.u);
+          const user: UserDto = parsed.n ? { id: parsed.u, ...parsed.n } : (cache.user ?? { id: parsed.u, email: '', fullName: '', phone: null });
+          return { status: 'session', session: { token: parsed.t, user, memberships: cache.memberships, farmId: parsed.f } };
+        } catch {
+          return { status: 'unreadable' };
+        }
+      }),
 
     save: (s) =>
       run(async () => {
         try {
-          if (!secure) {
-            if (!(await attempt(() => plain.set(KEYS.legacy, JSON.stringify(s))))) return false;
-            return await clearMarker();
-          }
-          if (writtenToken !== s.token) {
-            // another login: see writeLogin. Whatever fails, nothing of the previous user may stay restorable.
-            if (!(await writeLogin(secure, s))) {
-              await removeAll();
-              return false;
-            }
-          } else if (!(await attempt(() => plain.set(KEYS.snapshot, snapshotJson(s, writtenBind))))) {
-            return false; // same login, only the snapshot (farm choice) is older: still one consistent session
-          }
-          if (!legacyChecked) legacyChecked = await attempt(() => plain.remove(KEYS.legacy));
-          // the login is stored: only now may a leftover "signed out" marker go
-          return await clearMarker();
-        } catch {
-          return false;
-        }
-      }),
-
-    bind: (s) =>
-      run(async () => {
-        try {
-          if (!secure || writtenBind !== null) return writtenBind !== null; // nothing to bind, or already bound
-          return await writeLogin(secure, s);
+          const base = { v: 3, in: 1, t: s.token, u: s.user.id, f: s.farmId };
+          const withUser = JSON.stringify({ ...base, n: { email: s.user.email, fullName: s.user.fullName, phone: s.user.phone } });
+          // display data is a convenience: it goes into the record only when the whole record fits
+          const json = !secure || utf8Bytes(withUser) <= MAX_SECURE_BYTES ? withUser : JSON.stringify(base);
+          if (secure && utf8Bytes(json) > MAX_SECURE_BYTES) return false;
+          const ok = await attempt(async () => {
+            await rec.set(KEYS.record, json);
+            if ((await rec.get(KEYS.record)) !== json) throw new Error('read-back mismatch');
+          });
+          if (!ok) return false;
+          await attempt(() => plain.set(KEYS.cache, JSON.stringify({ userId: s.user.id, user: s.user, memberships: s.memberships })));
+          return true;
         } catch {
           return false;
         }
       }),
 
     clear: () =>
-      run(async (): Promise<ClearResult> => {
-        legacyChecked = false;
+      run(async () => {
         try {
-          const marked = await writeMarker(); // first: if the process dies in the middle of the deletions, the restart is still signed out
-          const complete = await removeAll();
-          return { complete, marked, durable: complete || marked };
+          const overwritten = await retry(() => rec.set(KEYS.record, SIGNED_OUT));
+          const deleted = await retry(() => rec.remove(KEYS.record));
+          await attempt(() => plain.remove(KEYS.cache)); // not identity, but no reason to keep it
+          return { durable: overwritten || deleted };
         } catch {
-          return { complete: false, marked: false, durable: false };
+          return { durable: false };
         }
       }),
   };

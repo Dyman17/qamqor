@@ -41,12 +41,20 @@ APK build: the GitHub workflow `.github/workflows/android-apk.yml` (`expo prebui
 
 ## Session storage
 
-| Platform | Where | Notes |
-|---|---|---|
-| Android | the token in the Android Keystore (`expo-secure-store`); the rest of the session (user, farms, chosen farm) in AsyncStorage | A random non-secret binding id is stored on both sides, so an interrupted login never restores the token of one user with the data of another. A durable "signed out" marker is written first on sign-out; a deletion that failed cannot bring the session back. A storage read error never deletes a stored session. |
-| Web | one JSON value (with the token) in AsyncStorage (localStorage) | `expo-secure-store` has no web support, so the token is in plain browser storage. The web build is a demo/QA build, not a secure client. |
+The signed-in session is **one record under one key** (`qamqor.session.v3`): token, user id, chosen farm and, when it fits, the small display data. One key means one write, so there is no half-written state to bind or repair.
 
-The logic is `src/state/sessionStore.ts` (storage) and `src/state/sessionCore.ts` (sign-in, restore, sign-out), both tested with `node --test`.
+| Platform | Where the record lives |
+|---|---|
+| Android | Android Keystore (`expo-secure-store`), within its 2048-byte limit (display data is dropped before the token if the record would not fit) |
+| Web | the same single key in AsyncStorage (localStorage). `expo-secure-store` has no web support, so the token is in plain browser storage: the web build is a demo/QA build, not a secure client |
+
+- Memberships (large, not secret) are cached in plain storage as `qamqor.cache.v3`, tagged with the user id. They are used only when that id equals the record's and are never a source of identity.
+- The older schemes (v1 plain copy, v2 token + snapshot + binding + marker) are never read. Their keys are deleted, best effort, on every start; a user of an older build signs in once.
+- Logout overwrites the record with a signed-out value, then deletes it. Either one succeeding is durable. If both fail, the user is told and can retry.
+- A storage read error never deletes anything: the app shows "could not read the saved session" with retry and sign-in. Only a confirmed corrupt record is removed.
+- A sign-in whose record cannot be saved works in memory and says that the user must sign in again after a restart. A record of an earlier account is wiped first; if that fails too, the user is told that the earlier account may return.
+
+The logic is `src/state/sessionStore.ts` (storage) and `src/state/sessionCore.ts` (sign-in, restore, sign-out). Tests (`node --experimental-strip-types --test`): `sessionStore.test.ts`, `sessionCore.test.ts` and `sessionFaults.test.ts` (every read, write and delete failing once and permanently, in the secure and plain store, across login, farm change, logout, account switch and restart).
 
 ## Languages and the Kazakh gate
 

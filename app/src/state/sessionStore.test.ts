@@ -1,332 +1,144 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionStore, KEYS, MAX_SECURE_BYTES, type KV, type StoredSession } from './sessionStore.ts';
+import { test } from 'node:test';
+import { createSessionStore, KEYS, MAX_SECURE_BYTES, OLD_PLAIN_KEYS, OLD_SECURE_KEYS } from './sessionStore.ts';
+import { auth, mem, user } from './sessionTestKit.ts';
 
-// in-memory key-value port; `fail` makes chosen operations throw like a broken keystore
-function mem(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
-  const fail = { get: false, set: false, remove: false, corruptReadBack: false };
-  const kv: KV = {
-    async get(k) {
-      if (fail.get) throw new Error('keystore unreadable');
-      return data.get(k) ?? null;
-    },
-    async set(k, v) {
-      if (fail.set) throw new Error('keystore write failed');
-      data.set(k, fail.corruptReadBack ? v + 'x' : v);
-    },
-    async remove(k) {
-      if (fail.remove) throw new Error('keystore remove failed');
-      data.delete(k);
-    },
-  };
-  return { kv, data, fail };
-}
+const noDelay = async () => {};
+const sess = (id: string, farmId: string | null = 'f1') => ({ token: `t-${id}`, user: user(id), memberships: auth(id).memberships, farmId });
 
-const session: StoredSession = {
-  token: 'jwt-token-value',
-  user: { id: 'u1', email: 'a@b.kz', fullName: 'A B', phone: null },
-  memberships: [{ farmId: 'f1', farmName: 'Ферма', role: 'OWNER' }],
-  farmId: 'f1',
-};
-const legacyRaw = JSON.stringify(session);
-
-test('native save: token goes to secure store, snapshot without token to plain storage', async () => {
+test('save writes ONE record; load returns the same session (secure + plain)', async () => {
   const secure = mem();
   const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.save(session), true);
-  assert.equal(secure.data.get(KEYS.token), session.token);
-  const snap = plain.data.get(KEYS.snapshot)!;
-  assert.ok(!snap.includes(session.token));
-  const parsed = JSON.parse(snap);
-  assert.equal(typeof parsed.bind, 'string'); // non-secret binding to the keystore token
-  assert.deepEqual({ ...parsed, bind: undefined }, { user: session.user, memberships: session.memberships, farmId: 'f1', bind: undefined });
-  assert.equal(plain.data.has(KEYS.legacy), false);
-  assert.deepEqual(await store.load(), session);
-});
-
-test('migration: legacy AsyncStorage session moves to secure store and the old copy is deleted', async () => {
-  const secure = mem();
-  const plain = mem({ [KEYS.legacy]: legacyRaw });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.load(), session);
-  assert.equal(secure.data.get(KEYS.token), session.token);
-  assert.equal(plain.data.has(KEYS.legacy), false);
-  assert.ok(plain.data.has(KEYS.snapshot));
-  // second start reads from the new location only
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), session);
-});
-
-test('migration: failed secure write keeps the user signed in and keeps the old copy', async () => {
-  const secure = mem();
-  secure.fail.set = true;
-  const plain = mem({ [KEYS.legacy]: legacyRaw });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.load(), session);
-  assert.equal(plain.data.get(KEYS.legacy), legacyRaw);
-  // next start, keystore works again: migration completes
-  secure.fail.set = false;
-  assert.deepEqual(await store.load(), session);
-  assert.equal(plain.data.has(KEYS.legacy), false);
-  assert.equal(secure.data.get(KEYS.token), session.token);
-});
-
-test('migration: a write that reads back differently is not trusted, old copy stays', async () => {
-  const secure = mem();
-  secure.fail.corruptReadBack = true;
-  const plain = mem({ [KEYS.legacy]: legacyRaw });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.load(), session);
-  assert.equal(plain.data.get(KEYS.legacy), legacyRaw);
-});
-
-test('migration: failure to delete the old copy does not lose the session', async () => {
-  const secure = mem();
-  const plain = mem({ [KEYS.legacy]: legacyRaw });
-  plain.fail.remove = true;
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.load(), session);
-  assert.equal(secure.data.get(KEYS.token), session.token);
-});
-
-test('unreadable keystore falls back to the legacy copy instead of logging out', async () => {
-  const secure = mem();
-  secure.fail.get = true;
-  const plain = mem({ [KEYS.legacy]: legacyRaw });
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), session);
-});
-
-test('unreadable keystore without legacy copy gives a clean login, no throw', async () => {
-  const secure = mem({ [KEYS.token]: 'x' });
-  secure.fail.get = true;
-  const plain = mem({ [KEYS.snapshot]: JSON.stringify({ user: session.user, memberships: [], farmId: null }) });
-  assert.equal(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), null);
-});
-
-test('token without a usable snapshot gives a clean login and removes the orphan token', async () => {
-  for (const snap of [undefined, '{not json', '{"user":1}', 'null']) {
-    const secure = mem({ [KEYS.token]: 'tok' });
-    const plain = mem(snap === undefined ? {} : { [KEYS.snapshot]: snap });
-    assert.equal(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), null);
-    assert.equal(secure.data.has(KEYS.token), false);
-    assert.equal(plain.data.has(KEYS.snapshot), false);
+  const s = createSessionStore({ secure, plain, delay: noDelay });
+  assert.equal(await s.save(sess('a')), true);
+  assert.deepEqual([...secure.data.keys()], [KEYS.record]);
+  assert.ok(!plain.data.has(KEYS.record), 'the record never goes to plain storage on native');
+  assert.ok(![...plain.data.values()].some((v) => v.includes('t-a')), 'no token in plain storage');
+  const r = await createSessionStore({ secure, plain, delay: noDelay }).load();
+  assert.equal(r.status, 'session');
+  if (r.status === 'session') {
+    assert.equal(r.session.token, 't-a');
+    assert.equal(r.session.user.email, 'a@x.kz');
+    assert.equal(r.session.farmId, 'f1');
+    assert.equal(r.session.memberships.length, 1);
   }
 });
 
-test('corrupted legacy value gives a clean login and is removed', async () => {
-  for (const raw of ['{broken', '{}', '{"token":5}', '[]']) {
-    const secure = mem();
-    const plain = mem({ [KEYS.legacy]: raw });
-    assert.equal(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), null);
-    assert.equal(plain.data.has(KEYS.legacy), false);
+test('web: no secure store, the single record sits under the same key in plain storage', async () => {
+  const plain = mem();
+  const s = createSessionStore({ secure: null, plain, delay: noDelay });
+  assert.equal(await s.save(sess('a')), true);
+  assert.ok(plain.data.has(KEYS.record));
+  assert.equal((await createSessionStore({ secure: null, plain, delay: noDelay }).load()).status, 'session');
+});
+
+test('the record stays within the SecureStore limit; display data is dropped before the token', async () => {
+  const secure = mem();
+  const s = createSessionStore({ secure, plain: mem(), delay: noDelay });
+  const big = { ...sess('a'), user: { ...user('a'), fullName: 'Ж'.repeat(900) } };
+  assert.equal(await s.save(big), true);
+  assert.ok(Buffer.byteLength(secure.data.get(KEYS.record)!) <= MAX_SECURE_BYTES);
+  const r = await s.load();
+  assert.equal(r.status, 'session');
+  if (r.status === 'session') assert.equal(r.session.user.id, 'a');
+  assert.equal(await s.save({ ...sess('a'), token: 'x'.repeat(3000) }), false, 'a token that cannot fit is not stored');
+});
+
+test('the cache is used only for the user the record names', async () => {
+  const secure = mem();
+  const plain = mem();
+  const s = createSessionStore({ secure, plain, delay: noDelay });
+  await s.save(sess('a'));
+  plain.data.set(KEYS.cache, JSON.stringify({ userId: 'b', user: user('b'), memberships: auth('b').memberships }));
+  const r = await s.load();
+  assert.equal(r.status, 'session');
+  if (r.status === 'session') {
+    assert.equal(r.session.user.id, 'a');
+    assert.deepEqual(r.session.memberships, [], 'another user\'s memberships are ignored');
   }
 });
 
-test('nothing stored gives null', async () => {
-  assert.equal(await createSessionStore({ secure: mem().kv, plain: mem().kv }).load(), null);
-});
-
-test('size limit: an oversized token is not written to the secure store nor to plain storage', async () => {
+test('old v1/v2 keys are never read for identity and are deleted on every start', async () => {
   const secure = mem();
   const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  const big = { ...session, token: 'x'.repeat(MAX_SECURE_BYTES + 1) };
-  assert.equal(await store.save(big), false);
-  assert.equal(secure.data.size, 0);
-  assert.ok(![...plain.data.values()].some((v) => v.includes('xxxxxxxx')));
-  // multi-byte characters count in bytes
-  assert.equal(await store.save({ ...session, token: 'я'.repeat(MAX_SECURE_BYTES / 2 + 1) }), false);
-  assert.equal(await store.save({ ...session, token: 'x'.repeat(MAX_SECURE_BYTES) }), true);
-});
-
-test('save reports false when the keystore fails, and never throws', async () => {
-  const secure = mem();
-  secure.fail.set = true;
-  const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.save(session), false);
+  for (const k of OLD_PLAIN_KEYS) plain.data.set(k, JSON.stringify({ token: 'old', user: user('old') }));
+  for (const k of OLD_SECURE_KEYS) secure.data.set(k, 'old-token');
+  const s = createSessionStore({ secure, plain, delay: noDelay });
+  assert.equal((await s.load()).status, 'none', 'an old session is not restored: one new login');
+  await new Promise((r) => setImmediate(r));
   assert.equal(plain.data.size, 0);
+  assert.equal(secure.data.size, 0);
 });
 
-test('a snapshot update does not rewrite the token when it did not change', async () => {
-  const secure = mem();
-  let tokenWrites = 0;
-  const kv: KV = { ...secure.kv, set: async (k, v) => { if (k === KEYS.token) tokenWrites++; return secure.kv.set(k, v); } };
-  const store = createSessionStore({ secure: kv, plain: mem().kv });
-  await store.save(session);
-  await store.save({ ...session, farmId: null });
-  assert.equal(tokenWrites, 1);
-  await store.save({ ...session, token: 'other' });
-  assert.equal(tokenWrites, 2);
+test('old keys whose delete failed are deleted on a later start', async () => {
+  const plain = mem([{ op: 'remove', from: 0, count: 1 }]);
+  plain.data.set(OLD_PLAIN_KEYS[0], 'x');
+  const s = createSessionStore({ secure: null, plain, delay: noDelay });
+  await s.load();
+  await s.load();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(!plain.data.has(OLD_PLAIN_KEYS[0]));
 });
 
-test('clear removes the token, the snapshot and the legacy copy', async () => {
-  const secure = mem({ [KEYS.token]: 't' });
-  const plain = mem({ [KEYS.snapshot]: '{}', [KEYS.legacy]: legacyRaw });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.clear(), { complete: true, marked: true, durable: true });
-  assert.deepEqual([...secure.data.keys()], [KEYS.signedOut]); // only the signed-out marker is left
-  assert.deepEqual([...plain.data.keys()], [KEYS.signedOut]);
-});
-
-test('clear still removes the rest when one store fails, and reports it', async () => {
-  const secure = mem({ [KEYS.token]: 't' });
-  secure.fail.remove = true;
-  const plain = mem({ [KEYS.snapshot]: '{}', [KEYS.legacy]: legacyRaw });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  const r = await store.clear();
-  assert.equal(r.complete, false);
-  assert.equal(r.durable, true); // the marker keeps a restart signed out
-  assert.equal(plain.data.has(KEYS.snapshot), false);
-  assert.equal(plain.data.has(KEYS.legacy), false);
-});
-
-test('operations run in order: a clear right after a save leaves nothing behind', async () => {
+test('unreadable store: status unreadable, nothing is deleted, nothing else is tried', async () => {
   const secure = mem();
   const plain = mem();
-  const slow: KV = { ...secure.kv, set: async (k, v) => { await new Promise((r) => setTimeout(r, 15)); return secure.kv.set(k, v); } };
-  const store = createSessionStore({ secure: slow, plain: plain.kv });
-  const a = store.save(session);
-  const b = store.clear();
-  await Promise.all([a, b]);
-  assert.equal(secure.data.has(KEYS.token), false);
-  assert.equal(plain.data.has(KEYS.snapshot), false);
-  assert.equal(await store.load(), null);
+  await createSessionStore({ secure, plain, delay: noDelay }).save(sess('a'));
+  secure.faults.push({ op: 'get', from: 0, count: Infinity });
+  plain.data.set(OLD_PLAIN_KEYS[0], JSON.stringify({ token: 'old', user: user('old') }));
+  const r = await createSessionStore({ secure, plain, delay: noDelay }).load();
+  assert.equal(r.status, 'unreadable');
+  assert.ok(secure.data.has(KEYS.record), 'the record is untouched');
 });
 
-test('web: no secure store, the current single-key behaviour', async () => {
-  const plain = mem();
-  const store = createSessionStore({ secure: null, plain: plain.kv });
-  assert.equal(await store.save(session), true);
-  assert.equal(plain.data.get(KEYS.legacy), legacyRaw);
-  assert.equal(plain.data.has(KEYS.snapshot), false);
-  assert.deepEqual(await store.load(), session);
-  assert.equal((await store.clear()).durable, true);
-  assert.equal(plain.data.has(KEYS.legacy), false);
-  assert.equal(await store.load(), null);
-});
-
-test('web: corrupted stored value gives a clean login', async () => {
-  const plain = mem({ [KEYS.legacy]: '{oops' });
-  assert.equal(await createSessionStore({ secure: null, plain: plain.kv }).load(), null);
-});
-
-test('plain storage failing on save returns false and does not throw', async () => {
-  const plain = mem();
-  plain.fail.set = true;
-  assert.equal(await createSessionStore({ secure: null, plain: plain.kv }).save(session), false);
-  assert.equal(await createSessionStore({ secure: mem().kv, plain: plain.kv }).save(session), false);
-});
-
-test('a token that cannot be stored must not leave the previous session behind', async () => {
+test('a read that fails once is retried', async () => {
   const secure = mem();
-  const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.save(session), true);
-  const other = { ...session, token: 'y'.repeat(MAX_SECURE_BYTES + 1), user: { ...session.user, id: 'u2' } };
-  assert.equal(await store.save(other), false);
-  assert.equal(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), null);
+  await createSessionStore({ secure, plain: mem(), delay: noDelay }).save(sess('a'));
+  secure.faults.push({ op: 'get', from: secure.calls.get, count: 1 });
+  assert.equal((await createSessionStore({ secure, plain: mem(), delay: noDelay }).load()).status, 'session');
 });
 
-// ---- mixed session after an interrupted save -------------------------------------------------
-
-const userA: StoredSession = session;
-const userB: StoredSession = {
-  token: 'jwt-token-of-user-b',
-  user: { id: 'u2', email: 'b@b.kz', fullName: 'B B', phone: null },
-  memberships: [{ farmId: 'f9', farmName: 'Другая', role: 'WORKER' }],
-  farmId: 'f9',
-};
-
-// both stores share one write counter; after `budget` writes (set or remove) the process "dies": every later call throws
-function dying(budget: number) {
+test('a confirmed corrupt record is deleted and gives a clean login', async () => {
   const secure = mem();
-  const plain = mem();
-  let left = budget;
-  const guard = (kv: KV): KV => ({
-    get: (k) => kv.get(k),
-    async set(k, v) {
-      if (left-- <= 0) throw new Error('process died');
-      return kv.set(k, v);
-    },
-    async remove(k) {
-      if (left-- <= 0) throw new Error('process died');
-      return kv.remove(k);
-    },
-  });
-  return { secure, plain, ports: { secure: guard(secure.kv), plain: guard(plain.kv) } };
-}
-
-test('user switch: an interruption at any write never restores a mixed session', async () => {
-  for (let budget = 0; budget < 12; budget++) {
-    const d = dying(100);
-    assert.equal(await createSessionStore(d.ports).save(userA), true);
-    // fresh stores over the same data, the second one dies after `budget` writes
-    const d2 = dying(budget);
-    const secure = d.secure;
-    const plain = d.plain;
-    const ports = { secure: { ...d2.ports.secure, get: secure.kv.get, set: async (k: string, v: string) => { await d2.ports.secure.set(k, v); await secure.kv.set(k, v); }, remove: async (k: string) => { await d2.ports.secure.remove(k); await secure.kv.remove(k); } }, plain: { ...d2.ports.plain, get: plain.kv.get, set: async (k: string, v: string) => { await d2.ports.plain.set(k, v); await plain.kv.set(k, v); }, remove: async (k: string) => { await d2.ports.plain.remove(k); await plain.kv.remove(k); } } };
-    const store = createSessionStore(ports);
-    await store.load();
-    await store.save(userB);
-    const restored = await createSessionStore({ secure: secure.kv, plain: plain.kv }).load();
-    assert.ok(
-      restored === null || (restored.token === userA.token && restored.user.id === 'u1') || (restored.token === userB.token && restored.user.id === 'u2'),
-      `budget ${budget}: mixed session ${JSON.stringify(restored && { t: restored.token, u: restored.user.id })}`,
-    );
-    if (restored) assert.deepEqual(restored, restored.user.id === 'u1' ? userA : userB);
-  }
+  secure.data.set(KEYS.record, '{not json');
+  const r = await createSessionStore({ secure, plain: mem(), delay: noDelay }).load();
+  assert.equal(r.status, 'none');
+  assert.ok(!secure.data.has(KEYS.record));
+  secure.data.set(KEYS.record, JSON.stringify({ v: 3, in: 1, t: '', u: 'a', f: null }));
+  assert.equal((await createSessionStore({ secure, plain: mem(), delay: noDelay }).load()).status, 'none');
+  secure.data.set(KEYS.record, JSON.stringify({ v: 2, in: 1, t: 'x', u: 'a', f: null }));
+  assert.equal((await createSessionStore({ secure, plain: mem(), delay: noDelay }).load()).status, 'none', 'another version is not trusted');
 });
 
-test('user switch: the snapshot write failing leaves null or the old user, never the new token with the old snapshot', async () => {
+test('clear: overwrite then delete; a signed-out value left behind restores nothing', async () => {
+  const secure = mem([{ op: 'remove', from: 0, count: Infinity }]);
+  const s = createSessionStore({ secure, plain: mem(), delay: noDelay });
+  await s.save(sess('a'));
+  assert.deepEqual(await s.clear(), { durable: true }, 'the overwrite alone is durable');
+  assert.equal((await createSessionStore({ secure, plain: mem(), delay: noDelay }).load()).status, 'none');
+});
+
+test('clear: delete alone is durable; both failing is reported', async () => {
+  const a = mem([{ op: 'set', from: 1, count: Infinity }]); // save is write #0
+  const s = createSessionStore({ secure: a, plain: mem(), delay: noDelay });
+  await s.save(sess('a'));
+  assert.deepEqual(await s.clear(), { durable: true });
+  assert.ok(!a.data.has(KEYS.record));
+  const b = mem([{ op: 'set', from: 1, count: Infinity }, { op: 'remove', from: 0, count: Infinity }]);
+  const s2 = createSessionStore({ secure: b, plain: mem(), delay: noDelay });
+  await s2.save(sess('a'));
+  assert.deepEqual(await s2.clear(), { durable: false });
+});
+
+test('save: a failed write, a failed read-back and a changed value all report false', async () => {
+  assert.equal(await createSessionStore({ secure: mem([{ op: 'set', from: 0, count: 1 }]), plain: mem(), delay: noDelay }).save(sess('a')), false);
+  assert.equal(await createSessionStore({ secure: mem([{ op: 'get', from: 0, count: 1 }]), plain: mem(), delay: noDelay }).save(sess('a')), false);
+});
+
+test('operations run in call order: a clear right after a save wins', async () => {
   const secure = mem();
-  const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.save(userA), true);
-  plain.fail.set = true;
-  assert.equal(await store.save(userB), false);
-  plain.fail.set = false;
-  const restored = await createSessionStore({ secure: secure.kv, plain: plain.kv }).load();
-  assert.ok(restored === null || restored.user.id === 'u1');
-  if (restored) assert.equal(restored.token, userA.token);
-});
-
-test('a farm change for the same user keeps the session, also when the snapshot write fails', async () => {
-  const secure = mem();
-  const plain = mem();
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.save(userA), true);
-  assert.equal(await store.save({ ...userA, farmId: 'f2' }), true);
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
-  plain.fail.set = true;
-  assert.equal(await store.save({ ...userA, farmId: 'f3' }), false);
-  plain.fail.set = false;
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
-  // after a restart (new store instance) a farm change also keeps the session
-  const again = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  await again.load();
-  assert.equal(await again.save({ ...userA, farmId: 'f4' }), true);
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f4' });
-});
-
-test('a session stored in the older v2 format (no binding) still loads, and switching user from it is safe', async () => {
-  const secure = mem({ [KEYS.token]: userA.token });
-  const plain = mem({ [KEYS.snapshot]: JSON.stringify({ user: userA.user, memberships: userA.memberships, farmId: 'f1' }) });
-  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.deepEqual(await store.load(), userA);
-  assert.equal(await store.save({ ...userA, farmId: 'f2' }), true);
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
-  assert.equal(await store.save(userB), true);
-  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), userB);
-});
-
-test('the plain snapshot never holds the token or a reversible form of it', async () => {
-  const secure = mem();
-  const plain = mem();
-  await createSessionStore({ secure: secure.kv, plain: plain.kv }).save(userA);
-  for (const v of plain.data.values()) {
-    assert.ok(!v.includes(userA.token));
-    assert.ok(!v.includes(Buffer.from(userA.token).toString('base64')));
-  }
+  const s = createSessionStore({ secure, plain: mem(), delay: noDelay });
+  void s.save(sess('a'));
+  await s.clear();
+  assert.equal((await s.load()).status, 'none');
 });
