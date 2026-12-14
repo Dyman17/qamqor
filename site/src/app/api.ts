@@ -69,7 +69,7 @@ export interface CollarDto {
 /** The collar refused the config version the server issues now (CONFIG_ACK status 1-4); an older server sends none. */
 export type CfgRejectReason = 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION';
 export interface CfgRejectionDto { version: number; reason: CfgRejectReason; at: string }
-export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }
+export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean }
 export interface GatewayDto {
   id: string; name: string; keyPrefix: string; status: 'ACTIVE' | 'REVOKED'; lat: number | null; lng: number | null; minIntervalSec: number;
   revokedAt: string | null; keyRotatedAt: string | null; createdAt: string;

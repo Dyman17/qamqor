@@ -22,9 +22,9 @@ export function computeConnState(
   return now - d.lastSeenAt.getTime() > thresholdMs ? 'OFFLINE' : 'ONLINE';
 }
 
-/** Per-collar threshold (ms): 3 x the interval last issued to it, never below the global one (see intervals.ts). */
+/** Per-collar threshold (ms): LoRa 3 x its confirmed cadence, others 3 x the interval last issued to it; never below the global one (see intervals.ts). */
 export function deviceThresholdMs(
-  d: { lastIssuedIntervalSec?: number | null; lastTransport?: string | null } | null | undefined,
+  d: { lastIssuedIntervalSec?: number | null; lastTransport?: string | null; pollSecOverride?: number | null } | null | undefined,
 ): number {
   return deviceOfflineThresholdSec(d) * 1000;
 }

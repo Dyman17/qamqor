@@ -53,10 +53,12 @@ export class GatewayLinkService {
    * The answers of the collars (refusals included), applied BEFORE the commands and cfgChanged are chosen, so the answer to this very
    * heartbeat does not repeat what was just settled. Only collars of the base's own farm; any other code is dropped silently.
    *  - a command answer: DeviceCommandsService.applyAck (status 0 applied, 1..3 REJECTED), same rules as in telemetry;
-   *  - a confirmed config version (cfgVersion, or ackCfg with status 0): there is no sample (bootId, seq) in a standalone answer, so
-   *    the ordering rule is "only forward, never above what was issued": the confirmed version may be raised by it, never lowered
-   *    (a collar that really lost its config is noticed by the next live telemetry packet, which has a sample id);
-   *  - a refusal of a config (status 1..4): ConfigRejectionService (only the current issued, unconfirmed version counts).
+   *  - a confirmed config version (cfgVersion, or ackCfg with status 0): there is no sample (bootId, seq) in a standalone answer, only
+   *    the optional radio boot id of its frame (`bootId`). It confirms ONLY with a bootId that is >= the last accepted telemetry boot
+   *    (or when none was accepted yet), only forward and never above what was issued; without a bootId it does not confirm. It never
+   *    lowers the confirmed version (a collar that really lost its config is noticed by the next live telemetry packet);
+   *  - a refusal of a config (status 1..4): ConfigRejectionService (only the current issued, unconfirmed version counts; a frame of
+   *    an older boot than the last telemetry packet is ignored).
    */
   private async applyAcks(entries: AckEntryDto[], own: Map<string, any>, now: Date): Promise<void> {
     const rejections = new ConfigRejectionService(this.prisma, this.alerts);
@@ -65,9 +67,19 @@ export class GatewayLinkService {
       if (!d) continue;
       if (e.ackCmd !== undefined) await this.commands.applyAck(d, e.ackCmd, now, e.ackCmdStatus ?? 0);
       const confirmed = e.cfgVersion ?? (e.ackCfgStatus === 0 ? e.ackCfg : undefined);
-      if (confirmed !== undefined) {
+      // A standalone frame has no sample id, only the radio header boot id. Sample boot ids and frame boot ids come from one persisted
+      // counter of the collar, and a lost config is noticed only after a reboot (a HIGHER counter), so a frame of an OLDER boot than the last
+      // accepted telemetry packet (lastBootId) may predate the loss and must not restore the confirmation. Without a boot id nothing is known
+      // about its age: it does not confirm (the cfgVersion of the next telemetry packet does). The boot check sits in the same conditional
+      // UPDATE as "forward only" and "never above the issued one", so a telemetry packet racing it cannot be overtaken.
+      if (confirmed !== undefined && e.bootId !== undefined) {
         const r = await this.prisma.device.updateMany({
-          where: { id: d.id, cfgVersion: { gte: BigInt(confirmed) }, OR: [{ cfgAckVersion: null }, { cfgAckVersion: { lt: BigInt(confirmed) } }] },
+          where: {
+            id: d.id,
+            cfgVersion: { gte: BigInt(confirmed) },
+            OR: [{ cfgAckVersion: null }, { cfgAckVersion: { lt: BigInt(confirmed) } }],
+            AND: [{ OR: [{ lastBootId: null }, { lastBootId: { lte: BigInt(e.bootId) } }] }],
+          },
           data: { cfgAckVersion: BigInt(confirmed), cfgAckAt: now },
         });
         if (r.count === 1) {
@@ -76,7 +88,7 @@ export class GatewayLinkService {
         }
       }
       if (e.ackCfg !== undefined && e.ackCfgStatus !== undefined && e.ackCfgStatus !== 0) {
-        await rejections.record(d, { version: e.ackCfg, status: e.ackCfgStatus, reportedVersion: e.cfgVersion });
+        await rejections.record(d, { version: e.ackCfg, status: e.ackCfgStatus, reportedVersion: e.cfgVersion, bootId: e.bootId });
       }
       // The snapshot of the farm's devices was read before: refresh what the answer below depends on.
       const fresh: any = await this.prisma.device.findUnique({

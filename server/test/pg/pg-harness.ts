@@ -19,6 +19,9 @@ import { TelemetryService } from '../../src/telemetry/telemetry.service';
  *   DATABASE_URL=<same> DIRECT_URL=<same> npx prisma migrate deploy
  *   DATABASE_URL_TEST=postgresql://postgres:test@127.0.0.1:15439/fix_test npx jest test/pg
  */
+// Real database round trips: a busy machine must not turn into a timeout whose leftover queries disturb the next test.
+jest.setTimeout(60_000);
+
 export const TEST_DB_URL = process.env.DATABASE_URL_TEST;
 let enabled = false;
 try {

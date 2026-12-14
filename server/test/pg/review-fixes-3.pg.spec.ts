@@ -42,6 +42,22 @@ describePg('review fixes 3 on PostgreSQL', () => {
       expect(d.cfgBlobHash).toBe(CFG_CLEARED_HASH);
     });
 
+    it('issuing a version does not deadlock with a transaction that updated the animal and then inserts an alert of this collar', async () => {
+      await collar.resolve(await w.loadDevice());
+      await removeFence();
+      const d = await w.loadDevice();
+      let issuing: Promise<any> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.animal.update({ where: { id: w.animal.id }, data: { isOutsideGeofence: true } }); // holds the animal row
+        issuing = collar.resolve(d); // takes the device row, then waits for the animal
+        issuing.catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 400));
+        // the foreign key of the alert needs a KEY SHARE lock on the device row: it must not wait for the issuer
+        await tx.alert.create({ data: { farmId: w.farm.id, animalId: w.animal.id, deviceId: `QAM-${w.code}`, type: 'GEOFENCE_BREACH' as any, severity: 'CRITICAL' as any, message: 'x' } });
+      }, { timeout: 15_000 });
+      expect(await issuing).toMatchObject({ version: 2, cleared: true });
+    });
+
     it('a delayed clear does not win after the fence was assigned again', async () => {
       expect((await collar.resolve(await w.loadDevice())).version).toBe(1);
       await removeFence();

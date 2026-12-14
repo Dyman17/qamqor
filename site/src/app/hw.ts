@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { ApiError, type CfgRejectionDto, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
+import { ApiError, type AlertDto, type CfgRejectionDto, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
 import { errText } from './common';
 import type { Headline } from './headline';
 
@@ -29,6 +29,23 @@ export const alertTitle = (type: string): string => (isKnownAlert(type) ? t(`a.a
 /** Short event phrase after the animal name ("пропала связь") */
 export const alertEvent = (type: string): string => (isKnownAlert(type) ? t(`a.ov.ev.${type}` as 'a.ov.ev.GPS_LOST') : t('a.ov.ev.unknown'));
 /** Alerts about a base open the Bases tab, the rest keep their usual targets */
+/**
+ * Body text of an alert in the user's language. The server message is Russian only, so a body is built from `type` + the structured data
+ * of the DTO when that data is enough for a CORRECT text (animal name; for a breach also the coordinates); otherwise (other types, a queued
+ * breach that is already over, missing data) the server message is shown as it is. Types that cannot be rendered yet and what they lack:
+ * DEVICE_OFFLINE / DEVICE_RESTORED / COLLAR_AUTONOMOUS / CONFIG_STALE / BATTERY_LOW (the collar code, last signal time, counts, version,
+ * reason, mV are not in the DTO), SIGNAL_LIMIT_REACHED (the signal level), GATEWAY_* (the base name).
+ */
+export function alertBody(a: Pick<AlertDto, 'type' | 'severity' | 'animalName' | 'lat' | 'lng' | 'message'>): string {
+  const name = a.animalName;
+  if (!name) return a.message;
+  const coords = typeof a.lat === 'number' && typeof a.lng === 'number' && Number.isFinite(a.lat) && Number.isFinite(a.lng);
+  // A WARNING breach is the "already over, from the base's queue" variant with another text: not rendered here.
+  if (a.type === 'GEOFENCE_BREACH' && a.severity === 'CRITICAL' && coords) return t('a.al.body.GEOFENCE_BREACH', { name, lat: (a.lat as number).toFixed(4), lng: (a.lng as number).toFixed(4) });
+  if (a.type === 'GEOFENCE_RETURN') return t('a.al.body.GEOFENCE_RETURN', { name });
+  if (a.type === 'GPS_LOST') return t('a.al.body.GPS_LOST', { name });
+  return a.message;
+}
 export const isGatewayAlert = (type: string): boolean => type === 'GATEWAY_OFFLINE' || type === 'GATEWAY_RESTORED';
 
 // ---- collar link ----
@@ -50,10 +67,10 @@ export function linkOf(deviceId: string, explicit: Transport | null | undefined,
 export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.${x}` as 'a.co.tr.LORA') : t('a.co.tr.unknown'));
 
 // ---- fence in the collar ----
-export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected'; reason?: CfgRejectionDto['reason'] };
+export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'serverOnly' | 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected'; reason?: CfgRejectionDto['reason'] };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
   // The collar REFUSED the current version: a fact, shown whether or not it is online. For a removal it says the old boundary may stay.
   if (s.rejection) return { tone: 'warn', key: s.state === 'NO_FENCE' ? 'removalRejected' : 'rejected', reason: s.rejection.reason };
@@ -63,7 +80,8 @@ export function syncView(s: { state: string; appliedAt: string | null; appliedVe
   if (s.state === 'NO_FENCE' && s.removal === 'PENDING') return { tone: 'warn', key: 'removalPending' };
   if (s.state === 'NO_FENCE' && s.removal === 'CONFIRMED') return { tone: 'ok', key: 'removalDone' };
   if (s.state === 'NO_FENCE') return { tone: 'none', key: 'noFence' };
-  if (s.state === 'NOT_PREPARED') return { tone: 'none', key: 'notPrepared' };
+  // `serverOnly` (additive): a collar that never used a base and never confirmed a config; no confirmation is awaited (an older server just says PENDING).
+  if (s.state === 'NOT_PREPARED') return { tone: 'none', key: s.serverOnly ? 'serverOnly' : 'notPrepared' };
   if (s.state !== 'PENDING') return { tone: 'none', key: 'unknown' };
   if (!collarOnline) return { tone: 'off', key: 'unknown' };
   const applied = s.appliedAt ? Date.parse(s.appliedAt) : NaN;

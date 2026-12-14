@@ -170,7 +170,7 @@ export class DeviceCommandsService {
    */
   async applyAck(device: any, ackCmd: number, now: Date, status = 0): Promise<{ changed: boolean; row: any | null }> {
     const res = await this.prisma.$transaction(async (tx: any) => {
-      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR NO KEY UPDATE`;
       const row: any = await tx.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
       if (!row) return { changed: false, row: null, poll: undefined as number | null | undefined };
       let changed = false;

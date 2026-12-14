@@ -40,11 +40,11 @@ export class DeviceTelemetryDto extends AckFieldsDto implements DeviceTelemetryR
   deviceId?: string;
 
   /** ISO 8601 with a time zone designator; the acceptance window is checked by the service. */
-  // With a fix the timestamp is required, unless a LoRa packet carries `ageSec` instead.
+  // With a fix the timestamp is required, unless a LoRa packet carries `ageSec` instead or says its clock was not valid (timeValid false, gateway only).
   @ValidateIf(
     (o) =>
       o.timestamp !== undefined ||
-      (o.ageSec === undefined && ((o.latitude !== undefined && o.latitude !== null) || (o.longitude !== undefined && o.longitude !== null))),
+      (o.ageSec === undefined && o.timeValid !== false && ((o.latitude !== undefined && o.latitude !== null) || (o.longitude !== undefined && o.longitude !== null))),
   )
   @IsISO8601({ strict: true, strictSeparator: true })
   @Matches(/(Z|[+-]\d{2}:?\d{2})$/, { message: 'timestamp: нужен часовой пояс (Z или +hh:mm)' })
@@ -142,6 +142,15 @@ export class DeviceTelemetryDto extends AckFieldsDto implements DeviceTelemetryR
   @Min(0)
   @Max(86400)
   ageSec?: number;
+
+  /**
+   * Gateway only, default true. false = the collar's clock was not valid when the sample was taken: `timestamp` is ignored, the sample is
+   * stored as history at (receive time - ageSec), never as a fresh position (no position move, no zone signals / alerts, not broadcast).
+   * A live packet omits it or sends true.
+   */
+  @IsOptional()
+  @IsBoolean()
+  timeValid?: boolean;
 
   /** A queued sample (up to 24 h old): never signals, never moves lastSeenAt back. Gateway only. */
   @IsOptional()

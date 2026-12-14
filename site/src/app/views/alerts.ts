@@ -5,7 +5,7 @@ import type { AppView } from '../app';
 import { patch, post, request, type AlertDto } from '../api';
 import { demoTag } from '../demo';
 import { startPolling } from '../poll';
-import { ALERT_TYPES, alertTitle, isGatewayAlert } from '../hw';
+import { ALERT_TYPES, alertBody, alertTitle, isGatewayAlert } from '../hw';
 import { errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
 
 const SEVERITY_ICON: Record<AlertDto['severity'], string> = { CRITICAL: 'warning-circle', WARNING: 'warning', INFO: 'info' };
@@ -38,7 +38,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <div class="alert-copy">
         <h2 class="alert-title">${alertTitle(a.type)}${demoTag(a.isDemo)}</h2>
         ${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
-        <p>${a.message}</p>
+        <p>${alertBody(a)}</p>
         <p class="caption muted">${[a.animalName, a.penName].filter(Boolean).join(' · ')}${a.animalName || a.penName ? ' · ' : ''}${timeEl(a.createdAt)}
           ${a.status === 'ACKNOWLEDGED' ? html` · ${t('a.al.ack')}` : ''}
           ${a.status === 'RESOLVED' ? html` · ${t('a.al.close')}` : ''}

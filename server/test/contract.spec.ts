@@ -108,9 +108,12 @@ describe('response shapes (key snapshots)', () => {
   });
 
   it('transport and expectedIntervalSec: explicit values, null when unknown (Collar and Animal DTOs)', () => {
-    const dev = { deviceId: 'QAM-1', lastHeartbeatAt: new Date(now.getTime() - 60_000), lastTransport: 'LORA', lastIssuedIntervalSec: 900 };
+    // a LoRa collar: the confirmed cadence (SET_POLL_SECONDS), else 300 s; the HTTP interval it was last answered never reaches it
+    const dev = { deviceId: 'QAM-1', lastHeartbeatAt: new Date(now.getTime() - 60_000), lastTransport: 'LORA', lastIssuedIntervalSec: 60, pollSecOverride: 900 };
     expect(toAnimalDto(animalRow({ device: dev }), now.getTime())).toMatchObject({ transport: 'LORA', expectedIntervalSec: 900 });
     expect(toCollarDto({ ...dev, animal: null })).toMatchObject({ transport: 'LORA', expectedIntervalSec: 900 });
+    expect(toCollarDto({ ...dev, pollSecOverride: null, animal: null })).toMatchObject({ transport: 'LORA', expectedIntervalSec: 300 });
+    expect(toCollarDto({ deviceId: 'QAM-4', lastTransport: 'WIFI', lastIssuedIntervalSec: 900, animal: null })).toMatchObject({ transport: 'WIFI', expectedIntervalSec: 900 });
     expect(toCollarDto({ deviceId: 'QAM-2', animal: null })).toMatchObject({ transport: null, expectedIntervalSec: null });
     expect(toAnimalDto(animalRow({ device: null }), now.getTime())).toMatchObject({ transport: null, expectedIntervalSec: null });
     expect(toCollarDto({ deviceId: 'QAM-3', animal: null, lastTransport: 'bogus', lastIssuedIntervalSec: 0 })).toMatchObject({ transport: null, expectedIntervalSec: null });

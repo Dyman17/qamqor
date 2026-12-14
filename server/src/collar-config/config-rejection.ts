@@ -54,6 +54,20 @@ export function rejectionOf(d: any, rows: Array<{ dedupeKey?: string | null; cre
   return null;
 }
 
+/** The value the newest resync of the device jumped to (see ConfigRejectionService), or null when there never was one. */
+async function lastResyncValue(db: any, deviceId: string): Promise<number | null> {
+  const rows: Array<{ dedupeKey: string | null }> = await db.alert.findMany({
+    where: { deviceId, type: 'CONFIG_STALE', dedupeKey: { startsWith: `${PREFIX}${deviceId}:`, endsWith: ':RESYNC' } },
+    select: { dedupeKey: true },
+  });
+  let best: number | null = null;
+  for (const r of rows) {
+    const m = /:(\d{1,10}):RESYNC$/.exec(r.dedupeKey ?? '');
+    if (m && (best === null || Number(m[1]) > best)) best = Number(m[1]);
+  }
+  return best;
+}
+
 /** One query for all given devices (no N+1): deviceId -> its current rejection. */
 export async function loadRejections(prisma: PrismaService | any, devices: any[]): Promise<Map<string, CfgRejection | null>> {
   const out = new Map<string, CfgRejection | null>();
@@ -76,6 +90,11 @@ export interface RejectionInput {
   status: number;
   /** The version the collar says it runs (cfgVersion of the same packet / entry), for REJECTED_VERSION. */
   reportedVersion?: number;
+  /**
+   * Standalone ack entries only: the radio header boot id of the frame. A refusal from a boot BELOW the last accepted telemetry packet's
+   * boot is a stale frame (the collar has rebooted since, and may have lost the config): ignored. Absent = not known, recorded as before.
+   */
+  bootId?: number;
 }
 
 /**
@@ -91,18 +110,36 @@ export class ConfigRejectionService {
     const reason = CFG_REJECT_REASONS[input.status];
     if (!reason) return 'IGNORED';
     return this.prisma.$transaction(async (tx: any) => {
-      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR NO KEY UPDATE`;
       const fresh: any = await tx.device.findUnique({ where: { id: device.id }, include: { animal: true } });
       if (!fresh || !fresh.farmId) return 'IGNORED';
       const issued = num(fresh.cfgVersion);
       const applied = num(fresh.cfgAckVersion);
       if (issued === null || issued !== input.version) return 'IGNORED';
       if (applied !== null && applied >= issued) return 'IGNORED';
+      // Under the row lock, so a telemetry packet of a newer boot cannot slip in between the check and the write.
+      if (input.bootId !== undefined && fresh.lastBootId !== null && fresh.lastBootId !== undefined && BigInt(input.bootId) < BigInt(fresh.lastBootId)) return 'IGNORED';
       const rep = input.reportedVersion;
-      if (reason === 'VERSION' && typeof rep === 'number' && rep > issued && rep - issued <= CFG_RESYNC_MAX_JUMP && rep < 0xffffffff) {
-        // The collar holds a higher version: raise the issued counter to it; the next resolve issues rep + 1 (also for a clear).
-        await tx.device.update({ where: { id: device.id }, data: { cfgVersion: BigInt(rep), cfgBlobHash: CFG_RESYNC_HASH } });
-        return 'RESYNCED';
+      // Resync only (1) by at most CFG_RESYNC_MAX_JUMP above the issued version, (2) to a value whose successor still fits a uint32, and
+      // (3) when the previous resync (if any) has been followed by a confirmation: the version issued after it (its value + 1) must have
+      // been confirmed by the collar. (3) bounds repeated jumps (a corrupted or forged report cannot keep burning the uint32 counter
+      // 1000 at a time). The previous resync is remembered without a migration, as a RESOLVED, already read CONFIG_STALE row
+      // `CONFIG_STALE:<device>:<value>:RESYNC` (not a rejection key, see parseRejectionKey).
+      if (reason === 'VERSION' && typeof rep === 'number' && Number.isInteger(rep) && rep > issued && rep - issued <= CFG_RESYNC_MAX_JUMP && rep < 0xffffffff) {
+        const last = await lastResyncValue(tx, fresh.deviceId);
+        if (last === null || (applied !== null && applied > last)) {
+          // The collar holds a higher version: raise the issued counter to it; the next resolve issues rep + 1 (also for a clear).
+          await tx.device.update({ where: { id: device.id }, data: { cfgVersion: BigInt(rep), cfgBlobHash: CFG_RESYNC_HASH } });
+          await tx.alert.create({
+            data: {
+              farmId: fresh.farmId, animalId: fresh.animal?.id ?? null, deviceId: fresh.deviceId, isDemo: !!fresh.animal?.isDemo,
+              type: 'CONFIG_STALE', severity: 'INFO', status: 'RESOLVED', resolvedAt: new Date(), isRead: true,
+              dedupeKey: `${PREFIX}${fresh.deviceId}:${rep}:RESYNC`,
+              message: `Ошейник ${fresh.deviceId} сообщил версию конфигурации ${rep}, выше выданной ${issued}: версия на сервере поднята, ошейнику будет выдана следующая.`,
+            },
+          });
+          return 'RESYNCED';
+        }
       }
       const cleared = fresh.cfgBlobHash === 'CLEARED';
       await this.alerts.triggerConfigRejected(

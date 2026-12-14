@@ -31,7 +31,7 @@ export function requestDeviceCode(req: any): string | null {
  * Telemetry fields that only a base (valid gateway key) may send: they describe the radio link and the replay /
  * dedupe state, which a bare 8-digit code must not be able to drive (hardware-v1, branch hardware-v1).
  */
-export const GATEWAY_ONLY_FIELDS = ['rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'events', 'autonomous', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus'] as const;
+export const GATEWAY_ONLY_FIELDS = ['rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'events', 'autonomous', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus', 'timeValid'] as const;
 
 /** The first gateway-only violation of a raw request body, or null. Used before anything is created. */
 export function gatewayOnlyViolation(body: any): string | null {

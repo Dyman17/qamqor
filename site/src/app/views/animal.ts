@@ -5,7 +5,7 @@ import type { AppCtx, AppView } from '../app';
 import { ApiError, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
 import { absTime, collarBadge, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, skeleton, SPECIES, speciesName, statusPill, timeEl, toast, withBusy } from '../common';
 import { formModal } from '../forms';
-import { alertTitle, hwErrText } from '../hw';
+import { alertBody, alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
@@ -317,7 +317,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <!-- 5. Журнал событий -->
       <section class="panel-block" aria-labelledby="h-ev">
         <h2 class="title-2" id="h-ev">${t('a.animal.events')}</h2>
-        ${ev?.alerts.length ? html`<ul class="events">${ev.alerts.map((x) => html`<li><strong>${alertLabel(x)}</strong><span class="muted">${x.message}</span>${timeEl(x.createdAt)}</li>`)}</ul>` : html`<p class="muted">${t('a.animal.noEvents')}</p>`}
+        ${ev?.alerts.length ? html`<ul class="events">${ev.alerts.map((x) => html`<li><strong>${alertLabel(x)}</strong><span class="muted">${alertBody(x)}</span>${timeEl(x.createdAt)}</li>`)}</ul>` : html`<p class="muted">${t('a.animal.noEvents')}</p>`}
       </section>
     `);
 

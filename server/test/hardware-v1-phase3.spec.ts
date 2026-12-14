@@ -395,10 +395,11 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect((await hb({})).json.nextIntervals).toEqual([{ code: CODE_A, sec: 60 }]);
     });
 
-    it('the last issued interval is stored and the offline threshold follows it (3 x, at least 900 s)', async () => {
+    it('the last issued interval is stored; the offline threshold of a LoRa collar follows its CONFIRMED cadence (3 x pollSecOverride, at least 900 s), not that interval', async () => {
       await lora(CODE_A);
       expect(dev().lastIssuedIntervalSec).toBe(300);
-      dev().lastIssuedIntervalSec = 600;
+      dev().lastIssuedIntervalSec = 3600; // only advisory over HTTP: the collar never got it over the radio
+      dev().pollSecOverride = 600;
       dev().lastGatewayId = null; // no base in the way: this is about the threshold only
       const t0 = Date.now();
       dev().lastHeartbeatAt = new Date(t0 - 1000 * 1000);

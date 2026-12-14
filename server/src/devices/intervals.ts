@@ -64,18 +64,30 @@ export const gatewayOfflineAfterSec = (get: EnvGet): number => {
 };
 
 /**
- * Silence after which a collar is OFFLINE: the global threshold (3 x NORMAL_PING_INTERVAL_SEC = 900 s), but at
- * least 3 x the interval last issued to it and, while it is on LoRa, 3 x LORA_NORMAL.
+ * The cadence a LoRa collar is KNOWN to keep: its SET_POLL_SECONDS value once the collar confirmed it (Device.pollSecOverride, written
+ * by an EXECUTED command only), else the ordinary LoRa cadence. The HTTP `nextInterval` is NOT a source: it never reaches the collar over
+ * the radio, so it says nothing about how often the collar transmits (it may be faster locally, e.g. 60 s outside the fence: that is fine).
+ * Offline threshold, command TTL, `expectedIntervalSec` and the CONFIG_STALE age of a LoRa collar all derive from this.
+ */
+export function loraConfirmedCadenceSec(d: { pollSecOverride?: number | null } | null | undefined, t: TransportIntervals): number {
+  const o = d?.pollSecOverride;
+  return typeof o === 'number' && o > 0 ? o : t.loraNormal;
+}
+
+/**
+ * Silence after which a collar is OFFLINE: the global threshold (3 x NORMAL_PING_INTERVAL_SEC = 900 s), but at least
+ *  - LoRa: 3 x its confirmed cadence (loraConfirmedCadenceSec); the interval last answered over HTTP is ignored;
+ *  - any other link: 3 x the interval last issued to it (it reaches that collar in the HTTP answer).
  */
 export function deviceOfflineThresholdSec(
-  d: { lastIssuedIntervalSec?: number | null; lastTransport?: string | null } | null | undefined,
+  d: { lastIssuedIntervalSec?: number | null; lastTransport?: string | null; pollSecOverride?: number | null } | null | undefined,
   get: EnvGet = fromProcessEnv,
 ): number {
   const missed = pos(get('OFFLINE_AFTER_MISSED_PINGS'), 3);
   const base = missed * pos(get('NORMAL_PING_INTERVAL_SEC'), 300);
+  if (d?.lastTransport === 'LORA') return Math.max(base, missed * loraConfirmedCadenceSec(d, transportIntervals(get)));
   let t = base;
   if (d?.lastIssuedIntervalSec && d.lastIssuedIntervalSec > 0) t = Math.max(t, missed * d.lastIssuedIntervalSec);
-  if (d?.lastTransport === 'LORA') t = Math.max(t, missed * transportIntervals(get).loraNormal);
   return t;
 }
 

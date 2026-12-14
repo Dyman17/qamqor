@@ -178,7 +178,7 @@ export class CollarConfigService {
 
   /**
    * The write path. In ONE short transaction (no network, no long work inside):
-   *   1. lock the device row (SELECT ... FOR UPDATE): everything that changes a device (other issuers, cmdSeq allocation, collar
+   *   1. lock the device row (SELECT ... FOR NO KEY UPDATE, the lock a plain UPDATE takes; FOR UPDATE would also block the foreign-key check of an alert insert and deadlock with a transaction that holds the animal row): everything that changes a device (other issuers, cmdSeq allocation, collar
    *      assignment, control mode) takes the same lock, so the decision below cannot be overtaken;
    *   2. lock the animal row of the device (assigning / removing a fence, or moving the collar to another animal, updates it);
    *   3. re-read device + animal + activeGeofence, recompute the plan, decide and write what THAT plan says.
@@ -190,10 +190,10 @@ export class CollarConfigService {
   private async issue(device: any, nowMs: number): Promise<ResolvedConfig> {
     const nowSec = Math.floor(nowMs / 1000);
     const out = await this.prisma.$transaction(async (tx: any) => {
-      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR NO KEY UPDATE`;
       const head: any = await tx.device.findUnique({ where: { id: device.id }, select: { animalId: true } });
       if (!head) return null;
-      if (head.animalId) await tx.$queryRaw`SELECT id FROM animals WHERE id = ${head.animalId} FOR UPDATE`;
+      if (head.animalId) await tx.$queryRaw`SELECT id FROM animals WHERE id = ${head.animalId} FOR NO KEY UPDATE`;
       const fresh: any = await tx.device.findUnique({ where: { id: device.id }, include: { animal: { include: { activeGeofence: true } } } });
       if (!fresh) return null;
       const plan = this.plan(fresh, nowMs);

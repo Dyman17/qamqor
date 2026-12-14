@@ -36,8 +36,13 @@ describe('heart rate and mode', () => {
     const res: any = await svc.processDeviceTelemetry(device, dto({ heartRate: 64, satellites: 8 }));
     expect(res.mode).toBe('PILOT');
     expect(prisma.telemetry.create.mock.calls[0][0].data).toMatchObject({ heartRate: 64, satellites: 8 });
-    expect(prisma.animal.update.mock.calls[0][0].data).toMatchObject({ lastHeartRate: 64 });
-    expect(prisma.animal.update.mock.calls[0][0].data.lastHeartRateAt).toBeInstanceOf(Date);
+    // the position and the pulse are two independent forward-only writes (lastSeenAt / lastHeartRateAt)
+    const pulse = prisma.animal.update.mock.calls.map((c: any) => c[0]).find((c: any) => 'lastHeartRate' in c.data);
+    expect(pulse.data).toMatchObject({ lastHeartRate: 64 });
+    expect(pulse.data.lastHeartRateAt).toBeInstanceOf(Date);
+    expect(pulse.where).toMatchObject({ id: 'a1', OR: [{ lastHeartRateAt: null }, { lastHeartRateAt: { lt: expect.any(Date) } }] });
+    const position = prisma.animal.update.mock.calls.map((c: any) => c[0]).find((c: any) => 'lastSeenAt' in c.data);
+    expect(position.data).not.toHaveProperty('lastHeartRate');
   });
 
   it('null heart rate does not overwrite the last value', async () => {

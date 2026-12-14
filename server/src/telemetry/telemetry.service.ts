@@ -29,7 +29,7 @@ import { ConfigRejectionService, loadRejections } from '../collar-config/config-
 import { GatewayPrincipal, gatewayForbiddenDevice } from '../gateways/gateway-auth';
 import { gatewayOnlyViolation } from '../devices/device-auth.guard';
 import { DeviceCommandsService } from '../devices/device-commands.service';
-import { loraNextInterval, transportIntervals } from '../devices/intervals';
+import { loraConfirmedCadenceSec, loraNextInterval, transportIntervals } from '../devices/intervals';
 
 export type ZoneName = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
 
@@ -148,7 +148,7 @@ export const SEQ_CLAIM_TTL_MS = 30_000;
 /** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
 const EXTENDED_FIELDS = [
   'transport', 'rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'batteryMv', 'activity', 'motionState',
-  'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus',
+  'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus', 'timeValid',
 ] as const;
 
 const isUniqueViolation = (e: any) => e?.code === 'P2002';
@@ -377,6 +377,10 @@ export class TelemetryService {
     if (gateway && dto.ackCfgStatus === 0 && dto.ackCfg !== undefined && dto.cfgVersion === undefined) dto.cfgVersion = dto.ackCfg;
     const transport: 'WIFI' | 'LORA' | 'CELL' = dto.transport ?? (gateway ? 'LORA' : 'WIFI');
     const backfill = dto.backfill === true;
+    // The collar's clock was not valid when the sample was taken (gateway only; absent = true): the sample is HISTORY stored at the time
+    // the base received it minus ageSec, never a fresh position (no move, no zone signals or alerts, no broadcast). Everything else the
+    // packet carries (link data, (bootId, seq) claim, acks, cfgVersion, events) is handled exactly as for any packet of its `backfill` kind.
+    const timeUnknown = !!gateway && dto.timeValid === false;
     const hasSeq = !!gateway && dto.seq !== undefined && dto.bootId !== undefined;
     // A LoRa packet always carries the collar's (bootId, seq) (lora-protocol.md): without them it cannot be deduplicated, so a
     // retransmission would be counted again. Rejected before anything is written.
@@ -392,7 +396,9 @@ export class TelemetryService {
     // A pulse-only ping (no GPS fix, e.g. indoors) may omit the timestamp: server time is used.
     const now0 = new Date();
     // Time of the sample: `timestamp` wins, then receivedAt - ageSec (LoRa), else the server time.
-    let pingTime = dto.timestamp
+    let pingTime = timeUnknown
+      ? new Date(now0.getTime() - (dto.ageSec ?? 0) * 1000)
+      : dto.timestamp
       ? new Date(dto.timestamp)
       : dto.ageSec !== undefined
         ? new Date(now0.getTime() - dto.ageSec * 1000)
@@ -436,7 +442,7 @@ export class TelemetryService {
     const hasManual = manualGps && manualLat !== null && manualLng !== null;
     // The position the zone logic works with: the collar's fix, or in GPS_MANUAL the operator's point
     // (accuracy 0, speed 0). The real GPS of a GPS_MANUAL collar is only stored in the telemetry row.
-    const evalFix = manualGps ? hasManual : hasFix;
+    const evalFix = timeUnknown ? false : manualGps ? hasManual : hasFix;
     const eLat = manualGps ? (manualLat as number) : lat;
     const eLng = manualGps ? (manualLng as number) : lng;
     const eAcc = manualGps ? 0 : acc;
@@ -594,17 +600,22 @@ export class TelemetryService {
       // The animal row moves FORWARD only, decided by ONE conditional statement (lastSeenAt older than this sample), not by the
       // read at the start of the request: a live packet and a queued one racing each other cannot take lastSeenAt, the position
       // or the outside flag backwards. Whatever lost (or was already behind) is "stale": no signals, no alert changes.
-      if (!manualGps && !stale && !lowAccuracy) {
-        positionMoved = await this.advanceAnimal(animal.id, pingTime, rerun, {
-          lastLatitude: lat,
-          lastLongitude: lng,
-          lastAccuracy: acc,
-          lastSeenAt: pingTime,
-          isOutsideGeofence: zone !== 'UNKNOWN' ? isOutside : prevOutside,
-          ...(hr !== null && { lastHeartRate: hr, lastHeartRateAt: pingTime }),
-        });
-        if (!positionMoved) stale = true;
-        else if (device.farmId) this.alertPending.add(device.deviceId);
+      // The pulse is NOT part of that statement: it has its own forward-only condition (lastHeartRateAt), because the two clocks differ
+      // (a pulse-only ping moves lastHeartRateAt but not lastSeenAt, so a delayed fix is newer than the position and older than the pulse).
+      // A fix that lost the position race (stale) may still carry the newest pulse; a retried packet (duplicate) writes nothing.
+      if (!manualGps && !lowAccuracy) {
+        if (!stale) {
+          positionMoved = await this.advanceAnimal(animal.id, pingTime, rerun, {
+            lastLatitude: lat,
+            lastLongitude: lng,
+            lastAccuracy: acc,
+            lastSeenAt: pingTime,
+            isOutsideGeofence: zone !== 'UNKNOWN' ? isOutside : prevOutside,
+          });
+          if (!positionMoved) stale = true;
+          else if (device.farmId) this.alertPending.add(device.deviceId);
+        }
+        if (hr !== null && !duplicate) await this.advancePulse(animal.id, hr, pingTime, rerun);
       }
 
       // A GPS_LOST alert can only be open if an earlier fix was unreliable (or nothing is known yet, e.g.
@@ -737,11 +748,14 @@ export class TelemetryService {
           // (and only if it is newer than the stored one).
           if (hr !== null) await this.advancePulse(animal.id, hr, pingTime, rerun);
         }
+      } else if (lowAccuracy && hr !== null && !duplicate) {
+        // An out-of-order repeat of the last position: the position is not touched, the pulse keeps its own forward-only rule.
+        await this.advancePulse(animal.id, hr, pingTime, rerun);
       }
     }
 
     // Pulse-only ping: keep the latest pulse, no zone logic, no signals, no GPS alerts.
-    if (animal && !evalFix && hr !== null) {
+    if (animal && !evalFix && hr !== null && !timeUnknown) {
       await this.advancePulse(animal.id, hr, pingTime, rerun);
     }
 
@@ -889,7 +903,7 @@ export class TelemetryService {
     } else if (transport === 'CELL') {
       nextInterval = Math.max(nextInterval, transportIntervals(intervalEnv).cellMin);
     }
-    // The offline threshold of this collar follows the interval last issued to it (3 x, see intervals.ts).
+    // The offline threshold of a Wi-Fi / cellular collar follows the interval last issued to it (3 x); a LoRa collar uses its confirmed cadence instead (see intervals.ts).
     if (extended && touchDevice && device.lastIssuedIntervalSec !== nextInterval) {
       await this.prisma.device.update({ where: { id: device.id }, data: { lastIssuedIntervalSec: nextInterval } });
       device.lastIssuedIntervalSec = nextInterval;
@@ -937,6 +951,7 @@ export class TelemetryService {
       warningMessage = 'Zone UNKNOWN: mode GPS_MANUAL, no manual position set yet. No signals.';
     }
 
+    if (timeUnknown) warningMessage = 'Zone UNKNOWN: the sample time is unknown, stored as history. No signals.';
     if (!device.farmId) warningMessage = 'Device not claimed yet';
 
     if (suppressedBy) warningMessage += ' Some signals are suppressed by the daily limit.';
@@ -983,7 +998,7 @@ export class TelemetryService {
     // be broadcast. Not broadcast: a retried packet, a stale one (not newer than the animal's lastSeenAt, or one that lost the
     // forward-only update), and a queued (historical) one that did not become the animal's newest position. Everything else
     // stays: a fresh live packet (also with a low accuracy or an UNKNOWN zone), a pulse-only ping, a GPS_MANUAL packet.
-    const broadcastable = !duplicate && !stale && !(historical && !positionMoved);
+    const broadcastable = !duplicate && !stale && !timeUnknown && !(historical && !positionMoved);
     if (broadcastable) try {
       // The pulse of this ping, or the stored one while it is still fresh (<= 120 s); never an old value.
       let streamHr: number | null = hr;
@@ -1041,7 +1056,10 @@ export class TelemetryService {
     }
 
     if (extended && gateway && device.farmId && !seqDuplicate) {
-      await this.linkAlerts(device, dto, { cfg, historical, nextInterval, cfgAckChanged, nowMs, rerun });
+      // The age after which an unconfirmed config is "stale" counts in the cadence the collar is KNOWN to keep: for LoRa the confirmed one
+      // (the HTTP nextInterval never reaches it over the radio, and is shortened while a map is open), otherwise the interval it was told.
+      const staleBasisSec = transport === 'LORA' ? loraConfirmedCadenceSec(device, transportIntervals(intervalEnv)) : nextInterval;
+      await this.linkAlerts(device, dto, { cfg, historical, staleBasisSec, cfgAckChanged, nowMs, rerun });
     }
 
     // Everything the packet causes has run: complete the claim. From now on a copy of it is a plain duplicate.
@@ -1106,7 +1124,7 @@ export class TelemetryService {
   private async linkAlerts(
     device: any,
     dto: DeviceTelemetryDto,
-    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; nextInterval: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean },
+    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; staleBasisSec: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean },
   ): Promise<void> {
     const animal = device.animal;
     const who = { farmId: device.farmId as string, animalId: animal?.id ?? null, animalName: animal?.name ?? null, deviceId: device.deviceId as string, isDemo: !!animal?.isDemo };
@@ -1133,7 +1151,7 @@ export class TelemetryService {
       } else if (cfg.stale && (cfg.hasFence || cfg.cleared) && device.cfgVersionAt) {
         const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
         // A version the collar refused already has its own alert (at once, with the reason): no second, generic one on top of it.
-        if (age > (2 * ctx.nextInterval + 600) * 1000 && !(await loadRejections(this.prisma, [device])).get(device.deviceId)) {
+        if (age > (2 * ctx.staleBasisSec + 600) * 1000 && !(await loadRejections(this.prisma, [device])).get(device.deviceId)) {
           await this.alertsService.triggerConfigStale(who);
         }
       }

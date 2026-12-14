@@ -106,7 +106,8 @@ describe('collar refusals reach the server and the farmer (CMD_ACK status != 0, 
   const entry = (r: any, code = CODE) => r.json.cfgChanged.find((x: any) => x.code === code);
   const dev = (code = CODE) => prisma.tables.device.find((d) => d.code === code);
   const cmd = (seq: number) => prisma.tables.deviceCommand.find((c) => Number(c.seq) === seq);
-  const alertsOf = () => prisma.tables.alert.filter((a) => a.type === 'CONFIG_STALE');
+  const alertsOf = () => prisma.tables.alert.filter((a) => a.type === 'CONFIG_STALE' && !String(a.dedupeKey).endsWith(':RESYNC')); // the refusals; a resync leaves its own marker row
+  const resyncMarkers = () => prisma.tables.alert.filter((a) => a.type === 'CONFIG_STALE' && String(a.dedupeKey).endsWith(':RESYNC'));
   const sync = async () => (await new DevicesService(prisma as any).listDevices('u1', farm.id)).find((c: any) => c.code === CODE)!.geofenceSync as any;
   /** Config v1 issued (the base was told) but the collar has not taken it. */
   const issued = async () => { expect(entry(await hb())).toEqual({ code: CODE, cfgVersion: 1 }); };
@@ -262,16 +263,19 @@ describe('collar refusals reach the server and the farmer (CMD_ACK status != 0, 
     });
     it('a config entry confirms the applied version only forward and only up to the issued one', async () => {
       await issued();
-      await hb({ acks: [{ code: CODE, cfgVersion: 5 }] }); // never issued
+      await hb({ acks: [{ code: CODE, cfgVersion: 5, bootId: 3 }] }); // never issued
       expect(dev().cfgAckVersion ?? null).toBeNull();
-      await hb({ acks: [{ code: CODE, ackCfg: 1, ackCfgStatus: 0 }] });
+      await hb({ acks: [{ code: CODE, ackCfg: 1, ackCfgStatus: 0 }] }); // no boot id: the age of the frame is unknown, it does not confirm
+      await hb({ acks: [{ code: CODE, cfgVersion: 1 }] });
+      expect(dev().cfgAckVersion ?? null).toBeNull();
+      await hb({ acks: [{ code: CODE, ackCfg: 1, ackCfgStatus: 0, bootId: 3 }] });
       expect(Number(dev().cfgAckVersion)).toBe(1);
       expect(entry(await hb())).toBeUndefined();
       prisma.tables.animal.find((a) => a.id === animal.id).activeGeofenceId = (await prisma.geofence.create({ data: { farmId: farm.id, name: 'p2', polygonJson: SQUARE2 } })).id;
       await hb(); // v2 issued
-      await hb({ acks: [{ code: CODE, cfgVersion: 2 }] });
+      await hb({ acks: [{ code: CODE, cfgVersion: 2, bootId: 3 }] });
       expect(Number(dev().cfgAckVersion)).toBe(2);
-      await hb({ acks: [{ code: CODE, cfgVersion: 1 }] }); // an older report never moves the confirmed version back
+      await hb({ acks: [{ code: CODE, cfgVersion: 1, bootId: 3 }] }); // an older report never moves the confirmed version back
       expect(Number(dev().cfgAckVersion)).toBe(2);
       expect(dev().lastSeq ?? null).toBeNull(); // no sample id is invented
       expect(dev().lastBootId ?? null).toBeNull();
@@ -419,6 +423,7 @@ describe('collar refusals reach the server and the farmer (CMD_ACK status != 0, 
       await lora({ ackCfg: 1, ackCfgStatus: 4, cfgVersion: 5 });
       expect(Number(dev().cfgVersion)).toBe(5);
       expect(alertsOf()).toHaveLength(0);
+      expect(resyncMarkers()).toHaveLength(1);
       const r = await hb();
       expect(entry(r)).toEqual({ code: CODE, cfgVersion: 6 });
       expect((await sync()).rejection).toBeNull();

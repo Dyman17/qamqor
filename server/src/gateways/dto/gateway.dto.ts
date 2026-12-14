@@ -54,8 +54,10 @@ export class HeardCollarDto {
 /**
  * One collar answer the base could not attach to a telemetry packet (a standalone CMD_ACK / CONFIG_ACK / STATUS). One entry reports ONE
  * operation: a command (`ackCmd`, `ackCmdStatus`) or a config (`ackCfg` + `ackCfgStatus`), never both (checked by the service, 400).
- * `cfgVersion` = the version the collar says it runs (CMD_ACK.appliedConfigVersion / STATUS.configVersion). `bootId` / `txSeq` identify the
- * radio frame for the base's own diagnostics: they are validated, never used for ordering and never stored as a sample id.
+ * `cfgVersion` = the version the collar says it runs (CMD_ACK.appliedConfigVersion / STATUS.configVersion). `bootId` = the radio header boot
+ * id of the frame (the same persisted counter as the boot id of samples): a config CONFIRMATION (cfgVersion, ackCfg status 0) from this
+ * entry counts only with a bootId >= the last accepted telemetry boot of the collar, and a refusal of a lower one is ignored; it is never
+ * stored as a sample id. `txSeq` is for the base's own diagnostics only.
  */
 export class AckEntryDto extends AckFieldsDto {
   @IsString() @Matches(/^[0-9]{8}$/, { message: 'code: ровно 8 цифр' })

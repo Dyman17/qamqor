@@ -52,7 +52,7 @@ describePg('collar config clear on PostgreSQL', () => {
     expect(hb.cfgChanged).toEqual([{ code: w.code, cfgVersion: 2, clear: true }]);
   });
 
-  it('removal racing a quick re-assignment: the end state is the fence with a higher version', async () => {
+  it('removal racing a quick re-assignment: the end state is the fence, with a higher version if a clear was issued in between', async () => {
     await configured();
     await removeFence();
     const staleDevice = await w.loadDevice(); // a request that saw the fence already removed
@@ -66,7 +66,10 @@ describePg('collar config clear on PostgreSQL', () => {
     expect(final.hasFence).toBe(true);
     expect(final.cleared).toBe(false);
     expect(d.cfgBlobHash).not.toBe(CFG_CLEARED_HASH);
-    expect(Number(d.cfgVersion)).toBeGreaterThanOrEqual(2);
+    // Re-assigned before the clear was issued: nothing changed for the collar, version 1 is still its valid fence. Otherwise the clear
+    // took version 2 and the fence came back as version 3. Never 2: that number belongs to the clear.
+    expect([1, 3]).toContain(Number(d.cfgVersion));
+    expect(final.version).toBe(Number(d.cfgVersion));
     expect(final.blob).not.toBeNull();
   });
 });

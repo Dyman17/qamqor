@@ -10,7 +10,7 @@ export async function resolve(spec, ctx, next) {
   if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String;', shortCircuit: true };
   return next(spec, ctx);
 }`));
-const { headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');
+const { alertBody, headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 const old = new Date(NOW - 30 * 60000).toISOString();
@@ -72,4 +72,28 @@ test('syncView: a removed fence on a collar that is not LoRa and never confirmed
   assert.deepEqual(syncView(s, true, NOW, 'WIFI'), { tone: 'none', key: 'noFence' });
   assert.deepEqual(syncView(s, true, NOW, 'LORA'), { tone: 'warn', key: 'removalPending' });
   assert.deepEqual(syncView({ ...s, appliedVersion: 2 }, true, NOW, 'WIFI'), { tone: 'warn', key: 'removalPending' });
+});
+
+test('syncView: a collar that never used a base is "server checks", not a PENDING that never ends; an older server (no field) is unchanged', () => {
+  const base = { appliedAt: null, appliedVersion: null };
+  assert.deepEqual(syncView({ ...base, state: 'NOT_PREPARED', serverOnly: true }, true, NOW), { tone: 'none', key: 'serverOnly' });
+  assert.deepEqual(syncView({ ...base, state: 'NOT_PREPARED', serverOnly: true }, false, NOW), { tone: 'none', key: 'serverOnly' });
+  assert.deepEqual(syncView({ ...base, state: 'NOT_PREPARED', serverOnly: false }, true, NOW), { tone: 'none', key: 'notPrepared' });
+  assert.deepEqual(syncView({ ...base, state: 'NOT_PREPARED' }, true, NOW), { tone: 'none', key: 'notPrepared' });
+  assert.deepEqual(syncView({ ...base, state: 'PENDING', serverOnly: false }, true, NOW), { tone: 'warn', key: 'neverApplied' });
+});
+
+test('alertBody: breach, return and GPS-lost are built from the structured data (i18n); everything else keeps the server message', () => {
+  const a = { type: 'GEOFENCE_BREACH', severity: 'CRITICAL', animalName: 'Мира', lat: 43.65123456, lng: 51.1579, message: 'SERVER' } as const;
+  assert.equal(alertBody(a), 'a.al.body.GEOFENCE_BREACH'); // the stub t() returns the key: the i18n key is used
+  assert.equal(alertBody({ ...a, type: 'GEOFENCE_RETURN', severity: 'INFO', lat: null, lng: null }), 'a.al.body.GEOFENCE_RETURN');
+  assert.equal(alertBody({ ...a, type: 'GPS_LOST', severity: 'WARNING', lat: null, lng: null }), 'a.al.body.GPS_LOST');
+  // not enough data for a correct text: the server message
+  assert.equal(alertBody({ ...a, lat: null }), 'SERVER');
+  assert.equal(alertBody({ ...a, lat: Number.NaN }), 'SERVER');
+  assert.equal(alertBody({ ...a, animalName: null }), 'SERVER');
+  assert.equal(alertBody({ ...a, severity: 'WARNING' }), 'SERVER'); // the already-finished breach from the base's queue has another text
+  for (const type of ['DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GATEWAY_OFFLINE', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW', 'SOMETHING_NEW']) {
+    assert.equal(alertBody({ ...a, type }), 'SERVER', type);
+  }
 });

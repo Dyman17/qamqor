@@ -45,7 +45,7 @@ export interface AnimalDto {
 
 /** What `toAnimalDto` needs from Prisma (never selects any secret). */
 export const ANIMAL_INCLUDE: Prisma.AnimalInclude = {
-  device: { select: { deviceId: true, lastHeartbeatAt: true, lastIssuedIntervalSec: true, lastTransport: true, controlMode: true, controlModeSince: true, controlActivityAt: true } },
+  device: { select: { deviceId: true, lastHeartbeatAt: true, lastIssuedIntervalSec: true, pollSecOverride: true, lastTransport: true, controlMode: true, controlModeSince: true, controlActivityAt: true } },
   alerts: {
     where: { status: 'ACTIVE', type: { in: ['GPS_LOST', 'SIGNAL_LIMIT_REACHED'] } },
     select: { id: true },

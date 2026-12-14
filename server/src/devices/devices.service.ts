@@ -8,7 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto, CreateCommandDto } from './dto/device.dto';
 import { DeviceCommandsService, LORA_COMMAND_MIN_TTL_SEC, LORA_COMMAND_SET_POLL, toCommandView } from './device-commands.service';
-import { fromProcessEnv, loraFloor, transportIntervals } from './intervals';
+import { fromProcessEnv, loraConfirmedCadenceSec, loraFloor, transportIntervals } from './intervals';
 import { generateDeviceSecret, hashDeviceSecret } from './device-secret';
 import { DeviceStatus } from '@prisma/client';
 import { ConnState, computeConnState, deviceThresholdMs } from './connectivity';
@@ -35,6 +35,7 @@ export const COLLAR_SELECT = {
   controlActivityAt: true,
   autonomousSignals: true,
   lastIssuedIntervalSec: true,
+  pollSecOverride: true,
   lastTransport: true,
   cfgVersion: true,
   cfgBlobHash: true,
@@ -78,14 +79,16 @@ export interface CollarDto {
 export type TransportKind = 'WIFI' | 'LORA' | 'CELL';
 
 /** Additive link fields shared by the Collar and Animal DTOs. */
-export function linkFieldsOf(d: { lastTransport?: string | null; lastIssuedIntervalSec?: number | null } | null | undefined): {
+export function linkFieldsOf(d: { lastTransport?: string | null; lastIssuedIntervalSec?: number | null; pollSecOverride?: number | null } | null | undefined): {
   transport: TransportKind | null;
   expectedIntervalSec: number | null;
 } {
   const t = d?.lastTransport;
   const i = d?.lastIssuedIntervalSec;
+  // A LoRa collar never receives the HTTP nextInterval: what the site may expect from it is its confirmed cadence.
+  if (t === 'LORA') return { transport: 'LORA', expectedIntervalSec: loraConfirmedCadenceSec(d, transportIntervals(fromProcessEnv)) };
   return {
-    transport: t === 'WIFI' || t === 'LORA' || t === 'CELL' ? t : null,
+    transport: t === 'WIFI' || t === 'CELL' ? t : null,
     expectedIntervalSec: typeof i === 'number' && i > 0 ? i : null,
   };
 }
@@ -109,6 +112,13 @@ export interface GeofenceSyncDto {
    * refusal of the current version (a newer version or a confirmation clears it).
    */
   rejection: CfgRejection | null;
+  /**
+   * Additive. true = a collar that never came through a base (lastTransport is not LORA) and never confirmed a config: it stores no
+   * polygon, the server checks its zone, so no confirmation is awaited and `state` is NOT_PREPARED instead of a PENDING that never
+   * ends (the base heartbeat issues a version to every collar of the farm; it is still delivered once a base hears the collar,
+   * and the state becomes PENDING / SYNCED then). Always present; false for every other collar.
+   */
+  serverOnly: boolean;
 }
 
 export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null): GeofenceSyncDto {
@@ -116,13 +126,14 @@ export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null): G
   const applied = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
   const hasFence = !!d.animal?.activeGeofenceId;
   const cleared = d.cfgBlobHash === 'CLEARED' && (version ?? 0) > 0; // CFG_CLEARED_HASH (kept literal: this file does not import the config service)
+  const serverOnly = hasFence && version !== null && applied === null && d.lastTransport !== 'LORA';
   // A cleared config is never "the fence": a new fence over it waits for its own version (the old ack must not count as delivered).
-  const state = !hasFence ? 'NO_FENCE' : version === null ? 'NOT_PREPARED' : applied === version && !cleared ? 'SYNCED' : 'PENDING';
+  const state = !hasFence ? 'NO_FENCE' : version === null || serverOnly ? 'NOT_PREPARED' : applied === version && !cleared ? 'SYNCED' : 'PENDING';
   // Without a fence: a config was built (version > 0), so the collar may still hold a polygon until it confirms the clear version.
   // Only a collar behind a base stores a polygon (lastTransport stays null for a Wi-Fi one), so any other that never confirmed a config has nothing to remove.
   const nothingStored = version === null || version <= 0 || (d.lastTransport !== 'LORA' && applied === null);
   const removal = hasFence || nothingStored ? null : cleared && applied === version ? 'CONFIRMED' : 'PENDING';
-  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection };
+  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection, serverOnly };
 }
 
 export function positionSourceOf(controlMode: string | null | undefined): PositionSource {
@@ -321,7 +332,7 @@ export class DevicesService {
   /** "Roughly by": last contact + the interval the collar was told + the base's heartbeat (LoRa only). */
   private expectedDeliveryBy(device: any, heartbeatSec: number, now: number = Date.now()): string | null {
     const ti = transportIntervals(fromProcessEnv);
-    const interval = device.lastIssuedIntervalSec ?? (device.lastTransport === 'LORA' ? ti.loraNormal : 300);
+    const interval = device.lastTransport === 'LORA' ? loraConfirmedCadenceSec(device, ti) : device.lastIssuedIntervalSec ?? 300;
     const last = device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).getTime() : null;
     if (last === null) return null;
     let t = last + (interval + heartbeatSec) * 1000;
@@ -343,7 +354,8 @@ export class DevicesService {
       throw new BadRequestException({ statusCode: 400, code: 'POLL_BELOW_MINIMUM', message: `Интервал опроса по LoRa не меньше ${floor} с`, minSeconds: floor });
     }
     const ti = transportIntervals(fromProcessEnv);
-    const ttlSec = Math.max(LORA_COMMAND_MIN_TTL_SEC, 3 * (device.lastIssuedIntervalSec ?? ti.loraNormal));
+    // 3 x the cadence the collar is known to keep (the HTTP nextInterval never reaches it over the radio).
+    const ttlSec = Math.max(LORA_COMMAND_MIN_TTL_SEC, 3 * loraConfirmedCadenceSec(device, ti));
     const now = new Date();
     const row = await this.commands.createLora(device, LORA_COMMAND_SET_POLL, dto.seconds, ttlSec, userId, now);
     return {
