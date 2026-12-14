@@ -59,7 +59,7 @@ export function passwordResetMail(
   lang: Lang,
   p: { to: string; token: string; baseUrl?: string },
 ): MailMessage {
-  const url = link(p.baseUrl, 'reset-password', p.token);
+  const url = link(p.baseUrl, 'reset', p.token);
   const tail = (code: string, note: string) => `${code}: ${p.token}${url ? `\n${url}` : ''}\n\n${note}`;
   switch (lang) {
     case 'kk':

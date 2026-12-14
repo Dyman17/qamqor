@@ -420,8 +420,10 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
       try {
         const r = await post<InvitationDto & { delivered: boolean; inviteUrl?: string }>(`/farms/${fid}/invitations`, { email, lang: getLang() });
         if (!r.delivered && r.inviteUrl) {
-          res.innerHTML = html`<div class="warn-box" role="note"><p>${t('a.set.noMail')}</p></div><p><code class="invite-url">${r.inviteUrl}</code></p><button type="button" class="btn btn-secondary btn-sm" id="copy-inv">${t('a.set.copyLink')}</button>`.s;
-          $('#copy-inv', res)!.addEventListener('click', async (ev) => { const b = ev.currentTarget as HTMLElement; if (await copyText(r.inviteUrl!)) { b.textContent = t('a.copied'); } else toast(t('a.copy.fail')); });
+          // Relative when the server has no APP_BASE_URL; the copied link must work outside this tab.
+          const inviteUrl = new URL(r.inviteUrl, location.origin).href;
+          res.innerHTML = html`<div class="warn-box" role="note"><p>${t('a.set.noMail')}</p></div><p><code class="invite-url">${inviteUrl}</code></p><button type="button" class="btn btn-secondary btn-sm" id="copy-inv">${t('a.set.copyLink')}</button>`.s;
+          $('#copy-inv', res)!.addEventListener('click', async (ev) => { const b = ev.currentTarget as HTMLElement; if (await copyText(inviteUrl)) { b.textContent = t('a.copied'); } else toast(t('a.copy.fail')); });
         } else { toast(t('a.set.invited')); reload(); }
       } catch (er) { err.textContent = er instanceof ApiError && er.status === 409 ? er.message : errText(er); err.hidden = false; }
     });

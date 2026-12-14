@@ -358,7 +358,7 @@ describe('mail templates', () => {
     const a = invitationMail(lang, { to: 'a@b.kz', farmName: 'F', inviterName: 'I', token: 'TOK' });
     const b = passwordResetMail(lang, { to: 'a@b.kz', token: 'TOK', baseUrl: 'https://app.example/' });
     expect(a.text).toContain('TOK');
-    expect(b.text).toContain('https://app.example/reset-password?token=TOK');
+    expect(b.text).toContain('https://app.example/reset?token=TOK');
     expect(a.subject.length).toBeGreaterThan(5);
   });
 });
