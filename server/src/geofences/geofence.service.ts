@@ -1,14 +1,21 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { assertSameFarm } from '../farms/same-farm';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeofenceStatus } from '@qamqor/shared';
 import { exteriorRing, polygonProblem, polygonAreaHa } from './polygon';
 import { CreateGeofenceInputDto, UpdateGeofenceInputDto } from './dto/geofence.dto';
+import { collarFitOf, CollarFit } from './collar-fit';
+import { editTokenOf, requestHashOf } from './edit-token';
+
+/** How long the stored answer of a save is kept for a repeat. */
+const OPERATION_KEEP_MS = 7 * 24 * 3600_000;
+const OPERATION_REFUSED = 'Идентификатор операции уже использован для другой записи';
 
 export interface PenDto {
   id: string;
@@ -19,6 +26,15 @@ export interface PenDto {
   animalsCount: number;
   areaHa: number;
   isDemo: boolean;
+}
+
+/** GET /geofences/:id, POST and PATCH: the pen + its herd + the version to send back + whether the collar can carry the shape. */
+export interface PenDetailDto extends PenDto {
+  animalIds: string[];
+  /** Additive. Opaque version of name, colour, shape and herd. Send it back in PATCH `editToken`; another current state answers 409. */
+  editToken: string;
+  /** Additive. Does the shape fit the collar (<= 64 points, <= 1 degree, no duplicates on the 1e-7 grid, ...)? Codes as in app/src/fence/geometry.ts. */
+  collarFit: CollarFit;
 }
 
 export function toPenDto(g: any, animalsCount?: number): PenDto {
@@ -250,39 +266,43 @@ export class GeofenceService {
     return geofences.map((g) => toPenDto(g));
   }
 
-  async getGeofenceById(userId: string, farmId: string, geofenceId: string): Promise<PenDto & { animalIds: string[] }> {
-    const geofence = await this.prisma.geofence.findFirst({
+  async getGeofenceById(userId: string, farmId: string, geofenceId: string): Promise<PenDetailDto> {
+    const detail = await this.loadDetail(this.prisma, farmId, geofenceId);
+    if (!detail) throw new NotFoundException('Геозона (пастбище) не найдена');
+    return detail;
+  }
+
+  /** The fence as an editor sees it: PenDto + herd + `editToken` (version) + `collarFit`. Null when it is not in this farm. */
+  private async loadDetail(db: any, farmId: string, geofenceId: string): Promise<PenDetailDto | null> {
+    const geofence = await db.geofence.findFirst({
       where: { id: geofenceId, farmId },
       include: { animals: { select: { id: true } } },
     });
-    if (!geofence) {
-      throw new NotFoundException('Геозона (пастбище) не найдена');
-    }
-    return { ...toPenDto(geofence, geofence.animals.length), animalIds: geofence.animals.map((a) => a.id) };
+    if (!geofence) return null;
+    const animalIds: string[] = geofence.animals.map((a: any) => a.id);
+    return {
+      ...toPenDto(geofence, animalIds.length),
+      animalIds,
+      editToken: editTokenOf({ name: geofence.name, color: geofence.color, polygonJson: geofence.polygonJson, animalIds }),
+      collarFit: collarFitOf(geofence.polygonJson),
+    };
   }
 
   async createGeofence(userId: string, farmId: string, dto: CreateGeofenceInputDto) {
     await assertSameFarm(this.prisma, farmId, { animalIds: dto.animalIds });
+    const animalIds = dto.animalIds ? [...new Set(dto.animalIds)] : undefined;
+    const hash = requestHashOf({ m: 'POST', name: dto.name.trim(), color: dto.color || null, polygon: dto.polygon, animalIds: animalIds ? [...animalIds].sort() : null });
 
-    const geofenceId = await this.prisma.$transaction(async (tx) => {
+    return this.once(userId, farmId, 'POST', null, dto.operationId, hash, async (tx) => {
       const geofence = await tx.geofence.create({
-        data: {
-          farmId,
-          name: dto.name.trim(),
-          color: dto.color || '#10B981',
-          polygonJson: dto.polygon as any,
-        },
+        data: { farmId, name: dto.name.trim(), color: dto.color || '#10B981', polygonJson: dto.polygon as any },
       });
-      if (dto.animalIds && dto.animalIds.length > 0) {
-        await tx.animal.updateMany({
-          where: { id: { in: dto.animalIds }, farmId },
-          data: { activeGeofenceId: geofence.id },
-        });
+      if (animalIds && animalIds.length > 0) {
+        await this.lockAnimals(tx, farmId, animalIds, null);
+        await tx.animal.updateMany({ where: { id: { in: animalIds }, farmId }, data: { activeGeofenceId: geofence.id } });
       }
-      return geofence.id;
+      return { geofenceId: geofence.id };
     });
-
-    return this.getGeofenceById(userId, farmId, geofenceId);
   }
 
   async updateGeofence(
@@ -299,8 +319,31 @@ export class GeofenceService {
       throw new NotFoundException('Геозона не найдена');
     }
     await assertSameFarm(this.prisma, farmId, { animalIds: dto.animalIds });
+    // `animalIds` ABSENT keeps the herd; a list (also an empty one) REPLACES it. null counts as absent.
+    const animalIds = dto.animalIds ? [...new Set(dto.animalIds)] : undefined;
+    const hash = requestHashOf({
+      m: 'PATCH', g: geofenceId, name: dto.name?.trim() ?? null, color: dto.color ?? null, polygon: dto.polygon ?? null,
+      animalIds: animalIds ? [...animalIds].sort() : null, editToken: dto.editToken ?? null,
+    });
 
-    await this.prisma.$transaction(async (tx) => {
+    return this.once(userId, farmId, 'PATCH', geofenceId, dto.operationId, hash, async (tx) => {
+      // Everything below runs in ONE transaction: the fence row is locked first, so two editors take turns, and the herd rows are locked in id
+      // order (no deadlock between two fences that exchange animals). The check and the write see the same state.
+      const locked: any[] = await tx.$queryRaw(Prisma.sql`SELECT id FROM geofences WHERE id = ${geofenceId} AND "farmId" = ${farmId} FOR UPDATE`);
+      if (!locked.length) throw new NotFoundException('Геозона не найдена');
+      await this.lockAnimals(tx, farmId, animalIds ?? [], geofenceId);
+
+      if (dto.editToken !== undefined) {
+        const current = await this.loadDetail(tx, farmId, geofenceId);
+        if (!current) throw new NotFoundException('Геозона не найдена');
+        if (current.editToken !== dto.editToken) {
+          throw new ConflictException({
+            statusCode: 409, code: 'CONFLICT', reason: 'EDIT_CONFLICT', current,
+            message: 'Загон уже изменён другим пользователем. Сверьте текущую версию и повторите.',
+          });
+        }
+      }
+
       await tx.geofence.update({
         where: { id: geofenceId },
         data: {
@@ -310,22 +353,77 @@ export class GeofenceService {
         },
       });
 
-      if (dto.animalIds) {
+      if (animalIds) {
         // The listed animals become the herd of this pen; the others are released.
         await tx.animal.updateMany({
           where: { activeGeofenceId: geofenceId, farmId },
           data: { activeGeofenceId: null },
         });
-        if (dto.animalIds.length > 0) {
+        if (animalIds.length > 0) {
           await tx.animal.updateMany({
-            where: { id: { in: dto.animalIds }, farmId },
+            where: { id: { in: animalIds }, farmId },
             data: { activeGeofenceId: geofenceId },
           });
         }
       }
+      return { geofenceId };
     });
+  }
 
-    return this.getGeofenceById(userId, farmId, geofenceId);
+  /** Locks the animal rows a write is about to move (the listed ones and the current herd of `fenceId`) in id order. */
+  private async lockAnimals(tx: any, farmId: string, ids: string[], fenceId: string | null): Promise<void> {
+    const byId = ids.length ? Prisma.sql`id IN (${Prisma.join(ids)})` : Prisma.sql`FALSE`;
+    const byFence = fenceId ? Prisma.sql`"activeGeofenceId" = ${fenceId}` : Prisma.sql`FALSE`;
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM animals WHERE "farmId" = ${farmId} AND (${byId} OR ${byFence}) ORDER BY id FOR UPDATE`);
+  }
+
+  /**
+   * Runs a fence write in one transaction. With an operation id the write is idempotent: the operation row is inserted first in the SAME transaction
+   * (unique operationId), so of two concurrent copies one waits for the other to commit and then gets the stored answer; a copy that fails or is
+   * refused leaves no row, so a retry runs again. Same id with another body, another user or another farm is refused with ONE answer that says
+   * nothing about who owns the id. Without an id: as before (no row, no replay).
+   */
+  private async once(
+    userId: string, farmId: string, method: 'POST' | 'PATCH', geofenceId: string | null, operationId: string | undefined, hash: string,
+    work: (tx: any) => Promise<{ geofenceId: string }>,
+  ): Promise<PenDetailDto> {
+    const run = () =>
+      this.prisma.$transaction(async (tx) => {
+        if (operationId) {
+          await tx.geofenceOperation.create({ data: { operationId, farmId, userId, method, geofenceId, requestHash: hash } });
+        }
+        const { geofenceId: id } = await work(tx);
+        const detail = await this.loadDetail(tx, farmId, id);
+        if (!detail) throw new NotFoundException('Геозона не найдена');
+        if (operationId) {
+          await tx.geofenceOperation.update({ where: { operationId }, data: { geofenceId: id, response: detail as any } });
+        }
+        return detail;
+      });
+
+    if (!operationId) return run();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const prev = await this.prisma.geofenceOperation.findUnique({ where: { operationId } });
+      if (prev) return this.replayOrRefuse(prev, userId, farmId, hash);
+      try {
+        const detail = await run();
+        // Old answers are not needed for ever: a repeat of a week-old save is not a lost reply any more. Best effort.
+        this.prisma.geofenceOperation
+          .deleteMany({ where: { createdAt: { lt: new Date(Date.now() - OPERATION_KEEP_MS) } } })
+          .catch(() => undefined);
+        return detail;
+      } catch (e: any) {
+        if (e?.code === 'P2002') continue; // the operation row of a concurrent copy: read its answer above
+        throw e;
+      }
+    }
+    throw new ConflictException({ statusCode: 409, code: 'CONFLICT', reason: 'OPERATION_ID_REUSED', message: OPERATION_REFUSED });
+  }
+
+  private replayOrRefuse(prev: any, userId: string, farmId: string, hash: string): PenDetailDto {
+    const same = prev.farmId === farmId && prev.userId === userId && prev.requestHash === hash && prev.response;
+    if (!same) throw new ConflictException({ statusCode: 409, code: 'CONFLICT', reason: 'OPERATION_ID_REUSED', message: OPERATION_REFUSED });
+    return prev.response as PenDetailDto;
   }
 
   async deleteGeofence(userId: string, farmId: string, geofenceId: string): Promise<void> {

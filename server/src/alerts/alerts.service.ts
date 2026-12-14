@@ -65,6 +65,7 @@ export class AlertsService {
     farmId: string;
     animalId?: string | null;
     deviceId?: string | null;
+    gatewayId?: string | null;
     type: AlertType;
     severity: AlertSeverity;
     message: string;
@@ -374,6 +375,7 @@ export class AlertsService {
   async triggerGatewayOffline(data: { farmId: string; gatewayId: string; gatewayName: string; lastHeartbeatAt: Date }, db: any = this.prisma) {
     return this.createActiveOnce({
       farmId: data.farmId,
+      gatewayId: data.gatewayId,
       type: AlertType.GATEWAY_OFFLINE,
       severity: AlertSeverity.CRITICAL,
       message: `Потеряна база «${data.gatewayName}»: состояние её ошейников неизвестно. Последний сигнал базы: ${data.lastHeartbeatAt.toISOString()}.`,
@@ -391,6 +393,7 @@ export class AlertsService {
     return this.prisma.alert.create({
       data: {
         farmId: data.farmId,
+        gatewayId: data.gatewayId,
         type: AlertType.GATEWAY_RESTORED,
         severity: AlertSeverity.INFO,
         status: AlertStatus.RESOLVED,

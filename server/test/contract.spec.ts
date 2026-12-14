@@ -103,9 +103,11 @@ describe('response shapes (key snapshots)', () => {
 
   it('CollarDto', () => {
     const d = toCollarDto({ deviceId: 'QAM-1', signal: -70, firmwareVersion: '1.0.0', lastHeartbeatAt: new Date(), animal: { id: 'a1', name: 'M' }, secretHash: 'x', isSimulated: true });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec'].sort());
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec', 'batteryMv'].sort());
     expect(d.isDemo).toBe(true);
-    expect(JSON.stringify(d)).not.toMatch(forbidden);
+    // Phase A (owner decision): the collar DTO may carry the reported voltage as batteryMv (null when unknown); no other charge field.
+    expect(d.batteryMv).toBeNull();
+    expect(JSON.stringify(d).replace('"batteryMv":null', '')).not.toMatch(forbidden);
   });
 
   it('transport and expectedIntervalSec: explicit values, null when unknown (Collar and Animal DTOs)', () => {
@@ -134,7 +136,7 @@ describe('response shapes (key snapshots)', () => {
       latitude: 1, longitude: 2, createdAt: now, isRead: false, deviceId: 'QAM-1',
       animal: { id: 'a1', name: 'Mira', activeGeofence: { name: 'North' } },
     });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'createdAt', 'id', 'isDemo', 'isRead', 'lat', 'lng', 'message', 'penName', 'severity', 'status', 'type']);
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'createdAt', 'id', 'isDemo', 'isRead', 'lat', 'lng', 'message', 'penName', 'severity', 'status', 'type', 'gatewayName', 'gatewayLastSeenAt'].sort());
     expect(d).toMatchObject({ animalName: 'Mira', penName: 'North', lat: 1, lng: 2, isRead: false });
   });
 

@@ -16,7 +16,7 @@ const REL: Record<string, Record<string, { table: string; local?: string; foreig
   },
   telemetry: { animal: { table: 'animal', local: 'animalId' } },
   signalEvent: { animal: { table: 'animal', local: 'animalId' } },
-  alert: { animal: { table: 'animal', local: 'animalId' } },
+  alert: { animal: { table: 'animal', local: 'animalId' }, gateway: { table: 'gateway', local: 'gatewayId' } },
   farmMember: { farm: { table: 'farm', local: 'farmId' } },
   geofence: { animals: { table: 'animal', foreign: 'activeGeofenceId', many: true } },
 };

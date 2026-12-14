@@ -71,7 +71,8 @@ interface CollarDto {
   positionSource: 'GPS' | 'MANUAL';              // MANUAL только в GPS_MANUAL
   controlModeSince: string | null;               // с какого момента включён ручной режим (null в AUTO)
   controlModeExpiresAt: string | null;           // когда он сам вернётся в AUTO (для постоянной плашки «ручной режим»)
-}                                                // нет battery, нет secret
+  batteryMv: number | null;                      // аддитивно: последнее присланное напряжение, мВ; null = ошейник его не присылал (никогда не считается из процентов)
+}                                                // нет процентов заряда, нет secret
 interface PenDto {
   id; farmId; name; color: string; polygon: GeoJSONPolygon; animalsCount: number; areaHa: number; // areaHa считает сервер
   isDemo: boolean;                              // демо-загон «Демо-пастбище» (создаётся, только если у фермы нет загонов)
@@ -82,6 +83,7 @@ interface AlertDto {
   animalId: string | null; animalName: string | null; penName: string | null;
   message: string; lat: number | null; lng: number | null; createdAt: string; isRead: boolean;
   isDemo: boolean;                              // оповещение демо-животного; наружу (почта и т. п.) не отправляется никогда
+  gatewayName: string | null; gatewayLastSeenAt: string | null; // аддитивно: только оповещения базы (GATEWAY_OFFLINE/RESTORED): имя базы и время её последнего сигнала; у остальных и у чужой/удалённой базы null. Записи GATEWAY_RESTORED до миграции 0021 базу не называют
 }
 interface InvitationDto { id; email; status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED'; expiresAt; }
 
@@ -172,10 +174,17 @@ interface CollarResponseDto {       // то, что получил бы ошей
 | Метод и путь | Права | Запрос | Ответ |
 |---|---|---|---|
 | `GET /geofences` | W | — | `PenDto[]` |
-| `GET /geofences/:id` | W | — | `PenDto` и список `animalIds` (`areaHa` и `animalsCount` считает сервер) |
-| `POST /geofences` | B | `{name, color?(#RRGGBB), polygon, animalIds?}` | `PenDto` |
-| `PATCH /geofences/:id` | B | `{name?, color?, polygon?, animalIds?}` | `PenDto` |
+| `GET /geofences/:id` | W | — | `PenDto` и список `animalIds` (`areaHa` и `animalsCount` считает сервер), аддитивно `editToken` и `collarFit` (ниже) |
+| `POST /geofences` | B | `{name, color?(#RRGGBB), polygon, animalIds?, operationId?}` | как `GET /geofences/:id` |
+| `PATCH /geofences/:id` | B | `{name?, color?, polygon?, animalIds?, editToken?, operationId?}` | как `GET /geofences/:id`; `409` при чужой правке |
 | `DELETE /geofences/:id` | **O** | — | `204`; животные получают `penId = null` |
+
+**Безопасная запись (этап 7а, аддитивно; клиенты без новых полей работают как раньше).**
+- **Версия.** `GET/POST/PATCH` отдают непрозрачный `editToken`: он считается по содержимому (имя, цвет, форма, состав стада), поэтому меняется от ЛЮБОЙ записи, в том числе от перегона животного через экран стада. `PATCH` с `editToken`, не равным текущему, получает `409 {code:'CONFLICT', reason:'EDIT_CONFLICT', current:<тот же ответ, что GET>}`, ничего не меняется. Проверка и запись идут в одной транзакции под блокировкой строки загона: из двух одновременных правок на одной версии проходит одна. Без `editToken` проверки нет.
+- **Повтор.** `operationId` (UUID, выбирает клиент) в `POST`/`PATCH`: повтор с тем же id и тем же содержимым возвращает первый ответ (один загон, одна правка); тот же id с другим содержимым, другим пользователем или из другой фермы отвечает `409 reason:'OPERATION_ID_REUSED'` одним и тем же текстом (чей это id, не раскрывается). Отказанная запись ничего не сохраняет, id остаётся свободным. Ответ хранится 7 суток.
+- **Состав.** `PATCH` без `animalIds` стадо не трогает; список заменяет стадо целиком, `[]` снимает всех; форма, имя и состав пишутся одной транзакцией (при сбое всё остаётся как было). Животные другой фермы: `404`, как раньше.
+- **`collarFit`** `{fits: boolean, problems: [{code, points?, edges?}]}`: помещается ли форма в ошейник (до 64 точек, габарит до 1 градуса по каждой оси, дубли на сетке 1e-7 и т. д.). Коды и порядок как у `validateOpenRing(…, 'collar')` в `app/src/fence/geometry.ts` (`TOO_MANY_POINTS`, `EXTENT_TOO_LARGE`, `DUPLICATE_POINT`, `ANCHOR_LATITUDE`, `ZERO_AREA`, `SELF_INTERSECTION`, …), индексы с нуля. Только сведение: правила сервера (3–500 точек) не менялись, такой загон сохраняется.
+- Не входит: сверка прежних назначений перемещаемых животных (токен загона-источника меняется сам, но проверка идёт только по редактируемому загону); окно между проверкой и записью для животного, которого в этот момент добавляет в загон другой экран (не блокируется, токен это заметит при следующей правке).
 
 Путь `/geofences` сохранён (приложение его уже использует). Полигон проверяется: замкнутое кольцо, ≥ 3 различных вершины, координаты в диапазоне, без самопересечений, площадь > 0.
 

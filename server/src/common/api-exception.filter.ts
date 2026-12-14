@@ -42,6 +42,9 @@ export function toErrorBody(exception: unknown): { statusCode: number; body: Rec
       if (Array.isArray(r.message)) message = r.message.join('; ');
       else if (typeof r.message === 'string') message = r.message;
       if (typeof r.retryAfterSec === 'number') extra.retryAfterSec = r.retryAfterSec;
+      // 409 of a fence save (additive): why, and the current state of the fence the client has to reconcile with.
+      if (statusCode === 409 && typeof r.reason === 'string') extra.reason = r.reason;
+      if (statusCode === 409 && r.current && typeof r.current === 'object') extra.current = r.current;
     }
     return {
       statusCode,

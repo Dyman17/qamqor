@@ -139,6 +139,7 @@ model Farm {
   animals         Animal[]
   devices         Device[]
   geofences       Geofence[]
+  geofenceOps     GeofenceOperation[]
   alerts          Alert[]
   cameraSnapshots CameraSnapshot[]
   signalLimits    SignalLimit[]
@@ -290,6 +291,25 @@ model Geofence {
   @@map("geofences")
 }
 
+/// Safe saving of a fence (migration 0022): the stored answer of a POST / PATCH that carried an operationId, so a repeat after a lost reply
+/// returns the same answer instead of a second fence. operationId is unique across ALL farms on purpose: the same id from another farm is refused.
+model GeofenceOperation {
+  id          String   @id @default(uuid())
+  operationId String   @unique
+  farmId      String
+  farm        Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  userId      String
+  method      String
+  geofenceId  String?
+  requestHash String
+  response    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([farmId])
+  @@map("geofence_operations")
+}
+
 model Telemetry {
   id                String   @id @default(uuid())
   deviceId          String
@@ -343,6 +363,9 @@ model Alert {
   animal      Animal?       @relation(fields: [animalId], references: [id], onDelete: SetNull)
   deviceId    String?
   device      Device?       @relation(fields: [deviceId], references: [deviceId], onDelete: SetNull)
+  // Base (gateway) alerts only (migration 0021); null for every other alert and for rows older than the migration that cannot be traced.
+  gatewayId   String?
+  gateway     Gateway?      @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
   type        AlertType
   severity    AlertSeverity @default(WARNING)
   status      AlertStatus   @default(ACTIVE)
@@ -361,6 +384,7 @@ model Alert {
   @@index([farmId, status])
   @@index([farmId, createdAt(sort: Desc)])
   @@index([animalId, type, status])
+  @@index([gatewayId])
   @@map("alerts")
 }
 
@@ -510,6 +534,8 @@ model Gateway {
   updatedAt      DateTime    @updatedAt
 
   telemetries    Telemetry[]
+
+  alerts         Alert[]
 
   @@index([farmId])
   @@map("gateways")

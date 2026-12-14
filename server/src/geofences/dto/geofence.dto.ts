@@ -33,6 +33,11 @@ export class CreateGeofenceInputDto {
   @ArrayMaxSize(1000)
   @IsUUID('all', { each: true })
   animalIds?: string[];
+
+  /** Additive. Client-chosen id of THIS save: a repeat with the same id and the same content returns the first answer, not a second fence. */
+  @IsOptional()
+  @IsUUID('all')
+  operationId?: string;
 }
 
 export class UpdateGeofenceInputDto {
@@ -58,4 +63,15 @@ export class UpdateGeofenceInputDto {
   @ArrayMaxSize(1000)
   @IsUUID('all', { each: true })
   animalIds?: string[];
+
+  /** Additive. The `editToken` of the fence as the client last saw it: another state is refused with 409 and the current one. Absent = no check (old clients). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  editToken?: string;
+
+  /** Additive. Client-chosen id of THIS save (see CreateGeofenceInputDto.operationId). */
+  @IsOptional()
+  @IsUUID('all')
+  operationId?: string;
 }

@@ -37,6 +37,7 @@ export const COLLAR_SELECT = {
   lastIssuedIntervalSec: true,
   pollSecOverride: true,
   lastTransport: true,
+  lastBatteryMv: true,
   cfgVersion: true,
   cfgBlobHash: true,
   cfgAckVersion: true,
@@ -74,6 +75,8 @@ export interface CollarDto {
   transport: TransportKind | null;
   /** Last interval issued to the collar, seconds. Null = unknown (clients fall back to their default). */
   expectedIntervalSec: number | null;
+  /** Additive. Last cell voltage the collar reported, millivolts. Null = never reported (never computed from a percentage). */
+  batteryMv: number | null;
 }
 
 export type TransportKind = 'WIFI' | 'LORA' | 'CELL';
@@ -160,6 +163,7 @@ export function toCollarDto(d: any, rejection: CfgRejection | null = null): Coll
     geofenceSync: geofenceSyncOf(d, rejection),
     autonomousSignals: d.autonomousSignals === true,
     ...linkFieldsOf(d),
+    batteryMv: typeof d.lastBatteryMv === 'number' && Number.isFinite(d.lastBatteryMv) ? d.lastBatteryMv : null,
   };
 }
 
