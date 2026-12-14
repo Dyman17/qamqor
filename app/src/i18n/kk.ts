@@ -151,6 +151,11 @@ export const kk: KkDict = {
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
   'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
   'map.hint.drag': 'Жануарды сүйреңіз', // С draft
+  'map.tooSmall': 'Картаға жануар қою үшін орын тым аз. Панельді жиыңыз немесе терезені үлкейтіңіз.', // Н draft
+  'map.place.invalid': 'Мұнда қою мүмкін емес: картаның көрінетін бөлігін түртіңіз.', // Н draft
+  'map.sheet.title': 'Қорытынды', // Н draft
+  'map.sheet.expand': 'Қорытындыны жаю', // Н draft
+  'map.sheet.collapse': 'Қорытындыны жию', // Н draft
   'map.unplaced': 'Картада жоқ (таңдаңыз, сосын картаға тиіңіз)', // Н draft
   'map.tile.out': 'Аймақтан тыс', // В glossary
   'map.tile.noPen': 'Шекарасыз', // С site

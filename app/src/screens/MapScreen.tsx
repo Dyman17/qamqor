@@ -10,35 +10,23 @@ import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
 import type { Tx } from '../i18n/types';
+import { tx } from '../i18n/translate';
 import { responseDetails } from '../services/simText';
 import { Animal, CollarResponseDto } from '../types';
 import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { useLayout } from '../navigation/useLayout';
+import { buildProjection, project, unprojectSafe, type Area } from './mapGeometry';
+import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from '../navigation/mapSheet';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
+import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 
 const PAD = 36;
 // default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
 const DEFAULT_CENTER = { lat: 43.65, lng: 51.157 };
 const DEFAULT_HALF_LAT = 0.0018; // ~200 m
 const DEFAULT_HALF_LNG = 0.0037; // ~300 m at this latitude
-
-interface Proj {
-  minLng: number;
-  maxLat: number;
-  kx: number;
-  k: number;
-  offX: number;
-  offY: number;
-}
-const project = (p: Proj, lat: number, lng: number) => ({
-  x: p.offX + (lng - p.minLng) * p.kx * p.k,
-  y: p.offY + (p.maxLat - lat) * p.k,
-});
-const unproject = (p: Proj, x: number, y: number) => ({
-  lat: p.maxLat - (y - p.offY) / p.k,
-  lng: p.minLng + (x - p.offX) / (p.kx * p.k),
-});
 
 interface MarkerProps {
   x: number;
@@ -130,6 +118,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const rail = layout.navKind === 'rail';
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [sheetH, setSheetH] = useState(0);
+  const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
+  const sheet = normalizeSheet(sheetRaw, layout.lowHeight);
   // the map fills the whole area and the sheet lies over it: the part where things are placed is what the top bar and the sheet leave free
   const insetTop = topPad + t.sizes.fab + spacing.sm;
   const visibleH = Math.max(0, box.h - insetTop - sheetH);
@@ -148,6 +138,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const unplaced = pilot ? list.filter((a) => a.isDemo && (a.lat == null || a.lng == null)) : [];
   const selected: Animal | undefined = list.find((a) => a.id === selectedId);
 
+  const area: Area = useMemo(() => ({ w: box.w, top: insetTop, h: visibleH }), [box.w, insetTop, visibleH]);
   const scene = useMemo(() => {
     if (box.w === 0 || !pens.data || !animals.data) return null;
     const penRings = pens.data.map((p) => {
@@ -177,11 +168,9 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       const mLng = (maxLng - minLng || 1e-4) * 0.35;
       minLat -= mLat; maxLat += mLat; minLng -= mLng; maxLng += mLng;
     }
-    const kx = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-    const spanX = Math.max((maxLng - minLng) * kx, 1e-5);
-    const spanY = Math.max(maxLat - minLat, 1e-5);
-    const k = Math.max(1e-9, Math.min((box.w - 2 * PAD) / spanX, (visibleH - 2 * PAD) / spanY));
-    const proj: Proj = { minLng, maxLat, kx, k, offX: (box.w - spanX * k) / 2, offY: insetTop + (visibleH - spanY * k) / 2 };
+    // no projection (too little room left above the sheet): nothing is placed and no coordinate is ever computed
+    const proj = buildProjection({ minLat, maxLat, minLng, maxLng }, area, PAD);
+    if (!proj) return { proj: null, pens: [], animals: [], empty: false };
 
     return {
       proj,
@@ -189,14 +178,19 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       animals: located.map((a) => ({ a, ...project(proj, a.lat as number, a.lng as number) })),
       empty: penPts.length === 0 && located.length === 0,
     };
-  }, [pens.data, animals.data, list, box.w, box.h, visibleH, insetTop, pilot]);
+  }, [pens.data, animals.data, list, box.w, box.h, area, pilot]);
 
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
   // convert a screen point to lat/lng and send it as a demo telemetry ping
   const place = async (animalId: string, x: number, y: number) => {
     if (!scene || !farmId) return;
-    const { lat, lng } = unproject(scene.proj, x, y);
+    const pt = unprojectSafe(scene.proj, area, x, y);
+    if (!pt) {
+      setNote({ text: tx('map.place.invalid'), error: true });
+      return;
+    }
+    const { lat, lng } = pt;
     setOverride((o) => ({ ...o, [animalId]: { x, y } }));
     setNote(null);
     try {
@@ -269,7 +263,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
         {(scene?.animals ?? []).map(({ a, x, y }) => {
           const o = override[a.id];
-          const canDrag = pilot && a.isDemo;
+          const canDrag = pilot && a.isDemo && !!scene?.proj;
           return (
             <DraggableMarker
               key={a.id}
@@ -302,7 +296,10 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         {!animals.loading && !animals.error && scene?.empty && !pilot && (
           <Text style={[typography.caption, { color: colors.mapLine }]}>{tr('map.empty')}</Text>
         )}
-        {pilot && (
+        {pilot && scene && !scene.proj && (
+          <Text accessibilityLiveRegion="polite" style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>{tr('map.tooSmall')}</Text>
+        )}
+        {pilot && (!scene || scene.proj) && (
           <Text style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>
             {selected ? tr('map.hint.selected', { name: selected.name }) : tr('map.hint.drag')}
           </Text>
@@ -310,9 +307,25 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       </View>
 
       <View pointerEvents="box-none" style={styles.sheetDock}>
-      <View style={[styles.sheet, { maxHeight: layout.sheet.maxHeight }]} onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}>
-      <ScrollView bounces={false} showsVerticalScrollIndicator={layout.lowHeight} contentContainerStyle={styles.sheetContent}>
-        <View style={styles.sheetHandle} />
+      <View style={[styles.sheet, { maxHeight: sheetMaxHeight(sheet, layout.h) }]} onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}>
+      {/* the handle is decoration; the real control is this labelled button */}
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={tr(sheet === 'expanded' ? 'map.sheet.collapse' : 'map.sheet.expand')}
+        accessibilityState={{ expanded: sheet === 'expanded' }}
+        onPress={() => setSheetRaw(nextSheetState(sheet, layout.lowHeight))}
+        style={[styles.sheetHeader, sheet === 'collapsed' && { minHeight: layout.sheet.collapsedRow }]}
+      >
+        <View style={styles.sheetHandle} importantForAccessibility="no" accessibilityElementsHidden />
+        <View style={styles.sheetHeaderRow}>
+          <Text style={[typography.caption, { color: colors.ink, flex: 1 }]} numberOfLines={1}>
+            {sheet === 'collapsed' ? `${counts.danger} ${tr('map.tile.out')} · ${counts.noPen} ${tr('map.tile.noPen')} · ${counts.offline} ${tr('map.tile.offline')}` : tr('map.sheet.title')}
+          </Text>
+          {sheet === 'expanded' ? <CaretDown color={colors.ink} size={fs(20)} /> : <CaretUp color={colors.ink} size={fs(20)} />}
+        </View>
+      </TouchableOpacity>
+      {sheet !== 'collapsed' && (
+      <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded'} contentContainerStyle={styles.sheetContent}>
         {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} />}
         {pilot && (
           <View style={{ gap: spacing.sm }}>
@@ -362,6 +375,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      )}
       </View>
       </View>
     </View>
@@ -503,6 +517,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   sheetDock: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   sheetContent: { padding: spacing.lg, gap: spacing.md },
+  sheetHeader: { minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+  sheetHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: sizes.touch },
   sheetHandle: {
     width: sz(36),
     height: sz(4),
