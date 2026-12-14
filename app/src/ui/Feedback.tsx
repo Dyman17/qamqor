@@ -1,0 +1,140 @@
+import React, { useEffect, useRef } from 'react';
+import { Animated, Text, View } from 'react-native';
+import type { Icon } from 'phosphor-react-native';
+import { WarningCircle } from 'phosphor-react-native/lib/module/icons/WarningCircle';
+import { Info } from 'phosphor-react-native/lib/module/icons/Info';
+import { useTheme } from '../theme/scale';
+import { Touch } from './Touch';
+import { GLYPH_ROOM } from './Button';
+import { Divider } from './Rows';
+import { motion, useReducedMotion } from './motion';
+
+/** Banner (system.md 4.6): an icon, what happened and what to do in words, one quiet action. Neutral (the dim surface), an error (the red
+ *  container) or a warning (the amber container: the demo data notice). */
+export const Banner: React.FC<{
+  kind?: 'neutral' | 'danger' | 'warning';
+  text: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  icon?: Icon;
+  testID?: string;
+  actionTestID?: string;
+  /** announced at once by a screen reader (default: yes for a warning and an error, no for a neutral one) */
+  alert?: boolean;
+}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, alert }) => {
+  const { colors, typography, radius } = useTheme();
+  const danger = kind === 'danger';
+  const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
+  const fg = danger ? colors.onDangerContainer : colors.ink;
+  return (
+    <View
+      testID={testID}
+      accessibilityRole={(alert ?? kind !== 'neutral') ? 'alert' : undefined}
+      style={{
+        minHeight: 56,
+        flexDirection: 'row',
+        alignItems: 'center',
+        columnGap: 12,
+        paddingVertical: 8,
+        paddingLeft: 16,
+        paddingRight: 4,
+        backgroundColor: danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
+      }}
+    >
+      <Glyph size={24} color={fg} weight="regular" />
+      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: 8 }]}>{text}</Text>
+      {actionLabel && onAction ? (
+        <Touch
+          radius={radius.btnSm}
+          onPress={onAction}
+          testID={actionTestID}
+          accessibilityRole="button"
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={{ minHeight: 40, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 }}
+        >
+          <Text style={[typography.labelL, { color: fg, paddingHorizontal: GLYPH_ROOM }]}>{actionLabel}</Text>
+        </Touch>
+      ) : null}
+    </View>
+  );
+};
+
+/** Empty state (system.md 4.6): an icon 48, a title, one sentence, one action; all from the left edge of the text (x = 56), never centred. */
+export const EmptyState: React.FC<{ icon: Icon; title: string; text?: string; action?: React.ReactNode; margin?: number; testID?: string }> = ({ icon: Glyph, title, text, action, margin = 16, testID }) => {
+  const { colors, typography } = useTheme();
+  return (
+    <View testID={testID} style={{ alignItems: 'flex-start', rowGap: 8, paddingTop: 48, paddingBottom: 24, paddingLeft: margin + 40, paddingRight: margin }}>
+      <Glyph size={48} color={colors.ink2} weight="regular" />
+      <Text accessibilityRole="header" style={[typography.title2, { marginTop: 8 }]}>
+        {title}
+      </Text>
+      {text ? <Text style={[typography.body, { color: colors.ink2 }]}>{text}</Text> : null}
+      {action ? <View style={{ marginTop: 8 }}>{action}</View> : null}
+    </View>
+  );
+};
+
+/** Skeleton rows while a list loads: a circle and two bars per row, a divider between. Static: nothing flickers, reduced motion or not. */
+export const Skeleton: React.FC<{ rows?: number; margin?: number; label?: string }> = ({ rows = 6, margin = 16, label }) => {
+  const { colors, radius } = useTheme();
+  const bar = { height: 16, borderRadius: radius.xs, backgroundColor: colors.tonalPressed };
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} importantForAccessibility="yes">
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i}>
+          {i > 0 ? <Divider inset={margin + 40} /> : null}
+          <View style={{ flexDirection: 'row', columnGap: 16, paddingVertical: 12, paddingHorizontal: margin, minHeight: 72 }}>
+            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors.tonalPressed }} />
+            <View style={{ flex: 1, rowGap: 8, paddingTop: 4 }}>
+              <View style={[bar, { width: 128 }]} />
+              <View style={[bar, { width: '65%', maxWidth: 205 }]} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/** Message (snackbar): only to confirm what was done. 48 high, radius 4, dark, over the bottom bar; goes away by itself. */
+export const Snackbar: React.FC<{ message: string | null; onDone: () => void; bottom?: number; ms?: number; margin?: number; testID?: string }> = ({ message, onDone, bottom = 16, ms = 4000, margin = 16, testID }) => {
+  const { colors, typography, radius, elevation } = useTheme();
+  const reduced = useReducedMotion();
+  const a = useRef(new Animated.Value(0)).current;
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (!message) return;
+    a.setValue(0);
+    Animated.timing(a, { toValue: 1, duration: reduced ? motion.reducedMs : motion.enterMs, easing: motion.enter, useNativeDriver: motion.native }).start();
+    const hide = setTimeout(() => {
+      Animated.timing(a, { toValue: 0, duration: reduced ? motion.reducedMs : motion.exitMs, easing: motion.exit, useNativeDriver: motion.native }).start(() => done.current());
+    }, ms);
+    return () => clearTimeout(hide);
+  }, [message, ms, reduced, a]);
+  if (!message) return null;
+  return (
+    <Animated.View
+      testID={testID}
+      accessibilityLiveRegion="polite"
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: margin,
+        right: margin,
+        bottom,
+        minHeight: 48,
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: radius.xs,
+        backgroundColor: colors.snackbar,
+        boxShadow: elevation.e3,
+        opacity: a,
+        transform: reduced ? [] : [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+      }}
+    >
+      <Text style={[typography.bodySm, { color: colors.onSnackbar }]}>{message}</Text>
+    </Animated.View>
+  );
+};

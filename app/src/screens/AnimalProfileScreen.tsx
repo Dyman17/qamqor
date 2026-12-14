@@ -250,11 +250,11 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
       )}
 
       {feedback && (
-        <View style={[styles.feedbackBox, { marginBottom: spacing.x10 }, feedback.error && { borderLeftColor: colors.signal }]}>
+        <View style={[styles.feedbackBox, { marginBottom: spacing.x12 }, feedback.error && { borderLeftColor: colors.signal }]}>
           <Text style={[styles.feedbackText, feedback.error && { color: colors.signal }]}>{txt(feedback.text)}</Text>
         </View>
       )}
-      <View style={{ height: spacing.x10 }} />
+      <View style={{ height: spacing.x12 }} />
     </ScrollView>
   );
 };
@@ -356,7 +356,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    marginBottom: spacing.x10,
+    marginBottom: spacing.x12,
   },
   panelHeader: {
     flexDirection: 'row',
@@ -426,7 +426,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   triggerActionBtnDanger: {
     backgroundColor: colors.signal,
-    borderColor: colors.signalPressed,
+    borderColor: colors.danger,
   },
   triggerActionText: {
     ...typography.caption,

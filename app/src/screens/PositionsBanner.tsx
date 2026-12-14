@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text } from 'react-native';
-import { useTheme } from '../theme/scale';
+import { View } from 'react-native';
+import { Banner } from '../ui/Feedback';
 import { useI18n } from '../i18n/provider';
 import { computeHeadline } from '../services/positionsHeadline';
 import { headlineWarning } from '../services/hw';
@@ -11,7 +11,6 @@ import type { Animal, Gateway, AlertItem } from '../types';
  * or not every animal is confirmed in place. It never says "all in place" itself.
  */
 export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] | null; alerts?: AlertItem[]; /** the read of the bases FAILED (not "there are none"): said out loud, never shown as an empty list of bases */ gatewaysFailed?: boolean }> = ({ animals, gateways, alerts = [], gatewaysFailed = false }) => {
-  const { colors, spacing, typography, radius } = useTheme();
   const { t, fmt } = useI18n();
   const text = useMemo(() => {
     const h = computeHeadline(animals, gateways, alerts, Date.now());
@@ -19,12 +18,9 @@ export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] 
   }, [animals, gateways, alerts, t, fmt]);
   if (!text && !gatewaysFailed) return null;
   return (
-    <View
-      accessibilityRole="alert"
-      style={{ backgroundColor: colors.surface1, borderRadius: radius.md, borderLeftWidth: 4, borderLeftColor: colors.warning, padding: spacing.md, marginBottom: spacing.md }}
-    >
-      {!!text && <Text style={[typography.caption, { color: colors.ink }]}>{text}</Text>}
-      {gatewaysFailed && <Text style={[typography.caption, { color: colors.ink }]}>{t('gw.readFailed')}</Text>}
+    <View>
+      {!!text && <Banner kind="warning" text={text} />}
+      {gatewaysFailed && <Banner kind="warning" text={t('gw.readFailed')} />}
     </View>
   );
 };

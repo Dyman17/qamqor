@@ -1,0 +1,105 @@
+import React from 'react';
+import { Text, View, useWindowDimensions } from 'react-native';
+import type { AccessibilityRole, AccessibilityState, StyleProp, ViewStyle } from 'react-native';
+import { useTheme } from '../theme/scale';
+import { Touch } from './Touch';
+
+/** from this system font scale a time or a value moves under the text instead of beside it (system.md section 2) */
+export const BIG_FONT = 1.5;
+
+/** Hairline divider. `inset` is the left edge: 56 (the text edge of a row, 16 + 40) on a phone, 64 on a tablet pane; 0 = full width. */
+export const Divider: React.FC<{ inset?: number; style?: StyleProp<ViewStyle> }> = ({ inset = 0, style }) => {
+  const { colors } = useTheme();
+  return <View importantForAccessibility="no" style={[{ height: 1, marginLeft: inset, backgroundColor: colors.borderSubtle }, style]} />;
+};
+
+export interface ListRowProps {
+  /** the 24 dp column at x = margin (an icon, a status mark, a checkbox) */
+  leading?: React.ReactNode;
+  /** the text column (from x = margin + 40) */
+  children: React.ReactNode;
+  /** at the right, aligned with the first line (a time); under the text from a 150 % font scale */
+  trailing?: React.ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  /** one line row: 56 high and centred; otherwise the content decides, 72 at least */
+  single?: boolean;
+  /** the selected row of a two-pane list: the dim surface */
+  selected?: boolean;
+  /** side margin: 16 on a phone and in the list pane, 24 in a detail pane */
+  margin?: number;
+  testID?: string;
+  accessibilityRole?: AccessibilityRole;
+  accessibilityLabel?: string;
+  accessibilityState?: AccessibilityState;
+  style?: StyleProp<ViewStyle>;
+  [aria: `aria-${string}`]: unknown;
+}
+
+/** List row of design v5 (system.md 4.4): on the plain surface, a divider from the text edge, never a card. The name is never cut. */
+export const ListRow: React.FC<ListRowProps> = ({ leading, children, trailing, onPress, onLongPress, single, selected, margin = 16, testID, accessibilityRole, accessibilityLabel, accessibilityState, style, ...aria }) => {
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const big = fontScale >= BIG_FONT;
+  const body = (
+    <>
+      {leading !== undefined ? <View style={{ width: 24, minHeight: 24 * Math.max(1, fontScale), alignItems: 'center', justifyContent: 'center' }}>{leading}</View> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {children}
+        {big && trailing ? <View style={{ marginTop: 4 }}>{trailing}</View> : null}
+      </View>
+      {!big && trailing ? <View style={{ minHeight: 24 * Math.max(1, fontScale), justifyContent: 'center' }}>{trailing}</View> : null}
+    </>
+  );
+  const layout: ViewStyle = {
+    minHeight: single ? 56 : 72,
+    flexDirection: 'row',
+    alignItems: single ? 'center' : 'flex-start',
+    columnGap: 16,
+    paddingVertical: single ? 8 : 12,
+    paddingHorizontal: margin,
+    backgroundColor: selected ? colors.surface1 : undefined,
+  };
+  if (!onPress && !onLongPress) return <View testID={testID} style={[layout, style]}>{body}</View>;
+  return (
+    <Touch
+      onPress={onPress}
+      onLongPress={onLongPress}
+      testID={testID}
+      accessibilityRole={accessibilityRole ?? 'button'}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      style={[layout, style]}
+      {...(aria as object)}
+    >
+      {body}
+    </Touch>
+  );
+};
+
+/** "label: value" row (profile, details): the label column is 128 wide, all values start at one edge. A long label (over 16
+ *  characters) or a 150 % font puts the label over the value. */
+export const LabelValueRow: React.FC<{ label: string; value: string; margin?: number; divider?: boolean; testID?: string; children?: React.ReactNode }> = ({ label, value, margin = 16, divider, testID, children }) => {
+  const { colors, typography } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stack = label.length > 16 || fontScale >= BIG_FONT;
+  return (
+    <View testID={testID} accessible={!children} accessibilityLabel={children ? undefined : `${label}: ${value}`} style={divider ? { borderTopWidth: 1, borderTopColor: colors.borderSubtle, marginLeft: margin } : { marginLeft: margin }}>
+      <View style={{ minHeight: 56, flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'flex-start', columnGap: 16, rowGap: 4, paddingVertical: 16, paddingRight: margin }}>
+        <Text style={[typography.bodySm, { color: colors.ink2, width: stack ? undefined : 128 * Math.max(1, fontScale) }]}>{label}</Text>
+        <Text style={[typography.body, typography.tabular, { flex: stack ? undefined : 1, minWidth: 0, color: colors.ink }]}>{value}</Text>
+        {children}
+      </View>
+    </View>
+  );
+};
+
+/** Section heading: title-m, 32 over it (8 when it is the first thing on the screen), 8 under it. */
+export const SectionTitle: React.FC<{ children: string; first?: boolean; margin?: number }> = ({ children, first, margin = 16 }) => {
+  const { typography } = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[typography.title2, { paddingTop: first ? 8 : 32, paddingBottom: 8, paddingHorizontal: margin }]}>
+      {children}
+    </Text>
+  );
+};

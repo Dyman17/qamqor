@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animalGone, detailKind, enteringTwoPane, leavingTwoPane, rowTap } from './herdPane.ts';
+import { animalGone, detailKind, enteringTwoPane, leavingTwoPane, rowTap, paneAnimalId } from './herdPane.ts';
 
 test('a row tap: toggles in a multi-selection, selects in two panes, opens the stack in one pane', () => {
   assert.equal(rowTap(true, true), 'toggle');
@@ -33,4 +33,16 @@ test('gone only after a successful load that does not contain the animal', () =>
   assert.equal(animalGone('a1', []), true);
   assert.equal(animalGone('a1', [{ id: 'a1' }]), false);
   assert.equal(animalGone(null, []), false);
+});
+test('two panes with nothing chosen show the first row; the choice wins and stops the following', () => {
+  assert.equal(paneAnimalId(true, false, null, false, 'bota'), 'bota');
+  assert.equal(paneAnimalId(true, false, null, false, 'other'), 'other', 'follows the first row while nothing is chosen');
+  assert.equal(paneAnimalId(true, false, 'akbota', false, 'bota'), 'akbota', 'a chosen animal is never replaced');
+  assert.equal(paneAnimalId(true, false, null, false, null), null, 'empty list: nothing to show');
+});
+test('no default animal on one pane, during a multi-selection, or after the chosen one vanished', () => {
+  assert.equal(paneAnimalId(false, false, null, false, 'bota'), null);
+  assert.equal(paneAnimalId(true, true, null, false, 'bota'), null);
+  assert.equal(paneAnimalId(true, false, null, true, 'bota'), null);
+  assert.equal(detailKind(false, paneAnimalId(true, false, null, true, 'bota'), true), 'gone');
 });

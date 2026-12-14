@@ -5,15 +5,8 @@ import { makeScaleWith } from './scaleCore.ts';
 const id = (n: number) => n;
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
-test('s table from brief 5.5.1', () => {
-  near(makeScaleWith(320, id).s, 0.9);
-  near(makeScaleWith(337, id).s, 0.9);
-  near(makeScaleWith(338, id).s, 0.9013);
-  near(makeScaleWith(340, id).s, 0.9067);
-  near(makeScaleWith(360, id).s, 0.96);
-  assert.equal(makeScaleWith(375, id).s, 1);
-  assert.equal(makeScaleWith(430, id).s, 1);
-  assert.equal(makeScaleWith(767, id).s, 1);
+test('design v5: the phone does not shrink, s is 1 at every width', () => {
+  for (const w of [320, 337, 338, 340, 360, 375, 430, 600, 767, 768, 1280]) assert.equal(makeScaleWith(w, id).s, 1, String(w));
 });
 
 test('tablet uses s = 1 and is never compact', () => {
@@ -42,31 +35,31 @@ test('s = 1 is the identity (acceptance criterion)', () => {
   for (const n of [11, 12, 13, 16, 17, 26, 40]) assert.equal(sc.fs(n), n);
 });
 
-test('font floor 11: nav 12 at s = 0.9 gives 11, caption 13 gives 11.7', () => {
+test('font floor 11: smaller sizes are lifted, the rest is untouched', () => {
   const sc = makeScaleWith(320, id);
-  assert.equal(sc.fs(12), 11);
-  near(sc.fs(13), 11.7);
-  near(sc.fs(40), 36);
-  near(sc.fs(17), 15.3);
+  assert.equal(sc.fs(12), 12);
+  assert.equal(sc.fs(14), 14);
+  assert.equal(sc.fs(22), 22);
   assert.equal(sc.fs(8), 11);
 });
 
 test('lh goes through the injected rounder', () => {
-  const sc = makeScaleWith(320, Math.round);
-  assert.equal(sc.lh(44), 40); // 39.6
-  assert.equal(sc.lh(26), 23); // 23.4
+  const calls: number[] = [];
+  const sc = makeScaleWith(320, (n) => (calls.push(n), Math.round(n)));
+  assert.equal(sc.lh(28), 28);
+  assert.deepEqual(calls, [28]);
 });
 
-test('slop: touch zone is at least 48 real dp at every width', () => {
+test('slop: touch zone is at least 48 dp at every width (a 40 button gets 4 per side, a 32 chip 8)', () => {
   const sc = makeScaleWith(320, id);
-  near(sc.slop(48), 2.4); // a 48 design px control shrinks to 43.2 at 320: the slop brings it back to 48
-  near(sc.slop(36), 7.8);
+  assert.equal(sc.slop(40), 4);
+  assert.equal(sc.slop(32), 8);
+  assert.equal(sc.slop(48), 0);
   assert.equal(sc.slop(56), 0);
-  assert.equal(makeScaleWith(375, id).slop(48), 0);
   assert.deepEqual(makeScaleWith(375, id).hit(36), { top: 6, bottom: 6, left: 6, right: 6 });
   for (const w of [320, 337, 375, 600, 768, 1280]) {
     const s = makeScaleWith(w, id);
-    for (const n of [24, 36, 44, 48]) assert.ok(n * s.s + 2 * s.slop(n) >= 48 - 1e-9, `w=${w} n=${n}`);
+    for (const n of [24, 32, 36, 40, 44, 48]) assert.ok(n * s.s + 2 * s.slop(n) >= 48 - 1e-9, `w=${w} n=${n}`);
   }
 });
 
@@ -74,9 +67,9 @@ test('hairline is the literal 1', () => {
   assert.equal(makeScaleWith(320, id).hairline, 1);
 });
 
-test('liftSizes: touch sizes >= 48 and primary actions >= 56 real dp at the smallest phone scale', async () => {
+test('liftSizes: touch sizes >= 48 and the main button >= 56; the 40 small button stays 40', async () => {
   const { liftSizes } = await import('./scaleCore.ts');
-  const lifted = liftSizes({ touch: 43, fab: 40, btnCompact: 43, btn: 50, btnSm: 47, other: 10 });
-  assert.deepEqual(lifted, { touch: 48, fab: 48, btnCompact: 48, btn: 56, btnSm: 56, other: 10 });
+  const lifted = liftSizes({ touch: 43, fab: 40, btnCompact: 43, btn: 50, btnSm: 40, other: 10 });
+  assert.deepEqual(lifted, { touch: 48, fab: 48, btnCompact: 48, btn: 56, btnSm: 40, other: 10 });
   assert.equal(liftSizes({ btn: 60, touch: 50 }).btn, 60, 'bigger values stay');
 });

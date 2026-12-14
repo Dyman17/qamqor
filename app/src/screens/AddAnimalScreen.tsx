@@ -100,7 +100,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       <TouchableOpacity style={styles.btn} onPress={submit} disabled={busy} accessibilityRole="button">
         {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>{tr('add.save')}</Text>}
       </TouchableOpacity>
-      <View style={{ height: spacing.x10 }} />
+      <View style={{ height: spacing.x12 }} />
     </FormScroll>
     </KeyboardShell>
   );

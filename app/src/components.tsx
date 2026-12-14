@@ -1,54 +1,34 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text } from 'react-native';
+import type { Icon } from 'phosphor-react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from './theme/scale';
 import { useI18n } from './i18n/provider';
 import type { TFn } from './i18n/types';
-import Svg, { Circle, Polygon } from 'react-native-svg';
-import { shapePoints, statusShape } from './services/statusShape';
+import { Banner, EmptyState, Skeleton } from './ui';
 
-/** Loading / error / empty states shared by list screens. */
+/** Loading / error / empty states shared by list screens: skeleton rows, a danger banner with "Repeat", an empty state that starts at the text edge. */
 export const StateBox: React.FC<{
   loading?: boolean;
   error?: string | null;
   empty?: string | null;
+  /** with an icon the empty state is the full one (icon, title, `emptyHint`, the action); without, a quiet line */
+  emptyIcon?: Icon;
+  emptyHint?: string;
   onRetry?: () => void;
   emptyAction?: React.ReactNode;
-}> = ({ loading, error, empty, onRetry, emptyAction }) => {
-  const { colors, spacing, typography, radius, sizes } = useTheme();
+  /** skeleton rows while loading */
+  rows?: number;
+}> = ({ loading, error, empty, emptyIcon, emptyHint, onRetry, emptyAction, rows = 3 }) => {
+  const { colors, typography } = useTheme();
   const { t } = useI18n();
-  if (loading) {
-    return (
-      <View style={{ padding: spacing.xl, alignItems: 'center' }}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    );
-  }
-  if (error) {
-    return (
-      <View style={{ padding: spacing.lg, gap: spacing.md, alignItems: 'center' }}>
-        <Text style={[typography.body, { color: colors.signal, textAlign: 'center' }]}>{error}</Text>
-        {onRetry && (
-          <TouchableOpacity
-            onPress={onRetry}
-            accessibilityRole="button"
-            style={{
-              minHeight: Math.max(48, sizes.touch),
-              paddingHorizontal: spacing.lg,
-              borderRadius: radius.btn,
-              backgroundColor: colors.primary,
-              justifyContent: 'center',
-            }}
-          >
-            <Text style={[typography.bodyL, { color: colors.onPrimary }]}>{t('common.retry')}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-    );
-  }
+  if (loading) return <Skeleton rows={rows} label={t('count.loading')} />;
+  if (error) return <Banner kind="danger" text={error} actionLabel={onRetry ? t('common.retry') : undefined} onAction={onRetry} />;
   if (empty) {
+    if (emptyIcon) return <EmptyState icon={emptyIcon} title={empty} text={emptyHint} action={emptyAction} />;
     return (
-      <View style={{ padding: spacing.xl, gap: spacing.md }}>
-        <Text style={[typography.body, { color: colors.ink2, textAlign: 'center' }]}>{empty}</Text>
+      <View style={{ paddingVertical: 24, paddingHorizontal: 16, rowGap: 8, alignItems: 'flex-start' }}>
+        <Text style={[typography.body, { color: colors.ink2 }]}>{empty}</Text>
         {emptyAction}
       </View>
     );
@@ -57,27 +37,39 @@ export const StateBox: React.FC<{
 };
 
 export const DemoBadge: React.FC = () => {
-  const { colors, spacing, typography, radius } = useTheme();
+  const { colors, typography, radius } = useTheme();
   const { t } = useI18n();
   return (
-    <View style={{ backgroundColor: colors.warning, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill }}>
-      <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>{t('demo.badge')}</Text>
+    <View style={{ backgroundColor: colors.warning, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.xs, alignSelf: 'flex-start' }}>
+      <Text style={[typography.caption, { color: colors.onPrimary }]}>{t('demo.badge')}</Text>
     </View>
   );
 };
 
-/** The status mark of a list row: shape + colour (never colour alone). Decorative for a screen reader: the row says the status in words. */
-export const StatusMark: React.FC<{ status: string; color: string; size: number }> = ({ status, color, size }) => {
-  const shape = statusShape(status);
+/** The status mark of a list row, 24 dp: circle (in the zone), triangle (outside), diamond (attention), ring (no connection). Shape + colour,
+ *  never colour alone; decorative for a screen reader: the row says the status in words. */
+export const StatusMark: React.FC<{ status: string; size?: number }> = ({ status, size = 24 }) => {
   const { colors } = useTheme();
+  const c = size / 2;
+  let body: React.ReactNode;
+  if (status === 'ok') {
+    body = <Circle cx={c} cy={c} r={size * 0.25} fill={colors.ok} />;
+  } else if (status === 'danger') {
+    const r = size * 0.36;
+    const h = r * 1.5;
+    const b = r * 0.866;
+    body = <Path d={`M${c} ${c - r * 1.05} L${c + b * 1.1} ${c + h * 0.5} L${c - b * 1.1} ${c + h * 0.5} Z`} fill={colors.danger} stroke={colors.danger} strokeWidth={size / 12} strokeLinejoin="round" />;
+  } else if (status === 'warning') {
+    const r = size * 0.3;
+    body = <Path d={`M${c} ${c - r} L${c + r} ${c} L${c} ${c + r} L${c - r} ${c} Z`} fill={colors.warningFill} stroke={colors.warning} strokeWidth={1.5} strokeLinejoin="round" />;
+  } else {
+    // offline, and a status this version does not know: a ring, never the "ok" circle
+    body = <Circle cx={c} cy={c} r={size * 0.25 - 1} fill="none" stroke={colors.offline} strokeWidth={2} />;
+  }
   return (
     <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: size, height: size }}>
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        {shape === 'circle' ? (
-          <Circle cx="50" cy="50" r="42" fill={color} stroke={colors.ink} strokeWidth="6" />
-        ) : (
-          <Polygon points={shapePoints(shape)} fill={color} stroke={colors.ink} strokeWidth="6" strokeLinejoin="round" />
-        )}
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {body}
       </Svg>
     </View>
   );

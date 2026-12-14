@@ -77,7 +77,9 @@ export const kk: KkDict = {
   'login.password': 'Құпиясөз', // С site
   'login.submit': 'Кіру', // В site
   'login.register': 'Аккаунт құру', // С draft
-  'login.toRegister': 'Аккаунтыңыз жоқ па? Тіркелу', // С draft
+  'login.toRegister': 'Аккаунт құру', // С draft
+  'login.showPassword': 'Құпиясөзді көрсету', // Н draft
+  'login.hidePassword': 'Құпиясөзді жасыру', // Н draft
   'login.toLogin': 'Аккаунтыңыз бар ма? Кіру', // С site
   'login.err.credentials': 'Email мен құпиясөзді енгізіңіз', // С draft
   'login.err.name': 'Атыңызды көрсетіңіз', // С site
@@ -135,18 +137,24 @@ export const kk: KkDict = {
   'headline.noPen': 'Қорасыз: {n}.', // С site
 
   // --- herd
-  'herd.title': 'Табын ({n})', // В glossary
+  'herd.title': 'Табын', // В glossary
   'herd.detail.empty': 'Карточкасын көру үшін тізімнен жануарды таңдаңыз.', // Н draft
+  'herd.detail.emptyTitle': 'Жануар таңдалмаған', // Н draft
+  'herd.detail.goneTitle': 'Жануар қолжетімсіз', // Н draft
   'herd.detail.gone': 'Бұл жануар енді қолжетімсіз: тізімде жоқ. Басқасын таңдаңыз.', // Н draft
   'herd.select': 'Таңдау', // С draft
   'herd.add': '+ Жануар', // С glossary
-  'herd.search.placeholder': 'Лақап аты немесе бирка...', // С site
+  'herd.fab': 'Жануар', // С glossary
+  'herd.empty.add': 'Жануар қосу', // Н draft
+  'herd.search.placeholder': 'Лақап аты немесе бирка', // С site
   'herd.search.a11y': 'Жануарды іздеу', // С site
   'herd.chip.all': 'Барлығы', // В site
   'herd.rowSub': 'Сырға {tag} · {pen}', // С draft
+  'herd.rowTag': 'Сырға {tag}', // С draft
   'herd.selected': 'Таңдалды: {n}', // С draft
   'herd.steer': 'Ауыстыру', // С glossary
   'herd.empty.emptyHerd': 'Табында мал жоқ', // С existing
+  'herd.empty.emptyHerdHint': 'Алғашқы жануарды қосыңыз: лақап аты мен сырға нөмірі.', // Н draft
   'herd.empty.noSearchMatches': 'Іздеу бойынша мал табылмады', // С existing
   'herd.empty.noStatusMatches': 'Таңдалған күйдегі мал жоқ', // С existing
   'herd.clearFilters': 'Сүзгілерді тазалау', // С existing

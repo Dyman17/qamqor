@@ -172,7 +172,7 @@ async function mapShot(name) {
 // ---- what the map must SHOW. A screenshot with the right number of colours is not proof (an empty map passed once): markers are looked
 // for by their own colours near the position where the fit puts them, the paddock border by its ink colour along its edges, a cluster by the
 // white digits inside its disc.
-const COL = { circle: [0x14, 0x93, 0x4f], diamond: [0xd9, 0x8a, 0x00], triangle: [0xff, 0x5a, 0x1f], square: [0x46, 0x55, 0x4c], ink: [0x0b, 0x1a, 0x12], primary: [0x0d, 0x4a, 0x2b] };
+const COL = { circle: [0x14, 0x93, 0x4f], diamond: [0xd9, 0x8a, 0x00], triangle: [0xff, 0x5a, 0x1f], square: [0x46, 0x55, 0x4c], ink: [0x19, 0x1c, 0x1a], primary: [0x00, 0x60, 0x2e] }; // ink and primary follow theme/tokens.ts (design v5); the four marker colours are the committed PNGs of assets/map and change with the map phase
 const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline: 'square' };
 /** projection of the fit as the screen shows it now (estimate: the pads come from the measured top bar and sheet) */
 async function projector() {

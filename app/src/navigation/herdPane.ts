@@ -14,6 +14,15 @@ export function leavingTwoPane(prevTwo: boolean, nowTwo: boolean, selectedId: st
 /** one pane -> two with the stack profile open (it was opened from the herd list): it becomes the right pane and the stack closes */
 export const enteringTwoPane = (twoPane: boolean, openedFromHerd: boolean, focused: boolean): boolean => twoPane && openedFromHerd && focused;
 
+/** The animal the right pane shows. Two panes with nothing chosen: the first row of the list (with the severity order that is the
+ *  animal that needs attention most), following the list until the user picks one. It is a derived value, not a selection: nothing is
+ *  pushed, nothing takes focus, "back" and the 839 resize still see only what the user chose. Not while a multi-selection runs and not
+ *  after the chosen animal vanished (that message stays until another one is chosen). */
+export function paneAnimalId(twoPane: boolean, selecting: boolean, chosenId: string | null, gone: boolean, firstRowId: string | null): string | null {
+  if (chosenId) return chosenId;
+  return twoPane && !selecting && !gone ? firstRowId : null;
+}
+
 export type DetailKind = 'selection' | 'animal' | 'gone' | 'empty';
 /** what the right pane shows. A multi-selection replaces the detail; no selection is an instruction, never a random animal. */
 export function detailKind(selecting: boolean, selectedId: string | null, gone: boolean): DetailKind {

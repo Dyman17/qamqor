@@ -1,7 +1,9 @@
 import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useTheme, Theme } from '../theme/scale';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, TextInput } from 'react-native';
+import { Eye } from 'phosphor-react-native/lib/module/icons/Eye';
+import { EyeSlash } from 'phosphor-react-native/lib/module/icons/EyeSlash';
+import { useTheme } from '../theme/scale';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useI18n } from '../i18n/provider';
@@ -12,14 +14,17 @@ import type { Tx } from '../i18n/types';
 import { useSession } from '../state/session';
 import { createAttemptRunner } from '../state/attemptRunner';
 import { useTopPad } from '../state/useTopPad';
-import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { useLayout } from '../navigation/useLayout';
+import { RAIL_FROM } from '../navigation/layout';
+import { Banner, Button, Field, GLYPH_ROOM, IconButton } from '../ui';
+import { errorTarget } from './loginErrors';
 
 export const LoginScreen: React.FC = () => {
-  const t = useTheme();
-  const { colors, typography } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
+  const { colors, typography } = useTheme();
+  const wide = useLayout().w >= RAIL_FROM;
+  const [showPassword, setShowPassword] = useState(false);
   const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore, restoring, authEpoch } = useSession();
-  const topPad = useTopPad(t.spacing.xl); // the status bar is not covered by anything on the login screen
+  const topPad = useTopPad(48); // the status bar is not covered by anything on the login screen
   const { t: tr, tx: txt } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -84,181 +89,91 @@ export const LoginScreen: React.FC = () => {
     });
   };
 
+  const target = error ? errorTarget(error.k, { email: !!email.trim(), password: !!password }) : null;
+  const fieldError = (f: 'name' | 'email' | 'password') => (error && target === f ? txt(error) : null);
+  // wide: the main button is content-sized and sits on the left edge of the column, so the quiet buttons share that edge (the 12 dp
+  // inner padding of a text button is pulled out so the labels, not the invisible boxes, line up); phone: centred under the full-width button
+  const quietStyle = wide ? ({ alignSelf: 'flex-start', marginLeft: -(12 + GLYPH_ROOM) } as const) : ({ alignSelf: 'center' } as const);
+  const toggleMode = () => {
+    setError(null);
+    setMode(mode === 'login' ? 'register' : 'login');
+  };
+
   return (
     <KeyboardShell>
-      <FormScroll style={{ flex: 1, backgroundColor: colors.surface0 }} contentContainerStyle={[styles.container, { paddingTop: topPad }]}>
-        <View style={styles.card}>
-          <Text style={styles.logo}>QAMQOR</Text>
-          <Text style={styles.subTitle}>{tr('login.subtitle')}</Text>
+      <FormScroll
+        style={{ flex: 1, backgroundColor: colors.surface0 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: wide ? 'center' : 'flex-start', paddingTop: topPad, paddingBottom: 24, paddingHorizontal: 16 }}
+      >
+        <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', rowGap: 24 }}>
+          <View style={{ rowGap: 4 }}>
+            <Text style={{ ...typography.title1, fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primary }}>Qamqor</Text>
+            <Text style={[typography.body, { color: colors.ink2 }]}>{tr('login.subtitle')}</Text>
+          </View>
+
           {(signOutIssue || restoreIssue) && (
-            <View accessibilityRole="alert" style={{ backgroundColor: colors.surface2, borderRadius: t.radius.md, borderWidth: 1, borderColor: colors.line, padding: t.spacing.md, gap: t.spacing.sm, marginBottom: t.spacing.md }}>
-              <Text style={[typography.caption, { color: colors.ink }]}>{tr(signOutIssue ? 'login.signOutIssue' : 'login.restoreIssue')}</Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={signOutIssue ? retrySignOut : retryRestore}
-                disabled={busy}
-                accessibilityState={{ disabled: busy }}
-                style={{ minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start', opacity: busy ? 0.5 : 1 }}
-              >
-                <Text style={[typography.caption, { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }]}>
-                  {tr(signOutIssue ? 'login.signOutRetry' : 'common.retry')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <Banner
+              kind="warning"
+              text={tr(signOutIssue ? 'login.signOutIssue' : 'login.restoreIssue')}
+              actionLabel={busy ? undefined : tr(signOutIssue ? 'login.signOutRetry' : 'common.retry')}
+              onAction={signOutIssue ? retrySignOut : retryRestore}
+            />
           )}
-          {OFFERED_LANGS.length > 1 && (
-            <View style={styles.field}>
-              <LanguageSwitch />
-            </View>
-          )}
+
+          {OFFERED_LANGS.length > 1 && <LanguageSwitch />}
 
           {mode === 'register' && (
             <>
-              <View style={styles.field}>
-                <Text style={styles.label}>{tr('login.name')}</Text>
-                <FormInput ref={nameRef} style={styles.input} value={fullName} onChangeText={setFullName} autoComplete="name" textContentType="name" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => farmRef.current?.focus()} accessibilityLabel={tr('login.name')} />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>{tr('login.farmName')}</Text>
-                <FormInput ref={farmRef} style={styles.input} value={farmName} onChangeText={setFarmName} autoComplete="organization" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => emailRef.current?.focus()} accessibilityLabel={tr('login.farmName.a11y')} />
-              </View>
+              <Field ref={nameRef} label={tr('login.name')} error={fieldError('name')} value={fullName} onChangeText={setFullName} autoComplete="name" textContentType="name" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => farmRef.current?.focus()} />
+              <Field ref={farmRef} label={tr('login.farmName')} accessibilityLabel={tr('login.farmName.a11y')} value={farmName} onChangeText={setFarmName} autoComplete="organization" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => emailRef.current?.focus()} />
             </>
           )}
 
-          <View style={styles.field}>
-            <Text style={styles.label}>{tr('login.email')}</Text>
-            <FormInput
-              ref={emailRef}
-              testID="login-email"
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              inputMode="email"
-              autoComplete="email"
-              textContentType="emailAddress"
-              returnKeyType="next"
-              blurOnSubmit={false}
-              onSubmitEditing={() => passRef.current?.focus()}
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel={tr('login.email')}
-            />
-          </View>
+          <Field
+            ref={emailRef}
+            testID="login-email"
+            label={tr('login.email')}
+            error={fieldError('email')}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            inputMode="email"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => passRef.current?.focus()}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
 
-          <View style={styles.field}>
-            <Text style={styles.label}>{tr('login.password')}</Text>
-            <FormInput
-              ref={passRef}
-              testID="login-password"
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              textContentType={mode === 'login' ? 'password' : 'newPassword'}
-              returnKeyType="go"
-              onSubmitEditing={submit}
-              accessibilityLabel={tr('login.password')}
-            />
-          </View>
+          <Field
+            ref={passRef}
+            testID="login-password"
+            label={tr('login.password')}
+            error={fieldError('password')}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            textContentType={mode === 'login' ? 'password' : 'newPassword'}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            trailing={<IconButton icon={showPassword ? EyeSlash : Eye} label={tr(showPassword ? 'login.hidePassword' : 'login.showPassword')} onPress={() => setShowPassword((v) => !v)} />}
+          />
 
-          {busy && waking && <Text accessibilityLiveRegion="polite" style={[typography.caption, { marginTop: t.spacing.sm }]}>{tr('login.waking')}</Text>}
-          {error && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal, marginTop: t.spacing.sm }]}>{txt(error)}</Text>}
+          {busy && waking && <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2 }]}>{tr('login.waking')}</Text>}
+          {error && target === 'form' && <Banner kind="danger" text={txt(error)} />}
 
-          <TouchableOpacity testID="login-submit" style={styles.btnLogin} onPress={submit} disabled={busy} accessibilityRole="button">
-            {busy ? (
-              <ActivityIndicator color={colors.onPrimary} />
-            ) : (
-              <Text style={styles.btnLoginText}>{tr(mode === 'login' ? 'login.submit' : 'login.register')}</Text>
-            )}
-          </TouchableOpacity>
+          <Button testID="login-submit" block label={tr(mode === 'login' ? 'login.submit' : 'login.register')} loading={busy} onPress={submit} />
 
-          {busy && (
-            <TouchableOpacity accessibilityRole="button" onPress={cancel} style={{ marginTop: t.spacing.sm, alignItems: 'center', justifyContent: 'center', minHeight: 48, minWidth: 48 }}>
-              <Text style={[typography.body, { color: colors.primary }]}>{tr('common.cancel')}</Text>
-            </TouchableOpacity>
-          )}
+          {busy && <Button variant="text" label={tr('common.cancel')} onPress={cancel} style={quietStyle} />}
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            disabled={busy}
-            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48, minWidth: 48, opacity: busy ? 0.5 : 1 }}
-            onPress={() => {
-              setError(null);
-              setMode(mode === 'login' ? 'register' : 'login');
-            }}
-          >
-            <Text style={[typography.body, { color: colors.primary }]}>
-              {tr(mode === 'login' ? 'login.toRegister' : 'login.toLogin')}
-            </Text>
-          </TouchableOpacity>
+          <Button variant="text" label={tr(mode === 'login' ? 'login.toRegister' : 'login.toLogin')} disabled={busy} onPress={toggleMode} style={quietStyle} />
         </View>
       </FormScroll>
     </KeyboardShell>
   );
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
-  StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    backgroundColor: colors.surface0,
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  card: {
-    ...columnStyle('form'),
-    backgroundColor: colors.surface1,
-    borderRadius: radius.lg,
-    padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  logo: {
-    ...typography.display,
-    color: colors.primary,
-    textAlign: 'center',
-    letterSpacing: sz(2),
-  },
-  subTitle: {
-    ...typography.caption,
-    textAlign: 'center',
-    color: colors.ink2,
-    marginBottom: spacing.xl,
-    marginTop: spacing.xs,
-  },
-  field: {
-    marginBottom: spacing.md,
-  },
-  label: {
-    ...typography.caption,
-    color: colors.ink2,
-    marginBottom: spacing.xs,
-  },
-  input: {
-    backgroundColor: colors.surface0,
-    borderRadius: radius.md,
-    minHeight: sizes.touch, minWidth: sizes.touch,
-    paddingHorizontal: spacing.md,
-    color: colors.ink,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  btnLogin: {
-    ...mainButtonStyle(scale.w),
-    backgroundColor: colors.primary,
-    minHeight: sizes.btn, minWidth: sizes.touch,
-    borderRadius: radius.btn,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.lg,
-  },
-  btnLoginText: {
-    ...typography.bodyL,
-    color: colors.onPrimary,
-  },
-});
-

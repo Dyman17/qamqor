@@ -87,7 +87,7 @@ const DraggableMarker: React.FC<MarkerProps> = (props) => {
         ]}
       >
         <View style={dim ? { opacity: 0.55 } : null}>
-          <StatusMark status={status} color={fill} size={styles.markerSize.width} />
+          <StatusMark status={status} size={styles.markerSize.width} />
         </View>
       </View>
       {/* the name sits under the marker in a box wider than the touch box, so it is not cut to the same prefix for every animal;
@@ -200,7 +200,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
       <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
         {(scene?.fences ?? []).map((p) => (
           <React.Fragment key={p.id}>
-            <Polygon points={p.xy.map((q) => `${q.x},${q.y}`).join(' ')} fill={colors.mapFillActive} stroke={colors.mapLine} strokeWidth={1.5} />
+            <Polygon points={p.xy.map((q) => `${q.x},${q.y}`).join(' ')} fill={colors.fenceFill} stroke={colors.mapLine} strokeWidth={1.5} />
             {p.xy.length > 0 && (
               <SvgText x={p.xy[0].x + 4} y={p.xy[0].y - 6} fill={colors.mapLine} fontSize={fs(11)}>
                 {p.label}

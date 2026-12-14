@@ -21,4 +21,12 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const Plus: Icon;
   export const Minus: Icon;
   export const Crosshair: Icon;
+  export const CaretRight: Icon;
+  export const X: Icon;
+  export const MagnifyingGlass: Icon;
+  export const Eye: Icon;
+  export const EyeSlash: Icon;
+  export const Barn: Icon;
+  export const Info: Icon;
+  export const Warning: Icon;
 }

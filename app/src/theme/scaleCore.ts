@@ -1,14 +1,13 @@
 /**
- * Phone scaling core (brief v3, section 5.5). Pure functions, no react-native import,
- * so it can be unit-tested with `node --test`.
+ * Window scale core. Pure functions, no react-native import, so it can be unit-tested with `node --test`.
  *
- *   s = clamp(0.9, w / 375, 1);  w >= 768 (tablet layout) -> s = 1
- *   compact = w < 337.5          (single binary switch, no interpolation)
- *   fs(n) = max(11, n * s)       text floor 11
- *   slop(n) = max(0, (48 - n * s) / 2)   hitSlop per side so the touch zone is >= 48
+ * Design v5 does not shrink the phone any more (system.md section 3): s is always 1, a 360 wide phone has the same 16 dp
+ * margins and 56 dp buttons as a 393 one. The sz/fs/lh/slop functions stay because screens still call them; with s = 1 they
+ * are the identity (fs keeps the 11 floor). `compact` and `tablet` are only flags now.
+ *
+ *   fs(n) = max(11, n)
+ *   slop(n) = max(0, (48 - n) / 2)   hitSlop per side so the touch zone is >= 48
  */
-export const REF_WIDTH = 375;
-export const MIN_SCALE = 0.9;
 export const TABLET_WIDTH = 768;
 export const COMPACT_WIDTH = 337.5;
 export const MIN_FONT = 11;
@@ -18,11 +17,12 @@ export const MIN_TOUCH = 48;
 /** real dp: the minimum for a primary field action (steer, send, save), at every phone scale */
 export const MIN_PRIMARY = 56;
 
-/** lifts the scaled control sizes to their real minimums: every tappable one is >= 48, the primary actions >= 56 */
+/** lifts the control sizes to their real minimums: the touch-sized ones are >= 48, the main button >= 56 (a 40 dp small button
+ *  keeps its 40: its touch zone is 48 through hitSlop) */
 export function liftSizes<T extends Record<string, number>>(sizes: T): T {
   const out: Record<string, number> = { ...sizes };
   for (const k of ['touch', 'fab', 'btnCompact']) if (k in out) out[k] = Math.max(MIN_TOUCH, out[k]);
-  for (const k of ['btn', 'btnSm']) if (k in out) out[k] = Math.max(MIN_PRIMARY, out[k]);
+  if ('btn' in out) out.btn = Math.max(MIN_PRIMARY, out.btn);
   return out as T;
 }
 
@@ -31,7 +31,7 @@ export type Rounder = (n: number) => number;
 export interface Scale {
   /** window width in dp */
   w: number;
-  /** phone scale factor, 0.9..1; always 1 on tablet */
+  /** scale factor: always 1 */
   s: number;
   /** limit mode (w < 337.5) */
   compact: boolean;
@@ -51,11 +51,9 @@ export interface Scale {
   hit: (n: number) => { top: number; bottom: number; left: number; right: number };
 }
 
-const clamp = (lo: number, v: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
 export function makeScaleWith(w: number, round: Rounder): Scale {
   const tablet = w >= TABLET_WIDTH;
-  const s = tablet ? 1 : clamp(MIN_SCALE, w / REF_WIDTH, 1);
+  const s = 1;
   const slop = (n: number) => Math.max(0, (MIN_TOUCH - n * s) / 2);
   return {
     w,

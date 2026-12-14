@@ -3,19 +3,20 @@
 //
 // W and H are the WINDOW size in dp minus the system insets of that axis, once (left+right, top+bottom). A demo banner takes
 // its own height in the flow and the keyboard shrinks the form, neither changes the navigation. The scale thresholds in
-// theme/scaleCore.ts (337.5, 768) are NOT navigation thresholds, except that the bar side gap reads the compact one.
+// theme/scaleCore.ts (337.5, 768) are NOT navigation thresholds.
 
-export const RAIL_FROM = 600; // W >= 600: left rail, below: floating bottom bar
+export const RAIL_FROM = 600; // W >= 600: left rail, below: bottom bar
 export const TWO_PANE_FROM = 840; // W >= 840 (and not low): list + detail
-export const WIDE_FROM = 1200; // W >= 1200: wider list
+export const WIDE_FROM = 1200; // W >= 1200: the map editor tools move to a 400 column
+export const PANE_LIST = 400; // the list pane of the two-pane layout
+export const PANE_LINE = 1; // the hairline between the panes
 export const LOW_HEIGHT = 480; // H < 480: one work area, scrolling rail, collapsed map sheet
-export const COMPACT_W = 337.5;
 
-export const BAR = { height: 68, bottomGap: 12, sideGap: 12, sideGapCompact: 4 } as const;
-export const RAIL = { cellWidth: 88, cellHeight: 64, width: 96, margin: 16, total: 128, icon: 26, label: 13 } as const;
+// design v5 (system.md 4.5): a flat white bar 64 high (+ the system inset) with a hairline on top; a white rail 96 wide with a hairline on its right
+export const BAR = { height: 64 } as const;
+export const RAIL = { width: 96, total: 96, cellHeight: 64, icon: 24, label: 12 } as const;
 /** content column limits on tablets (dp) */
 export const COLUMN = { list: 640, form: 480, button: 320 } as const;
-export const MIN_DETAIL = 376;
 export const SHEET = { peek: 204, collapsedRow: 56, maxFraction: 0.8, maxWidth: 480 } as const;
 
 export interface Insets {
@@ -40,11 +41,7 @@ export interface Layout {
     kind: NavKind;
     /** bar: its own height; rail: 0 (the rail is as tall as the window) */
     barHeight: number;
-    /** floating bar: space under it (without the system inset) */
-    barBottomGap: number;
-    /** floating bar: space at each side (without the system inset) */
-    barSideGap: number;
-    /** rail: cell + margins on both sides = space taken from the width; bar: 0 */
+    /** rail: the width it takes from the window; bar: 0 */
     railTotal: number;
     railScrolls: boolean;
   };
@@ -78,10 +75,8 @@ export function computeLayout(input: { width: number; height: number; insets?: P
 
   let panes: Layout['panes'] = null;
   if (two) {
-    const wide = w >= WIDE_FROM;
-    const listWidth = wide ? 400 : 320;
-    const gap = wide ? 24 : 16;
-    panes = { listWidth, gap, detailWidth: workWidth - listWidth - gap }; // 840 -> 376, 1200 -> 648, 1366 -> 814
+    // list 400, then a 1 dp line, then the detail (its content is limited to 640 by the screens): 840 -> 343, 1280 -> 783
+    panes = { listWidth: PANE_LIST, gap: PANE_LINE, detailWidth: workWidth - PANE_LIST - PANE_LINE };
   }
 
   const editorTools: EditorTools = rail && lowHeight ? 'right240' : w >= TWO_PANE_FROM ? (w >= WIDE_FROM ? 'right400' : 'right320') : 'bottom';
@@ -95,8 +90,6 @@ export function computeLayout(input: { width: number; height: number; insets?: P
     nav: {
       kind: rail ? 'rail' : 'bar',
       barHeight: rail ? 0 : BAR.height,
-      barBottomGap: rail ? 0 : BAR.bottomGap,
-      barSideGap: rail ? 0 : w < COMPACT_W ? BAR.sideGapCompact : BAR.sideGap,
       railTotal,
       railScrolls: rail && lowHeight,
     },
@@ -119,8 +112,8 @@ export const columnStyle = (kind: keyof typeof COLUMN) => ({ width: '100%' as co
 
 /** every tappable cell of the shell is at least this big, in real dp (brief: 48, not scaled) */
 export const TOUCH_MIN = 48;
-export const BAR_CELL = { minWidth: TOUCH_MIN, minHeight: 56 } as const;
-export const RAIL_CELL = { minWidth: RAIL.cellWidth, minHeight: RAIL.cellHeight } as const;
+export const BAR_CELL = { minWidth: TOUCH_MIN, minHeight: TOUCH_MIN } as const;
+export const RAIL_CELL = { minWidth: RAIL.width, minHeight: RAIL.cellHeight } as const;
 
 /** what a screen reader says for a tab with a badge: the exact count (the circle may show 99+, the announcement never does) */
 export const tabAnnouncement = (label: string, count: number | null): string => (count && count > 0 ? `${label}, ${count}` : label);

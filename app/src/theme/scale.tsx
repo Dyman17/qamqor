@@ -10,14 +10,14 @@ import {
   spacing as spacingBase,
   toTextStyle,
   typePhone,
-  typeTablet,
+  elevation,
   TextStyleToken,
   TypeRole,
 } from './tokens';
 
 export type { Scale } from './scaleCore';
 
-/** makeScale(w) -> { s, fs, lh, slop, hit, hairline: 1, compact, ... } (brief 5.5). */
+/** makeScale(w) -> { s = 1, fs, lh, slop, hit, hairline: 1, compact, ... } */
 export function makeScale(w: number): Scale {
   return makeScaleWith(w, (n) => PixelRatio.roundToNearestPixel(n));
 }
@@ -25,7 +25,9 @@ export function makeScale(w: number): Scale {
 export interface Theme {
   scale: Scale;
   colors: typeof colors;
-  /** scaled space / radius / control sizes (design px * s) */
+  /** boxShadow strings e1, e2, e3, sheet */
+  elevation: typeof elevation;
+  /** space / radius / control sizes, dp */
   spacing: Record<keyof typeof spacingBase, number>;
   radius: Record<keyof typeof radiusBase, number>;
   sizes: Record<keyof typeof sizesBase, number>;
@@ -55,24 +57,18 @@ function scaleRecord<K extends string>(
 
 export function makeTheme(w: number): Theme {
   const scale = makeScale(w);
-  const specs = scale.tablet ? typeTablet : typePhone;
+  const specs = typePhone;
   const typo = { tabular: { fontVariant: ['tabular-nums' as const] } } as Theme['typography'];
   (Object.keys(specs) as TypeRole[]).forEach((role) => {
     typo[role] = toTextStyle(role, specs[role], scale.fs, scale.lh);
   });
   const sp = scaleRecord(spacingBase, scale.sz);
-  // compact (brief 5.5.3): screen margins and block padding 16 -> 12, horizontal gaps 12 -> 8
-  if (scale.compact) {
-    sp.lg = scale.sz(12);
-    sp.md = scale.sz(8);
-  }
-  // the touch size is a real 48 dp, never shrunk with the phone scale
-  // every control that can be tapped is at least 48 real dp in both directions (no hitSlop reaching into neighbours); the
-  // primary field actions (steer, send, save) at least 56
+  // every control that can be tapped is at least 48 dp in both directions, the main button 56
   const sizes = liftSizes(scaleRecord(sizesBase, scale.sz));
   return {
     scale,
     colors,
+    elevation,
     spacing: sp,
     radius: scaleRecord(radiusBase, scale.sz),
     sizes,

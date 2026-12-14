@@ -10,37 +10,32 @@ test('navigation: bar below 600, rail from 600 (both sides of the line)', () => 
   assert.equal(L(600).navKind, 'rail');
   assert.equal(L(601).navKind, 'rail');
   assert.equal(L(320, 568).nav.railTotal, 0);
-  assert.equal(L(600).nav.railTotal, 128);
-  assert.equal(RAIL.margin * 2 + RAIL.width, RAIL.total);
+  assert.equal(L(600).nav.railTotal, 96);
+  assert.equal(RAIL.width, RAIL.total);
 });
 
-test('floating bar: 68 high, 12 above the bottom, sides 4 below 337.5 and 12 from it', () => {
-  const lo = L(337.4, 700).nav;
-  assert.deepEqual([lo.barHeight, lo.barBottomGap, lo.barSideGap], [68, 12, 4]);
-  assert.equal(L(337.5, 700).nav.barSideGap, 12);
-  assert.equal(L(320, 568).nav.barSideGap, 4);
-  assert.equal(L(375, 812).nav.barSideGap, 12);
-  assert.equal(L(599, 900).nav.barSideGap, 12);
-  assert.equal(BAR.height, 68);
-  // the rail has no bar numbers
-  assert.deepEqual([L(600).nav.barHeight, L(600).nav.barSideGap], [0, 0]);
+test('bottom bar: flat, 64 high; the rail has no bar numbers', () => {
+  assert.equal(L(337.4, 700).nav.barHeight, 64);
+  assert.equal(L(320, 568).nav.barHeight, 64);
+  assert.equal(L(599, 900).nav.barHeight, 64);
+  assert.equal(BAR.height, 64);
+  assert.equal(L(600).nav.barHeight, 0);
 });
 
-test('panes: single below 840, two from 840 (320 + 16), wider list from 1200 (400 + 24)', () => {
+test('panes: single below 840, two from 840 (list 400 + a 1 dp line + the detail)', () => {
   assert.equal(L(839).paneMode, 'single');
   assert.equal(L(839).panes, null);
-  assert.deepEqual(L(840).panes, { listWidth: 320, gap: 16, detailWidth: 376 }); // W-464, the minimum
+  assert.deepEqual(L(840).panes, { listWidth: 400, gap: 1, detailWidth: 840 - 96 - 401 });
   assert.equal(L(840).paneMode, 'two');
-  assert.deepEqual(L(1199).panes, { listWidth: 320, gap: 16, detailWidth: 1199 - 464 });
-  assert.deepEqual(L(1200).panes, { listWidth: 400, gap: 24, detailWidth: 1200 - 552 });
-  assert.equal(L(1366, 1024).panes!.detailWidth, 814);
+  assert.deepEqual(L(1200).panes, { listWidth: 400, gap: 1, detailWidth: 1200 - 96 - 401 });
+  assert.equal(L(1280, 800).panes!.detailWidth, 783);
   assert.equal(L(768, 1024).paneMode, 'single'); // 768x1024 keeps one column, the map sheet
   assert.equal(L(1024, 768).paneMode, 'two');
   assert.equal(L(1024, 1366).paneMode, 'two');
 });
 
-test('the detail pane never drops below 376 where panes exist', () => {
-  for (let w = 840; w <= 2000; w += 7) assert.ok(L(w).panes!.detailWidth >= 376, String(w));
+test('the detail pane is at least a phone wide (343) where panes exist', () => {
+  for (let w = 840; w <= 2000; w += 7) assert.ok(L(w).panes!.detailWidth >= 343, String(w));
 });
 
 test('600..839 is one column next to the rail', () => {
@@ -48,7 +43,7 @@ test('600..839 is one column next to the rail', () => {
     const l = L(w);
     assert.equal(l.navKind, 'rail');
     assert.equal(l.panes, null);
-    assert.equal(l.workWidth, w - 128);
+    assert.equal(l.workWidth, w - 96);
   }
 });
 
@@ -108,8 +103,8 @@ test('column limits: list 640, form 480, main button 320', () => {
   assert.deepEqual(COLUMN, { list: 640, form: 480, button: 320 });
 });
 
-test('portrait 768: the work area (768-128 = 640) holds a full 640 list', () => {
-  assert.equal(L(768, 1024).workWidth, 640);
+test('portrait 768: the work area (768-96 = 672) holds a full 640 list', () => {
+  assert.equal(L(768, 1024).workWidth, 672);
 });
 
 import { BAR_CELL, RAIL_CELL, TOUCH_MIN, badgeText } from './layout.ts';
@@ -119,9 +114,9 @@ test('every shell cell is at least 48 real dp', () => {
   assert.ok(BAR.height >= TOUCH_MIN);
   assert.ok(BAR_CELL.minWidth >= TOUCH_MIN && BAR_CELL.minHeight >= TOUCH_MIN);
   assert.ok(RAIL_CELL.minWidth >= TOUCH_MIN && RAIL_CELL.minHeight >= TOUCH_MIN);
-  assert.deepEqual([RAIL_CELL.minWidth, RAIL_CELL.minHeight], [88, 64]);
-  // four cells fit the narrowest bar: 320 - 2*4 sides, each cell >= 48
-  assert.ok((320 - 2 * BAR.sideGapCompact - 8) / 4 >= TOUCH_MIN);
+  assert.deepEqual([RAIL_CELL.minWidth, RAIL_CELL.minHeight], [96, 64]);
+  // four cells fit the narrowest bar: 320 / 4 = 80 each
+  assert.ok(320 / 4 >= TOUCH_MIN);
 });
 
 test('badge text', () => {
