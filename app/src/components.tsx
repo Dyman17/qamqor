@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useTheme } from './theme/scale';
 import { useI18n } from './i18n/provider';
 import type { TFn } from './i18n/types';
+import Svg, { Circle, Polygon } from 'react-native-svg';
+import { shapePoints, statusShape } from './services/statusShape';
 
 /** Loading / error / empty states shared by list screens. */
 export const StateBox: React.FC<{
@@ -60,6 +62,23 @@ export const DemoBadge: React.FC = () => {
   return (
     <View style={{ backgroundColor: colors.warning, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill }}>
       <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>{t('demo.badge')}</Text>
+    </View>
+  );
+};
+
+/** The status mark of a list row: shape + colour (never colour alone). Decorative for a screen reader: the row says the status in words. */
+export const StatusMark: React.FC<{ status: string; color: string; size: number }> = ({ status, color, size }) => {
+  const shape = statusShape(status);
+  const { colors } = useTheme();
+  return (
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        {shape === 'circle' ? (
+          <Circle cx="50" cy="50" r="42" fill={color} stroke={colors.ink} strokeWidth="6" />
+        ) : (
+          <Polygon points={shapePoints(shape)} fill={color} stroke={colors.ink} strokeWidth="6" strokeLinejoin="round" />
+        )}
+      </Svg>
     </View>
   );
 };

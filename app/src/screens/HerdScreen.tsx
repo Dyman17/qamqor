@@ -8,7 +8,7 @@ import { useSession } from '../state/session';
 import { CheckSquare } from 'phosphor-react-native/lib/module/icons/CheckSquare';
 import { Square } from 'phosphor-react-native/lib/module/icons/Square';
 import { toggleId, pruneSelection } from './steerLogic';
-import { StateBox, statusLabel, DemoBadge } from '../components';
+import { StateBox, statusLabel, DemoBadge, StatusMark } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
@@ -185,27 +185,18 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             {selecting && (selected.includes(item.id)
               ? <CheckSquare color={colors.primary} size={t.fs(26)} weight="fill" />
               : <Square color={colors.ink3} size={t.fs(26)} weight="regular" />)}
-            <View
-              style={[
-                styles.dot,
-                {
-                  backgroundColor:
-                    item.status === 'ok'
-                      ? colors.okDot
-                      : item.status === 'danger'
-                      ? colors.signal
-                      : item.status === 'offline'
-                      ? colors.offline
-                      : colors.warning,
-                },
-              ]}
+            <StatusMark
+              status={item.status}
+              size={t.sz(18)}
+              color={item.status === 'ok' ? colors.okDot : item.status === 'danger' ? colors.signal : item.status === 'offline' ? colors.offline : colors.warning}
             />
             <View style={styles.rowMain}>
+              <Text style={styles.rowTitle} numberOfLines={1}>{item.name}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <Text style={[styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>{item.name}</Text>
                 {item.isDemo && <DemoBadge />}
+                <Text style={[styles.rowSub, { flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="tail">{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
               </View>
-              <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="tail">{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
+              <Text style={styles.rowStatus} numberOfLines={1}>{statusLabel(tr, item.status)}</Text>
             </View>
             <Text style={styles.rowTime} numberOfLines={1}>{fmt.ago(item.lastSeenAt)}</Text>
           </TouchableOpacity>
@@ -324,11 +315,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     borderColor: colors.borderSubtle,
     gap: spacing.md,
   },
-  dot: {
-    width: sz(8),
-    height: sz(8),
-    borderRadius: sz(4),
-  },
+  rowStatus: { ...typography.caption, color: colors.ink2, fontWeight: '600' },
   rowMain: {
     flex: 1,
     minWidth: 0,
