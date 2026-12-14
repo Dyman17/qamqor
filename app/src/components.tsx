@@ -27,7 +27,7 @@ export const StateBox: React.FC<{
             onPress={onRetry}
             accessibilityRole="button"
             style={{
-              minHeight: sizes.btnCompact,
+              minHeight: Math.max(48, sizes.touch),
               paddingHorizontal: spacing.lg,
               borderRadius: radius.btn,
               backgroundColor: colors.primary,

@@ -17,8 +17,6 @@ import {
 } from '../types';
 import { MAX_PAGES, loadAllPages, pagePath, type PageResult } from './paging';
 
-const ALERT_MAX_PAGES = 10;
-
 // Base URL: EXPO_PUBLIC_API_URL, else app.json extra.apiUrl, else the deployed server.
 export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
@@ -177,9 +175,9 @@ class QamqorApiClient {
   getGeofences() {
     return this.request<GeofencePen[]>('/geofences');
   }
-  /** Alerts, newest first: up to ALERT_MAX_PAGES pages (the history can be long; the badge count comes from /alerts/stats). */
-  async getAlerts() {
-    return (await this.loadAll<AlertItem>('/alerts', ALERT_MAX_PAGES)).items;
+  /** One page (100) of alerts, newest first; `next` is the opaque cursor of the older page, null at the very end of the log. */
+  getAlertsPage(cursor: string | null): Promise<PageResult<AlertItem>> {
+    return this.requestPage<AlertItem>(pagePath('/alerts', cursor));
   }
   getAlertStats() {
     return this.request<AlertStats>('/alerts/stats');

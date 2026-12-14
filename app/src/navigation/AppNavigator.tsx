@@ -27,7 +27,8 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const { colors, sizes, typography, spacing } = useTheme();
+  const { colors, sizes, typography, spacing, sz } = useTheme();
+  const insets = useSafeAreaInsets();
   const [active, setActive] = useState(0);
 
   // real badge: number of active alerts, refreshed every minute
@@ -53,8 +54,9 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.surface3,
           borderTopWidth: 0,
-          height: sizes.nav,
-          paddingBottom: spacing.sm,
+          // an explicit height replaces the library's own safe-area math: add the bottom inset back, and room for the label (it was clipped)
+          height: sizes.nav + sz(8) + insets.bottom,
+          paddingBottom: spacing.sm + insets.bottom,
           paddingTop: spacing.sm,
         },
         tabBarLabelStyle: {
