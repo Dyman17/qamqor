@@ -28,6 +28,7 @@ import { pageOf } from '../src/common/pagination';
 import { toErrorBody } from '../src/common/api-exception.filter';
 import { forbiddenFarm, forbiddenRole } from '../src/common/errors';
 import { routesOf } from './helpers/routes';
+import { FakePrisma } from './helpers/fake-prisma';
 import { GatewayHeartbeatController } from '../src/gateways/gateway-heartbeat.controller';
 
 const V = '/api/v1';
@@ -307,17 +308,73 @@ describe('alerts API', () => {
     expect(prisma.alert.findMany.mock.calls[0][0]).toMatchObject({ take: 3, cursor: { id: 'z' }, skip: 1, where: { farmId: 'F' } });
   });
 
-  it('status change marks the alert as read; foreign alert -> 404', async () => {
-    const prisma: any = {
-      alert: {
-        findFirst: jest.fn(async ({ where }: any) => (where.farmId === 'F' ? { id: 'x' } : null)),
-        update: jest.fn(async ({ data }: any) => ({ id: 'x', type: 'GPS_LOST', severity: 'WARNING', status: data.status, message: 'm', createdAt: now, isRead: data.isRead, animal: null })),
-      },
+  describe('status change', () => {
+    const seed = async (status: string, resolvedAt: Date | null = null) => {
+      const prisma = new FakePrisma();
+      const farm = await prisma.farm.create({ data: { name: 'A', ownerId: 'u1' } });
+      const alert = await prisma.alert.create({ data: { farmId: farm.id, type: 'GEOFENCE_BREACH', severity: 'CRITICAL', message: 'm', status, resolvedAt, isRead: false } });
+      return { prisma, svc: new AlertsService(prisma as any), farm, alert };
     };
-    const svc = new AlertsService(prisma);
-    const res = await svc.updateAlertStatus('u', 'F', 'x', 'ACKNOWLEDGED' as any);
-    expect(res).toMatchObject({ status: 'ACKNOWLEDGED', isRead: true });
-    await expect(svc.updateAlertStatus('u', 'OTHER', 'x', 'RESOLVED' as any)).rejects.toBeInstanceOf(NotFoundException);
+    const row = (prisma: FakePrisma, id: string) => prisma.tables.alert.find((x: any) => x.id === id);
+
+    it('ACTIVE -> ACKNOWLEDGED marks the alert as read', async () => {
+      const { svc, farm, alert } = await seed('ACTIVE');
+      await expect(svc.updateAlertStatus('u', farm.id, alert.id, 'ACKNOWLEDGED' as any)).resolves.toMatchObject({ status: 'ACKNOWLEDGED', isRead: true });
+    });
+
+    it('ACKNOWLEDGED -> RESOLVED sets resolvedAt; a repeat keeps the first resolvedAt', async () => {
+      const { prisma, svc, farm, alert } = await seed('ACKNOWLEDGED');
+      await svc.updateAlertStatus('u', farm.id, alert.id, 'RESOLVED' as any);
+      const first = row(prisma, alert.id).resolvedAt;
+      expect(first).toBeInstanceOf(Date);
+      await new Promise((r) => setTimeout(r, 5));
+      await expect(svc.updateAlertStatus('u', farm.id, alert.id, 'RESOLVED' as any)).resolves.toMatchObject({ status: 'RESOLVED' });
+      expect(row(prisma, alert.id).resolvedAt).toBe(first);
+    });
+
+    it('RESOLVED -> ACKNOWLEDGED is refused with 409 and leaves the row untouched', async () => {
+      const closed = new Date('2026-01-01T00:00:00Z');
+      const { prisma, svc, farm, alert } = await seed('RESOLVED', closed);
+      const err: any = await svc.updateAlertStatus('u', farm.id, alert.id, 'ACKNOWLEDGED' as any).catch((e) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(toErrorBody(err)).toMatchObject({ statusCode: 409, body: { code: 'CONFLICT' } });
+      expect(row(prisma, alert.id)).toMatchObject({ status: 'RESOLVED', resolvedAt: closed });
+    });
+
+    it('ACKNOWLEDGED repeat is idempotent', async () => {
+      const { svc, farm, alert } = await seed('ACKNOWLEDGED');
+      await expect(svc.updateAlertStatus('u', farm.id, alert.id, 'ACKNOWLEDGED' as any)).resolves.toMatchObject({ status: 'ACKNOWLEDGED' });
+    });
+
+    it('re-activation RESOLVED -> ACTIVE still works (unchanged behaviour)', async () => {
+      const { prisma, svc, farm, alert } = await seed('RESOLVED', new Date());
+      await expect(svc.updateAlertStatus('u', farm.id, alert.id, 'ACTIVE' as any)).resolves.toMatchObject({ status: 'ACTIVE' });
+      expect(row(prisma, alert.id).status).toBe('ACTIVE');
+    });
+
+    it('foreign farm -> 404 for every status, and nothing is changed', async () => {
+      const { prisma, svc, alert } = await seed('ACTIVE');
+      for (const st of ['ACKNOWLEDGED', 'RESOLVED', 'ACTIVE']) {
+        await expect(svc.updateAlertStatus('u', 'OTHER', alert.id, st as any)).rejects.toBeInstanceOf(NotFoundException);
+      }
+      expect(row(prisma, alert.id).status).toBe('ACTIVE');
+    });
+
+    it('the guard is in the write itself: a stale read cannot reopen a row that resolved meanwhile', async () => {
+      // The row is RESOLVED by a concurrent auto-resolve; the conditional write matches nothing.
+      const calls: any[] = [];
+      const resolved = { id: 'x', type: 'GPS_LOST', severity: 'WARNING', status: 'RESOLVED', message: 'm', createdAt: new Date(), isRead: true, animal: null };
+      const prisma: any = {
+        alert: {
+          updateMany: jest.fn(async (arg: any) => { calls.push(arg); return { count: 0 }; }),
+          findFirst: jest.fn(async () => resolved),
+          update: jest.fn(),
+        },
+      };
+      await expect(new AlertsService(prisma).updateAlertStatus('u', 'F', 'x', 'ACKNOWLEDGED' as any)).rejects.toBeInstanceOf(ConflictException);
+      expect(calls[0].where).toEqual({ id: 'x', farmId: 'F', status: 'ACTIVE' });
+      expect(prisma.alert.update).not.toHaveBeenCalled();
+    });
   });
 });
 

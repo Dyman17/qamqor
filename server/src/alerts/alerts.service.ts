@@ -543,6 +543,31 @@ export class AlertsService {
     alertId: string,
     status: AlertStatus,
   ): Promise<AlertDto> {
+    if (status !== AlertStatus.ACTIVE) {
+      // Atomic guard: the write itself refuses to touch a row that is already closed (RESOLVED must never go back to
+      // ACKNOWLEDGED, even against a concurrent auto-resolve) or already in the requested status (idempotent repeat,
+      // resolvedAt stays put). Farm isolation is part of the same condition.
+      const res = await this.prisma.alert.updateMany({
+        where: {
+          id: alertId,
+          farmId,
+          status: status === AlertStatus.RESOLVED ? { not: AlertStatus.RESOLVED } : AlertStatus.ACTIVE,
+        },
+        data: {
+          status,
+          isRead: true, // handling an alert marks it as seen
+          ...(status === AlertStatus.RESOLVED && { resolvedAt: new Date() }),
+        },
+      });
+      const row = await this.prisma.alert.findFirst({ where: { id: alertId, farmId }, include: ALERT_INCLUDE });
+      if (!row) throw new NotFoundException('Оповещение не найдено');
+      if (res.count === 0 && row.status !== status) {
+        throw new ConflictException('Оповещение уже закрыто, подтвердить его нельзя. Обновите список');
+      }
+      return toAlertDto(row);
+    }
+
+    // Re-activation (ACKNOWLEDGED / RESOLVED -> ACTIVE) is unchanged.
     const alert = await this.prisma.alert.findFirst({
       where: { id: alertId, farmId },
     });
@@ -554,12 +579,7 @@ export class AlertsService {
     try {
       const updated = await this.prisma.alert.update({
         where: { id: alertId },
-        data: {
-          status,
-          // Handling an alert marks it as seen.
-          ...(status !== AlertStatus.ACTIVE && { isRead: true }),
-          ...(status === AlertStatus.RESOLVED && { resolvedAt: new Date() }),
-        },
+        data: { status },
         include: ALERT_INCLUDE,
       });
       return toAlertDto(updated);

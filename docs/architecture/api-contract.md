@@ -214,7 +214,7 @@ interface CollarResponseDto {       // то, что получил бы ошей
 |---|---|---|---|
 | `GET /alerts` | W | `?status&type&animalId&cursor` | `AlertDto[]` |
 | `GET /alerts/stats` | W | — | `{activeTotal, activeBreaches, offline}` (без battery); `offline` = активные `DEVICE_OFFLINE` |
-| `PATCH /alerts/:id/status` | W | `{status}` | `AlertDto` |
+| `PATCH /alerts/:id/status` | W | `{status}` | `AlertDto`. Переходы проверяются самим условным `UPDATE` (атомарно, в том числе против автозакрытия): `RESOLVED -> ACKNOWLEDGED` отклоняется `409 CONFLICT` («Оповещение уже закрыто, подтвердить его нельзя. Обновите список»), строка не меняется. Повтор того же статуса идемпотентен и не двигает `resolvedAt`. Повторное открытие в `ACTIVE` работает как раньше (`409`, если уже есть `ACTIVE` того же ключа). Чужое оповещение -> `404` |
 | `POST /alerts/read-all` | W | — | `{updated}` |
 
 README указывает `PUT /alerts/:id/resolve`: не создаётся, остаётся `PATCH :id/status`.
