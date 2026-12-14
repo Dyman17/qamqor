@@ -1,0 +1,72 @@
+// Translation lookup and the bound formatters. Pure (no React): the provider only wires the current language into it.
+import { ru } from './ru.ts';
+import { kk } from './kk.ts';
+import { agoUnit, formatClock, formatCoord, formatDayTime, formatNumber, interpolate, pickPlural, wallClock, type IntlLike, type NumberOpts } from './format.ts';
+import type { Lang, MsgKey, ParamArgs, ParamValue, PluralForms, TFn, Tx } from './types';
+
+export const dictionaries: { readonly [L in Lang]: { readonly [K in MsgKey]: string | PluralForms } } = { ru, kk };
+
+type Params = { readonly [name: string]: ParamValue } | undefined;
+
+export function createT(lang: Lang, intl?: IntlLike): TFn {
+  const dict = dictionaries[lang];
+  const t = (key: MsgKey, params?: Params): string => {
+    const raw = dict[key];
+    if (typeof raw === 'string') return interpolate(raw, params);
+    const n = Number(params?.n);
+    return interpolate(pickPlural(raw, lang, Number.isFinite(n) ? n : 0, ...(intl ? [intl] : [])), params);
+  };
+  return t as TFn;
+}
+
+/** Text of a message kept in state. */
+export const txText = (t: TFn, x: Tx): string => (t as unknown as (k: MsgKey, p?: Params) => string)(x.k, x.p);
+
+/** Builds a Tx; the call is checked against the dictionary like a `t` call. */
+export function tx<K extends MsgKey>(k: K, ...args: ParamArgs<K>): Tx {
+  const p = args[0] as { readonly [name: string]: ParamValue } | undefined;
+  return p ? { k, p } : { k };
+}
+
+export interface Fmt {
+  /** "5 мин назад" / "нет данных" */
+  ago(iso: string | null | undefined): string;
+  /** "14 дек., 22:15" in the farm time zone; '' for an unparsable time */
+  dateTime(iso: string | null | undefined): string;
+  /** "22:15" in the farm time zone; '' for an unparsable time */
+  time(iso: string | null | undefined): string;
+  num(n: number, opts?: NumberOpts): string;
+  coord(lat: number, lng: number): string;
+}
+
+export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now: () => number = Date.now): Fmt {
+  const tt = t as unknown as (k: MsgKey, p?: Params) => string;
+  const months = () => tt('format.months').split('|');
+  return {
+    ago(iso) {
+      const u = agoUnit(iso, now());
+      switch (u.kind) {
+        case 'none':
+          return tt('ago.none');
+        case 'now':
+          return tt('ago.now');
+        case 'min':
+          return tt('ago.min', { n: u.n });
+        case 'h':
+          return tt('ago.h', { n: u.n });
+        default:
+          return tt('ago.d', { n: u.n });
+      }
+    },
+    dateTime(iso) {
+      const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
+      return w ? formatDayTime(w, months()[w.month - 1] ?? '') : '';
+    },
+    time(iso) {
+      const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
+      return w ? formatClock(w) : '';
+    },
+    num: (n, opts) => formatNumber(n, opts),
+    coord: formatCoord,
+  };
+}

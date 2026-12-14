@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, timeAgo } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { CheckSquare } from 'phosphor-react-native/lib/module/icons/CheckSquare';
@@ -39,6 +40,7 @@ const copy = herdEmptyCopy.ru;
 
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
@@ -182,7 +184,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </View>
               <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="tail">Бирка {item.tag} · {penName(item.penId)}</Text>
             </View>
-            <Text style={styles.rowTime} numberOfLines={1}>{timeAgo(item.lastSeenAt)}</Text>
+            <Text style={styles.rowTime} numberOfLines={1}>{fmt.ago(item.lastSeenAt)}</Text>
           </TouchableOpacity>
         )}
       />

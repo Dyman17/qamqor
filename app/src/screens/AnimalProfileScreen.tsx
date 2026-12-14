@@ -2,13 +2,16 @@ import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText, timeAgo } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox, STATUS_LABEL, CONN_LABEL, DemoBadge } from '../components';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { canEditBoundaries } = useSession();
@@ -31,7 +34,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
     try {
       setFeedback({ text: await fn() });
     } catch (e) {
-      setFeedback({ text: errorText(e), error: true });
+      setFeedback({ text: errorText(e, tr), error: true });
     } finally {
       setBusy(false);
     }
@@ -106,7 +109,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
               </View>
               <View style={styles.gridItem}>
                 <Text style={styles.gridLabel}>Связь</Text>
-                <Text style={styles.gridVal}>{timeAgo(a.lastSeenAt)}</Text>
+                <Text style={styles.gridVal}>{fmt.ago(a.lastSeenAt)}</Text>
               </View>
             </View>
 

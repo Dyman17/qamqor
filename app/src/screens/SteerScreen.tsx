@@ -6,7 +6,9 @@ import { Square } from 'phosphor-react-native/lib/module/icons/Square';
 import { CheckCircle } from 'phosphor-react-native/lib/module/icons/CheckCircle';
 import { WarningCircle } from 'phosphor-react-native/lib/module/icons/WarningCircle';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
@@ -48,6 +50,7 @@ interface Undo {
 
 export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { canEditBoundaries } = useSession();
@@ -97,8 +100,8 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     const okIds = new Set(runs.filter((r) => r.res).flatMap((r) => r.group.animalIds));
     if (okIds.size === 0) {
       // nothing was changed: stay on the review step and let the user retry
-      if (base) setResult({ ...base, error: errorText(sum.firstError) });
-      else setError(errorText(sum.firstError));
+      if (base) setResult({ ...base, error: errorText(sum.firstError, tr) });
+      else setError(errorText(sum.firstError, tr));
       return;
     }
     const sent = [...(base?.sent ?? []), ...candidates.filter((a) => okIds.has(a.id) && !failedIds.has(a.id))];
@@ -108,7 +111,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
       skippedOffline: [...(base?.skippedOffline ?? []), ...sum.skippedOffline],
       alreadyThere: base?.alreadyThere ?? alreadyThere,
       failed: sum.failedGroups,
-      error: sum.failedGroups.length ? errorText(sum.firstError) : null,
+      error: sum.failedGroups.length ? errorText(sum.firstError, tr) : null,
     });
     // the way back covers everything accepted so far, unless a return has already started
     setUndo((u) => (u && (u.done > 0 || u.finished) ? u : { pending: planUndo(sent).groups, done: 0, skippedOffline: [], error: null, finished: false }));
@@ -141,7 +144,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
         pending: sum.failedGroups,
         done: u.done + sum.updated,
         skippedOffline: [...u.skippedOffline, ...sum.skippedOffline],
-        error: sum.failedGroups.length ? errorText(sum.firstError) : null,
+        error: sum.failedGroups.length ? errorText(sum.firstError, tr) : null,
         finished: sum.failedGroups.length === 0,
       },
     );

@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
+import { useI18n } from '../i18n/provider';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
 interface Session {
@@ -43,6 +44,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [user, setUser] = useState<UserDto | null>(null);
   const [memberships, setMemberships] = useState<MembershipDto[]>([]);
   const [farmId, setFarmId] = useState<string | null>(null);
+  const { setTimeZone } = useI18n();
   const [restoring, setRestoring] = useState(true);
   const [dataMode, setDataMode] = useState<DataMode>('REAL');
   const [workerEdit, setWorkerEdit] = useState(false);
@@ -141,13 +143,15 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       .then((f) => {
         setDataMode(f.dataMode ?? 'REAL');
         setWorkerEdit(f.workerCanEditBoundaries === true);
+        setTimeZone(f.timezone || null);
       })
       .catch(() => {});
-  }, [farmId]);
+  }, [farmId, setTimeZone]);
 
   useEffect(() => {
     setDataMode('REAL');
     setWorkerEdit(false);
+    setTimeZone(null);
     refreshMode();
     if (!farmId) return;
     const id = setInterval(refreshMode, 60000);

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { useSession } from '../state/session';
 import { useLoad } from '../state/useLoad';
 import { Animal, CollarResponseDto, DataMode, GeofencePen, SimEvent, SimulationDto } from '../types';
@@ -48,6 +50,7 @@ function nearestBorderInside(pen: GeofencePen, lat: number, lng: number, insideM
 
 export const ModeSection: React.FC = () => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { farmId, isOwner, dataMode, setDataMode } = useSession();
@@ -73,7 +76,7 @@ export const ModeSection: React.FC = () => {
       setDataMode(s.dataMode);
       setSpeed(s.speed);
     } catch (e) {
-      setMsg({ text: errorText(e), error: true });
+      setMsg({ text: errorText(e, tr), error: true });
     }
   }, [farmId, setDataMode]);
 
@@ -97,7 +100,7 @@ export const ModeSection: React.FC = () => {
       const text = await fn();
       if (text) setMsg({ text });
     } catch (e) {
-      setMsg({ text: errorText(e), error: true });
+      setMsg({ text: errorText(e, tr), error: true });
     } finally {
       setBusy(false);
     }

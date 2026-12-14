@@ -2,7 +2,11 @@ import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText } from '../services/api';
+import { api } from '../services/api';
+import { errorTx } from '../services/errors';
+import { useI18n } from '../i18n/provider';
+import { LanguageSwitch } from '../i18n/LanguageSwitch';
+import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { ModeSection } from './ModeSection';
@@ -11,10 +15,11 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   const t = useTheme();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const { t: tr, tx: txt } = useI18n();
   const { user, farm, farmId, isOwner, memberships, signOut, changeFarm } = useSession();
   const farmData = useLoad(() => api.getFarm(farmId!), navigation);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Tx | null>(null);
 
   const toggle = async (value: boolean) => {
     setSaving(true);
@@ -23,7 +28,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
       await api.setWorkerCanEditBoundaries(farmId!, value);
       farmData.reload();
     } catch (e) {
-      setError(errorText(e));
+      setError(errorTx(e));
     } finally {
       setSaving(false);
     }
@@ -34,49 +39,54 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
       <TouchableOpacity hitSlop={hit(36)} onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-          <Text style={[typography.body, { color: colors.primary }]}>Назад</Text>
+          <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>
         </View>
       </TouchableOpacity>
-      <Text style={[typography.title1, styles.header]}>Настройки</Text>
+      <Text accessibilityRole="header" style={[typography.title1, styles.header]}>{tr('settings.title')}</Text>
 
       <View style={styles.card}>
-        <Text style={[typography.caption, { color: colors.ink2 }]}>Ферма</Text>
-        <Text style={typography.bodyL}>{farm?.farmName}</Text>
-        <Text style={typography.caption}>Ваша роль: {isOwner ? 'Владелец' : 'Работник'}</Text>
+        <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('lang.label')}</Text>
+        <LanguageSwitch />
       </View>
 
       <View style={styles.card}>
-        <Text style={[typography.caption, { color: colors.ink2 }]}>Аккаунт</Text>
+        <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('settings.farm')}</Text>
+        <Text style={typography.bodyL}>{farm?.farmName}</Text>
+        <Text style={typography.caption}>{tr('settings.role', { role: tr(isOwner ? 'role.OWNER' : 'role.WORKER') })}</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('settings.account')}</Text>
         <Text style={typography.body}>{user?.fullName}</Text>
         <Text style={typography.caption}>{user?.email}</Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={[typography.caption, { color: colors.ink2 }]}>Доступ</Text>
+        <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('settings.access')}</Text>
         <View style={styles.switchRow}>
-          <Text style={[typography.body, { flex: 1 }]}>Работник может изменять границы</Text>
+          <Text style={[typography.body, { flex: 1 }]}>{tr('settings.workerEdit')}</Text>
           <Switch
             value={!!farmData.data?.workerCanEditBoundaries}
             onValueChange={toggle}
             disabled={!isOwner || saving || !farmData.data}
             trackColor={{ false: colors.line, true: colors.primary }}
-            accessibilityLabel="Работник может изменять границы"
+            accessibilityLabel={tr('settings.workerEdit')}
           />
         </View>
-        {!isOwner && <Text style={typography.caption}>Менять может только владелец.</Text>}
-        {(error || farmData.error) && <Text style={[typography.caption, { color: colors.signal }]}>{error || farmData.error}</Text>}
+        {!isOwner && <Text style={typography.caption}>{tr('settings.ownerOnly')}</Text>}
+        {(error || farmData.error) && <Text style={[typography.caption, { color: colors.signal }]}>{error ? txt(error) : farmData.error}</Text>}
       </View>
 
       <ModeSection />
 
       {memberships.length > 1 && (
         <TouchableOpacity style={styles.btnSecondary} onPress={changeFarm} accessibilityRole="button">
-          <Text style={typography.label}>Сменить ферму</Text>
+          <Text style={typography.label}>{tr('settings.changeFarm')}</Text>
         </TouchableOpacity>
       )}
 
       <TouchableOpacity style={styles.btnLogout} onPress={signOut} accessibilityRole="button">
-        <Text style={styles.btnLogoutText}>Выйти из аккаунта</Text>
+        <Text style={styles.btnLogoutText}>{tr('settings.logout')}</Text>
       </TouchableOpacity>
     </ScrollView>
   );

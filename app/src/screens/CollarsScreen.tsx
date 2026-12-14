@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText, COLLAR_CODE_RE, timeAgo } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api, COLLAR_CODE_RE } from '../services/api';
+import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox, CONN_LABEL, DemoBadge } from '../components';
@@ -10,6 +12,7 @@ import type { Gateway } from '../types';
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, radius, sizes, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { isOwner } = useSession();
@@ -39,7 +42,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       setAdding(false);
       collars.reload();
     } catch (e) {
-      setFormError(errorText(e));
+      setFormError(errorText(e, tr));
     } finally {
       setBusy(false);
     }
@@ -109,7 +112,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                 </View>
               </View>
               <Text style={styles.subText}>
-                {item.animalName ?? 'Не привязан'} · {timeAgo(item.lastSeenAt)}
+                {item.animalName ?? 'Не привязан'} · {fmt.ago(item.lastSeenAt)}
               </Text>
             </View>
 
@@ -131,6 +134,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
 
 const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean }> = ({ list, isOwner }) => {
   const t = useTheme();
+  const { fmt } = useI18n();
   const { colors, spacing, typography, radius } = t;
   const live = list.filter((g) => g.status !== 'REVOKED');
   if (!live.length) return null;
@@ -146,7 +150,7 @@ const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean }> = ({ list,
             </View>
           </View>
           <Text style={[typography.caption, { color: colors.ink2 }]}>
-            Последний сигнал: {g.lastHeartbeatAt ? timeAgo(g.lastHeartbeatAt) : 'ни разу'} · Канал: {backhaulLabel(g.backhaul)}{g.backhaulRssi != null ? ` ${g.backhaulRssi} дБм` : ''} · Очередь: {g.queueDepth ?? '—'} · Слышит ошейников: {g.collarsHeard.length}
+            Последний сигнал: {g.lastHeartbeatAt ? fmt.ago(g.lastHeartbeatAt) : 'ни разу'} · Канал: {backhaulLabel(g.backhaul)}{g.backhaulRssi != null ? ` ${g.backhaulRssi} дБм` : ''} · Очередь: {g.queueDepth ?? '—'} · Слышит ошейников: {g.collarsHeard.length}
           </Text>
           {g.linkStatus === 'OFFLINE' && (
             <Text style={[typography.caption, { color: colors.ink }]}>База не на связи: данные её ошейников не поступают и могут быть устаревшими.</Text>

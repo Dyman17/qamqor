@@ -30,21 +30,7 @@ export class ApiError extends Error {
   }
 }
 
-const CODE_MESSAGES: Record<string, string> = {
-  UNAUTHENTICATED: 'Неверный email или пароль, либо сессия истекла',
-  FORBIDDEN_ROLE: 'Недостаточно прав для этого действия',
-  FORBIDDEN_FARM: 'Нет доступа к этой ферме',
-  NOT_FOUND: 'Не найдено',
-  CONFLICT: 'Конфликт: такая запись уже существует',
-  RATE_LIMITED: 'Слишком много запросов, попробуйте позже',
-  VALIDATION: 'Проверьте введённые данные',
-};
-
-/** Human-readable Russian text for any error thrown by the API layer. */
-export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return CODE_MESSAGES[e.code] || e.message;
-  return 'Нет связи с сервером. Проверьте интернет и повторите.';
-}
+export { errorText, errorTx } from './errors';
 
 /** Collar code: exactly 8 digits (docs/architecture/device-code-protocol.md). */
 export const COLLAR_CODE_RE = /^[0-9]{8}$/;
@@ -80,7 +66,7 @@ class QamqorApiClient {
 
     if (!response.ok) {
       let code = 'HTTP_' + response.status;
-      let message = response.statusText || 'Ошибка сервера';
+      let message = response.statusText || 'Server error';
       try {
         const body = await response.json();
         if (body?.code) code = String(body.code);
@@ -247,14 +233,3 @@ class QamqorApiClient {
 }
 
 export const api = new QamqorApiClient();
-
-/** "5 мин назад" computed locally from an ISO time. */
-export function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return 'нет данных';
-  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (min < 1) return 'только что';
-  if (min < 60) return `${min} мин назад`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h} ч назад`;
-  return `${Math.floor(h / 24)} дн назад`;
-}

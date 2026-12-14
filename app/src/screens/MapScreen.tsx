@@ -3,7 +3,9 @@ import { View, Text, StyleSheet, TouchableOpacity, LayoutChangeEvent, PanRespond
 import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
 import { Gear } from 'phosphor-react-native/lib/module/icons/Gear';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
@@ -108,6 +110,7 @@ const DraggableMarker: React.FC<MarkerProps> = (props) => {
 
 export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, typography, hit, fs, spacing } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner } = useSession();
@@ -186,7 +189,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       setNote({ text: `Позиция отправлена: зона ${r.zone}${r.sound ? ', звук' : ''}${r.vibrate ? ', вибрация' : ''}` });
       await animals.reload();
     } catch (e) {
-      setNote({ text: errorText(e), error: true });
+      setNote({ text: errorText(e, tr), error: true });
     } finally {
       setOverride((o) => {
         const { [animalId]: _drop, ...rest } = o;

@@ -9,6 +9,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTheme } from '../theme/scale';
+import { useI18n } from '../i18n/provider';
 import { useSession } from '../state/session';
 import { api } from '../services/api';
 
@@ -29,6 +30,7 @@ const Tab = createBottomTabNavigator();
 function MainTabs() {
   const { colors, sizes, typography, spacing, sz } = useTheme();
   const insets = useSafeAreaInsets();
+  const { t: tr } = useI18n();
   const [active, setActive] = useState(0);
 
   // real badge: number of active alerts, refreshed every minute
@@ -68,19 +70,19 @@ function MainTabs() {
         tabBarInactiveTintColor: colors.navText,
       }}
     >
-      <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: 'Карта', tabBarIcon: ({ color, size, focused }) => <MapTrifold color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
-      <Tab.Screen name="Herd" component={HerdScreen} options={{ tabBarLabel: 'Стадо', tabBarIcon: ({ color, size, focused }) => <Cow color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
+      <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: tr('nav.map'), tabBarIcon: ({ color, size, focused }) => <MapTrifold color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
+      <Tab.Screen name="Herd" component={HerdScreen} options={{ tabBarLabel: tr('nav.herd'), tabBarIcon: ({ color, size, focused }) => <Cow color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
       <Tab.Screen
         name="Alerts"
         component={AlertsScreen}
         options={{
-          tabBarLabel: 'Оповещения',
+          tabBarLabel: tr('nav.alerts'),
           tabBarIcon: ({ color, size, focused }) => <Bell color={color} size={size} weight={focused ? 'fill' : 'regular'} />,
           tabBarBadge: active > 0 ? active : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.signalMap, color: colors.ink },
         }}
       />
-      <Tab.Screen name="Collars" component={CollarsScreen} options={{ tabBarLabel: 'Ошейники', tabBarIcon: ({ color, size, focused }) => <Broadcast color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
+      <Tab.Screen name="Collars" component={CollarsScreen} options={{ tabBarLabel: tr('nav.collars'), tabBarIcon: ({ color, size, focused }) => <Broadcast color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
     </Tab.Navigator>
   );
 }
@@ -90,6 +92,7 @@ export function AppNavigator() {
   const { user, ready, restoring, dataMode } = useSession();
   const insets = useSafeAreaInsets();
   const { spacing, typography } = useTheme();
+  const { t } = useI18n();
   if (restoring) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface0, justifyContent: 'center' }}>
@@ -105,7 +108,7 @@ export function AppNavigator() {
         style={{ backgroundColor: colors.warning, paddingTop: insets.top + 2, paddingBottom: 4, paddingHorizontal: spacing.lg }}
       >
         <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700', textAlign: 'center' }]}>
-          Демо: {dataMode === 'AUTO' ? 'автоматическая симуляция' : 'пилотный режим'}. Данные не настоящие.
+          {t(dataMode === 'AUTO' ? 'demo.banner.AUTO' : 'demo.banner.MANUAL')}
         </Text>
       </View>
     )}

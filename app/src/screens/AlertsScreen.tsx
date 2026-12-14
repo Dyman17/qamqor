@@ -3,7 +3,9 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Activit
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText, timeAgo } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { alertPatchErrorText, alertPatchNeedsRefresh, cardErrorVisible, type CardError } from '../services/alertStatus';
 import { useAlertHistory } from '../state/useAlertHistory';
 import { useSession } from '../state/session';
@@ -17,6 +19,7 @@ const ALWAYS_CHIPS: AlertFilter[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN'];
 
 export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const insets = useSafeAreaInsets();
@@ -52,7 +55,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       const updated = await api.setAlertStatus(id, status);
       target.update(updated); // the server's row is authoritative: no walk per tap
     } catch (e) {
-      setCardError({ key: forKey, id, text: alertPatchErrorText(e, errorText(e)), status: statusBefore });
+      setCardError({ key: forKey, id, text: alertPatchErrorText(e, errorText(e, tr)), status: statusBefore });
       // the alert is gone or already changed elsewhere: the list is stale
       if (alertPatchNeedsRefresh(e)) target.refresh();
     } finally {
@@ -119,7 +122,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const empty = firstLoad ? (
     <StateBox
       loading={snap.loading !== null || !snap.refreshError}
-      error={snap.loading === null && snap.refreshError ? errorText(snap.refreshError) : null}
+      error={snap.loading === null && snap.refreshError ? errorText(snap.refreshError, tr) : null}
       onRetry={() => refresh()}
     />
   ) : items.length === 0 && snap.next ? (
@@ -183,7 +186,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                   {alertTitle(item.type)}
                 </Text>
                 {item.isDemo && <DemoBadge />}
-                <Text style={styles.cardTime}>{timeAgo(item.createdAt)}</Text>
+                <Text style={styles.cardTime}>{fmt.ago(item.createdAt)}</Text>
               </View>
               <Text style={[typography.body, { color: colors.ink, marginVertical: spacing.xs }]}>
                 {[item.animalName, item.penName].filter(Boolean).join(' · ') || item.message}

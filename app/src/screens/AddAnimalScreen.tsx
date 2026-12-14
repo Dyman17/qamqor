@@ -2,7 +2,9 @@ import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
-import { api, errorText } from '../services/api';
+import { useI18n } from '../i18n/provider';
+import { api } from '../services/api';
+import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { Animal } from '../types';
 
@@ -16,6 +18,7 @@ const SPECIES: { v: Animal['species']; label: string }[] = [
 
 export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
+  const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const pens = useLoad(() => api.getGeofences());
@@ -41,7 +44,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       });
       navigation.replace('Profile', { animalId: created.id });
     } catch (e) {
-      setError(errorText(e));
+      setError(errorText(e, tr));
     } finally {
       setBusy(false);
     }

@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { errorText, errorTx } from './errors.ts';
+import { createT } from '../i18n/translate.ts';
+import { ru } from '../i18n/ru.ts';
+import { kk } from '../i18n/kk.ts';
+
+const api = (status: number, code: string, message = 'server text') => Object.assign(new Error(message), { status, code });
+
+test('a known code is localized in both languages', () => {
+  assert.equal(errorText(api(401, 'UNAUTHENTICATED'), createT('ru')), ru['err.UNAUTHENTICATED']);
+  assert.equal(errorText(api(401, 'UNAUTHENTICATED'), createT('kk')), kk['err.UNAUTHENTICATED']);
+  for (const code of ['FORBIDDEN_ROLE', 'FORBIDDEN_FARM', 'NOT_FOUND', 'CONFLICT', 'RATE_LIMITED', 'VALIDATION']) {
+    assert.equal(errorTx(api(400, code)).k, `err.${code}`);
+  }
+});
+
+test('an unknown code shows the localized generic line, never the raw server message', () => {
+  for (const lang of ['ru', 'kk'] as const) {
+    const text = errorText(api(500, 'SOMETHING_NEW', 'Внутренняя ошибка: секрет'), createT(lang));
+    assert.equal(text, createT(lang)('err.generic'));
+    assert.ok(!text.includes('секрет'));
+  }
+  assert.equal(errorTx(api(502, 'HTTP_502')).k, 'err.generic');
+});
+
+test('a failure that is not an HTTP answer is "no connection"', () => {
+  assert.equal(errorTx(new TypeError('Network request failed')).k, 'err.network');
+  assert.equal(errorTx(undefined).k, 'err.network');
+  assert.equal(errorTx(null).k, 'err.network');
+});
