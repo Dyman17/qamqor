@@ -1,8 +1,8 @@
-Status: draft
+Status: approved (владелец, 2026-12-14, как рабочая версия v1; на железе и в эфире не проверено)
 
 # Qamqor LoRa P2P v1: proposed wire contract
 
-This is a proposed interoperable byte contract, not an approved or verified implementation. Decisions are taken from the [master plan §§0, 4, 4.1](../plans/hardware-v1-master-plan.md), [system](hardware-v1-system.md), [firmware reliability](firmware-v1-reliability.md), and [connectivity](../research/hardware-v1/01-connectivity.md). Later master decisions supersede conflicting early drafts.
+This is the v1 interoperable byte contract, approved as the working version; no implementation of it has been verified on hardware. Decisions are taken from the [master plan §§0, 4, 4.1](../plans/hardware-v1-master-plan.md), [system](hardware-v1-system.md), [firmware reliability](firmware-v1-reliability.md), and [connectivity](../research/hardware-v1/01-connectivity.md). Later master decisions supersede conflicting early drafts.
 
 ## Recorded decisions
 

@@ -62,7 +62,7 @@ describe('QLC1 vectors for the C++ parser', () => {
   it('the committed vector file is up to date (UPDATE_VECTORS=1 regenerates it)', () => {
     if (process.env.UPDATE_VECTORS === '1') fs.writeFileSync(FILE, text);
     expect(fs.existsSync(FILE)).toBe(true);
-    expect(fs.readFileSync(FILE, 'utf8')).toBe(text);
+    expect(fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n')).toBe(text); // CRLF on Windows checkouts
   });
 
   it('every OK vector round-trips through the reference decoder and fits the 524 byte limit', () => {
