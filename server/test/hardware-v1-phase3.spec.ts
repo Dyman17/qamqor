@@ -387,6 +387,22 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect(c.json.nextInterval).toBe(30);
     });
 
+    it('the 5 s near-border cadence is Wi-Fi only: a cellular collar keeps its own rules, a LoRa collar never goes under 60 s', async () => {
+      const YELLOW = { latitude: 43.655 - 12 / 111195, longitude: 51.157 }; // 12 m inside the north edge
+      const w = await post('/api/v1/device/telemetry', { code: CODE_A, timestamp: iso(), ...YELLOW, accuracy: 5 });
+      expect(w.json).toMatchObject({ zone: 'YELLOW', nextInterval: 5 });
+      const c = await post('/api/v1/device/telemetry', { code: CODE_A, transport: 'CELL', timestamp: iso(1000), ...YELLOW, accuracy: 5 });
+      expect(c.json).toMatchObject({ zone: 'YELLOW', nextInterval: 300 }); // unchanged: not 5, and its 30 s floor is not lowered either
+      env.WIFI_ZONE_PING_INTERVAL_SEC = '1';
+      const l = await lora(CODE_A, { ...YELLOW });
+      expect(l.json.nextInterval).toBe(300); // LoRa: untouched, and never below 60 whatever the Wi-Fi setting
+      const l2 = await lora(CODE_A, { latitude: 43.6552, longitude: 51.157 }); // outside: its own alert cadence, floor 60
+      expect(l2.json.nextInterval).toBe(60);
+      live.join(farmA.id);
+      const c3 = await post('/api/v1/device/telemetry', { code: CODE_A, transport: 'CELL', timestamp: iso(2000), ...YELLOW, accuracy: 5 });
+      expect(c3.json.nextInterval).toBe(30); // live (1 s) is lifted to the cellular floor, as before
+    });
+
     it('the heartbeat tells the base the same intervals', async () => {
       gwRow().minIntervalSec = 300;
       expect((await hb({})).json.nextIntervals).toEqual([{ code: CODE_A, sec: 300 }]);

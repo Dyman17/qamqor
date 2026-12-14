@@ -157,6 +157,11 @@ export class DeviceTelemetryDto extends AckFieldsDto implements DeviceTelemetryR
   @IsBoolean()
   backfill?: boolean;
 
+  /** Wi-Fi collar: its gate discarded the previous automatic cue; this sample asks for it again at once (see TelemetryService, cue retry). */
+  @IsOptional()
+  @IsBoolean()
+  cueRetry?: boolean;
+
   /** Accepted only while COLLAR_BATTERY_ENABLED=true (otherwise 400 like any unknown field). */
   @IsOptional()
   @IsInt()

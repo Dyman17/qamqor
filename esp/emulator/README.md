@@ -60,3 +60,30 @@ Only literal local hosts (`127.0.0.1`, `[::1]`, `localhost`) are accepted; anyth
 - Only transmitted downlinks are counted (`baseDownlinkSent`); a post-reboot budget is pre-charged with the full 36 s.
 - A collar's REJ_VERSION is forwarded with the higher `cfgVersion` and `bootId`; standalone `acks` entries carry `bootId` and `txSeq`.
 - Scenario step 10 checks the exact command id, state `REJECTED`, reason `EXPIRED`; step 11 checks the persisted `geofenceSync.rejection` (version and reason `CRC`).
+
+# Wi-Fi collar: event-driven sending (2026-12-14)
+
+`collar-emulator.mjs` now also exports `EventCollar`: the Wi-Fi network task's decisions without the sleep (the caller owns the clock). It runs the decision logic of `esp/core/qc_wake.h` through `wake.mjs`, a port that `wake.test.mjs` proves equal to the real header (200 seeded random sessions, answers compared line by line; the C++ driver `tools/wake-driver.cpp` is built into a temp directory with g++, the test is skipped, not passed, without g++). `CollarEmulator` itself is unchanged.
+
+`wifi-latency.mjs` (library) runs virtual-time scenarios: a synthetic crossing to the server's breach alert, and hours of grazing counted in requests. The Jest scenario `server/test/wifi-event-latency.spec.ts` drives it against the real Nest controller and services on loopback with in-memory Prisma and a virtual clock moved together with the server's `Date` (the rate limiter reads the same clock); it never touches a real database or the production URL (`EventCollar` accepts only `127.0.0.1` / `[::1]`).
+
+Measured 2026-12-15 (review round 3), virtual time, request model 300 ms on a live connection and 1500 ms after a pause longer than 15 s (assumed, not measured). Latency = from the TRUE crossing to the packet the server raises the breach on. **An early detection** (noise or bias put the measured point outside first) is counted and listed separately, is never a gain, and is NOT part of p50 / p95 / max (`runCrossingTrials` and `runScenario` both report `trials`, `missed`, `early`, `counted`: counted = trials - missed - early). The server's own rule (a breach needs the point outside by about its accuracy) is inside the numbers. The measured speed goes to the scheduler and to the HTTP body. **These are synthetic results (one speed, one noise level, one path per scenario), not a general bound on detection time.** The simulated network task now SLEEPS and wakes only at its deadline or when notified (the `xTaskNotifyGive` of the firmware); it no longer polls `due()` every 50 ms, so a submission that moves the deadline earlier without a notification would show as a late send.
+
+| scenario (trials) | before (timer only, 300 s): missed, p50 / p95 / max | after (events + protective timer): missed, early, counted, p50 / p95 / max |
+|---|---|---|
+| 60 crossings, 1 m noise, accuracy 5 (60) | 0, 105.9 / 245.9 / 267.6 s (60 of 60) | 0, 8, 52 of 60, 1.2 / 2.9 / 3.2 s (early up to 0.9 s) |
+| walk 1.4 m/s (40) | 0, 142.8 / 291.4 / 299.9 s | 0, 3, 37 of 40, 1.4 / 2.7 / 2.9 s |
+| slow 0.5 m/s, accuracy 10 (20) | 0, 90.2 / 246.8 / 260.9 s | 0, 9, 11 of 20, 3.3 / 8.5 / 8.5 s |
+| slow 0.2 m/s, accuracy 10 (20) | 0, 194.6 / 272.1 / 272.1 s (early 1) | 0, 10, 10 of 20, 3.3 / 12.5 / 12.5 s |
+| GPS bias +8 m (20) | 0, 155.7 / 293.3 / 293.3 s (early 1) | 0, 20, 0 of 20 (all early, up to 6.6 s): no figures |
+| GPS bias -8 m (20) | 0, 155.7 / 293.3 / 299.9 s | 0, 0, 20 of 20, 6.6 / 8.3 / 8.5 s |
+| excursion 12 s outside (20) | missed 19 of 20 | 0, 2, 18 of 20, 1.4 / 2.6 / 2.6 s |
+| excursion 30 s outside (20) | missed 18 of 20 | 0, 2, 18 of 20, 1.4 / 2.6 / 2.6 s |
+| 30 % of replies lost, 63 losses (20) | 0, 157.4 / 293.5 / 299.9 s | 0, 1, 19 of 20, 2.3 / 8.4 / 8.4 s |
+| empty token bucket (6 m/s parallel at 21 m, then out) (20) | missed 20 of 20 | 0, 0, 20 of 20, 3.6 / 5.2 / 5.7 s |
+
+**Farm herd runs** (`server/test/wifi-herd.spec.ts`: real `TelemetryService`, N real collar schedulers through `EventCollar`, the real per-IP limiter 300/min, 15 min of virtual time, steady state after minute 5; collars start staggered): 31 stationary at 12 m inside 131 requests/min (max 148), one send per collar per 13 s; 31 moving parallel to the border at 4 m/s, 12 m inside 155/min, per 12 s; 60 moving parallel 158/min (max 178), per 23 s; 31 stationary at 30 m inside with accuracy 10 m 131/min (max 147), per 13 s. 429: 0 in all four, warm-up included. Detection bound per herd size is about the stretched cadence plus the request time and up to 1 s of jitter: 5 s up to 13 collars, 7 s for 18, 12 s for 31, 23 s for 60. **Clock recovery** (same spec): back 599 / 600 / 601 s, 1 day, 3 years, forward 90 / 200 s, 1 day: the server accepts a position stamped within 3 s of its own clock at the 2nd send after the step, longest pulse-only run 1.
+
+Request volume per day (from the real replies; figures of review round 2, not re-measured in round 3 except where the farm and database numbers above and in `esp/README.md` say otherwise): far inside 287 before and after; along the fence 3..19 m inside 288 before, 17 292 after (5 s server cadence; 1 440 protective timer sends in 2 h, no event sends); standing 4 m inside with 4 m noise 336 before, 18 144 after (175 event sends in 2 h); peak 12..16 per minute per collar. No 429 at the real limits, no two packets in the same second. Not covered: Wi-Fi association, DNS, a cold TLS handshake on a real board, Render cold start, GNSS time to first fix, the farmer's notification.
+
+**Раунд 4.** `wake.mjs` повторяет заголовок: срочные события, производное LOST, поколения линка и `FailKind`, `expedite`, шлюз по `cueSlackM`; парность проверяется операциями `X` (вид и поколение), `L` (обрыв), `E` (expedite), `W` (возврат). `EventCollar` читает `cueSlackM`/`cueEscapeKmh`, шлёт `cueRetry` после отброшенного сигнала (только серверу, приславшему `cueSlackM`) и после исправления часов вызывает `expedite`. Цикл симуляции после каждой отправки возвращается к проверке срока (сетевая задача прошивки так и делает: `waitForSend()` в начале цикла).

@@ -94,6 +94,10 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 | `JWT_EXPIRES_IN` | срок жизни JWT, по умолчанию `7d` |
 | `CORS_ORIGINS` | список разрешённых источников через запятую (обязательна в production) |
 | `NORMAL_PING_INTERVAL_SEC` / `EMERGENCY_PING_INTERVAL_SEC` | интервалы пинга ошейника, 300 / 60 |
+| `WIFI_ZONE_PING_INTERVAL_SEC` | интервал Wi-Fi ошейника на свежем fix в YELLOW/ORANGE/RED, 5 (LoRa и CELL не затрагиваются) |
+| `WIFI_NEAR_BORDER_BUDGET_PER_MIN` | бюджет обычных (непрерывных, быстрых) запросов в минуту на ферму (общий IP): 160 из 200 в минуту, остальные 40 - приоритетные события ошейников. Интервал растягивается до `max(5, ceil(n * 60 / (бюджет - обычный трафик)))`, 160 |
+| `WIFI_PRIORITY_BUDGET_PER_MIN` | доля приоритетных событий ошейников (у границы, могли пересечь): 40 из 200 в минуту; один ошейник может послать такое событие вне очереди не чаще `ceil(n * 60 / 40)` с (поле ответа `nearBorderPriorityIntervalSec`), 40 |
+| `WIFI_SIGNAL_REPEAT_RED_SEC`, `WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC` | не чаще какого интервала Wi-Fi/legacy ошейник повторяет сигнал в той же зоне, 60 и 300; 0 = только `SIGNAL_COOLDOWN_SEC` |
 | `OFFLINE_AFTER_MISSED_PINGS` | пропущенных пингов до статуса «нет связи», 3 (порог 3 x 300 = 900 с) |
 | `OFFLINE_CHECK_INTERVAL_SEC`, `SCHEDULER_ENABLED` | период фоновой проверки (60 с) и её отключение |
 | `TELEMETRY_MAX_AGE_SEC` / `TELEMETRY_MAX_FUTURE_SEC` | окно допустимого `timestamp` пинга, 600 / 120 |
@@ -138,3 +142,7 @@ npm run build
 ## Безопасность в двух словах
 
 Секреты ошейников хранятся только хешем и показываются один раз; ферма проверяется в одном месте (`FarmAccessGuard`), права — `PermissionsGuard`; ошибки имеют вид `{ statusCode, code, message }`; ограничение частоты (в памяти, рассчитано на один экземпляр сервера: при нескольких экземплярах счётчики не общие; вход дополнительно ограничен 20 попытками за 10 минут на email независимо от IP) стоит на входе, регистрации, сбросе пароля и приёме приглашения.
+
+## Wi-Fi: шлюз сигнала ошейника и единый темп (раунд 4)
+
+Ответ Wi-Fi/legacy несёт `cueSlackM` и `cueEscapeKmh` (см. `docs/architecture/device-code-protocol.md`, «Cue gate»), тело может нести `cueRetry` (верим, если сигнал выдан не более 30 с назад, не больше 6 подряд, не записывается и не считается в лимит). Живое время позиции (`lastSeenAt`, поток) не уходит дальше времени приёма + 5 с (`LIVE_TIME_FUTURE_TOLERANCE_MS`). Растяжение темпа фермы (пол 1 с) относится ко всем часто шлющим ошейникам, включая живой просмотр. `TELEMETRY_STORE_MIN_SEC` по умолчанию не менялся (10 с).

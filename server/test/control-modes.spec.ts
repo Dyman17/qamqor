@@ -314,7 +314,8 @@ describe('PART 2 signal escalation', () => {
       tick();
       signals.applyLimits.mockClear();
       await svc.processDeviceTelemetry(device, ping(lat));
-      return signals.applyLimits.mock.calls[0]?.[0]?.escalation;
+      // a repeat inside the Wi-Fi repeat interval is held back BEFORE applyLimits (no call at all): that is also "not an escalation"
+      return signals.applyLimits.mock.calls[0]?.[0]?.escalation ?? false;
     };
     expect(await flag(GREEN)).toBe(false); // GREEN asks for no signal: nothing to escalate
     expect(await flag(YELLOW)).toBe(true); // GREEN -> YELLOW

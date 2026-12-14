@@ -64,6 +64,8 @@ export interface DeviceTelemetryRequestDto {
   ageSec?: number;
   /** Queued sample (window 24 h): no signals, lastSeenAt never moves back. */
   backfill?: boolean;
+  /** Wi-Fi collar: the previous automatic cue was DISCARDED by the collar's gate (the animal moved since the submitted position). This sample asks for the cue again, at once (no cooldown, the repeat clock is forgotten). */
+  cueRetry?: boolean;
   /** 2500..4500; accepted only while COLLAR_BATTERY_ENABLED=true. */
   batteryMv?: number;
   activity?: number;
@@ -126,6 +128,36 @@ export interface DeviceTelemetryResponseDto {
   warningMessage?: string;
   /** Control mode of the collar (AUTO when absent). MANUAL = no automatic zone signals, GPS_MANUAL = the operator's point is used. */
   controlMode?: 'AUTO' | 'GPS_MANUAL' | 'MANUAL';
+  /**
+   * Wi-Fi / legacy collar only, optional (an old firmware ignores it): present ONLY on a near-border reply (YELLOW, ORANGE, RED) whose cadence
+   * the server stretched above WIFI_ZONE_PING_INTERVAL_SEC because many collars of the farm are near the border (shared-IP budget).
+   * A collar that keeps its own protective timer must not run it faster than this.
+   */
+  nearBorderIntervalSec?: number;
+  /**
+   * Wi-Fi / legacy collar only, optional: sent together with nearBorderIntervalSec. How seldom ONE collar may send a breach-related event (it could
+   * have crossed the border) AHEAD of its paced send: the farm's priority share (WIFI_PRIORITY_BUDGET_PER_MIN, 40 of the 200 per minute).
+   */
+  nearBorderPriorityIntervalSec?: number;
+  /**
+   * Wi-Fi / legacy collar only, optional: 2 = this server applies the repeat policy (first cue immediate on a worse rank, a repeat after 60 s
+   * uninterrupted in RED / 300 s in YELLOW and ORANGE) and the farm pacing. A collar WITHOUT this flag (old server) keeps its old timer-only cadence.
+   */
+  wifiPolicyVersion?: number;
+  /**
+   * Wi-Fi / legacy collar only, optional, on a YELLOW / ORANGE / RED reply to a fresh fix: how far (metres, any direction) the animal may move from the
+   * SUBMITTED position before the cue policy would change (distance to the nearest zone line, including the ESCAPE line). A collar that has moved
+   * further than this when the reply arrives must not actuate the cue. Without it (an old server) the collar uses a local rule.
+   */
+  cueSlackM?: number;
+  /** Optional, RED replies only: the receiver speed (km/h) at which the zone would be ESCAPE (silent). A collar running faster must not actuate the cue. */
+  cueEscapeKmh?: number;
+  /**
+   * Wi-Fi / legacy collar only, optional: present for a packet with a real fix. false = the packet was received but its position was NOT
+   * accepted (stale: older than the animal's current position); the collar must not treat it as a success. A retry of an already accepted
+   * packet is true.
+   */
+  positionAccepted?: boolean;
   /**
    * hardware-v1 (branch hardware-v1): only present when the request used a new field (transport, seq, rssi,
    * cfgVersion, ...); a plain legacy ping gets exactly the old body (configVersion 1, no `cfg`).

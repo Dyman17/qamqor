@@ -34,6 +34,8 @@ import { loraConfirmedCadenceSec, loraNextInterval, transportIntervals } from '.
 export type ZoneName = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
 
 /** A stored pulse older than this is not shown as the current one. */
+/** The live position time may exceed the receive time by this much at most (a collar clock slightly ahead). */
+export const LIVE_TIME_FUTURE_TOLERANCE_MS = 5_000;
 export const STORED_HEART_RATE_MAX_AGE_MS = 120_000;
 /** The device row (status, heartbeat, signal) is rewritten at most this often unless the status changes. */
 export const DEVICE_WRITE_MIN_MS = 10_000;
@@ -121,11 +123,38 @@ export function zoneRank(zone: ZoneName | null | undefined): number {
  * re-fire an escalation (which bypasses the cooldown).
  */
 interface Episode {
+  /** Cellular / LoRa: highest rank reached in the episode (rearmed only after a confirmed continuous GREEN). */
   rank: number;
   greenSince: number | null;
+  /** Time of the last GREEN sample of the current green stretch. */
+  greenLastAt: number;
   seenAt: number;
+  /** Wi-Fi / legacy repeat rule: when a cue of each LEVEL (zone) was last issued to this animal. A level may cue again once its own window has passed. */
+  lastCueByZone: Partial<Record<'YELLOW' | 'ORANGE' | 'RED', number>>;
+  /** The most recent cue issued (any level), its zone rank, and how many cueRetry cues were issued since the last ordinary one. */
+  lastCueAt: number | null;
+  lastCueRank: number;
+  retries: number;
+}
+interface FarmCollar {
+  arrivals: number[];
+  shortUntil: number;
+  issuedSec: number;
 }
 export const DEFAULT_ESCALATION_RESET_SEC = 60;
+/** A collar counts as "near the border" for the shared-IP budget this long after its last near-border ping. */
+export const NEAR_BORDER_WINDOW_MS = 120_000;
+/** Farm budget in requests per minute behind one IP (the per-IP limit is 300): 160 for ordinary traffic, the other 40 are the priority share (breach-related events). */
+export const DEFAULT_NEAR_BORDER_BUDGET_PER_MIN = 160;
+const DEFAULT_PRIORITY_BUDGET_PER_MIN = 40;
+/** A cueRetry is believed only when a cue was issued to the animal at most this long ago, and at most this many times in a row (see the retry block). */
+const CUE_RETRY_WINDOW_MS = 30_000;
+const CUE_RETRY_MAX = 6;
+/** Zone lines of GeofenceService.evaluateLocation (metres): inside 20 and 5 from the border; outside 100 (ESCAPE); ESCAPE speed in km/h. */
+const CUE_ESCAPE_KMH = 15;
+/** Wi-Fi / legacy: a signal of the same animal and kind is repeated no sooner than the cadence the zone had before the 5 s cadence (old behaviour). */
+export const DEFAULT_WIFI_SIGNAL_REPEAT_RED_SEC = 60;
+export const DEFAULT_WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC = 300;
 
 /** A command is re-delivered (same id) until delivered this many times ... */
 export const COMMAND_MAX_DELIVERIES = 2;
@@ -159,6 +188,8 @@ export class TelemetryService {
   private readonly telemetryEvents$ = new Subject<TelemetryStreamEvent>();
   private readonly track = new Map<string, DeviceTrack>();
   private readonly episodes = new Map<string, Episode>();
+  /** Real traffic of the Wi-Fi / legacy collars of each farm (arrivals in the last minute), for the shared-IP budget, see farmPacing. */
+  private readonly farmLoad = new Map<string, Map<string, FarmCollar>>();
   private trackCalls = 0;
   /**
    * Devices whose breach / return / GPS_LOST alert logic may not have completed (an alert call threw after the animal row had
@@ -302,14 +333,16 @@ export class TelemetryService {
    */
   private episodeEscalation(animalId: string, zone: ZoneName, nowMs: number, resetMs: number): boolean {
     const rank = zoneRank(zone);
-    const ep = this.episodes.get(animalId);
+    let ep = this.episodes.get(animalId);
     if (!ep) {
-      this.episodes.set(animalId, { rank, greenSince: zone === 'GREEN' ? nowMs : null, seenAt: nowMs });
+      ep = { rank, greenSince: zone === 'GREEN' ? nowMs : null, greenLastAt: nowMs, seenAt: nowMs, lastCueByZone: {}, lastCueAt: null, lastCueRank: 0, retries: 0 };
+      this.episodes.set(animalId, ep);
       return false;
     }
     ep.seenAt = nowMs;
     if (zone === 'GREEN') {
       if (ep.greenSince === null) ep.greenSince = nowMs;
+      ep.greenLastAt = nowMs;
       if (nowMs - ep.greenSince >= resetMs) ep.rank = 0;
     } else {
       ep.greenSince = null; // any other known zone interrupts the green stretch
@@ -319,10 +352,112 @@ export class TelemetryService {
     return escalated;
   }
 
+  /** An unreliable (UNKNOWN) accepted sample: interrupts the green stretch, never resets the episode's maximum rank. */
+  private episodeInterrupt(animalId: string, nowMs: number) {
+    const ep = this.episodes.get(animalId);
+    if (!ep) return;
+    ep.greenSince = null; ep.seenAt = nowMs;
+  }
+
+  /**
+   * Wi-Fi / legacy repeat rule, per LEVEL: a cue of a zone (YELLOW, ORANGE, RED) is allowed when the last cue of THAT zone is older than its
+   * window (RED 60 s, YELLOW and ORANGE 300 s). Nothing else matters: not how long the animal has been in the zone, not what happened in between.
+   * So a second approach to the fence cues at once as soon as the level has been quiet for its window, and a standing animal gets at most one
+   * cue per window per level (the ceiling).
+   */
+  private repeatAllowed(animalId: string, zone: ZoneName, nowMs: number): boolean {
+    const repeatSec = this.wifiRepeatSec(zone);
+    if (repeatSec <= 0) return true;                           // 0 = only SIGNAL_COOLDOWN_SEC (the old behaviour)
+    const last = this.episodes.get(animalId)?.lastCueByZone[zone as 'YELLOW' | 'ORANGE' | 'RED'];
+    return last === undefined || nowMs - last >= repeatSec * 1000;
+  }
+
+  /** A cue of a heavier zone than the animal's previous cue (ORANGE -> RED, YELLOW -> ORANGE): delivered inside the per-kind cooldown. */
+  private heavierThanLastCue(animalId: string, zone: ZoneName): boolean {
+    const ep = this.episodes.get(animalId);
+    return !!ep && zoneRank(zone) > ep.lastCueRank;
+  }
+
+  private noteCue(animalId: string, zone: ZoneName, nowMs: number) {
+    const ep = this.episodes.get(animalId);
+    if (!ep) return;
+    ep.lastCueByZone[zone as 'YELLOW' | 'ORANGE' | 'RED'] = nowMs;
+    ep.lastCueAt = nowMs;
+    ep.lastCueRank = zoneRank(zone);
+    ep.retries = 0;
+  }
+
+  /**
+   * Farm pacing for Wi-Fi / legacy collars. A farm behind ONE public IP shares the per-IP limit (300 / min). Every collar that really sends at a
+   * short cadence is counted from its OBSERVED arrivals (not from the interval it was told: a GREEN collar on its own protective timer, a live
+   * viewer, events), so the budget governs real traffic. With n short-cadence collars and the budget B left after the ordinary ones, the short
+   * cadence is stretched to max(floor, ceil(n * 60 / B)), B = WIFI_NEAR_BORDER_BUDGET_PER_MIN (160: the other 40 of the 200 per minute are the
+   * priority share of the collars' own breach-related events, which are not paced). `wantsShort` = this collar is near the border, watched live
+   * or already sending fast. Returns the stretched seconds and whether this collar is a short-cadence one.
+   */
+  private farmPacing(farmId: string | null | undefined, deviceId: string, wantsShort: boolean, issuedSec: number, nowMs: number): { sec: number; short: boolean; prioritySec: number } {
+    const floorSec = 1;
+    if (!farmId) return { sec: floorSec, short: false, prioritySec: floorSec };
+    const farm = this.farmLoad.get(farmId);
+    if (!farm) return { sec: floorSec, short: false, prioritySec: floorSec };
+    const rateOf = (rec: FarmCollar) => rec.arrivals.filter((t) => nowMs - t <= 60_000).length;
+    const me = farm.get(deviceId);
+    const observedShort = !!me && rateOf(me) >= 2;
+    const short = wantsShort || observedShort;
+    if (me) { me.shortUntil = short ? nowMs + NEAR_BORDER_WINDOW_MS : me.shortUntil; me.issuedSec = issuedSec; }
+    if (!short) return { sec: floorSec, short: false, prioritySec: floorSec };
+    let nShort = 1;
+    let ordinary = 0;
+    for (const [d, rec] of farm) {
+      if (d === deviceId) continue;
+      const rate = rateOf(rec);
+      if (rate >= 2 || rec.shortUntil > nowMs) nShort++;
+      else ordinary += rate;
+    }
+    const budget = this.num('WIFI_NEAR_BORDER_BUDGET_PER_MIN', DEFAULT_NEAR_BORDER_BUDGET_PER_MIN);
+    const available = Math.max(budget - ordinary, Math.ceil(budget / 8));
+    // The priority share (the rest of the 200 per minute): how often ONE collar may send a breach-related event ahead of its paced send.
+    const prioBudget = Math.max(1, this.num('WIFI_PRIORITY_BUDGET_PER_MIN', DEFAULT_PRIORITY_BUDGET_PER_MIN));
+    return { sec: Math.min(300, Math.max(floorSec, Math.ceil((nShort * 60) / available))), short: true, prioritySec: Math.min(3600, Math.max(2, Math.ceil((nShort * 60) / prioBudget))) };
+  }
+
+  private noteArrival(farmId: string | null | undefined, deviceId: string, nowMs: number) {
+    if (!farmId) return;
+    let farm = this.farmLoad.get(farmId);
+    if (!farm) { farm = new Map(); this.farmLoad.set(farmId, farm); }
+    let rec = farm.get(deviceId);
+    if (!rec) { rec = { arrivals: [], shortUntil: 0, issuedSec: 0 }; farm.set(deviceId, rec); }
+    rec.arrivals.push(nowMs);
+    while (rec.arrivals.length && nowMs - rec.arrivals[0] > 60_000) rec.arrivals.shift();
+    if (rec.arrivals.length > 400) rec.arrivals.splice(0, rec.arrivals.length - 400);
+  }
+
+  /**
+   * How far (metres, any direction) the animal may move from the SUBMITTED position before the cue policy would change: the distance to the nearest
+   * zone line (the fence itself, the 5 m and 20 m lines inside, the 100 m ESCAPE line outside). The distance to the border is 1-Lipschitz in the
+   * position, so this bound holds for any polygon. The collar has no polygon and uses this to decide whether a delayed reply may still actuate.
+   */
+  private cueSlackM(zone: ZoneName, d: number | null): number | undefined {
+    if (d === null || !(zone === 'YELLOW' || zone === 'ORANGE' || zone === 'RED')) return undefined;
+    const lines = zone === 'RED' ? [d, 100 - d] : [d, Math.abs(d - 5), Math.abs(d - 20)];
+    const m = Math.min(...lines.filter((x) => x >= 0));
+    return Math.max(0, Math.round((m - 0.1) * 10) / 10);   // d is rounded to 0.1 m
+  }
+
+  private wifiRepeatSec(zone: ZoneName): number {
+    if (zone === 'RED') return this.numNonNeg('WIFI_SIGNAL_REPEAT_RED_SEC', DEFAULT_WIFI_SIGNAL_REPEAT_RED_SEC);
+    if (zone === 'YELLOW' || zone === 'ORANGE') return this.numNonNeg('WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC', DEFAULT_WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC);
+    return 0;
+  }
+
   private pruneTrack(nowMs: number) {
     if (++this.trackCalls % 500 !== 0 && this.track.size < 5000) return;
     for (const [k, v] of this.track) if (nowMs - v.seenAt > 3600_000) this.track.delete(k);
     for (const [k, v] of this.episodes) if (nowMs - v.seenAt > 3600_000) this.episodes.delete(k);
+    for (const [farm, devs] of this.farmLoad) {
+      for (const [d, rec] of devs) if (!rec.arrivals.length || nowMs - rec.arrivals[rec.arrivals.length - 1] > 300_000) devs.delete(d);
+      if (devs.size === 0) this.farmLoad.delete(farm);
+    }
   }
 
   /**
@@ -412,6 +547,10 @@ export class TelemetryService {
       throw new BadRequestException('Telemetry timestamp is invalid or outside the acceptable time window.');
     }
 
+    // The LIVE position time never runs ahead of the receive time by more than a small tolerance: a collar whose clock is a minute fast would
+    // otherwise push the animal's lastSeenAt into the future and make every correct position after its clock recovers "stale" for that long.
+    // The original `timestamp` stays in the history row.
+    const liveAt = pingTime.getTime() > nowMs + LIVE_TIME_FUTURE_TOLERANCE_MS ? new Date(nowMs + LIVE_TIME_FUTURE_TOLERANCE_MS) : pingTime;
     const st = this.track.get(device.deviceId);
     this.pruneTrack(nowMs);
 
@@ -609,7 +748,7 @@ export class TelemetryService {
             lastLatitude: lat,
             lastLongitude: lng,
             lastAccuracy: acc,
-            lastSeenAt: pingTime,
+            lastSeenAt: liveAt,
             isOutsideGeofence: zone !== 'UNKNOWN' ? isOutside : prevOutside,
           });
           if (!positionMoved) stale = true;
@@ -629,17 +768,26 @@ export class TelemetryService {
         }
       }
 
+      if (zone === 'UNKNOWN' && !stale && !duplicate && !historical) this.episodeInterrupt(animal.id, nowMs);
       if (zone !== 'UNKNOWN') {
-        const escalation =
+        const epExisted = this.episodes.has(animal.id); // the first ping of an animal (also after a restart) only opens the episode: the normal cooldown applies
+        const escalationBase =
           !stale &&
           !duplicate &&
           !historical &&
-          this.episodeEscalation(
-            animal.id,
-            zone,
-            nowMs,
-            this.numNonNeg('ESCALATION_RESET_SEC', DEFAULT_ESCALATION_RESET_SEC) * 1000,
-          );
+          this.episodeEscalation(animal.id, zone, nowMs, this.numNonNeg('ESCALATION_RESET_SEC', DEFAULT_ESCALATION_RESET_SEC) * 1000);
+
+        // Cue retry (Wi-Fi / legacy only): the collar's gate discarded the cue of the previous reply (the animal had moved since the submitted
+        // position), so that cue was ISSUED here but never PLAYED. The flag is a claim by the client, so it is believed only within narrow bounds:
+        // a cue must have been issued to THIS animal at most CUE_RETRY_WINDOW_MS ago, and at most CUE_RETRY_MAX retries follow one ordinary cue
+        // (a client that always sends the flag gains nothing beyond that). A retry goes out at once (no cooldown, no repeat window) but is NOT
+        // recorded and NOT counted against the daily limits: it replaces a cue that was already counted when it was issued. The limits still
+        // apply to it (a level that reached its limit stays suppressed). It leaves the repeat clocks alone: they follow the ordinary cues.
+        let cueRetry = false;
+        if (dto.cueRetry === true && !stale && !duplicate && !historical && transport !== 'CELL' && transport !== 'LORA') {
+          const ep = this.episodes.get(animal.id);
+          if (ep && ep.lastCueAt !== null && nowMs - ep.lastCueAt <= CUE_RETRY_WINDOW_MS && ep.retries < CUE_RETRY_MAX) cueRetry = true;
+        }
 
         // GREEN: none; YELLOW: sound; ORANGE/RED: sound+vibration; ESCAPE: none (anti-panic).
         sound = zone === 'YELLOW' || zone === 'ORANGE' || zone === 'RED';
@@ -656,19 +804,41 @@ export class TelemetryService {
           // Signals are episodic (cooldown per kind) and subject to the daily limits: a level that
           // reached its limit is suppressed and an alert is raised. A signal inside the cooldown is
           // simply not repeated (not a suppression).
-          const limited = await this.signals.applyLimits({
-            farmId: device.farmId,
-            timezone: device.farm?.timezone ?? 'Asia/Aqtau',
-            animal: { id: animal.id, name: animal.name, isDemo: !!animal.isDemo },
-            deviceId: device.deviceId,
-            sound,
-            vibrate,
-            now,
-            record: true,
-            cooldownSec,
-            // Entering a MORE severe zone than any in this episode is delivered at once, inside the cooldown.
-            escalation,
-          });
+          // Wi-Fi / legacy: the 5 s near-border cadence is for noticing the animal, not for repeating stimuli. A cue of a zone is allowed when the
+          // last cue of THAT zone is older than its window (RED 60 s, YELLOW / ORANGE 300 s each): a heavier zone entered after a quiet window
+          // cues at once (so does a second approach to the fence), a standing animal gets one cue per window per zone. Daily limits and the
+          // ESCAPE silence apply as before. WIFI_SIGNAL_REPEAT_*_SEC = 0: the old cooldown only. SignalEvent rows mean "issued by the server in a
+          // reply", not "played by the collar" (the collar's gate may discard a cue; its retry is not recorded again).
+          // CELL, and Wi-Fi / legacy with the repeat window set to 0, keep the old episode rule (rank + 60 s of confirmed GREEN) and the plain cooldown.
+          const perLevel = transport !== 'CELL' && this.wifiRepeatSec(zone) > 0;
+          const gateOpen = !perLevel || this.repeatAllowed(animal.id, zone, nowMs);
+          const heldBack = perLevel && !cueRetry && !gateOpen;
+          // Bypass of the per-kind cooldown: per-level rule: a heavier zone than the last cue (ORANGE -> RED) or a retry; old rule: the episode's rank.
+          const escalation = perLevel ? cueRetry || (gateOpen && epExisted && this.heavierThanLastCue(animal.id, zone)) : escalationBase;
+          if (heldBack) {
+            sound = false;
+            vibrate = false;
+            toneFrequencyHz = 0;
+          }
+          const limited = heldBack
+            ? { sound: false, vibrate: false, suppressed: false }
+            : await this.signals.applyLimits({
+                farmId: device.farmId,
+                timezone: device.farm?.timezone ?? 'Asia/Aqtau',
+                animal: { id: animal.id, name: animal.name, isDemo: !!animal.isDemo },
+                deviceId: device.deviceId,
+                sound,
+                vibrate,
+                now,
+                record: !cueRetry,
+                cooldownSec,
+                // A heavier zone than the last cue (or a retry) is delivered at once, inside the per-kind cooldown.
+                escalation,
+              });
+          if (!heldBack && (limited.sound || limited.vibrate)) {
+            if (cueRetry) { const ep = this.episodes.get(animal.id); if (ep) ep.retries++; }
+            else this.noteCue(animal.id, zone, nowMs);
+          }
           if (limited.suppressed) suppressedBy = 'SIGNAL_LIMIT';
           if (!limited.sound) toneFrequencyHz = 0;
           sound = limited.sound;
@@ -889,9 +1059,14 @@ export class TelemetryService {
         ? liveInterval
         : normalInterval;
     let nextInterval = outside ? Math.min(baseInterval, emergencyInterval) : baseInterval;
+    let nearBorderSec: number | undefined;
+    let acceptedRetry = false;
+    let nearBorderPrioritySec: number | undefined;
     // hardware-v1 (2.8): LoRa never goes under max(60 s, the base's minIntervalSec) and its live mode is capped;
     // a cellular collar has its own floor. WIFI (and a legacy ping) keeps the computation above, 1 s live included.
     const intervalEnv = (k: string) => this.configService.get<string>(k);
+    // Real traffic of the Wi-Fi / legacy collars of the farm (every request counts: events, protective timer, live viewing), for farmPacing.
+    if (transport !== 'LORA' && transport !== 'CELL' && claimed && !historical) this.noteArrival(device.farmId, device.deviceId, nowMs);
     if (transport === 'LORA') {
       const ti = transportIntervals(intervalEnv);
       nextInterval = loraNextInterval(ti, {
@@ -902,6 +1077,33 @@ export class TelemetryService {
       });
     } else if (transport === 'CELL') {
       nextInterval = Math.max(nextInterval, transportIntervals(intervalEnv).cellMin);
+    } else if (claimed && !historical && !manualGps) {
+      // WIFI / legacy collar near or over the border (YELLOW, ORANGE, RED): a short cadence, so that a step across the line, a return
+      // and the signal that follows are seen within seconds instead of after the normal (300 s) or the emergency (60 s) wait.
+      // Stretched while many collars of the farm send fast (shared-IP budget, see farmPacing): every collar that really sends at a short
+      // cadence counts (near the border, on its own protective timer while GREEN, watched live), from its OBSERVED arrivals.
+      // The retry of a packet whose reply was lost (duplicate) and the retry of a packet that was ACCEPTED but whose row was not stored
+      // (throttled history; the animal already carries this timestamp) get the cadence of the CURRENT zone too: not 300 s, and no signal.
+      // A stale (older) packet, a queued one, a manual-position one and a sample without a usable fix never shorten the cadence.
+      // LoRa (60 s floor, radio budget) and cellular (its own floor) are decided above and unchanged.
+      const lastSeenMs = animal?.lastSeenAt ? new Date(animal.lastSeenAt).getTime() : NaN;
+      acceptedRetry = !duplicate && stale && hasFix && lastSeenMs === pingTime.getTime();
+      if (fresh || duplicate || acceptedRetry) {
+        const cadenceZone: ZoneName = fresh ? zone : (st?.zone ?? zone);
+        const near = cadenceZone === 'YELLOW' || cadenceZone === 'ORANGE' || cadenceZone === 'RED';
+        const watched = this.live.isLive(device.farmId, lingerSec);
+        const floorSec = this.num('WIFI_ZONE_PING_INTERVAL_SEC', 5);
+        // ONE rule: the cadence this collar really gets (live 1 s, near the border 5 s) is
+        // stretched by the farm pacing, whatever the reason for the fast cadence. A collar that sends fast for none of these reasons is untouched.
+        let chosen = nextInterval;
+        if (near) chosen = Math.min(chosen, floorSec);
+        const wants = near || watched;
+        const pace = this.farmPacing(device.farmId, device.deviceId, wants, device.lastIssuedIntervalSec ?? 0, nowMs);
+        if (wants) nextInterval = Math.max(chosen, pace.short ? pace.sec : 0);
+        // Only a STRETCHED cadence is announced: a lone collar gets exactly the body it got before (golden test), and its own protective timer
+        // (5 s default) already equals the floor.
+        if (pace.short && pace.sec > floorSec) { nearBorderSec = pace.sec; nearBorderPrioritySec = pace.prioritySec; }
+      }
     }
     // The offline threshold of a Wi-Fi / cellular collar follows the interval last issued to it (3 x); a LoRa collar uses its confirmed cadence instead (see intervals.ts).
     if (extended && touchDevice && device.lastIssuedIntervalSec !== nextInterval) {
@@ -1035,7 +1237,7 @@ export class TelemetryService {
         distanceToBorderMeters,
         sound,
         vibrate,
-        lastSeenAt: pingTime.toISOString(),
+        lastSeenAt: liveAt.toISOString(),
         positionAt: streamPositionAt,
         serverTime: now.toISOString(),
         rssi: dto.signal ?? dto.rssi ?? null,
@@ -1089,6 +1291,17 @@ export class TelemetryService {
       suppressedBy,
       warningMessage,
       controlMode,
+      ...(nearBorderSec !== undefined && { nearBorderIntervalSec: nearBorderSec }),
+      ...(nearBorderPrioritySec !== undefined && { nearBorderPriorityIntervalSec: nearBorderPrioritySec }),
+      // Capability flag: this server applies the repeat policy and the pacing (a collar that does not see it keeps its old timer-only cadence).
+      ...(transport !== 'LORA' && transport !== 'CELL' && { wifiPolicyVersion: 2 }),
+      // The cue gate of the collar: how far it may have moved from the submitted position before this cue could change, and (outside) the ESCAPE speed.
+      ...(transport !== 'LORA' && transport !== 'CELL' && hasFix && !manualGps && !historical && fresh && this.cueSlackM(zone, distanceToBorderMeters ?? null) !== undefined && {
+        cueSlackM: this.cueSlackM(zone, distanceToBorderMeters ?? null),
+        ...(zone === 'RED' && { cueEscapeKmh: CUE_ESCAPE_KMH }),
+      }),
+      // Whether the position of THIS packet was accepted (a duplicate or an accepted retry counts; a stale "received" one does not).
+      ...(transport !== 'LORA' && transport !== 'CELL' && hasFix && !manualGps && !historical && { positionAccepted: !stale || duplicate || acceptedRetry }),
     };
   }
 

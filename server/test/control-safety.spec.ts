@@ -78,7 +78,8 @@ function realSignalsSetup(env: Record<string, string> = {}, deviceOver: any = {}
 describe('escalation has hysteresis (episodes)', () => {
   it('YELLOW/GREEN flapping at 1 s gives one signal per cooldown, not one per re-entry', async () => {
     useFakeDate();
-    const { svc, device, sounds } = realSignalsSetup();
+    // the Wi-Fi repeat policy (YELLOW / ORANGE 300 s, RED 60 s) is tested in wifi-signal-policy.spec.ts; here the plain cooldown alone
+    const { svc, device, sounds } = realSignalsSetup({ WIFI_SIGNAL_REPEAT_RED_SEC: '0', WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC: '0' });
     await svc.processDeviceTelemetry(device, ping(GREEN));
     for (let i = 0; i < 25; i++) {
       tick();
@@ -90,6 +91,17 @@ describe('escalation has hysteresis (episodes)', () => {
       await svc.processDeviceTelemetry(device, ping(i % 2 === 0 ? YELLOW : GREEN));
     }
     expect(sounds()).toBe(2); // 45 s in: the cooldown has passed once, no more
+  });
+
+  it('with the default Wi-Fi repeat policy the same flapping gives one signal in the first 45 s (YELLOW repeats after 300 s)', async () => {
+    useFakeDate();
+    const { svc, device, sounds } = realSignalsSetup();
+    await svc.processDeviceTelemetry(device, ping(GREEN));
+    for (let i = 0; i < 45; i++) {
+      tick();
+      await svc.processDeviceTelemetry(device, ping(i % 2 === 0 ? YELLOW : GREEN));
+    }
+    expect(sounds()).toBe(1);
   });
 
   it('a low-accuracy UNKNOWN ping in between neither resets the episode nor re-fires', async () => {
@@ -131,8 +143,10 @@ describe('escalation has hysteresis (episodes)', () => {
 
   it('GREEN for 60 s ends the episode: the next YELLOW is immediate again; 50 s of GREEN is not enough', async () => {
     useFakeDate();
-    const short = realSignalsSetup({ SIGNAL_COOLDOWN_SEC: '300' });
-    const long = realSignalsSetup({ SIGNAL_COOLDOWN_SEC: '300' });
+    // the old episode rule (rank + 60 s of confirmed GREEN) is what the repeat windows set to 0 (and cellular) keep; the Wi-Fi per-level rule is in wifi-signal-policy.spec.ts
+    const OLD = { SIGNAL_COOLDOWN_SEC: '300', WIFI_SIGNAL_REPEAT_RED_SEC: '0', WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC: '0' };
+    const short = realSignalsSetup(OLD);
+    const long = realSignalsSetup(OLD);
     for (const [w, greenSec] of [[short, 50], [long, 60]] as const) {
       await w.svc.processDeviceTelemetry(w.device, ping(GREEN));
       tick();
@@ -167,7 +181,7 @@ describe('escalation has hysteresis (episodes)', () => {
 
   it('ESCALATION_RESET_SEC is configurable (10 s)', async () => {
     useFakeDate();
-    const { svc, device, sounds } = realSignalsSetup({ SIGNAL_COOLDOWN_SEC: '300', ESCALATION_RESET_SEC: '10' });
+    const { svc, device, sounds } = realSignalsSetup({ SIGNAL_COOLDOWN_SEC: '300', ESCALATION_RESET_SEC: '10', WIFI_SIGNAL_REPEAT_RED_SEC: '0', WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC: '0' });
     await svc.processDeviceTelemetry(device, ping(GREEN));
     tick();
     await svc.processDeviceTelemetry(device, ping(YELLOW));

@@ -30,7 +30,12 @@ function setup() {
   };
   return { svc, prisma, device };
 }
-const wire = (o: any) => JSON.parse(JSON.stringify({ ...o, serverTime: typeof o.serverTime }));
+// The OPTIONAL Wi-Fi keys added later (capability flag, position-accepted flag, cue slack and escape speed) are stripped here: an old collar ignores unknown
+// keys, and their own contract is asserted in wifi-signal-policy.spec.ts. Everything else must stay byte-for-byte as before.
+const wire = (o: any) => {
+  const { wifiPolicyVersion: _a, positionAccepted: _b, cueSlackM: _c, cueEscapeKmh: _d, ...rest } = o;
+  return JSON.parse(JSON.stringify({ ...rest, serverTime: typeof o.serverTime }));
+};
 const ping = (lat: number, extra: any = {}): any => ({ deviceId: 'QAM-0001', timestamp: new Date().toISOString(), latitude: lat, longitude: 51.157, accuracy: 5, signal: -70, satellites: 9, ...extra });
 
 describe('old JSON ping: response is unchanged by hardware-v1', () => {
@@ -43,10 +48,12 @@ describe('old JSON ping: response is unchanged by hardware-v1', () => {
     });
   });
 
-  it('RED (sound and vibration), emergency interval', async () => {
+  // 2026-12-14: the ONLY changed value of the golden replies is nextInterval in YELLOW/ORANGE/RED (was 300 / 60, now WIFI_ZONE_PING_INTERVAL_SEC = 5);
+  // every field, its name and its meaning are as before, and an old firmware obeys any nextInterval.
+  it('RED (sound and vibration), near-border cadence', async () => {
     const { svc, device } = setup();
     expect(wire(await svc.processDeviceTelemetry(device, ping(43.6552)))).toEqual({
-      success: true, mode: 'REAL', serverTime: 'string', nextInterval: 60, configVersion: 1, inFence: false, zone: 'RED',
+      success: true, mode: 'REAL', serverTime: 'string', nextInterval: 5, configVersion: 1, inFence: false, zone: 'RED',
       distanceToBorderMeters: 22.2, toneFrequencyHz: 2400, sound: true, vibrate: true, vibrateDurationMs: 3000, suppressedBy: null,
       warningMessage: 'Zone RED: outside the border (22.2 m). Sound (2400 Hz) and vibration.', controlMode: 'AUTO',
     });

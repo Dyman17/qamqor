@@ -128,15 +128,20 @@ describe('nextInterval', () => {
     expect((await b.svc.processDeviceTelemetry(b.device, ping())).nextInterval).toBe(60);
   });
 
+  // ESCAPE (about 170 m outside) is the zone that still follows the emergency interval; RED / ORANGE / YELLOW get the near-border cadence (wifi-zone-cadence.spec.ts).
+  const ESCAPE = 43.6565;
   it('outside: emergency 60 s when not live, never longer than the live interval when live', async () => {
     const quiet = setup();
-    expect((await quiet.svc.processDeviceTelemetry(quiet.device, ping(RED))).nextInterval).toBe(60);
+    expect((await quiet.svc.processDeviceTelemetry(quiet.device, ping(ESCAPE))).nextInterval).toBe(60);
     const watched = setup();
     watched.live.join('f1');
-    expect((await watched.svc.processDeviceTelemetry(watched.device, ping(RED))).nextInterval).toBe(1);
+    expect((await watched.svc.processDeviceTelemetry(watched.device, ping(ESCAPE))).nextInterval).toBe(1);
     const slowLive = setup({ LIVE_PING_INTERVAL_SEC: '60', EMERGENCY_PING_INTERVAL_SEC: '20' });
     slowLive.live.join('f1');
-    expect((await slowLive.svc.processDeviceTelemetry(slowLive.device, ping(RED))).nextInterval).toBe(20);
+    expect((await slowLive.svc.processDeviceTelemetry(slowLive.device, ping(ESCAPE))).nextInterval).toBe(20);
+    // RED: the short near-border cadence (5 s) replaces the 60 s emergency wait for a Wi-Fi collar
+    const red = setup();
+    expect((await red.svc.processDeviceTelemetry(red.device, ping(RED))).nextInterval).toBe(5);
   });
 });
 
@@ -408,11 +413,23 @@ describe('C. episodic signals (SignalsService)', () => {
   });
 
   it('TelemetryService passes the cooldown to applyLimits and keeps suppressedBy null inside it', async () => {
-    const { svc, signals, device } = setup({ SIGNAL_COOLDOWN_SEC: '45' });
+    const { svc, signals, device } = setup({ SIGNAL_COOLDOWN_SEC: '45', WIFI_SIGNAL_REPEAT_RED_SEC: '0', WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC: '0' });
     signals.applyLimits.mockResolvedValue({ sound: false, vibrate: false, suppressed: false });
     const r: any = await svc.processDeviceTelemetry(device, ping(RED));
     expect(signals.applyLimits).toHaveBeenCalledWith(expect.objectContaining({ cooldownSec: 45, record: true }));
     expect(r).toMatchObject({ zone: 'RED', sound: false, vibrate: false, toneFrequencyHz: 0, suppressedBy: null });
+  });
+
+  it('a Wi-Fi collar in RED: the first cue goes to applyLimits with the plain cooldown, a repeat inside 60 s is held back before it', async () => {
+    const { svc, signals, device } = setup({ SIGNAL_COOLDOWN_SEC: '45' });
+    signals.applyLimits.mockResolvedValue({ sound: true, vibrate: true, suppressed: false });
+    await svc.processDeviceTelemetry(device, ping(RED));
+    expect(signals.applyLimits).toHaveBeenCalledTimes(1);
+    expect(signals.applyLimits).toHaveBeenCalledWith(expect.objectContaining({ cooldownSec: 45 }));
+    // the next RED sample (a later second) is the same dwell: the 60 s repeat rule holds the cue back (no stimulus, no counter, not a suppression)
+    const later: any = await svc.processDeviceTelemetry(device, ping(RED, { timestamp: new Date(Date.now() + 5000).toISOString() }));
+    expect(signals.applyLimits).toHaveBeenCalledTimes(1);
+    expect(later).toMatchObject({ zone: 'RED', sound: false, vibrate: false, suppressedBy: null });
   });
 });
 
