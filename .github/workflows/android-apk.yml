@@ -47,6 +47,7 @@ jobs:
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install --clean
       - name: Build release APK (signed with debug key, for sideloading)
+        id: gradle
         working-directory: app/android
         run: ./gradlew assembleRelease --no-daemon
 
@@ -84,7 +85,9 @@ jobs:
           echo "::group::Signing certificate"
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee certs.txt
           echo "::endgroup::"
-          DIGEST=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt | head -n 1)
+          # apksigner before build-tools 37 prints "Signer #1 certificate SHA-256 digest: <hex>", 37 prints "V2 Signer: certificate SHA-256 digest: <hex>".
+          # The "public key SHA-256 digest" line does not match. sed quits after the first hit (no `| head`, so pipefail cannot trip on SIGPIPE).
+          DIGEST=$(sed -nE '/^(Signer #1|V[0-9.]+ Signer:?) certificate SHA-256 digest: [0-9a-f]{64}/{s/.*digest: ([0-9a-f]{64}).*/\1/p;q}' certs.txt)
           [ -n "$DIGEST" ] || { echo "::error::no signing certificate digest"; exit 1; }
           echo "Signing certificate SHA-256: $DIGEST (DEBUG key: this APK is not signed with a release key)"
           echo "- signing certificate SHA-256: \`$DIGEST\`. **This is the Expo/Gradle debug key**, not a release key: fine for sideloading tests, not for a store." >> "$GITHUB_STEP_SUMMARY"
@@ -131,7 +134,9 @@ jobs:
           echo "- 16 KB: zipalign \`$ZA\`; ELF LOAD alignment \`$((TOTAL-BAD))/$TOTAL\` libraries OK" >> "$GITHUB_STEP_SUMMARY"
           if [ "$FAIL" -ne 0 ]; then echo "::error::APK is not 16 KB page-size compatible"; exit 1; fi
 
+      # uploaded even when the inspection fails (the build is long); the job still fails, and publish needs the whole job to succeed
       - name: Upload APK as workflow artifact
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qamqor-apk-${{ github.sha }}
