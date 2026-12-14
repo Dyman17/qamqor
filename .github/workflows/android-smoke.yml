@@ -158,6 +158,9 @@ jobs:
           export LD_LIBRARY_PATH="$SDK/emulator/lib64:$SDK/emulator/lib64/qt/lib"
           MISSING=$(ldd "$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless" | grep 'not found' || true)
           [ -z "$MISSING" ] || { echo "::error::emulator libraries missing: $MISSING"; exit 1; }
+          # avdmanager may follow XDG_CONFIG_HOME, the emulator may not: one explicit place for both
+          mkdir -p "$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
           echo "$SDK/emulator" >> "$GITHUB_PATH"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
@@ -168,7 +171,7 @@ jobs:
           emulator -no-window -version | head -n 3 || true
           emulator -accel-check || true
           echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_5 --force
-          CFG="$HOME/.android/avd/smoke.avd/config.ini"
+          CFG="$ANDROID_AVD_HOME/smoke.avd/config.ini"
           W="${{ matrix.lcd }}"; W="${W%x*}"; H="${{ matrix.lcd }}"; H="${H#*x}"
           # no skin (it would fix the size), soft keyboard on, modest RAM
           node app/scripts/ci-smoke/avd-config.mjs "$CFG" "hw.lcd.width=$W" "hw.lcd.height=$H" "hw.lcd.density=${{ matrix.density }}" \
