@@ -10,7 +10,7 @@ using namespace qc;
 
 namespace {
 const uint32_t kCollar = 0xC011A5u, kBase = 0xBA5E01u;
-struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this)); writes = 0; } };
+struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this, false, BootFloor::brandNew())); writes = 0; } };
 Telemetry sampleT() { Telemetry t; memset(&t, 0, sizeof t); t.lat = 511700000; t.lon = 714500000; t.accuracyM = 5; t.batteryMv = 3900; t.flags = 3; t.fixTime = 1800000000u; return t; }
 
 // Power-cut model: write number `cutAt` (0-based, counted from arm()) is lost (drop) or lands but reports failure
@@ -111,9 +111,9 @@ TEST(nonce_exhaustion_failure_modes_keep_radio_off) {
 TEST(nonce_readback_mismatch_means_radio_off_at_init_and_at_exhaustion) {
   InsecureTestAead A; Telemetry t = sampleT();
   for (int corrupt = 0; corrupt <= 1; corrupt++) {
-    { LyingStore s; CHECK(CollarLink::provision(&s)); s.lieAfterArmed = true; CollarLink c; CHECK(!c.init(&s, kCollar, kBase, 0)); CHECK(!c.radioOk());   // init
+    { LyingStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); s.lieAfterArmed = true; CollarLink c; CHECK(!c.init(&s, kCollar, kBase, 0)); CHECK(!c.radioOk());   // init
       std::set<uint64_t> seen; CHECK(!sendOne(c, A, &seen, &t)); }
-    { LyingStore s; CHECK(CollarLink::provision(&s)); s.corrupt = corrupt != 0; CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0));
+    { LyingStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); s.corrupt = corrupt != 0; CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0));
       std::set<uint64_t> seen; for (int i = 0; i < 65536; i++) CHECK(sendOne(c, A, &seen, &t));
       s.lieAfterArmed = true; CHECK(!sendOne(c, A, &seen, &t)); CHECK(!c.radioOk()); CHECK_EQ(s.armedWrites, 1);                // exhaustion
       CHECK(!sendOne(c, A, &seen, &t)); CHECK_EQ(s.armedWrites, 1); }
@@ -134,7 +134,7 @@ TEST(nonce_power_cut_at_every_write_boundary_never_repeats_a_nonce) {
   long totalFrames = 0, boots = 0;
   for (int land = 0; land <= 1; land++)
     for (long cutAt = 0; cutAt <= 4; cutAt++) {
-      CutStore s; CHECK(CollarLink::provision(&s)); std::set<uint64_t> seen;
+      CutStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); std::set<uint64_t> seen;
       for (int boot = 0; boot < 4; boot++) {
         s.arm(boot == 0 ? cutAt : (cutAt + boot) % 3, land != 0);       // a cut in each of the first boots at different boundaries
         CollarLink c; const bool ok = c.init(&s, kCollar, kBase, 0); boots++;
@@ -152,7 +152,7 @@ TEST(nonce_power_cut_at_every_write_boundary_never_repeats_a_nonce) {
 
 TEST(nonce_random_reboots_collect_every_nonce_ever_used_no_repeat) {
   InsecureTestAead A; Telemetry t = sampleT(); Rng rng(20261214);
-  CutStore s; CHECK(CollarLink::provision(&s)); std::set<uint64_t> seen; long frames = 0;
+  CutStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); std::set<uint64_t> seen; long frames = 0;
   for (int boot = 0; boot < 3000; boot++) {
     if (rng.chance(30)) s.arm((long)rng.below(3), rng.chance(50)); else s.clearCut();
     CollarLink c; if (!c.init(&s, kCollar, kBase, 0)) { s.clearCut(); continue; }

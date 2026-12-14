@@ -13,7 +13,7 @@ using namespace qc;
 
 namespace {
 const uint32_t kCollar = 0xC011A5u, kBase = 0xBA5E01u, kUtc = 1800000000u;
-struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this)); writes = 0; } };
+struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this, false, BootFloor::brandNew())); writes = 0; } };
 
 struct Blob {
   uint8_t b[kMaxBlob]; size_t len = 0; uint32_t v = 0;

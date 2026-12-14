@@ -12,7 +12,7 @@ namespace {
 const uint32_t kCollar = 0xC011A5u, kBase = 0xBA5E01u;
 const uint32_t kUtc = 1800000000u;
 
-struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this)); writes = 0; } };
+struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this, false, BootFloor::brandNew())); writes = 0; } };
 
 // A store that claims success for a CONFIG_ACTIVE write but persists nothing (or something else).
 struct LieStore : MemStore {
@@ -23,7 +23,7 @@ struct LieStore : MemStore {
     return MemStore::write(id, buf, len);
   }
 };
-struct LStore : LieStore { LStore() { CHECK(CollarLink::provision(this)); writes = 0; } };
+struct LStore : LieStore { LStore() { CHECK(CollarLink::provision(this, false, BootFloor::brandNew())); writes = 0; } };
 
 struct Blob {
   uint8_t b[kMaxBlob]; size_t len = 0; uint32_t v = 0; int n = 0;
@@ -357,9 +357,9 @@ TEST(clear_tampered_replayed_and_malformed_frames_change_nothing) {
 
 TEST(clear_base_decision_rule) {
   BaseTransfer t; t.version = 8; t.clear = true; UplinkObs o;
-  for (int i = 0; i < 5; i++) { BaseAction a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::CLEAR); }
+  for (int i = 0; i < 5; i++) { BaseAction a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::CLEAR); baseDownlinkSent(t); }
   o.kind = UplinkObs::PROGRESS; o.configVersion = 8; o.state = PROG_RECEIVING; o.mask = 7;      // progress of anything else: still CLEAR, never fragments
-  CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::CLEAR); CHECK_EQ((int)t.downlinks, 6);
+  CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::CLEAR); baseDownlinkSent(t); CHECK_EQ((int)t.downlinks, 6);
   o = UplinkObs(); o.kind = UplinkObs::CONFIG_ACK; o.configVersion = 7; o.ackStatus = CFG_APPLIED;   // other version: not ours
   CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::CLEAR);
   o.configVersion = 8; CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::DONE); CHECK(t.done);
@@ -369,7 +369,7 @@ TEST(clear_base_decision_rule) {
     CHECK_EQ((int)baseNextAction(u, r).kind, (int)BaseKind::REJECTED); CHECK(u.rejected); CHECK(!u.done); CHECK_EQ(u.rejectStatus, CFG_REJ_VERSION);
     CHECK_EQ((int)baseNextAction(u, UplinkObs()).kind, (int)BaseKind::REJECTED); }
   { BaseTransfer u; u.version = 8; u.clear = true; UplinkObs n; int sent = 0;
-    for (int i = 0; i < 40; i++) { BaseAction a = baseNextAction(u, n); if (a.kind == BaseKind::CLEAR) sent++; else break; }
+    for (int i = 0; i < 40; i++) { BaseAction a = baseNextAction(u, n); if (a.kind == BaseKind::CLEAR) { sent++; baseDownlinkSent(u); } else break; }
     CHECK_EQ(sent, (int)kBaseMaxDownlinks); CHECK(u.failed); CHECK_EQ((int)baseNextAction(u, n).kind, (int)BaseKind::FAILED); }
   { BaseTransfer u; u.version = 8; u.clear = false; u.fragmentCount = 3; UplinkObs n;                 // fence transfers unchanged
     CHECK_EQ((int)baseNextAction(u, n).kind, (int)BaseKind::BEGIN); }
@@ -382,7 +382,7 @@ TEST(clear_end_to_end_with_lossy_ack_and_base_retry) {
   for (int guard = 0; guard < 10; guard++) {
     BaseAction a = baseNextAction(t, o);
     if (a.kind == BaseKind::DONE) break;
-    CHECK_EQ((int)a.kind, (int)BaseKind::CLEAR); downlinks++;
+    CHECK_EQ((int)a.kind, (int)BaseKind::CLEAR); downlinks++; baseDownlinkSent(t);
     CHECK_EQ((int)deliver(c, b, b.clear(6), now += 60000), (int)RxResult::APPLIED);
     CHECK(pullS(c, A, now += 1000, &up, &tel, false));                                              // first uplink: the ack
     o = UplinkObs();

@@ -80,7 +80,7 @@ export class Collar {
     this.stats = { uplinks: 0, kinds: {}, rx: {}, deferred: 0, samples: 0 };
     this.minGapSec = Infinity; this.lastTxStart = null; this.gaps = [];
     this.statusDue = true; this.bootAt = clock.now(); this.boots = 0;
-    CollarLink.provision(this.store, true);
+    CollarLink.provision(this.store, true, 0);
     this.boot();
     base.addCollar({ code, collarId: this.collarId });
   }
@@ -127,7 +127,8 @@ export class Collar {
       this.takeSample(pos, t0, mono);
       this.nextSampleAt = t0 + (urgent ? MIN_ACCEL_SEC : link.pollSeconds()) * 1000;
     }
-    const sample = this.statusDue ? null : this.queue.peekOldest();
+    // current state first (see TelemetryQueue.selectForUplink): the newest sample unless this is a spare / backlog opportunity
+    const sample = this.statusDue ? null : this.queue.selectForUplink(urgent);
     const built = link.buildUplink(this.aead, sample, this.statusDue, mono, this.budget);
     if (!built.frame) {
       this.stats.deferred++;
@@ -143,7 +144,7 @@ export class Collar {
       const key = `${sample.sampleBootId}:${sample.sampleSeq}`;
       const n = (this.sends.get(key) ?? 0) + 1;
       this.sends.set(key, n);
-      if (n >= this.telemetryRepeats) { this.queue.popOldest(); this.sends.delete(key); } // no delivery confirmation exists in v1: see README
+      if (n >= this.telemetryRepeats) { this.queue.popSelected(sample); this.sends.delete(key); } // no delivery confirmation exists in v1: see README
     }
     if (kind === 'STATUS') this.statusDue = false;
     const rssi = Math.round(-95 + this.rnd() * 20), snr = Math.round((this.rnd() * 12 - 4) * 10) / 10;
@@ -173,7 +174,7 @@ export class Collar {
     if (rx) this.stats.rx[rx] = (this.stats.rx[rx] ?? 0) + 1;
     link.setInRxWindow(false);
     for (const p of posts) await p(); // the base talks HTTP after the window
-    const accel = urgent || link.receiving() || link.pendCfgAck || link.pendCmdAck || this.queue.size() > 0 || kind === 'STATUS';
+    const accel = urgent || link.receiving() || link.pendCfgAck || link.pendCmdAck || link.statusAfterRej || this.queue.size() > 0 || kind === 'STATUS';
     const sec = accel ? MIN_ACCEL_SEC : link.pollSeconds();
     this.nextDueAt = Math.max(t0 + sec * 1000, clock.now());
     this.log(`UL ${MSG_NAME[type]} #${built.header.txSeq}/${built.header.bootId} ${frame.length}B ${up.action ?? 'ok'} -> ${dlType === null ? 'no-DL' : `DL ${MSG_NAME[dlType]}`} ${rx ?? '-'}`);

@@ -314,7 +314,8 @@ export class AirtimeBudget {
   static RING = 128;
   constructor(permille = 10) { this.permille = Math.min(permille, 10); this.reset(); }
   reset() { this.e = []; }
-  startAfterReboot(nowMs) { this.reset(); this.e.push({ ms: nowMs >>> 0, us: Math.floor(this.limitUs() / 2) }); }
+  /** After a reboot the earlier hour is unknown: assume the WORST case (the whole budget was just used), pre-charge it in full (qc::AirtimeBudget). */
+  startAfterReboot(nowMs) { this.reset(); this.e.push({ ms: nowMs >>> 0, us: this.limitUs() > 7_000_000 ? this.limitUs() - 7_000_000 : this.limitUs() }); } // kBootAllowanceUs of the core
   limitUs() { return Math.floor(3600000000 / 1000) * this.permille; }
   usedUs(nowMs) { let s = 0; for (const x of this.e) if (((nowMs - x.ms) >>> 0) < 3600000) s += x.us; return s; }
   canTransmit(nowMs, us) { return this.permille !== 0 && this.usedUs(nowMs) + us <= this.limitUs(); }

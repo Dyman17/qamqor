@@ -212,8 +212,9 @@ TEST(airtime_budget_rolling_one_percent) {
   g.record(0, cfg); CHECK_EQ(g.usedUs(1000), cfg);
   // after the hour the charge disappears
   CHECK_EQ(g.usedUs(3600000u - 1), cfg); CHECK_EQ(g.usedUs(3600000u), 0u);
-  // reboot: half of the hour budget is pre-charged
-  AirtimeBudget r; r.startAfterReboot(100); int k = 0; while (r.canTransmit(100, a)) { r.record(100, a); k++; } CHECK_EQ(k, 33);
+  // reboot: the whole hour budget is pre-charged (worst case, nothing is known about the hour before): nothing can be sent for an hour
+  AirtimeBudget r; r.startAfterReboot(100); int k = 0; while (r.canTransmit(100, a)) { r.record(100, a); k++; } CHECK_EQ(k, (int)(AirtimeBudget::kBootAllowanceUs / a));
+  CHECK(!r.canTransmit(100 + 3599999u, a)); CHECK(r.canTransmit(100 + 3600000u, a));
 }
 
 TEST(airtime_budget_millis_wraparound_and_full_ring) {

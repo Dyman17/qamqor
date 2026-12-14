@@ -146,14 +146,11 @@ describe('hardware emulator (phase 4) against the real server code over loopback
     console.log(report + `\nwall time ${Math.round(wall)} ms`);
     jest.useRealTimers();
     expect(result.steps.filter((s) => s.status === 'FAIL')).toEqual([]);
-    // While the server does not know the radio outcome fields yet the two outcome steps are SKIP and the state is REPORTED, never hidden.
-    const skipped = result.steps.filter((s) => s.status === 'SKIP').map((s) => s.name);
-    if (result.serverFieldsUnsupported) {
-      expect(report).toMatch(/SERVER_FIELDS_UNSUPPORTED/);
-      expect(skipped.every((n) => /^rejected (command|config)/.test(n))).toBe(true);
-    } else {
-      expect(skipped).toEqual([]);
-    }
+    // Against THIS branch's server the whole scenario must PASS: 11 of 11, nothing skipped, the outcome fields supported.
+    // (A SKIP here means the server does not know the radio outcome fields or the rejection state: that is a defect, not a pass.)
+    expect(result.serverFieldsUnsupported).toBeNull();
+    expect(result.steps.filter((s) => s.status === 'SKIP')).toEqual([]);
+    expect(result.steps.filter((s) => s.status === 'PASS').length).toBe(11);
     expect(result.steps.length).toBe(11);
     expect(result.ok).toBe(true);
     expect(result.metrics.collars.every((c: any) => c.minIntervalSec === null || c.minIntervalSec >= 60)).toBe(true);

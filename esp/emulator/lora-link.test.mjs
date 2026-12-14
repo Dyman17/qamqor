@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as K from './lora-codec.mjs';
 import { AirtimeBudget } from './lora-codec.mjs';
-import { BaseRadio, CollarLink, MemStore, SR, SenderCounters, TelemetryQueue, baseNextAction, newBaseTransfer } from './lora-link.mjs';
+import { BaseRadio, CollarLink, MemStore, SR, SenderCounters, TelemetryQueue, baseDownlinkSent, baseNextAction as baseNextActionRaw, baseWantsBeacon, newBaseTransfer } from './lora-link.mjs';
 
 const COLLAR = 1001, BASE = 0xba5e0001, UTC = 1_800_000_000;
 
@@ -15,7 +15,7 @@ function ring(n, version, { validUntil = UTC + 86400, flags = 1, lat = 436500000
 
 function harness({ caps, init = true } = {}) {
   const store = new MemStore();
-  assert.equal(CollarLink.provision(store, true), true);
+  assert.equal(CollarLink.provision(store, true, 0), true);
   const link = new CollarLink(caps);
   if (init) assert.equal(link.init(store, COLLAR, BASE), true);
   const aead = new K.CcmAead(K.testKey(COLLAR, BASE));
@@ -91,14 +91,14 @@ test('identity: txSeq exhaustion takes a new persisted boot id, the sample boot 
 test('identity: init() without a provisioned counter, with a corrupt counter, or with a failing store keeps the radio OFF', () => {
   const empty = new MemStore(); const l1 = new CollarLink();
   assert.equal(l1.init(empty, COLLAR, BASE), false); assert.equal(l1.radioOk(), false); // erased flash with the same key would repeat nonces
-  const s = new MemStore(); CollarLink.provision(s, true); s.write(SR.BOOT_COUNTER, Buffer.from('xxxxxxxx'));
+  const s = new MemStore(); CollarLink.provision(s, true, 0); s.write(SR.BOOT_COUNTER, Buffer.from('xxxxxxxx'));
   assert.equal(new CollarLink().init(s, COLLAR, BASE), false);
-  const w = new MemStore(); CollarLink.provision(w, true); w.failAllWrites = true;
+  const w = new MemStore(); CollarLink.provision(w, true, 0); w.failAllWrites = true;
   const l3 = new CollarLink(); assert.equal(l3.init(w, COLLAR, BASE), false); assert.equal(l3.signalsInhibited(), true);
   const nostore = new CollarLink(); assert.equal(nostore.init(null, COLLAR, BASE), false);
-  const p = new MemStore(); CollarLink.provision(p, true);
-  assert.equal(CollarLink.provision(p, false), false); // a valid counter is never reset without a new key
-  assert.equal(CollarLink.provision(p, true), true);
+  const p = new MemStore(); CollarLink.provision(p, true, 0);
+  assert.equal(CollarLink.provision(p, false, 0), false); // a valid counter is never reset without a new key
+  assert.equal(CollarLink.provision(p, true, 0), true);
 });
 
 // ---------------------------------------------------------------- replay and authentication
@@ -230,7 +230,8 @@ test('config: the partial transfer is RAM only: lost on reboot, dropped after 30
   h.rx({ type: 0x11, configVersion: 4, index: 0, count: 2, data: blob.subarray(0, 229) }); // an accepted frame refreshes the timer
   h.now += 29 * 60_000; h.link.tick(h.now); assert.equal(h.link.receiving(), true);
   h.now += 90_000; h.link.tick(h.now); assert.equal(h.link.receiving(), false);
-  const idle = h.up(h.sample); assert.equal(idle.kind, 'TELEMETRY'); // IDLE: no PROGRESS, the base restarts from BEGIN
+  const idle = h.up(h.sample); assert.equal(idle.kind, 'STATUS'); // IDLE: no PROGRESS, the base restarts from BEGIN (STATUS: the rebooted collar still asks the base about its stored fence)
+  assert.equal(h.up(h.sample).kind, 'TELEMETRY');
 });
 
 test('config: a failed persist at COMMIT never installs (old config stays in RAM), is never acknowledged, and switches the radio off', () => {
@@ -252,6 +253,7 @@ test('config: a failed persist at COMMIT never installs (old config stays in RAM
 test('base: BEGIN, lowest missing fragment by mask, COMMIT when complete, stop on CONFIG_ACK / STATUS, REJECTED is not success, 12-downlink cap', () => {
   const t = newBaseTransfer({ version: 9, totalBytes: 524, fragmentCount: 3, blobCrc: 1 });
   const obs = (o) => ({ kind: 'OTHER', configVersion: 0, mask: 0, state: 0, ackStatus: 0, ...o });
+  const baseNextAction = (x, o) => { const a = baseNextActionRaw(x, o); if (['BEGIN', 'FRAGMENT', 'COMMIT', 'CLEAR'].includes(a.kind)) baseDownlinkSent(x); return a; }; // the caller transmits every step here
   assert.equal(baseNextAction(t, obs({})).kind, 'BEGIN');
   const p = (mask) => obs({ kind: 'PROGRESS', configVersion: 9, mask, state: 1 });
   assert.deepEqual(baseNextAction(t, p(0)), { kind: 'FRAGMENT', fragIndex: 0 });
@@ -496,4 +498,146 @@ test('BaseRadio: the downlink is a COMMAND or a config step, never a generic ack
   // expired at the base: never offered
   http.cache.set('00001001', { command: { seq: 6, type: 'SET_POLL_SECONDS', argument: 120, expiresAt: new Date(clock.now() - 1000).toISOString() } });
   assert.equal(radio.onUplink(up(tel, 7)).downlink, null);
+});
+
+// ================================================================ review round 2 (mirrors esp/core/tests/test_review2.cpp and test_link.cpp)
+const bootsOf = (store, n) => { for (let i = 0; i < n; i++) assert.equal(new CollarLink().init(store, COLLAR, BASE), true); };
+
+test('provision: the boot counter never goes back for one collar identity: max(readable old counter, server floor), refuse when unreadable and no floor stated', () => {
+  const used = (n) => { const s = new MemStore(); CollarLink.provision(s, true, 0); bootsOf(s, n); return s; };
+  const boot = (s) => { const l = new CollarLink(); assert.equal(l.init(s, COLLAR, BASE), true); return l.bootId(); };
+  { const s = used(5); assert.equal(CollarLink.provision(s, true), true); assert.equal(boot(s), 6); }           // readable old counter, floor not stated
+  { const s = used(5); assert.equal(CollarLink.provision(s, true, 12), true); assert.equal(boot(s), 13); }       // the server knows more
+  { const s = used(5); assert.equal(CollarLink.provision(s, true, 2), true); assert.equal(boot(s), 6); }         // a lower floor never lowers it
+  { const s = new MemStore(); assert.equal(CollarLink.provision(s, false, 0), true); assert.equal(boot(s), 1); } // brand new, stated
+  { const s = new MemStore(); assert.equal(CollarLink.provision(s, true), false); assert.equal(s.m.size, 0); assert.equal(CollarLink.provision(s), false); assert.equal(s.m.size, 0); }
+  { const s = used(5); s.m.get(SR.BOOT_COUNTER)[0] ^= 1; const before = new Map([...s.m].map(([k, v]) => [k, Buffer.from(v)]));
+    assert.equal(CollarLink.provision(s, true), false); for (const [k, v] of before) assert.deepEqual(s.m.get(k), v);
+    assert.equal(CollarLink.provision(s, true, 9), true); assert.equal(boot(s), 10); }
+  { const s = new MemStore(); s.failAllReads = true; assert.equal(CollarLink.provision(s, true, 9), false); assert.equal(s.m.size, 0); }
+  { const s = new MemStore(); assert.equal(CollarLink.provision(s, true, 0xffffffff), false); assert.equal(s.m.size, 0); }
+  { const s = new MemStore(); assert.equal(CollarLink.provision(s, true, 40), true); const l = new CollarLink(); l.init(s, COLLAR, BASE); assert.ok(l.bootId() > 40 && l.txBootId() > 40); }
+});
+
+test('provision: an interrupted re-provisioning keeps the floor for the retry (the marker carries it)', () => {
+  for (let k = 1; k <= 3; k++) {
+    const s = new MemStore(); CollarLink.provision(s, true, 0); bootsOf(s, 5);
+    s.writes = 0; s.failWriteAfter = k;
+    assert.equal(CollarLink.provision(s, true, 12), false); s.failWriteAfter = -1;
+    assert.equal(new CollarLink().init(s, COLLAR, BASE), false);
+    assert.equal(CollarLink.provision(s, true), true); // retry without a floor
+    const l = new CollarLink(); assert.equal(l.init(s, COLLAR, BASE), true); assert.equal(l.bootId(), 13);
+  }
+  const s = new MemStore(); CollarLink.provision(s, true, 0); bootsOf(s, 5); s.writes = 0; s.failWriteAfter = 2;
+  assert.equal(CollarLink.provision(s, true, 12), false); s.failWriteAfter = -1;
+  assert.equal(CollarLink.provision(s, true, 30), true); const l = new CollarLink(); l.init(s, COLLAR, BASE); assert.equal(l.bootId(), 31);
+});
+
+// a collar with fence v1 in flash whose CLEAR(2) failed to store, rebooted with a working store
+function failedClear() {
+  const h = harness(); h.install(ring(8, 1), 1); h.up(h.sample);
+  h.store.failWriteOf = SR.CONFIG_ACTIVE;
+  assert.equal(h.rx({ type: 0x15, configVersion: 2 }), 'STORE_FAULT'); assert.equal(h.link.signalsInhibited(), true);
+  h.store.failWriteOf = -1;
+  return h;
+}
+
+test('reconcile: a stored fence is not trusted after a reboot until the base confirms it; only a frame naming exactly that fence (or an install / applied clear) lifts it', () => {
+  const h = failedClear(); h.reboot(); h.boot = 2; h.seq = 0;
+  const l = h.link;
+  assert.equal(l.radioOk(), true); assert.equal(l.hasCfg, true); assert.equal(l.appliedConfigVersion(), 1);
+  assert.equal(l.awaitingBaseConfirmation(), true); assert.equal(l.signalsInhibited(), true); assert.equal(l.protectionAvailable(true, UTC), false);
+  assert.equal(h.rx({ type: 0x20, cmdSeq: 1, command: 1, argument: 120, expiresAt: UTC + 1000 }), 'APPLIED'); assert.equal(l.signalsInhibited(), true); // a COMMAND says nothing about the fence
+  const b7 = ring(8, 7);
+  h.rx({ type: 0x10, configVersion: 7, totalBytes: b7.length, fragmentCount: 1, blobCrc: K.crc32(b7) }); assert.equal(l.signalsInhibited(), true);       // newer pending: not reconciled
+  assert.equal(h.rx({ type: 0x12, configVersion: 5 }), 'IGNORED'); assert.equal(l.signalsInhibited(), true);
+  h.rx({ type: 0x11, configVersion: 7, index: 0, count: 1, data: b7 }); assert.equal(h.rx({ type: 0x12, configVersion: 7 }), 'APPLIED');
+  assert.equal(l.signalsInhibited(), false); assert.equal(l.protectionAvailable(true, UTC), true);
+  // clear after the failed write: the base retries the clear, now it persists
+  const c = failedClear(); c.reboot(); c.boot = 2; c.seq = 0;
+  assert.equal(c.rx({ type: 0x15, configVersion: 2 }), 'APPLIED'); assert.equal(c.link.cleared, true); assert.equal(c.link.hasCfg, false); assert.equal(c.link.signalsInhibited(), false);
+  // the beacon: COMMIT or BEGIN of exactly the stored version
+  const d = failedClear(); d.reboot(); d.boot = 2; d.seq = 0;
+  assert.equal(d.rx({ type: 0x12, configVersion: 0x99 }), 'IGNORED'); assert.equal(d.link.signalsInhibited(), true);
+  assert.equal(d.rx({ type: 0x12, configVersion: 1 }), 'APPLIED'); assert.equal(d.link.signalsInhibited(), false);
+  const e = failedClear(); e.reboot(); e.boot = 2; e.seq = 0;
+  assert.equal(e.rx({ type: 0x10, configVersion: 1, totalBytes: 100, fragmentCount: 1, blobCrc: 0 }), 'APPLIED'); assert.equal(e.link.signalsInhibited(), false);
+  // forged / replayed frames never lift it
+  const f = failedClear(); f.reboot(); f.boot = 2; f.seq = 0;
+  const tampered = Buffer.from(f.frame({ type: 0x12, configVersion: 1 })); tampered[13] ^= 1;
+  assert.equal(f.rxRaw(tampered), 'BAD_MIC'); assert.equal(f.link.signalsInhibited(), true);
+  const good = f.frame({ type: 0x12, configVersion: 1 }); assert.equal(f.rxRaw(good), 'APPLIED'); assert.equal(f.link.signalsInhibited(), false);
+  f.reboot(); assert.equal(f.link.signalsInhibited(), true); assert.equal(f.rxRaw(good), 'REPLAY_REJECT'); assert.equal(f.link.signalsInhibited(), true);
+  // no stored fence, cleared state, healthy session: not inhibited
+  const g = harness(); assert.equal(g.link.signalsInhibited(), false); g.install(ring(8, 3), 3); assert.equal(g.link.signalsInhibited(), false);
+  g.reboot(); assert.equal(g.link.signalsInhibited(), true);
+  g.boot = 2; g.seq = 0; g.rx({ type: 0x15, configVersion: 4 }); g.reboot(); assert.equal(g.link.isCleared ? g.link.cleared : g.link.cleared, true); assert.equal(g.link.signalsInhibited(), false);
+});
+
+test('reconcile: while waiting the collar asks with STATUS on every other uplink, the beacon is answered with CONFIG_ACK, and the base beacon rule', () => {
+  const h = failedClear(); h.reboot(); h.boot = 2; h.seq = 0;
+  assert.deepEqual([1, 2, 3].map(() => h.up(h.sample).kind), ['STATUS', 'TELEMETRY', 'STATUS']);
+  assert.equal(decodeUp(h.up(null, true).frame, h.aead).p.configVersion !== undefined, true);
+  h.rx({ type: 0x12, configVersion: 1 });
+  assert.deepEqual([h.up(h.sample).kind, h.up(h.sample).kind, h.up(h.sample).kind], ['CONFIG_ACK', 'TELEMETRY', 'TELEMETRY']);
+  const o = (kind, configVersion) => ({ kind, configVersion, mask: 0, state: 0, ackStatus: 0 });
+  assert.equal(baseWantsBeacon(o('STATUS', 5), 5, false), true); assert.equal(baseWantsBeacon(o('STATUS', 5), 6, false), false);
+  assert.equal(baseWantsBeacon(o('STATUS', 5), 5, true), false); assert.equal(baseWantsBeacon(o('STATUS', 5), 0, false), false);
+  assert.equal(baseWantsBeacon(o('OTHER', 5), 5, false), false); assert.equal(baseWantsBeacon(o('CONFIG_ACK', 5), 5, false), false);
+});
+
+test('a CONFIG_ACK(REJECTED_VERSION) is followed by ONE STATUS carrying the applied version (the base forwards it so the server can resync)', () => {
+  const h = harness(); h.install(ring(8, 5), 5); h.up(h.sample);
+  h.rx({ type: 0x10, configVersion: 3, totalBytes: 100, fragmentCount: 1, blobCrc: 0 });
+  const a = h.up(h.sample); assert.equal(a.kind, 'CONFIG_ACK'); assert.equal(decodeUp(a.frame, h.aead).p.status, 4);
+  const s = h.up(h.sample); assert.equal(s.kind, 'STATUS'); assert.equal(decodeUp(s.frame, h.aead).p.configVersion, 5);
+  assert.equal(h.up(h.sample).kind, 'TELEMETRY');
+});
+
+// ---------------------------------------------------------------- item 4
+test('queue select: current state first, spare opportunities drain the backlog oldest first, every 4th live-due one goes to history, urgent never delayed', () => {
+  const t = (ft) => ({ fixTime: ft, lat: 1, lon: 2, accuracyM: 5, batteryMv: 3900, flags: 3 });
+  const opp = (q, urgent = false) => { const p = q.selectForUplink(urgent); if (!p) return 0; assert.equal(q.popSelected(p), true); return p.fixTime; };
+  { const q = new TelemetryQueue(); q.init(7); assert.equal(q.selectForUplink(), null);
+    for (let i = 1; i <= 5; i++) q.push(t(i), i * 1000); q.push(t(100), 6000);
+    assert.deepEqual([opp(q), opp(q), opp(q)], [100, 1, 2]);
+    q.push(t(101), 9000); assert.deepEqual([opp(q), opp(q), opp(q), opp(q), opp(q)], [101, 3, 4, 5, 0]); assert.equal(q.size(), 0); }
+  { const q = new TelemetryQueue(); q.init(9); q.push({ ...t(500), flags: 1 }, 100); q.push(t(600), 200);
+    const live = q.selectForUplink(); assert.deepEqual([live.fixTime, live.sampleSeq, live.sampleBootId], [600, 1, 9]); q.popSelected(live);
+    const old = q.selectForUplink(); assert.deepEqual([old.fixTime, old.sampleSeq, old.sampleBootId, old.flags], [500, 0, 9, 1]); }
+  { const q = new TelemetryQueue(); q.init(3); for (let i = 1; i <= 100; i++) q.push(t(i), i * 1000);
+    let live = 0, back = 0, now = 100;
+    for (let step = 0; step < 400; step++) { now++; q.push(t(now), now * 1000); const s = opp(q); if (s === now) live++; else { back++; assert.ok(s < now); } }
+    assert.deepEqual([live, back], [300, 100]); assert.equal(q.expired, 0); assert.equal(q.dropped, 0); assert.ok(q.peekOldest().fixTime > 100); }
+  { const q = new TelemetryQueue(); q.init(3); for (let i = 1; i <= 10; i++) q.push(t(i), i * 1000);
+    let now = 10; for (let s = 0; s < 12; s++) { now++; q.push(t(now), now * 1000); assert.equal(opp(q, true), now); }
+    assert.equal(q.size(), 10); q.expire(30 * 3600 * 1000, false, 0); assert.equal(q.size(), 0); assert.equal(q.expired, 10); assert.equal(q.selectForUplink(), null); }
+});
+
+// ---------------------------------------------------------------- item 7
+test('base decision: only TRANSMITTED downlinks count against the 12 (airtime refusals do not)', () => {
+  const o = { kind: 'OTHER', configVersion: 0, mask: 0, state: 0, ackStatus: 0 };
+  const t = newBaseTransfer({ version: 3, totalBytes: 524, fragmentCount: 3, blobCrc: 1 });
+  for (let i = 0; i < 40; i++) assert.equal(baseNextActionRaw(t, o).kind, 'BEGIN');
+  assert.equal(t.downlinks, 0); assert.equal(t.failed, false);
+  for (let i = 0; i < 12; i++) { assert.equal(baseNextActionRaw(t, o).kind, 'BEGIN'); baseDownlinkSent(t); }
+  assert.equal(baseNextActionRaw(t, o).kind, 'FAILED'); assert.equal(t.failed, true);
+  const c = newBaseTransfer({ version: 4, clear: true }); for (let i = 0; i < 40; i++) assert.equal(baseNextActionRaw(c, o).kind, 'CLEAR'); assert.equal(c.downlinks, 0);
+});
+
+test('airtime: a sliding hour with R reboots holds at most 36 s + R * 7 s of airtime', () => {
+  const a = K.airtimeUs(26);
+  for (let seed = 1; seed <= 20; seed++) {
+    let x = seed * 7919; const rnd = () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296);
+    const b = new AirtimeBudget(); b.startAfterReboot(0); const sent = [], boots = []; let t = 0;
+    for (let i = 0; i < 20000; i++) {
+      t += 1000 + Math.floor(rnd() * 30000);
+      if (rnd() < 0.0025) { b.startAfterReboot(t >>> 0); boots.push(t); }
+      if (b.canTransmit(t >>> 0, a) && b.record(t >>> 0, a)) sent.push([t, a]);
+    }
+    let lo = 0, sum = 0;
+    for (let hi = 0; hi < sent.length; hi++) { sum += sent[hi][1]; while (sent[hi][0] - sent[lo][0] >= 3_600_000) sum -= sent[lo++][1];
+      const r = boots.filter((x) => x <= sent[hi][0] && sent[hi][0] - x < 3_600_000).length; assert.ok(sum <= 36_000_000 + r * 7_000_000, `seed ${seed}: ${sum} with ${r} reboots`); }
+  }
+  const l = new AirtimeBudget(); l.startAfterReboot(0); const f = K.airtimeUs(43); for (let m = 0; m < 3_600_000; m += 300_000) assert.ok(l.canTransmit(m, f) && l.record(m, f)); // ordinary cadence fits right after power-up
 });

@@ -11,7 +11,7 @@ namespace {
 const uint32_t kCollar = 0xC011A5u, kBase = 0xBA5E01u;
 
 // A store as left by the factory/provisioning step (key just installed): counters and replay/command state exist.
-struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this)); writes = 0; } };
+struct PStore : MemStore { PStore() { CHECK(CollarLink::provision(this, false, BootFloor::brandNew())); writes = 0; } };
 
 struct Blob {
   uint8_t b[kMaxBlob]; size_t len = 0; uint32_t v = 0; int n = 0;
@@ -106,7 +106,7 @@ TEST(link_ideal_config_transfer_five_downlinks) {
     BaseAction a = baseNextAction(bt, obs);
     if (a.kind == BaseKind::DONE) break;
     Payload p = a.kind == BaseKind::BEGIN ? b.begin(bl) : a.kind == BaseKind::FRAGMENT ? b.frag(bl, a.fragIndex) : b.commit(bl);
-    uint8_t f[kMaxFrame]; size_t n = b.send(p, f, sizeof f); air += airtimeUs(n); downlinks++;
+    uint8_t f[kMaxFrame]; size_t n = b.send(p, f, sizeof f); air += airtimeUs(n); downlinks++; baseDownlinkSent(bt);
     CHECK_EQ((int)c.onFrame(A, f, n, now, true, 1800000000u), (int)RxResult::APPLIED);
     CHECK(pull(c, A, now += 60000, &up, nullptr, &t));
     obs = observe(up);
@@ -147,7 +147,7 @@ struct Sim {
         if (a.kind == BaseKind::DONE) return true;
         if (a.kind == BaseKind::FAILED) break;
         Payload p = a.kind == BaseKind::BEGIN ? b.begin(bl) : a.kind == BaseKind::FRAGMENT ? b.frag(bl, a.fragIndex) : b.commit(bl);
-        uint8_t df[kMaxFrame]; size_t dn = b.send(p, df, sizeof df); downlinks++;
+        uint8_t df[kMaxFrame]; size_t dn = b.send(p, df, sizeof df); downlinks++; baseDownlinkSent(bt);
         if (!held.empty() && rng.chance(40)) { size_t i = rng.below((uint32_t)held.size()); toCollar(held[i].data(), held[i].size()); }
         if (rng.chance((uint32_t)lossPct)) continue;
         if (rng.chance((uint32_t)delayPct)) { held.push_back(std::vector<uint8_t>(df, df + dn)); continue; }
@@ -250,7 +250,9 @@ TEST(link_config_validation_statuses) {
   Blob old(4, 5); deliver(c, b, b.begin(old), 210); CHECK(pull(c, A, 220, &up)); CHECK_EQ(up.cfgAck.configVersion, 4u); CHECK_EQ(up.cfgAck.status, CFG_REJ_VERSION);
   deliver(c, b, b.begin(bl), 230); CHECK(pull(c, A, 240, &up)); CHECK_EQ(up.cfgAck.status, CFG_APPLIED);
   deliver(c, b, b.commit(bl), 250); CHECK(pull(c, A, 260, &up)); CHECK_EQ(up.cfgAck.status, CFG_APPLIED);
-  CHECK(!pull(c, A, 270, &up));
+  // a REJECTED_VERSION ack is followed by ONE STATUS carrying the applied version (the base forwards it so the server can resync), then silence
+  CHECK(pull(c, A, 270, &up)); CHECK_EQ(up.type, 0x21); CHECK_EQ(up.status.configVersion, 5u);
+  CHECK(!pull(c, A, 280, &up));
   CHECK_EQ(c.appliedConfigVersion(), 5u);
 }
 
@@ -350,23 +352,40 @@ TEST(link_uplink_priority_budget_and_telemetry_identity) {
 TEST(base_decision_rule) {
   Blob bl(3, 64); BaseTransfer t; t.version = 3; t.totalBytes = (uint16_t)bl.len; t.fragmentCount = 3; t.blobCrc = bl.crc();
   UplinkObs o;
-  BaseAction a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
-  o.kind = UplinkObs::PROGRESS; o.configVersion = 3; o.state = PROG_RECEIVING; o.mask = 0; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::FRAGMENT); CHECK_EQ(a.fragIndex, 0);
-  o.mask = 5; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::FRAGMENT); CHECK_EQ(a.fragIndex, 1);
-  o.mask = 6; a = baseNextAction(t, o); CHECK_EQ(a.fragIndex, 0);
-  o.mask = 7; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::COMMIT);
-  o.configVersion = 2; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
-  o.configVersion = 3; o.state = PROG_IDLE; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
-  o = UplinkObs(); a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
+  // the rule decides, the caller counts: a downlink counts only when it was really transmitted (baseDownlinkSent)
+  auto go = [](BaseTransfer& x, const UplinkObs& ob) { BaseAction r = baseNextAction(x, ob); baseDownlinkSent(x); return r; };
+  BaseAction a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
+  o.kind = UplinkObs::PROGRESS; o.configVersion = 3; o.state = PROG_RECEIVING; o.mask = 0; a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::FRAGMENT); CHECK_EQ(a.fragIndex, 0);
+  o.mask = 5; a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::FRAGMENT); CHECK_EQ(a.fragIndex, 1);
+  o.mask = 6; a = go(t, o); CHECK_EQ(a.fragIndex, 0);
+  o.mask = 7; a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::COMMIT);
+  o.configVersion = 2; a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
+  o.configVersion = 3; o.state = PROG_IDLE; a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
+  o = UplinkObs(); a = go(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::BEGIN);
   CHECK_EQ((int)t.downlinks, 8);
   o.kind = UplinkObs::STATUS; o.configVersion = 3; a = baseNextAction(t, o); CHECK_EQ((int)a.kind, (int)BaseKind::DONE); CHECK(t.done);
   o.kind = UplinkObs::OTHER; CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::DONE);
   BaseTransfer u = t; u.done = false; u.downlinks = 0; o = UplinkObs();
-  for (int i = 0; i < 12; i++) CHECK_EQ((int)baseNextAction(u, o).kind, (int)BaseKind::BEGIN);
+  for (int i = 0; i < 12; i++) CHECK_EQ((int)go(u, o).kind, (int)BaseKind::BEGIN);
   CHECK_EQ((int)baseNextAction(u, o).kind, (int)BaseKind::FAILED); CHECK(u.failed);
   BaseTransfer w = u; w.failed = false; w.downlinks = 12; o.kind = UplinkObs::CONFIG_ACK; o.configVersion = 3;
   CHECK_EQ((int)baseNextAction(w, o).kind, (int)BaseKind::DONE);
   BaseTransfer x = t; x.done = false; o = UplinkObs(); o.kind = UplinkObs::CONFIG_ACK; o.configVersion = 1; CHECK(baseNextAction(x, o).kind != BaseKind::DONE);
+}
+
+// ---------------- review item 7: only TRANSMITTED downlinks count against the 12 ----------------
+TEST(base_decision_does_not_count_downlinks_that_were_not_transmitted) {
+  Blob bl(3, 64); BaseTransfer t; t.version = 3; t.totalBytes = (uint16_t)bl.len; t.fragmentCount = 3; t.blobCrc = bl.crc();
+  UplinkObs o;
+  for (int i = 0; i < 40; i++) CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::BEGIN);   // 40 decisions the airtime budget refused: 0 transmitted
+  CHECK_EQ((int)t.downlinks, 0); CHECK(!t.failed);
+  for (int i = 0; i < 11; i++) { CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::BEGIN); baseDownlinkSent(t); }
+  CHECK_EQ((int)t.downlinks, 11); CHECK(!t.failed);
+  CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::BEGIN); baseDownlinkSent(t);            // the 12th TRANSMITTED one
+  CHECK_EQ((int)baseNextAction(t, o).kind, (int)BaseKind::FAILED); CHECK(t.failed);
+  BaseTransfer c; c.version = 4; c.clear = true;                                                    // same for a clear
+  for (int i = 0; i < 40; i++) CHECK_EQ((int)baseNextAction(c, o).kind, (int)BaseKind::CLEAR);
+  CHECK_EQ((int)c.downlinks, 0); CHECK(!c.failed);
 }
 
 TEST(queue_order_expiry_overflow_identity) {
@@ -409,7 +428,7 @@ TEST(link_init_without_provisioning_means_radio_off) {
 }
 
 TEST(link_provision_basics_and_refusal) {
-  MemStore s; CHECK(CollarLink::provision(&s)); CHECK_EQ(s.writes, 3);
+  MemStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); CHECK_EQ(s.writes, 3);
   CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 1u); CHECK(c.radioOk());
   CHECK_EQ(c.pollSeconds(), kDefaultPollSeconds); CHECK_EQ(c.lastCmdSeq(), 0u);
   InsecureTestAead A; Base b; b.a = &A;
@@ -418,20 +437,67 @@ TEST(link_provision_basics_and_refusal) {
   CollarLink d; CHECK(d.init(&s, kCollar, kBase, 0)); CHECK_EQ(d.bootId(), 2u);
   // a valid BOOT_COUNTER exists: refuse and change nothing
   const auto before = s.m; const int w = s.writes;
-  CHECK(!CollarLink::provision(&s)); CHECK(!CollarLink::provision(&s, false));
+  CHECK(!CollarLink::provision(&s, false, BootFloor::brandNew())); CHECK(!CollarLink::provision(&s, false));
   CHECK(s.m == before); CHECK_EQ(s.writes, w);
-  { MemStore e; CHECK(!CollarLink::provision(nullptr)); e.failAllReads = true; CHECK(!CollarLink::provision(&e)); CHECK(e.m.empty()); }   // cannot tell => refuse
-  // explicit new key: counters restart, replay state is reset (new key => base counters restart too)
+  { MemStore e; CHECK(!CollarLink::provision(nullptr)); e.failAllReads = true; CHECK(!CollarLink::provision(&e, false, BootFloor::brandNew())); CHECK(e.m.empty()); }   // cannot tell => refuse
+  // explicit new key: the boot counter does NOT go back (it was 2), replay and command state are reset (new key => base counters restart too)
   CHECK(CollarLink::provision(&s, true));
-  CollarLink r; CHECK(r.init(&s, kCollar, kBase, 0)); CHECK_EQ(r.bootId(), 1u); CHECK_EQ(r.pollSeconds(), kDefaultPollSeconds); CHECK_EQ(r.lastCmdSeq(), 0u);
+  CollarLink r; CHECK(r.init(&s, kCollar, kBase, 0)); CHECK_EQ(r.bootId(), 3u); CHECK_EQ(r.pollSeconds(), kDefaultPollSeconds); CHECK_EQ(r.lastCmdSeq(), 0u);
   b.boot = 1; b.seq = 0; CHECK_EQ((int)deliver(r, b, b.command(1, CMD_SET_POLL_SECONDS, 90, 1900000000u), 2000), (int)RxResult::APPLIED);
+}
+
+// ---------------- review item 1: the boot counter never goes back for one collar identity ----------------
+TEST(provision_floor_is_max_of_old_counter_and_server_floor_and_the_counter_never_goes_back) {
+  // old counter 5 readable, no floor stated: start at 5 (first boot id 6)
+  { PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    CHECK(CollarLink::provision(&s, true)); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 6u); }
+  // server knows a higher boot id (12) than the collar's readable counter (5): the floor wins
+  { PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    CHECK(CollarLink::provision(&s, true, BootFloor::of(12))); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 13u); }
+  // a LOWER floor never lowers the readable counter
+  { PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    CHECK(CollarLink::provision(&s, true, BootFloor::of(2))); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 6u); }
+  // a brand new collar says so explicitly and starts at 1 (the old behaviour)
+  { MemStore s; CHECK(CollarLink::provision(&s, false, BootFloor::brandNew())); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 1u); }
+  // erased flash / corrupt counter / failing read: the old counter is unreadable, so WITHOUT a stated floor provision() refuses and writes nothing
+  { MemStore s; CHECK(!CollarLink::provision(&s, true)); CHECK(s.m.empty()); CHECK(!CollarLink::provision(&s)); CHECK(s.m.empty()); }
+  { PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    s.m[(int)StoreRecord::BOOT_COUNTER][0] ^= 1;   // corrupt
+    const auto before = s.m; CHECK(!CollarLink::provision(&s, true)); CHECK(s.m == before);
+    CHECK(CollarLink::provision(&s, true, BootFloor::of(9))); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 10u); }
+  { MemStore s; s.failAllReads = true; CHECK(!CollarLink::provision(&s, true, BootFloor::of(9))); CHECK(s.m.empty()); }   // unreadable store: refuse even with a floor
+  // the floor can not exhaust the counter
+  { MemStore s; CHECK(!CollarLink::provision(&s, true, BootFloor::of(0xFFFFFFFFu))); CHECK(s.m.empty()); }
+  // an erased-flash collar that WAS used before: the server floor is the only history, a floor of 0 would collide with it (the tool must read lastBootId)
+  { MemStore s; CHECK(CollarLink::provision(&s, true, BootFloor::of(40))); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK(c.bootId() > 40u); CHECK(c.txBootId() > 40u); }
+}
+
+TEST(provision_interruption_keeps_the_floor_for_the_retry) {
+  // old counter 5, server floor 12: the marker carries 12, so a retry WITHOUT a floor (the tool lost it) still lands on 12, not on 0 or 5
+  for (int k = 1; k <= 3; k++) {
+    PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    s.writes = 0; s.failWriteAfter = k;
+    CHECK(!CollarLink::provision(&s, true, BootFloor::of(12)));
+    s.failWriteAfter = -1;
+    { CollarLink c; CHECK(!c.init(&s, kCollar, kBase, 0)); }                      // half-provisioned: radio stays off
+    CHECK(CollarLink::provision(&s, true));                                         // retry without a floor
+    CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 13u);
+  }
+  // a retry with an even higher floor takes the higher one
+  { PStore s; for (int i = 0; i < 5; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    s.writes = 0; s.failWriteAfter = 2; CHECK(!CollarLink::provision(&s, true, BootFloor::of(12))); s.failWriteAfter = -1;
+    CHECK(CollarLink::provision(&s, true, BootFloor::of(30))); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK_EQ(c.bootId(), 31u); }
+  // the new key's first frames carry boot ids above everything the old identity ever used
+  { PStore s; for (int i = 0; i < 7; i++) { CollarLink t; CHECK(t.init(&s, kCollar, kBase, 0)); }
+    CHECK(CollarLink::provision(&s, true)); CollarLink c; CHECK(c.init(&s, kCollar, kBase, 0)); CHECK(c.bootId() > 7u);
+    InsecureTestAead A; Payload p; Header h; Telemetry t = sampleT(); CHECK(pull(c, A, 0, &p, &h, &t)); CHECK(h.bootId > 7u); }
 }
 
 TEST(link_provision_interruption_at_every_write_leaves_init_failing) {
   // fresh device: replay, cmd, boot counter LAST
   for (int k = 0; k <= 3; k++) {
     MemStore s; s.failWriteAfter = k;
-    const bool ok = CollarLink::provision(&s);
+    const bool ok = CollarLink::provision(&s, false, BootFloor::brandNew());
     CHECK_EQ((int)ok, (int)(k >= 3));
     CollarLink c; s.failWriteAfter = -1; CHECK_EQ((int)c.init(&s, kCollar, kBase, 0), (int)(k >= 3));
     CHECK_EQ((int)c.radioOk(), (int)(k >= 3));
@@ -449,7 +515,7 @@ TEST(link_provision_interruption_at_every_write_leaves_init_failing) {
     s.failWriteAfter = -1; const bool unchanged = s.m == before; CollarLink c; const bool up = c.init(&s, kCollar, kBase, 0);
     if (k == 0) { CHECK(unchanged); CHECK(up); CHECK_EQ(c.bootId(), 6u); }          // nothing changed at all: still the old consistent state
     else if (k < 4) CHECK(!up);                                                         // old boot counter never pairs with a half-reset replay/cmd state
-    else { CHECK(up); CHECK_EQ(c.bootId(), 1u); CHECK_EQ(c.lastCmdSeq(), 0u); }
+    else { CHECK(up); CHECK_EQ(c.bootId(), 6u); CHECK_EQ(c.lastCmdSeq(), 0u); }   // counter stays at 5: first boot id of the new key is 6, never 1
   }
   // the final write failing alone (everything else written) also leaves init failing
   { PStore s; s.writes = 0; s.failWriteOf = (int)StoreRecord::BOOT_COUNTER; CHECK(!CollarLink::provision(&s, true)); CollarLink c; CHECK(!c.init(&s, kCollar, kBase, 0)); }

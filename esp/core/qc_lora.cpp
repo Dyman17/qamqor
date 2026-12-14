@@ -190,7 +190,7 @@ uint32_t airtimeUs(size_t pl) {
 
 void AirtimeBudget::startAfterReboot(uint32_t nowMs) {
   reset();
-  e_[0].ms = nowMs; e_[0].us = limitUs() / 2; head_ = 1; count_ = 1;
+  e_[0].ms = nowMs; e_[0].us = limitUs() > kBootAllowanceUs ? limitUs() - kBootAllowanceUs : limitUs(); head_ = 1; count_ = 1;
 }
 uint32_t AirtimeBudget::usedUs(uint32_t nowMs) const {
   uint32_t s = 0;

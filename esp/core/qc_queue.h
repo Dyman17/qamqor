@@ -13,11 +13,14 @@ namespace qc {
 
 constexpr size_t kQueueCapacity = 1440;
 constexpr uint32_t kQueueMaxAgeSec = 86400;
+// Uplink selection (see TelemetryQueue::selectForUplink): every kBacklogEvery-th live-due opportunity goes to the backlog.
+constexpr uint8_t kBacklogEvery = 4;
 
 class TelemetryQueue {
  public:
   void init(uint32_t sampleBootId) {
     bootId_ = sampleBootId; nextSeq_ = 0; head_ = 0; count_ = 0; dropped_ = 0; expired_ = 0; refused_ = 0; rollovers_ = 0;
+    liveDue_ = false; liveStreak_ = 0;
   }
   // Assigns the permanent sample identity (sampleBootId, seq). Before inserting, drops every entry >= 24 h old
   // (monotonic age; counted as expired, not as lost). When the ring is still full the OLDEST entry is overwritten and
@@ -37,6 +40,22 @@ class TelemetryQueue {
   void expire(uint32_t nowMs, bool utcValid, uint32_t nowUtc);
   const Telemetry* peekOldest() const;
   bool popOldest();
+  const Telemetry* peekNewest() const;
+  // WHICH sample one telemetry opportunity carries (the caller passes the result to buildUplink and, after a successful local
+  // transmission, to popSelected). Rule, the same in lora-link.mjs:
+  //  1. CURRENT STATE FIRST. "Live due" = a sample was pushed that has not been offered as the newest one yet. A live-due
+  //     opportunity carries the NEWEST sample, so the position the server sees is as fresh as the radio allows, whatever backlog
+  //     exists (the old oldest-first rule made every packet after a config transfer 300 s old for ever at a 60 s cadence).
+  //  2. SPARE OPPORTUNITIES DRAIN THE BACKLOG, oldest first: an opportunity with nothing live due (config transfer lull, accelerated
+  //     60 s uplinks while sampling is 300 s, a retry) sends the oldest entry.
+  //  3. NO STARVATION OF HISTORY: when live is due on every opportunity (60 s sampling at a 60 s cadence) every kBacklogEvery-th
+  //     one (4th) goes to the OLDEST entry instead, unless `liveUrgent` (the newest sample is an excursion / alert state: never
+  //     delayed). The skipped live sample stays queued and is sent later as backlog, with its own identity and time.
+  //  Backlog that cannot be sent is not silent: it ages out after 24 h (expired()) or is overwritten when the ring is full (dropped()).
+  // A sample is only chosen here, never changed: identity (sampleBootId, sampleSeq), fixTime and flags stay as stored. nullptr = empty.
+  const Telemetry* selectForUplink(bool liveUrgent = false) const;
+  // Removes the sample returned by selectForUplink() (it must be the oldest or the newest entry) and updates the rule's state.
+  bool popSelected(const Telemetry* picked);
   size_t size() const { return count_; }
   uint32_t dropped() const { return dropped_; }      // lost to overflow (oldest overwritten)
   uint32_t expired() const { return expired_; }      // dropped for age >= 24 h
@@ -51,6 +70,8 @@ class TelemetryQueue {
   Entry e_[kQueueCapacity];
   size_t head_ = 0, count_ = 0;   // oldest at (head_ + kQueueCapacity - count_)
   uint32_t dropped_ = 0, expired_ = 0, refused_ = 0, rollovers_ = 0;
+  bool liveDue_ = false;       // a sample was pushed since the newest entry was last offered/sent as "live"
+  uint8_t liveStreak_ = 0;     // live-due opportunities since the last backlog pick
 };
 
 }  // namespace qc

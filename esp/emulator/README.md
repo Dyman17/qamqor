@@ -46,3 +46,17 @@ Only literal local hosts (`127.0.0.1`, `[::1]`, `localhost`) are accepted; anyth
 `server/test/hardware-emulator.spec.ts` runs the whole scenario over loopback on the in-memory FakePrisma, moving the server's `Date` together with the emulator's clock. Limits: radio, collar firmware timing and real 4G are modelled, not measured.
 
 Ответ сервера `503 PACKET_IN_PROGRESS` (+ `Retry-After`) эмулятор считает управлением потоком, а не ошибкой: пакет остаётся в очереди базы и уходит повторно (как backfill) со следующим heartbeat.
+
+## Revision 2 (ten confirmed defects)
+
+`node --test esp/emulator/*.test.mjs`: 87 tests, 0 failed. Scenario: 11/11 PASS, 0 SKIP (`server/test/hardware-emulator.spec.ts` now demands exactly that). Rules and rationale: `docs/architecture/lora-protocol.md`.
+
+- `provision(store, newKeyInstalled, bootFloor)` mirrors the C++ core (never moves the boot counter back; refuses an unreadable counter without an explicit floor).
+- Reboot reconciliation (owner PROPOSAL): a fence loaded after reboot keeps signals inhibited until the base confirms it (COMMIT/BEGIN of the same version, install, CLEAR). The base sends the beacon via `baseWantsBeacon`.
+- The base's applied version is the last authenticated report ordered by (txBootId, txSeq), may go down; an equal version with a fence/clear mismatch is transmitted, never shown as synced.
+- Queue: live first, backlog in spare opportunities, every 4th live-due opportunity to the backlog (`selectForUplink`/`popSelected`, same rule as `qc_queue`).
+- A sample with `timeValid=false` is forwarded as `timeValid:false`, backfill, no `ageSec` unless really known. Open: the server DTO still answers 400 to a fix without `timestamp`/`ageSec` (visible as `base.errors`/`firstError` in the metrics).
+- CRC/LENGTH-rejected transfers restart after a 5 min cooldown on a new authorised offer (max 3 retries); GEOMETRY/VERSION stay terminal.
+- Only transmitted downlinks are counted (`baseDownlinkSent`); a post-reboot budget is pre-charged with the full 36 s.
+- A collar's REJ_VERSION is forwarded with the higher `cfgVersion` and `bootId`; standalone `acks` entries carry `bootId` and `txSeq`.
+- Scenario step 10 checks the exact command id, state `REJECTED`, reason `EXPIRED`; step 11 checks the persisted `geofenceSync.rejection` (version and reason `CRC`).

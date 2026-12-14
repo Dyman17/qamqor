@@ -99,10 +99,12 @@ export class Base {
     this.stats.fieldsRejected++;
     this.unsupported ??= { where, status: r.status, message: [].concat(r.json?.message ?? []).join('; ').slice(0, 200), at: this.clock.now() };
   }
+  /** A standalone entry carries the identity of the radio frame (bootId = txBootId, txSeq): the server confirms a config from it only with a bootId >= its last known one. */
   ackEntry(o) {
+    const frame = { ...(o.bootId !== undefined && { bootId: o.bootId }), ...(o.txSeq !== undefined && { txSeq: o.txSeq }) };
     return o.kind === 'cmd'
-      ? { code: o.code, ackCmd: o.ackCmd, ackCmdStatus: o.ackCmdStatus, ...(o.cfgVersion !== undefined && { cfgVersion: o.cfgVersion }) }
-      : { code: o.code, ackCfg: o.ackCfg, ackCfgStatus: o.ackCfgStatus, ...(o.cfgVersion !== undefined && { cfgVersion: o.cfgVersion }) };
+      ? { code: o.code, ackCmd: o.ackCmd, ackCmdStatus: o.ackCmdStatus, ...(o.cfgVersion !== undefined && { cfgVersion: o.cfgVersion }), ...frame }
+      : { code: o.code, ackCfg: o.ackCfg, ackCfgStatus: o.ackCfgStatus, ...(o.cfgVersion !== undefined && { cfgVersion: o.cfgVersion }), ...frame };
   }
   settle(list) {
     for (const o of list) { this.deliveredOutcomes.add(o.key); this.stats.outcomesDelivered++; }
@@ -110,9 +112,11 @@ export class Base {
   }
 
   /** What rides on the next telemetry POST of a collar: its oldest command outcome and its oldest config outcome (one operation each). */
+  /** A REJECTED_VERSION outcome waits (a few minutes) for the STATUS that names the collar's applied version, then goes without it. */
+  ready(o) { return o.holdUntil === undefined || this.clock.now() >= o.holdUntil; }
   attachFor(code) {
     if (this.unsupported) return this.outcomes.filter((o) => o.code === code && o.kind === 'cmd' && o.ackCmdStatus === 0).slice(0, 1); // legacy: only an applied command can be told (plain ackCmd)
-    return ['cmd', 'cfg'].map((k) => this.outcomes.find((o) => o.code === code && o.kind === k)).filter(Boolean);
+    return ['cmd', 'cfg'].map((k) => this.outcomes.find((o) => o.code === code && o.kind === k && this.ready(o))).filter(Boolean);
   }
 
   // ---- uplink samples
@@ -122,7 +126,8 @@ export class Base {
     const receivedAt = this.clock.now();
     this.heard.set(pkt.code, { code: pkt.code, rssi, snr, at: receivedAt });
     const sampleAgeSec = pkt.sampleTimeMs !== undefined ? (receivedAt - pkt.sampleTimeMs) / 1000 : 0;
-    const entry = { pkt: { ...pkt, rssi, snr }, receivedAt, late: sampleAgeSec > BACKFILL_AFTER_SEC };
+    // a sample without valid UTC has an UNKNOWN age: it is history by definition (never fresh, never a signal), and its age is not invented
+    const entry = { pkt: { ...pkt, rssi, snr }, receivedAt, late: sampleAgeSec > BACKFILL_AFTER_SEC || pkt.timeValid === false };
     this.lastEntry = entry;
     // A 503 (PACKET_IN_PROGRESS: the server is still processing a copy of this very packet, Retry-After says when to ask again) or a
     // failed request is NOT the end of the packet: it stays in the queue and goes out with the next flush (oldest first, marked
@@ -150,7 +155,7 @@ export class Base {
       ...(cfg && !legacy && { ackCfg: cfg.ackCfg, ackCfgStatus: cfg.ackCfgStatus }),
       ...(pkt.ackCmd != null && !cmd && { ackCmd: pkt.ackCmd }),
       ...(pkt.autonomous && { autonomous: true }), ...(pkt.events?.length && { events: pkt.events }),
-      ageSec: Math.min(86400, Math.max(0, Math.round((this.clock.now() - ref) / 1000))),
+      ...(pkt.timeValid === false ? { timeValid: false } : { ageSec: Math.min(86400, Math.max(0, Math.round((this.clock.now() - ref) / 1000))) }),
       ...(backfill && { backfill: true }),
     };
   }
@@ -199,7 +204,7 @@ export class Base {
       firmwareVersion: 'emu-1.0', backhaul: 'ETHERNET', uptimeSec: Math.round((now - this.bootAt) / 1000),
       queueDepth: this.queue.length, clockSkewMs: 0, heard, unknownHeard: [], ...(acks.length && { acks: acks.map((o) => this.ackEntry(o)) }),
     });
-    let sending = this.unsupported ? [] : this.outcomes.slice(0, 20);
+    let sending = this.unsupported ? [] : this.outcomes.filter((o) => this.ready(o)).slice(0, 20);
     let r = await this.http('POST', '/api/v1/gateway/heartbeat', mk(sending));
     if (sending.length && this.rejectedNewFields(r)) {
       this.markUnsupported(r, 'heartbeat');
@@ -222,7 +227,7 @@ export class Base {
     for (const n of r.json.nextIntervals) this.cache.set(n.code, { ...(this.cache.get(n.code) ?? {}), nextInterval: n.sec });
     for (const ch of r.json.cfgChanged) {
       const c = this.cache.get(ch.code) ?? {};
-      this.cache.set(ch.code, { ...c, cfgVersion: ch.cfgVersion, clear: ch.clear === true }); // clear: the fence was removed (radio CONFIG_CLEAR 0x15)
+      this.cache.set(ch.code, { ...c, cfgVersion: ch.cfgVersion, clear: ch.clear === true, offeredAt: now }); // clear: the fence was removed (radio CONFIG_CLEAR 0x15)
     }
     return r;
   }
@@ -524,13 +529,17 @@ export async function runScenario(opts) {
     check(c0.pollSec === poll0, 'the collar applied a command it could not verify');
     const r2 = await pingNow(c0); check(r2.kind === 'CMD_ACK', `next uplink was ${r2.kind}`);
     c0.timeValid = true;
-    check(base.outcomes.some((o) => o.ackCmd === q.json.seq && o.ackCmdStatus === 3) || base.deliveredOutcomes.size > 0, 'no outcome was recorded by the base');
+    const outKey = `c:${c0.code}:${q.json.seq}:3`; // the base's own record of THIS command's CMD_ACK(status 3)
+    check(base.outcomes.some((o) => o.key === outKey && o.ackCmd === q.json.seq && o.ackCmdStatus === 3) || base.deliveredOutcomes.has(outKey), `the base recorded no CMD_ACK(status 3) for command seq ${q.json.seq}`);
     await clock.advance(30_000); await world.heartbeat();
     needFields();
     check(!base.outcomes.some((o) => o.ackCmd === q.json.seq), 'the rejection is still waiting at the base: HTTP did not accept it');
     const st = await cmdState(c0, q.json.commandId);
-    check(st.state !== 'EXECUTED', `a rejected command is ${st.state}`);
-    return `status 3 delivered, command is ${st.state}, collar poll still ${c0.pollSec} s`;
+    check(st.commandId === q.json.commandId, `the server answered for command ${st.commandId}, expected ${q.json.commandId}`);
+    check(st.state === 'REJECTED', `command ${q.json.commandId} is ${st.state}, expected REJECTED`);
+    check(st.rejectReason === 'EXPIRED', `command ${q.json.commandId} rejectReason ${st.rejectReason}, expected EXPIRED (CMD_ACK status 3)`);
+    check(!st.ackedAt || st.state === 'REJECTED', 'a rejected command carries an executed timestamp');
+    return `command ${q.json.commandId}: REJECTED, reason EXPIRED (status 3 delivered), collar poll still ${c0.pollSec} s`;
   }, { needs: ['operator'] });
 
   // 11 ----------------------------------------------------------------- a rejected config is reported, old config kept
@@ -544,20 +553,26 @@ export async function runScenario(opts) {
     const v0 = c0.cfgVersion, acks0 = c0.stats.kinds.CONFIG_ACK ?? 0;
     await clock.advance(30_000); await world.heartbeat();
     radio.faults.flipFragmentBit = 1; // RAM corruption on the base: the encrypted frame is authentic, the blob is not
-    await world.run(20 * 60);
+    // run until the base saw the refusal (a CRC / LENGTH refusal is retried after the cooldown: this step looks at the refusal itself)
+    for (let i = 0; i < 20 && !radio.byCode(c0.code).transfer?.rejected; i++) await world.run(60);
     check((c0.stats.kinds.CONFIG_ACK ?? 0) > acks0 && c0.cfgVersion === v0, `collar runs v${c0.cfgVersion} (was v${v0}), uplinks ${JSON.stringify(c0.stats.kinds)}`);
     const t = radio.byCode(c0.code).transfer;
     check(t?.rejected && t.rejectStatus === 1, `base transfer ${JSON.stringify({ rejected: t?.rejected, status: t?.rejectStatus })}`);
     needFields();
-    await clock.advance(30_000); await world.heartbeat();
+    await world.run(90); // heartbeats carry the refusal to the server
     check(!base.outcomes.some((o) => o.kind === 'cfg'), 'the config rejection is still waiting at the base');
-    return `CONFIG_ACK(status 1) delivered, collar keeps v${c0.cfgVersion}`;
+    const d = await device(c0);
+    check(d.geofenceSync.rejection, `no persisted config rejection (geofenceSync ${JSON.stringify(d.geofenceSync)})`);
+    check(d.geofenceSync.rejection.version === t.version, `rejection names version ${d.geofenceSync.rejection.version}, the refused transfer was v${t.version}`);
+    check(d.geofenceSync.rejection.reason === 'CRC', `rejection reason ${d.geofenceSync.rejection.reason}, expected CRC (CONFIG_ACK status 1)`);
+    check(d.geofenceSync.state !== 'SYNCED' && d.geofenceSync.appliedVersion === v0, `geofenceSync ${JSON.stringify(d.geofenceSync)} shows the refused version as applied`);
+    return `CONFIG_ACK(status 1) for v${t.version} delivered, persisted as rejection CRC, collar keeps v${c0.cfgVersion}`;
   }, { needs: ['operator'] });
 
   const failed = steps.filter((s) => s.status === 'FAIL').length;
   metrics.virtualMinutes = Math.round((clock.now() - t0) / 60_000);
   metrics.radio = air.stats;
-  metrics.base = { forwarded: base.stats.forwarded, backfilled: base.stats.backfilled, retransmits: base.stats.retransmits, heartbeats: base.stats.heartbeats, errors: base.stats.errors.length, outcomesDelivered: base.stats.outcomesDelivered, outcomesPending: base.outcomes.length, downlinks: radio.stats.downlinks, rejectedFrames: radio.stats.rejected };
+  metrics.base = { forwarded: base.stats.forwarded, backfilled: base.stats.backfilled, retransmits: base.stats.retransmits, heartbeats: base.stats.heartbeats, errors: base.stats.errors.length, firstError: base.stats.errors[0] ?? null, outcomesDelivered: base.stats.outcomesDelivered, outcomesPending: base.outcomes.length, downlinks: radio.stats.downlinks, rejectedFrames: radio.stats.rejected };
   metrics.collars = collars.map((c) => ({ code: c.code, pings: c.stats.uplinks, kinds: c.stats.kinds, minIntervalSec: c.minGapSec === Infinity ? null : c.minGapSec, bootId: c.bootId, seq: c.seq }));
   const traceHash = createHash('sha256').update(trace.join('\n')).digest('hex').slice(0, 16);
   return { ok: failed === 0, failed, steps, metrics, trace, traceHash, serverFieldsUnsupported: base.unsupported };

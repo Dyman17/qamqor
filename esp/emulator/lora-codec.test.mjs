@@ -203,6 +203,8 @@ test('rolling airtime budget: 36 s per hour, lost frames count, 43 B frames fit 
   assert.equal(b.canTransmit(3_599_999, 534528), false);
   assert.equal(b.canTransmit(3_600_000 + 1000, 534528), true); // the first frame left the window
   const r = new K.AirtimeBudget(); r.startAfterReboot(0);
-  assert.equal(r.usedUs(10), 18_000_000); // half the budget pre-charged after a reboot, decays after an hour
+  assert.equal(r.usedUs(10), 29_000_000); // all but 7 s is pre-charged after a reboot (the hour before is unknown); decays an hour after boot
+  assert.equal(r.canTransmit(10, 7_000_000), true);
+  assert.equal(r.canTransmit(10, 7_000_001), false);
   assert.equal(r.usedUs(3_600_000), 0);
 });

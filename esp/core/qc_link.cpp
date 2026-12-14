@@ -20,16 +20,32 @@ constexpr size_t kClearRecLen = 12;
 constexpr uint8_t kNoCmdStatus = 0xFF;   // CMD_STATE written by provision(): no command seen yet
 }  // namespace
 
-bool CollarLink::provision(Store* store, bool newKeyInstalled) {
+// BOOT_COUNTER marker of an interrupted provisioning: "PROV" || start u32 || crc32 (12 bytes; a valid counter is 8 bytes). It
+// carries the start value so that the floor survives an interruption even though the old counter has been overwritten.
+const uint8_t kProvMagic[4] = {'P', 'R', 'O', 'V'};
+constexpr size_t kProvRecLen = 12;
+
+bool CollarLink::provision(Store* store, bool newKeyInstalled, BootFloor floor) {
   if (!store) return false;
   uint8_t b[64]; size_t n = 0;
   const StoreRead r = store->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
   if (r == StoreRead::ERROR) return false;
-  if (r == StoreRead::OK && openRecord(b, n, 4) && !newKeyInstalled) return false;   // valid counter: refuse, change nothing
+  bool known = false; uint32_t old = 0;
+  if (r == StoreRead::OK && openRecord(b, n, 4)) {
+    if (!newKeyInstalled) return false;   // valid counter: refuse, change nothing
+    known = true; old = getU32(b);
+  } else if (r == StoreRead::OK && n == kProvRecLen && openRecord(b, n, 8) && memcmp(b, kProvMagic, 4) == 0) {
+    known = true; old = getU32(b + 4);    // an earlier provisioning was interrupted: its chosen start is the floor
+  }
+  // the old counter is unreadable (erased / corrupt / old-style marker): only the caller can say where the server's history ends
+  if (!known && !floor.stated) return false;
+  const uint32_t start = old > floor.value ? old : floor.value;
+  if (start == 0xFFFFFFFFu) return false;   // counter space exhausted: init() would refuse anyway
   // 1. invalidate any existing counter first so that it can never pair with half-reset replay/cmd state
   if (r == StoreRead::OK) {
-    static const uint8_t kMarker[4] = {'P', 'R', 'O', 'V'};   // 4 bytes: not a valid sealed record (8)
-    if (!store->write(StoreRecord::BOOT_COUNTER, kMarker, sizeof kMarker)) return false;
+    uint8_t p[8], m[kProvRecLen];
+    memcpy(p, kProvMagic, 4); putU32(p + 4, start); sealRecord(p, sizeof p, m);
+    if (!store->write(StoreRecord::BOOT_COUNTER, m, sizeof m)) return false;
   }
   // 2. replay state: nothing seen yet
   ReplayWindow w; uint8_t t[ReplayWindow::kSerialLen]; uint8_t s[ReplayWindow::kSerialLen + 4];
@@ -41,7 +57,8 @@ bool CollarLink::provision(Store* store, bool newKeyInstalled) {
   sealRecord(c, sizeof c, cs);
   if (!store->write(StoreRecord::CMD_STATE, cs, sizeof cs)) return false;
   // 4. boot counter LAST: its presence certifies that 2 and 3 are complete
-  uint8_t z[4] = {0, 0, 0, 0}, zs[8];
+  uint8_t z[4], zs[8];
+  putU32(z, start);
   sealRecord(z, 4, zs);
   return store->write(StoreRecord::BOOT_COUNTER, zs, sizeof zs);
 }
@@ -50,6 +67,7 @@ bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t
   store_ = store; collarId_ = collarId; baseId_ = baseId; off_ = RadioOff::NONE;
   boot_ = 0; txBoot_ = 0; counterLast_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); cleared_ = false; clearedVer_ = 0; cfgGen_ = 0; xfer_ = Xfer::IDLE; mask_ = 0;
   haveCmd_ = false; lastCmdSeq_ = 0; poll_ = kDefaultPollSeconds; pendCfgAck_ = false; pendCmdAck_ = false;
+  awaitBase_ = false; statusAfterRej_ = false; awaitTick_ = 0;
   if (!store) { off_ = RadioOff::STORE; return false; }
   uint8_t b[64]; size_t n = 0;
   // 1. boot counter: read, +1, persist BEFORE first TX
@@ -81,6 +99,8 @@ bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t
   } else { off_ = RadioOff::STORE; return false; }   // NOT_FOUND or ERROR
   // 4. active config
   if (!loadConfig()) return false;
+  // A fence from flash is not trusted until the base confirms it in this session (flash may hold a fence whose CLEAR failed to store).
+  awaitBase_ = hasCfg_;
   return true;
 }
 
@@ -129,7 +149,7 @@ bool CollarLink::persistCleared(uint32_t v) {
   return store_->read(StoreRecord::CONFIG_ACTIVE, b, sizeof b, &got) == StoreRead::OK && got == n && memcmp(b, s, n) == 0;
 }
 
-void CollarLink::dropFence() { hasCfg_ = false; cfg_ = ConfigBlob(); geo_.clear(); cfgGen_++; }
+void CollarLink::dropFence() { awaitBase_ = false; hasCfg_ = false; cfg_ = ConfigBlob(); geo_.clear(); cfgGen_++; }
 
 void CollarLink::tick(uint32_t nowMs) {
   if (xfer_ == Xfer::RECEIVING && elapsedMs(nowMs, xferLastMs_) >= kXferTimeoutMs) { xfer_ = Xfer::IDLE; mask_ = 0; }
@@ -173,7 +193,10 @@ RxResult CollarLink::onBegin(const ConfigBegin& b, uint32_t nowMs) {
   const uint32_t av = appliedConfigVersion();
   if ((hasCfg_ || cleared_) && v < av) { setCfgAck(v, CFG_REJ_VERSION); return RxResult::APPLIED; }
   // equal to a cleared version: the fence was NOT installed, so never APPLIED (REJECTED_VERSION)
-  if ((hasCfg_ || cleared_) && v == av) { setCfgAck(v, cleared_ ? CFG_REJ_VERSION : CFG_APPLIED); return RxResult::APPLIED; }
+  if ((hasCfg_ || cleared_) && v == av) {
+    if (hasCfg_) awaitBase_ = false;   // the base names exactly the fence we hold: reconciled
+    setCfgAck(v, cleared_ ? CFG_REJ_VERSION : CFG_APPLIED); return RxResult::APPLIED;
+  }
   if (xfer_ == Xfer::RECEIVING && v < xferV_) return RxResult::IGNORED;   // stale BEGIN for an older partial
   if (!lengthsConsistent(b.totalBytes, b.fragmentCount)) {
     if (xfer_ == Xfer::RECEIVING && v == xferV_) { xfer_ = Xfer::IDLE; mask_ = 0; }
@@ -203,7 +226,7 @@ RxResult CollarLink::onFragment(const ConfigFragment& f, uint32_t nowMs) {
 
 RxResult CollarLink::onCommit(const ConfigCommit& c) {
   const uint32_t v = c.configVersion;
-  if (hasCfg_ && v == cfg_.version) { setCfgAck(v, CFG_APPLIED); return RxResult::APPLIED; }
+  if (hasCfg_ && v == cfg_.version) { awaitBase_ = false; setCfgAck(v, CFG_APPLIED); return RxResult::APPLIED; }   // also the reconcile beacon
   if (xfer_ != Xfer::RECEIVING || v != xferV_) return RxResult::IGNORED;
   const uint8_t full = (uint8_t)((1u << xferCount_) - 1u);
   if ((mask_ & full) != full) return RxResult::IGNORED;     // incomplete: no state change
@@ -220,7 +243,7 @@ RxResult CollarLink::onCommit(const ConfigCommit& c) {
   Geofence g;
   if (!g.load(blob.v, blob.vertexCount)) { xfer_ = Xfer::IDLE; mask_ = 0; setCfgAck(v, CFG_REJ_GEOMETRY); return RxResult::APPLIED; }
   if (!persistConfig(buf_, xferTotal_)) { fail(RadioOff::STORE); return RxResult::STORE_FAULT; }  // old config stays active in RAM
-  cfg_ = blob; geo_ = g; hasCfg_ = true; cleared_ = false; clearedVer_ = 0; cfgGen_++;   // the fence record replaced a cleared one
+  cfg_ = blob; geo_ = g; hasCfg_ = true; awaitBase_ = false; cleared_ = false; clearedVer_ = 0; cfgGen_++;   // the fence record replaced a cleared one
   xfer_ = Xfer::IDLE; mask_ = 0; memset(buf_, 0, sizeof buf_);
   setCfgAck(v, CFG_APPLIED);
   return RxResult::APPLIED;
@@ -337,6 +360,7 @@ size_t CollarLink::buildUplink(Aead& aead, const Telemetry* sample, bool wantSta
   if (pendCfgAck_) { k = Uplink::CONFIG_ACK; p.type = 0x13; p.cfgAck.configVersion = pendCfgVer_; p.cfgAck.status = pendCfgStatus_; }
   else if (pendCmdAck_) { k = Uplink::CMD_ACK; p.type = 0x02; p.cmdAck.cmdSeq = pendCmdSeq_; p.cmdAck.status = pendCmdStatus_; p.cmdAck.appliedConfigVersion = appliedConfigVersion(); }
   else if (xfer_ == Xfer::RECEIVING) { k = Uplink::CONFIG_PROGRESS; p.type = 0x14; p.progress.configVersion = xferV_; p.progress.mask = mask_; p.progress.state = PROG_RECEIVING; }
+  else if (statusAfterRej_ || (awaitBase_ && (awaitTick_ ^= 1u))) { k = Uplink::STATUS; p.type = 0x21; p.status.configVersion = appliedConfigVersion(); p.status.lastCmdSeq = haveCmd_ ? lastCmdSeq_ : 0; }
   else if (sample) { k = Uplink::TELEMETRY; p.type = 0x01; p.tel = *sample; }
   else if (wantStatus) { k = Uplink::STATUS; p.type = 0x21; p.status.configVersion = appliedConfigVersion(); p.status.lastCmdSeq = haveCmd_ ? lastCmdSeq_ : 0; }
   else return 0;
@@ -350,6 +374,7 @@ size_t CollarLink::buildUplink(Aead& aead, const Telemetry* sample, bool wantSta
   const size_t fl = sealFrame(aead, h, pt, n, out, cap);
   if (fl == 0) return 0;
   if (budget && !budget->record(nowMs, air)) return 0;
+  if (k == Uplink::STATUS) statusAfterRej_ = false;
   if (k == Uplink::CONFIG_ACK) pendCfgAck_ = false;            // no ACK-of-ACK
   else if (k == Uplink::CMD_ACK) { if (++pendCmdTries_ >= 2) pendCmdAck_ = false; }   // max 2 attempts per operation
   if (kind) *kind = k;
@@ -368,14 +393,14 @@ BaseAction baseNextAction(BaseTransfer& t, const UplinkObs& o) {
     t.done = true; a.kind = BaseKind::DONE; return a;
   }
   if (t.downlinks >= kBaseMaxDownlinks) { t.failed = true; a.kind = BaseKind::FAILED; return a; }
-  if (t.clear) { a.kind = BaseKind::CLEAR; t.downlinks++; return a; }   // after ANY collar uplink, until ACK(v,*) / STATUS v
+  if (t.clear) { a.kind = BaseKind::CLEAR; return a; }   // after ANY collar uplink, until ACK(v,*) / STATUS v
   if (o.kind == UplinkObs::PROGRESS && o.configVersion == t.version && o.state == PROG_RECEIVING) {
     const uint8_t full = (uint8_t)((1u << t.fragmentCount) - 1u);
     for (uint8_t i = 0; i < t.fragmentCount; i++)
-      if (!(o.mask & (1u << i))) { a.kind = BaseKind::FRAGMENT; a.fragIndex = i; t.downlinks++; return a; }
-    if ((o.mask & full) == full) { a.kind = BaseKind::COMMIT; t.downlinks++; return a; }
+      if (!(o.mask & (1u << i))) { a.kind = BaseKind::FRAGMENT; a.fragIndex = i; return a; }
+    if ((o.mask & full) == full) { a.kind = BaseKind::COMMIT; return a; }
   }
-  a.kind = BaseKind::BEGIN; t.downlinks++;
+  a.kind = BaseKind::BEGIN;
   return a;
 }
 

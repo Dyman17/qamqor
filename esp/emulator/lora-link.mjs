@@ -34,6 +34,8 @@ const openRecord = (b, want) => b.length === want + 4 && b.readUInt32LE(want) ==
 const CLEAR_MAGIC = Buffer.from('CLR1');
 const CLEAR_REC_LEN = 12;
 const NO_CMD_STATUS = 0xff;
+const PROV_MAGIC = Buffer.from('PROV'); // BOOT_COUNTER marker of an interrupted provisioning: 'PROV' || start u32 || crc32 (12 bytes)
+const PROV_REC_LEN = 12;
 
 function lengthsConsistent(total, count) {
   if (total < BLOB_FIXED + 8 * MIN_VERTICES || total > MAX_BLOB) return false;
@@ -43,17 +45,36 @@ function lengthsConsistent(total, count) {
 
 // ---------------------------------------------------------------- the collar link (qc::CollarLink)
 export class CollarLink {
-  /** ONE-SHOT provisioning after a NEW key was installed. false = keep the radio OFF (see qc_link.h). */
-  static provision(store, newKeyInstalled = false) {
+  /**
+   * ONE-SHOT provisioning after a NEW key was installed. false = keep the radio OFF (see qc_link.h). THE COUNTER NEVER GOES BACK for one
+   * collar identity: it is written as max(readable old counter, bootFloor). `bootFloor` = the last boot id the SERVER knows for this
+   * collar (the provisioning tool must read it from the server), 0 for a brand new collar, `undefined` = not stated: then an unreadable
+   * old counter (erased, corrupt, unreadable) makes provision() refuse. An interrupted run leaves a marker that carries the start value.
+   */
+  static provision(store, newKeyInstalled = false, bootFloor = undefined) {
     if (!store) return false;
     const r = store.read(SR.BOOT_COUNTER);
     if (r.r === 'ERROR') return false;
-    if (r.r === 'OK' && openRecord(r.buf, 4) && !newKeyInstalled) return false;
-    if (r.r === 'OK' && !store.write(SR.BOOT_COUNTER, Buffer.from('PROV'))) return false;
+    let known = false, old = 0;
+    if (r.r === 'OK' && openRecord(r.buf, 4)) {
+      if (!newKeyInstalled) return false;
+      known = true; old = r.buf.readUInt32LE(0);
+    } else if (r.r === 'OK' && r.buf.length === PROV_REC_LEN && openRecord(r.buf, 8) && r.buf.subarray(0, 4).equals(PROV_MAGIC)) {
+      known = true; old = r.buf.readUInt32LE(4); // an earlier provisioning was interrupted: its chosen start is the floor
+    }
+    const stated = bootFloor !== undefined && bootFloor !== null;
+    if (!known && !stated) return false;
+    const start = Math.max(old, stated ? bootFloor >>> 0 : 0);
+    if (start === 0xffffffff) return false;
+    if (r.r === 'OK') {
+      const p = Buffer.alloc(8); PROV_MAGIC.copy(p); p.writeUInt32LE(start, 4);
+      if (!store.write(SR.BOOT_COUNTER, sealRecord(p))) return false;
+    }
     if (!store.write(SR.REPLAY_BASE, sealRecord(new ReplayWindow().serialize()))) return false;
     const c = Buffer.alloc(14); c[11] = NO_CMD_STATUS; c.writeUInt16LE(DEFAULT_POLL_SECONDS, 12);
     if (!store.write(SR.CMD_STATE, sealRecord(c))) return false;
-    return store.write(SR.BOOT_COUNTER, sealRecord(Buffer.alloc(4)));
+    const z = Buffer.alloc(4); z.writeUInt32LE(start);
+    return store.write(SR.BOOT_COUNTER, sealRecord(z));
   }
 
   /** caps.clear = this firmware knows CONFIG_CLEAR 0x15 (a proposed extension, NOT approved by the owner). Without it 0x15 fails header validation like any unknown type. */
@@ -66,6 +87,7 @@ export class CollarLink {
     this.xfer = 0; this.mask = 0; this.xferV = 0; this.xferCrc = 0; this.xferLastMs = 0; this.xferTotal = 0; this.xferCount = 0; this.buf = Buffer.alloc(MAX_BLOB);
     this.haveCmd = false; this.lastCmdSeq = 0; this.lastCmd = 0; this.lastArg = 0; this.lastExpires = 0; this.lastCmdStatus = 0; this.poll = DEFAULT_POLL_SECONDS;
     this.pendCfgAck = false; this.pendCfgVer = 0; this.pendCfgStatus = 0; this.pendCmdAck = false; this.pendCmdSeq = 0; this.pendCmdStatus = 0; this.pendCmdTries = 0;
+    this.awaitBase = false; this.statusAfterRej = false; this.awaitTick = 0;
     this.inRx = false;
     if (!store) { this.off = RADIO_OFF.STORE; return false; }
     let r = store.read(SR.BOOT_COUNTER);
@@ -85,7 +107,9 @@ export class CollarLink {
     this.lastCmdSeq = b.readUInt32LE(0); this.lastCmd = b[4]; this.lastArg = b.readUInt16LE(5); this.lastExpires = b.readUInt32LE(7); this.lastCmdStatus = b[11];
     this.poll = b.readUInt16LE(12); this.haveCmd = this.lastCmdStatus !== NO_CMD_STATUS;
     if (this.poll < MIN_POLL_SECONDS) { this.off = RADIO_OFF.STORE; return false; }
-    return this.loadConfig();
+    if (!this.loadConfig()) return false;
+    this.awaitBase = this.hasCfg; // a fence from flash is not trusted until the base confirms it in this session (see qc_link.h)
+    return true;
   }
 
   loadConfig() {
@@ -109,7 +133,9 @@ export class CollarLink {
   radioOk() { return this.off === RADIO_OFF.NONE; }
   bootId() { return this.boot; }
   txBootId() { return this.txBoot; }
-  signalsInhibited() { return this.off !== RADIO_OFF.NONE; }
+  /** Also true after a successful init() that loaded a stored fence, until the base confirmed it (awaitingBaseConfirmation). */
+  signalsInhibited() { return this.off !== RADIO_OFF.NONE || this.awaitBase; }
+  awaitingBaseConfirmation() { return this.awaitBase; }
   setInRxWindow(v) { this.inRx = v; }
   appliedConfigVersion() { return this.hasCfg ? this.cfg.version : this.cleared ? this.clearedVer : 0; }
   configGeneration() { return this.cfgGen; }
@@ -134,7 +160,7 @@ export class CollarLink {
     const r = this.store.read(SR.CONFIG_ACTIVE);
     return r.r === 'OK' && r.buf.equals(s);
   }
-  dropFence() { this.hasCfg = false; this.cfg = null; this.cfgGen++; }
+  dropFence() { this.awaitBase = false; this.hasCfg = false; this.cfg = null; this.cfgGen++; }
 
   tick(nowMs) { if (this.xfer === 1 && ((nowMs - this.xferLastMs) >>> 0) >= XFER_TIMEOUT_MS) { this.xfer = 0; this.mask = 0; } }
 
@@ -199,12 +225,15 @@ export class CollarLink {
       default: return 'IGNORED';
     }
   }
-  setCfgAck(v, st) { this.pendCfgAck = true; this.pendCfgVer = v; this.pendCfgStatus = st; }
+  setCfgAck(v, st) { this.pendCfgAck = true; this.pendCfgVer = v; this.pendCfgStatus = st; if (st === CFG_STATUS.REJ_VERSION) this.statusAfterRej = true; }
 
   onBegin(b, nowMs) {
     const v = b.configVersion, av = this.appliedConfigVersion();
     if ((this.hasCfg || this.cleared) && v < av) { this.setCfgAck(v, CFG_STATUS.REJ_VERSION); return 'APPLIED'; }
-    if ((this.hasCfg || this.cleared) && v === av) { this.setCfgAck(v, this.cleared ? CFG_STATUS.REJ_VERSION : CFG_STATUS.APPLIED); return 'APPLIED'; }
+    if ((this.hasCfg || this.cleared) && v === av) {
+      if (this.hasCfg) this.awaitBase = false; // the base names exactly the fence we hold: reconciled
+      this.setCfgAck(v, this.cleared ? CFG_STATUS.REJ_VERSION : CFG_STATUS.APPLIED); return 'APPLIED';
+    }
     if (this.xfer === 1 && v < this.xferV) return 'IGNORED';
     if (!lengthsConsistent(b.totalBytes, b.fragmentCount)) {
       if (this.xfer === 1 && v === this.xferV) { this.xfer = 0; this.mask = 0; }
@@ -232,7 +261,7 @@ export class CollarLink {
   }
   onCommit(c) {
     const v = c.configVersion;
-    if (this.hasCfg && v === this.cfg.version) { this.setCfgAck(v, CFG_STATUS.APPLIED); return 'APPLIED'; }
+    if (this.hasCfg && v === this.cfg.version) { this.awaitBase = false; this.setCfgAck(v, CFG_STATUS.APPLIED); return 'APPLIED'; } // also the reconcile beacon
     if (this.xfer !== 1 || v !== this.xferV) return 'IGNORED';
     const full = (1 << this.xferCount) - 1;
     if ((this.mask & full) !== full) return 'IGNORED';
@@ -248,7 +277,7 @@ export class CollarLink {
     }
     if (st !== CFG_STATUS.APPLIED) { this.xfer = 0; this.mask = 0; this.setCfgAck(v, st); return 'APPLIED'; }
     if (!this.persistConfig(bytes)) { this.fail(RADIO_OFF.STORE); return 'STORE_FAULT'; } // old config stays active in RAM
-    this.cfg = blob; this.hasCfg = true; this.cleared = false; this.clearedVer = 0; this.cfgGen++;
+    this.cfg = blob; this.hasCfg = true; this.awaitBase = false; this.cleared = false; this.clearedVer = 0; this.cfgGen++;
     this.xfer = 0; this.mask = 0; this.buf.fill(0);
     this.setCfgAck(v, CFG_STATUS.APPLIED);
     return 'APPLIED';
@@ -299,6 +328,7 @@ export class CollarLink {
     if (this.pendCfgAck) { k = 'CONFIG_ACK'; p = { type: 0x13, configVersion: this.pendCfgVer, status: this.pendCfgStatus }; }
     else if (this.pendCmdAck) { k = 'CMD_ACK'; p = { type: 0x02, cmdSeq: this.pendCmdSeq, status: this.pendCmdStatus, appliedConfigVersion: this.appliedConfigVersion() }; }
     else if (this.xfer === 1) { k = 'CONFIG_PROGRESS'; p = { type: 0x14, configVersion: this.xferV, mask: this.mask, state: PROG.RECEIVING }; }
+    else if (this.statusAfterRej || (this.awaitBase && (this.awaitTick ^= 1))) { k = 'STATUS'; p = { type: 0x21, configVersion: this.appliedConfigVersion(), lastCmdSeq: this.haveCmd ? this.lastCmdSeq : 0 }; }
     else if (sample) { k = 'TELEMETRY'; p = { type: 0x01, ...sample }; }
     else if (wantStatus) { k = 'STATUS'; p = { type: 0x21, configVersion: this.appliedConfigVersion(), lastCmdSeq: this.haveCmd ? this.lastCmdSeq : 0 }; }
     else return none;
@@ -311,6 +341,7 @@ export class CollarLink {
     const frame = sealFrame(aead, h, pt);
     if (!frame) return none;
     if (budget && !budget.record(nowMs, air)) return none;
+    if (k === 'STATUS') this.statusAfterRej = false;
     if (k === 'CONFIG_ACK') this.pendCfgAck = false; // no ACK-of-ACK
     else if (k === 'CMD_ACK') { if (++this.pendCmdTries >= 2) this.pendCmdAck = false; } // max 2 attempts per operation
     return { frame, kind: k, airUs: air, header: h };
@@ -320,14 +351,15 @@ export class CollarLink {
 // ---------------------------------------------------------------- the telemetry queue (qc::TelemetryQueue): 24 h, oldest first, sample identity kept
 export const QUEUE_CAPACITY = 1440;
 export const QUEUE_MAX_AGE_SEC = 86400;
+export const BACKLOG_EVERY = 4; // every 4th live-due opportunity goes to the backlog (see TelemetryQueue.selectForUplink)
 export class TelemetryQueue {
-  init(sampleBootId) { this.bootId = sampleBootId; this.nextSeq = 0; this.e = []; this.dropped = 0; this.expired = 0; this.refused = 0; this.rollovers = 0; }
+  init(sampleBootId) { this.bootId = sampleBootId; this.nextSeq = 0; this.e = []; this.dropped = 0; this.expired = 0; this.refused = 0; this.rollovers = 0; this.liveDue = false; this.liveStreak = 0; }
   push(t, nowMs) {
     this.expire(nowMs, false, 0);
     if (this.nextSeq > 0xffff) { this.refused++; return null; }
     const en = { t: { ...t, sampleBootId: this.bootId, sampleSeq: this.nextSeq++ }, enqMs: nowMs >>> 0 };
     if (this.e.length === QUEUE_CAPACITY) { this.e.shift(); this.dropped++; }
-    this.e.push(en);
+    this.e.push(en); this.liveDue = true;
     return en.t;
   }
   sampleIdExhausted() { return this.nextSeq > 0xffff; }
@@ -347,9 +379,30 @@ export class TelemetryQueue {
       if (!old) break;
       this.e.shift(); this.expired++;
     }
+    if (!this.e.length) this.liveDue = false;
   }
   peekOldest() { return this.e.length ? this.e[0].t : null; }
-  popOldest() { return this.e.length ? (this.e.shift(), true) : false; }
+  popOldest() { if (!this.e.length) return false; this.e.shift(); if (!this.e.length) this.liveDue = false; return true; }
+  peekNewest() { return this.e.length ? this.e[this.e.length - 1].t : null; }
+  /**
+   * WHICH sample one telemetry opportunity carries (qc::TelemetryQueue::selectForUplink; the rule is documented there):
+   * 1. current state first: live due (a sample was pushed and not yet offered as the newest) -> the NEWEST sample;
+   * 2. a spare opportunity (nothing live due) -> the OLDEST, the backlog drains oldest first;
+   * 3. when live is due on every opportunity, every 4th one goes to the OLDEST unless `liveUrgent`; the skipped sample stays queued.
+   */
+  selectForUplink(liveUrgent = false) {
+    if (!this.e.length) return null;
+    if (this.e.length === 1 || !this.liveDue) return this.peekOldest();
+    if (!liveUrgent && this.liveStreak + 1 >= BACKLOG_EVERY) return this.peekOldest();
+    return this.peekNewest();
+  }
+  /** Removes the sample returned by selectForUplink() (the oldest or the newest entry) and updates the rule's state. */
+  popSelected(picked) {
+    if (!this.e.length || !picked) return false;
+    if (picked === this.peekNewest()) { this.e.pop(); this.liveDue = false; this.liveStreak++; return true; }
+    if (picked === this.peekOldest()) { this.e.shift(); this.liveStreak = 0; return true; }
+    return false;
+  }
   size() { return this.e.length; }
 }
 
@@ -366,15 +419,19 @@ export function baseNextAction(t, o) {
   if (o.kind === 'CONFIG_ACK' && o.configVersion === t.version && o.ackStatus !== CFG_STATUS.APPLIED) { t.rejected = true; t.rejectStatus = o.ackStatus; a.kind = 'REJECTED'; return a; }
   if ((o.kind === 'CONFIG_ACK' || o.kind === 'STATUS') && o.configVersion === t.version) { t.done = true; a.kind = 'DONE'; return a; }
   if (t.downlinks >= BASE_MAX_DOWNLINKS) { t.failed = true; a.kind = 'FAILED'; return a; }
-  if (t.clear) { a.kind = 'CLEAR'; t.downlinks++; return a; }
+  if (t.clear) { a.kind = 'CLEAR'; return a; }
   if (o.kind === 'PROGRESS' && o.configVersion === t.version && o.state === PROG.RECEIVING) {
     const full = (1 << t.fragmentCount) - 1;
-    for (let i = 0; i < t.fragmentCount; i++) if (!(o.mask & (1 << i))) { a.kind = 'FRAGMENT'; a.fragIndex = i; t.downlinks++; return a; }
-    if ((o.mask & full) === full) { a.kind = 'COMMIT'; t.downlinks++; return a; }
+    for (let i = 0; i < t.fragmentCount; i++) if (!(o.mask & (1 << i))) { a.kind = 'FRAGMENT'; a.fragIndex = i; return a; }
+    if ((o.mask & full) === full) { a.kind = 'COMMIT'; return a; }
   }
-  a.kind = 'BEGIN'; t.downlinks++;
+  a.kind = 'BEGIN';
   return a;
 }
+/** Counts a downlink that was REALLY transmitted. baseNextAction only decides: an airtime refusal must not eat one of the 12 attempts. */
+export function baseDownlinkSent(t) { if (t.downlinks < 255) t.downlinks++; }
+/** The answer to a STATUS uplink when the base has no config step: the server's current config is a FENCE of exactly the version the collar reports (reboot reconciliation beacon, qc::baseWantsBeacon). */
+export function baseWantsBeacon(o, serverVersion, serverIsClear) { return o.kind === 'STATUS' && serverVersion !== 0 && !serverIsClear && o.configVersion === serverVersion; }
 
 // ---------------------------------------------------------------- the base's own sender identity (boot counter persisted before first TX, txSeq in RAM)
 export class SenderCounters {
@@ -411,6 +468,10 @@ export class SenderCounters {
 // ---------------------------------------------------------------- the base radio
 const REPLAY_KEY = (collarId) => 0x10000000 + collarId;
 const CFG_RETRY_MS = 300_000; // "retries no earlier than the next normal cadence"
+const CFG_REJECT_COOLDOWN_MS = 300_000; // a CRC / LENGTH rejection: no new transfer of that version before this has passed AND the server offered it again
+const CFG_REJECT_MAX_RETRIES = 3; // fresh transfers after a CRC / LENGTH rejection, per version (one transfer costs ~6.4 s of base airtime)
+const CFG_REJECT_RETRYABLE = new Set([CFG_STATUS.REJ_CRC, CFG_STATUS.REJ_LENGTH]); // GEOMETRY / VERSION are decisions of the collar: terminal until a new version
+const REJ_VERSION_HOLD_MS = 180_000; // a REJECTED_VERSION outcome waits this long for the STATUS that names the collar's applied version
 
 /**
  * Radio side of the base: authenticates uplinks, keeps per-collar replay windows, and answers EACH valid uplink with at most one
@@ -429,6 +490,7 @@ export class BaseRadio {
   /** Reboot: a NEW boot id from the persisted counter; replay windows come back from the store. */
   reboot() {
     this.counters.init();
+    this.budget.startAfterReboot(this.clock.now()); // the RAM ring is lost: all but 7 s is pre-charged, see AirtimeBudget
     for (const c of this.collars.values()) { c.replay = this.loadReplay(c.collarId); }
     return this.radioOk();
   }
@@ -440,7 +502,7 @@ export class BaseRadio {
     return w;
   }
   addCollar({ code, collarId }) {
-    const c = { code, collarId: collarId >>> 0, aead: new CcmAead(testKey(collarId, this.baseId)), replay: this.loadReplay(collarId >>> 0), knownApplied: null, transfer: null, ackedCmd: new Set(), cmdSent: new Map(), outcomeKeys: new Set(), lastStatusSeq: null };
+    const c = { code, collarId: collarId >>> 0, aead: new CcmAead(testKey(collarId, this.baseId)), replay: this.loadReplay(collarId >>> 0), knownApplied: null, report: null, appliedKind: null, transfer: null, ackedCmd: new Set(), cmdSent: new Map(), outcomeKeys: new Set(), lastStatusSeq: null };
     this.collars.set(c.collarId, c);
     return c;
   }
@@ -459,22 +521,53 @@ export class BaseRadio {
     return p;
   }
 
+  /**
+   * The last authenticated report of the collar's applied version, ordered by the radio frame (txBootId, txSeq). It may go DOWN: a collar
+   * that rebooted with a lost CONFIG_ACTIVE reports 0 while the base used to keep 1 (Math.max hid that). An older or equal frame never moves it.
+   */
+  noteReport(c, id, version) {
+    if (c.report && (id.boot < c.report.boot || (id.boot === c.report.boot && id.seq <= c.report.seq))) return false;
+    c.report = { boot: id.boot, seq: id.seq, version };
+    c.knownApplied = version;
+    for (const o of this.http.outcomes) { // a REJECTED_VERSION outcome still waiting: it now learns the applied version and the frame that said so
+      if (o.code === c.code && o.kind === 'cfg' && o.ackCfgStatus === CFG_STATUS.REJ_VERSION && version >= o.ackCfg) { o.cfgVersion = version; o.bootId = id.boot; o.txSeq = id.seq; delete o.holdUntil; }
+    }
+    return true;
+  }
+  /** fence (false) / clear (true) of the applied version when the base knows it from its own confirmed transfer, else undefined */
+  appliedIsClear(c) { return c.appliedKind && c.appliedKind.version === c.knownApplied ? c.appliedKind.clear : undefined; }
+  /** The collar holds the server's version but as the OTHER kind (fence vs clear): never shown as synced. */
+  configMismatch(c) {
+    const cache = this.http.cache.get(c.code);
+    return !!cache?.cfgVersion && cache.cfgVersion === c.knownApplied && this.appliedIsClear(c) !== undefined && this.appliedIsClear(c) !== (cache.clear === true);
+  }
+
   pendingConfig(c) {
     const cache = this.http.cache.get(c.code);
     const v = cache?.cfgVersion;
-    if (!v || v <= (c.knownApplied ?? 0)) return null;
-    return { version: v, clear: cache.clear === true };
+    if (!v) return null;
+    const clear = cache.clear === true, applied = c.knownApplied ?? 0;
+    if (v > applied) return { version: v, clear };
+    if (v === applied && this.configMismatch(c)) return { version: v, clear, mismatch: true };
+    return null;
   }
 
   /** The transfer record for the pending config, created when its blob is available (fetched earlier over HTTP). */
   transferFor(c, pend, now) {
     let t = c.transfer;
-    if (t && t.version === pend.version && t.clear === pend.clear && !(t.failed && now >= t.retryAt)) return t;
-    if (pend.clear) { c.transfer = newBaseTransfer({ clear: true, version: pend.version }); return c.transfer; }
+    const same = t && t.version === pend.version && t.clear === pend.clear;
+    // item 6: CRC / LENGTH rejections are not terminal for ever. A new offer from the server after the cooldown starts a FRESH transfer
+    // (bounded: CFG_REJECT_MAX_RETRIES); GEOMETRY / VERSION stay terminal until a new version.
+    const offered = this.http.cache.get(c.code)?.offeredAt ?? 0;
+    const retry = same && t.rejected && CFG_REJECT_RETRYABLE.has(t.rejectStatus) && (t.retries ?? 0) < CFG_REJECT_MAX_RETRIES &&
+      now >= t.rejectedAt + CFG_REJECT_COOLDOWN_MS && offered >= t.rejectedAt + CFG_REJECT_COOLDOWN_MS;
+    if (same && !retry && !(t.failed && now >= t.retryAt)) return t;
+    const retries = retry ? (t.retries ?? 0) + 1 : 0;
+    if (pend.clear) { c.transfer = newBaseTransfer({ clear: true, version: pend.version, retries }); if (retry) this.event({ kind: 'transfer-retry', code: c.code, version: pend.version }); return c.transfer; }
     const cfg = this.http.cfg.get(c.code);
-    if (!cfg || cfg.version !== pend.version || cfg.bytes.length > MAX_BLOB || cfg.bytes.length < BLOB_FIXED) return t && t.version === pend.version ? t : null;
-    c.transfer = newBaseTransfer({ version: pend.version, totalBytes: cfg.bytes.length, fragmentCount: fragmentCountFor(cfg.bytes.length), blobCrc: crc32(cfg.bytes), bytes: cfg.bytes });
-    if (t && t.failed) this.event({ kind: 'transfer-retry', code: c.code, version: pend.version });
+    if (!cfg || cfg.version !== pend.version || cfg.bytes.length > MAX_BLOB || cfg.bytes.length < BLOB_FIXED) return same ? t : null;
+    c.transfer = newBaseTransfer({ version: pend.version, totalBytes: cfg.bytes.length, fragmentCount: fragmentCountFor(cfg.bytes.length), blobCrc: crc32(cfg.bytes), bytes: cfg.bytes, retries });
+    if ((t && t.failed) || retry) this.event({ kind: 'transfer-retry', code: c.code, version: pend.version });
     return c.transfer;
   }
 
@@ -482,22 +575,24 @@ export class BaseRadio {
   configStep(c, obs, now) {
     const pend = this.pendingConfig(c);
     const t = pend ? this.transferFor(c, pend, now) : null;
-    if (!t) return { payload: null, terminal: null };
-    const a = baseNextAction(t, obs);
+    if (!t) return { payload: null, terminal: null, transfer: null };
+    // equal version, other kind (fence vs clear): only the collar's own answer may end it, a STATUS naming the same number is not "done"
+    const o2 = pend.mismatch && obs.kind !== 'CONFIG_ACK' ? { ...obs, kind: 'OTHER' } : obs;
+    const a = baseNextAction(t, o2);
     if (a.kind === 'FAILED' && t.retryAt === undefined) { t.retryAt = now + CFG_RETRY_MS; this.event({ kind: 'transfer-failed', code: c.code, version: t.version }); }
-    if (a.kind === 'REJECTED' && !t.reported) { t.reported = true; this.event({ kind: 'transfer-rejected', code: c.code, version: t.version, status: t.rejectStatus }); }
+    if (a.kind === 'REJECTED' && !t.reported) { t.reported = true; t.rejectedAt = now; this.event({ kind: 'transfer-rejected', code: c.code, version: t.version, status: t.rejectStatus }); }
     const v = t.version;
     switch (a.kind) {
-      case 'BEGIN': return { payload: { type: 0x10, configVersion: v, totalBytes: t.totalBytes, fragmentCount: t.fragmentCount, blobCrc: this.faults.wrongBlobCrc > 0 ? (this.faults.wrongBlobCrc--, (t.blobCrc ^ 1) >>> 0) : t.blobCrc } };
+      case 'BEGIN': return { transfer: t, payload: { type: 0x10, configVersion: v, totalBytes: t.totalBytes, fragmentCount: t.fragmentCount, blobCrc: this.faults.wrongBlobCrc > 0 ? (this.faults.wrongBlobCrc--, (t.blobCrc ^ 1) >>> 0) : t.blobCrc } };
       case 'FRAGMENT': {
         const off = fragmentOffset(a.fragIndex);
         const data = Buffer.from(t.bytes.subarray(off, off + fragmentLen(t.totalBytes, a.fragIndex)));
         if (this.faults.flipFragmentBit > 0) { this.faults.flipFragmentBit--; data[0] ^= 0x01; }
-        return { payload: { type: 0x11, configVersion: v, index: a.fragIndex, count: t.fragmentCount, data } };
+        return { transfer: t, payload: { type: 0x11, configVersion: v, index: a.fragIndex, count: t.fragmentCount, data } };
       }
-      case 'COMMIT': return { payload: { type: 0x12, configVersion: v } };
-      case 'CLEAR': return { payload: { type: 0x15, configVersion: v } };
-      default: return { payload: null, terminal: a.kind };
+      case 'COMMIT': return { transfer: t, payload: { type: 0x12, configVersion: v } };
+      case 'CLEAR': return { transfer: t, payload: { type: 0x15, configVersion: v } };
+      default: return { payload: null, terminal: a.kind, transfer: t };
     }
   }
 
@@ -539,31 +634,43 @@ export class BaseRadio {
     c.replay = nw;
     this.stats.rx++;
     const now = this.clock.now();
+    const id = { boot: o.header.bootId, seq: o.header.txSeq };
     const obs = { kind: 'OTHER', configVersion: 0, mask: 0, state: 0, ackStatus: 0 };
     let pkt = null;
     switch (p.type) {
       case MSG.TELEMETRY: {
         const fixValid = (p.flags & TF.FIX_VALID) !== 0, timeValid = (p.flags & TF.TIME_VALID) !== 0;
-        pkt = { code: c.code, seq: p.sampleSeq, bootId: p.sampleBootId, ...(fixValid && { latitude: p.lat / 1e7, longitude: p.lon / 1e7, accuracy: p.accuracyM === 65535 ? undefined : p.accuracyM }), ...(c.knownApplied !== null && { cfgVersion: c.knownApplied }), ...(timeValid && { sampleTimeMs: p.fixTime * 1000 }) };
+        pkt = { code: c.code, seq: p.sampleSeq, bootId: p.sampleBootId, ...(!timeValid && { timeValid: false }), ...(fixValid && { latitude: p.lat / 1e7, longitude: p.lon / 1e7, accuracy: p.accuracyM === 65535 ? undefined : p.accuracyM }), ...(c.knownApplied !== null && !this.configMismatch(c) && { cfgVersion: c.knownApplied }), ...(timeValid && { sampleTimeMs: p.fixTime * 1000 }) };
         break;
       }
       case MSG.CMD_ACK:
-        c.knownApplied = Math.max(c.knownApplied ?? 0, p.appliedConfigVersion);
+        this.noteReport(c, id, p.appliedConfigVersion);
         c.ackedCmd.add(p.cmdSeq);
-        this.outcome(c, `c:${c.code}:${p.cmdSeq}:${p.status}`, { code: c.code, kind: 'cmd', ackCmd: p.cmdSeq, ackCmdStatus: p.status, cfgVersion: p.appliedConfigVersion });
+        this.outcome(c, `c:${c.code}:${p.cmdSeq}:${p.status}`, { code: c.code, kind: 'cmd', ackCmd: p.cmdSeq, ackCmdStatus: p.status, cfgVersion: p.appliedConfigVersion }, id);
         break;
       case MSG.CONFIG_ACK:
         obs.kind = 'CONFIG_ACK'; obs.configVersion = p.configVersion; obs.ackStatus = p.status;
-        if (p.status === CFG_STATUS.APPLIED) c.knownApplied = Math.max(c.knownApplied ?? 0, p.configVersion);
-        this.outcome(c, `g:${c.code}:${p.configVersion}:${p.status}`, { code: c.code, kind: 'cfg', ackCfg: p.configVersion, ackCfgStatus: p.status, ...(p.status === CFG_STATUS.APPLIED && { cfgVersion: p.configVersion }) });
+        if (p.status === CFG_STATUS.APPLIED) {
+          this.noteReport(c, id, p.configVersion);
+          const cache = this.http.cache.get(c.code);
+          const isClear = c.transfer && c.transfer.version === p.configVersion ? c.transfer.clear : cache?.cfgVersion === p.configVersion ? cache.clear === true : undefined;
+          c.appliedKind = isClear === undefined ? null : { version: p.configVersion, clear: isClear };
+        }
+        this.outcome(c, `g:${c.code}:${p.configVersion}:${p.status}:${c.transfer?.version === p.configVersion ? c.transfer.retries ?? 0 : 0}`, {
+          code: c.code, kind: 'cfg', ackCfg: p.configVersion, ackCfgStatus: p.status,
+          ...(p.status === CFG_STATUS.APPLIED && { cfgVersion: p.configVersion }),
+          // REJECTED_VERSION: the collar holds a HIGHER version; forward what STATUS / IDLE progress told us so the server can resync
+          ...(p.status === CFG_STATUS.REJ_VERSION && (c.knownApplied ?? 0) >= p.configVersion && { cfgVersion: c.knownApplied }),
+          ...(p.status === CFG_STATUS.REJ_VERSION && (c.knownApplied ?? 0) < p.configVersion && { holdUntil: now + REJ_VERSION_HOLD_MS }),
+        }, id);
         break;
       case MSG.CONFIG_PROGRESS:
         obs.kind = 'PROGRESS'; obs.configVersion = p.configVersion; obs.mask = p.mask; obs.state = p.state;
-        if (p.state === PROG.IDLE) c.knownApplied = Math.max(c.knownApplied ?? 0, p.configVersion); // IDLE reports the applied version
+        if (p.state === PROG.IDLE) this.noteReport(c, id, p.configVersion); // IDLE reports the applied version
         break;
       case MSG.STATUS:
         obs.kind = 'STATUS'; obs.configVersion = p.configVersion;
-        c.knownApplied = Math.max(c.knownApplied ?? 0, p.configVersion);
+        this.noteReport(c, id, p.configVersion);
         break;
       default: break;
     }
@@ -572,13 +679,17 @@ export class BaseRadio {
     const pend = this.pendingConfig(c);
     const midTransfer = obs.kind === 'PROGRESS' && pend && obs.configVersion === pend.version && obs.state === PROG.RECEIVING;
     const ends = (obs.kind === 'CONFIG_ACK' || obs.kind === 'STATUS') && c.transfer && obs.configVersion === c.transfer.version;
-    let payload = null;
+    let payload = null, step = null;
     if (cmd && !midTransfer) {
       if (ends) this.configStep(c, obs, now); // terminal bookkeeping only: it never emits a downlink for an ACK of the same version
       payload = cmd;
-    } else payload = this.configStep(c, obs, now).payload;
+    } else { step = this.configStep(c, obs, now); payload = step.payload; }
+    if (!payload && !pend) { // reboot reconciliation: the server's current config is a fence of exactly the version the collar reports
+      const cache = this.http.cache.get(c.code);
+      if (baseWantsBeacon(obs, cache?.cfgVersion ?? 0, cache?.clear === true)) payload = { type: 0x12, configVersion: obs.configVersion };
+    }
     const down = payload ? this.seal(c, payload) : null;
-    if (down) c.lastDown = { type: payload.type, at: now };
+    if (down) { c.lastDown = { type: payload.type, at: now }; if (step?.transfer && payload === step.payload) baseDownlinkSent(step.transfer); } // only a TRANSMITTED downlink counts
     const post = async () => {
       if (pkt) await this.http.receiveUl(pkt, rssi, snr);
       await this.prefetch();
@@ -586,10 +697,10 @@ export class BaseRadio {
     return { ok: true, header: o.header, payload: p, downlink: down, post };
   }
 
-  outcome(c, key, o) {
+  outcome(c, key, o, id) {
     if (c.outcomeKeys.has(key)) return;
     c.outcomeKeys.add(key);
-    this.http.addOutcome({ key, ...o });
+    this.http.addOutcome({ key, ...o, ...(id && { bootId: id.boot, txSeq: id.seq }) }); // the radio frame that carried it
   }
 
   /** Fetch the blob of every collar whose config is pending (HTTP happens between radio events, never inside an RX window). */

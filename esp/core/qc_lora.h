@@ -86,7 +86,12 @@ class AirtimeBudget {
   explicit AirtimeBudget(uint32_t permille = 10) { setPermille(permille); reset(); }
   void setPermille(uint32_t pm) { permille_ = pm > 10 ? 10 : pm; }   // may only tighten the 1 % constant
   void reset() { head_ = 0; count_ = 0; }
-  // After a reboot the earlier hour is unknown: pre-charge half the budget at boot (decays after 1 h).
+  // After a reboot the earlier hour is unknown (no clock survives it, the ring is RAM): pre-charge all but kBootAllowanceUs of the
+  // hour budget (decays 1 h after boot). The allowance (7 s, about 13 telemetry frames of 43 B or one maximum config transfer) keeps
+  // a collar or base reachable right after power-up. Bound: an hour with R reboots holds at most 36 s + R * 7 s, so one reboot can
+  // reach 43 s (1.19 %) in the worst case. The 1 % cap is a project cap, not a verified legal limit (lora-protocol.md).
+  // The firmware calls this at EVERY power-up, the very first one of a collar included.
+  static constexpr uint32_t kBootAllowanceUs = 7000000u;
   void startAfterReboot(uint32_t nowMs);
   uint32_t usedUs(uint32_t nowMs) const;
   uint32_t limitUs() const { return (uint32_t)(3600000000ull / 1000ull * permille_); }
