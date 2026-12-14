@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
 import { useI18n } from '../i18n/provider';
 import { createLatest } from './latest';
+import { createSessionStore, type StoredSession } from './sessionStore';
+import { secureKv } from './secureKv';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
 interface Session {
@@ -31,16 +33,16 @@ interface Session {
 
 const Ctx = createContext<Session | null>(null);
 
-const KEY = 'qamqor.session.v1';
-interface Stored { token: string; user: UserDto; memberships: MembershipDto[]; farmId: string | null }
-async function save(s: Stored | null) {
-  try {
-    if (s) await AsyncStorage.setItem(KEY, JSON.stringify(s));
-    else await AsyncStorage.removeItem(KEY);
-  } catch {
-    /* storage unavailable: session stays in memory */
-  }
-}
+const store = createSessionStore({
+  secure: secureKv,
+  plain: {
+    get: (k) => AsyncStorage.getItem(k),
+    set: (k, v) => AsyncStorage.setItem(k, v),
+    remove: (k) => AsyncStorage.removeItem(k),
+  },
+});
+// storage unavailable: the session stays in memory (the store never throws)
+const save = (s: StoredSession | null) => (s ? store.save(s) : store.clear());
 export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserDto | null>(null);
   const [memberships, setMemberships] = useState<MembershipDto[]>([]);
@@ -104,9 +106,8 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     let alive = true;
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(KEY);
-        if (raw && alive) {
-          const s: Stored = JSON.parse(raw);
+        const s = await store.load();
+        if (s && alive) {
           tokenRef.current = s.token;
           snapRef.current = { user: s.user, memberships: s.memberships };
           api.setAuthToken(s.token);
