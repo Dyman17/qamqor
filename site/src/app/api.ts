@@ -37,6 +37,10 @@ export interface AnimalDto {
   controlModeSince?: string | null;
   controlModeExpiresAt?: string | null;
   positionSource?: PositionSource;
+  /** link the collar last reported over; absent on an old server */
+  transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  /** last interval issued to the collar, seconds; null = unknown */
+  expectedIntervalSec?: number | null;
 }
 export interface CollarDto {
   deviceId: string;
@@ -52,9 +56,28 @@ export interface CollarDto {
   controlModeSince?: string | null;
   controlModeExpiresAt?: string | null;
   positionSource?: PositionSource;
+  /** hardware v1 (absent on an old server): is the collar carrying the current fence? */
+  geofenceSync?: GeofenceSyncDto;
+  /** hardware v1: autonomous collar signals opted in (default false); absent on an old server */
+  autonomousSignals?: boolean;
+  /** link the collar last reported over (explicit); null = never heard; absent on an old server */
+  transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  expectedIntervalSec?: number | null;
 }
+export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null }
+export interface GatewayDto {
+  id: string; name: string; keyPrefix: string; status: 'ACTIVE' | 'REVOKED'; lat: number | null; lng: number | null; minIntervalSec: number;
+  revokedAt: string | null; keyRotatedAt: string | null; createdAt: string;
+  linkStatus: 'ONLINE' | 'OFFLINE' | 'NEVER_SEEN'; lastHeartbeatAt: string | null; firmwareVersion: string | null;
+  backhaul: 'CELL' | 'WIFI' | 'ETHERNET' | 'UNKNOWN' | null; backhaulRssi: number | null; queueDepth: number | null; uptimeSec: number | null;
+  collarsHeard: { deviceId: string; code: string; animalName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string }[];
+  unknownHeard: { code: string; lastHeardAt: string }[];
+}
+export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED';
+export interface CommandDto { commandId: string; type?: string; state: CommandState; transport?: string; seq?: number; argument?: unknown; createdAt?: string; sentAt?: string | null; ackedAt?: string | null; expiresAt?: string | null }
 export interface PenDto { id: string; farmId: string; name: string; color: string; polygon: { type: 'Polygon'; coordinates: number[][][] }; animalsCount: number; areaHa: number; isDemo?: boolean }
-export type AlertType = 'GEOFENCE_BREACH' | 'GEOFENCE_RETURN' | 'DEVICE_OFFLINE' | 'DEVICE_RESTORED' | 'SIGNAL_LIMIT_REACHED' | 'GPS_LOST';
+export type AlertType = 'GEOFENCE_BREACH' | 'GEOFENCE_RETURN' | 'DEVICE_OFFLINE' | 'DEVICE_RESTORED' | 'SIGNAL_LIMIT_REACHED' | 'GPS_LOST'
+  | 'GATEWAY_OFFLINE' | 'GATEWAY_RESTORED' | 'COLLAR_AUTONOMOUS' | 'CONFIG_STALE' | 'BATTERY_LOW';
 export interface AlertDto {
   id: string; type: AlertType; severity: 'INFO' | 'WARNING' | 'CRITICAL'; status: 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
   animalId: string | null; animalName: string | null; penName: string | null; message: string; lat: number | null; lng: number | null; createdAt: string; isRead: boolean; isDemo?: boolean;
@@ -231,4 +254,31 @@ export const collarControlApi = {
       inFence: boolean | null;
       distanceToBorderMeters: number | null;
     }>(`/devices/${encodeURIComponent(deviceId)}/manual-position`, { latitude: lat, longitude: lng }),
+};
+
+// ---- hardware v1: bases (gateways) and LoRa commands (docs/architecture/api-contract.md 4a, 4b) ----
+/** null = this server has no /gateways route (old server): the whole feature stays hidden. Remembered per page load so an old server sees one 404, not one per screen. */
+let gatewaysSupported: boolean | null = null;
+export const gatewaysKnownMissing = (): boolean => gatewaysSupported === false;
+export async function listGateways(): Promise<GatewayDto[] | null> {
+  if (gatewaysSupported === false) return null;
+  try {
+    const list = await get<GatewayDto[]>('/gateways');
+    gatewaysSupported = true;
+    return Array.isArray(list) ? list : null;
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 405)) { gatewaysSupported = false; return null; }
+    throw e;
+  }
+}
+export const gatewayApi = {
+  create: (b: { name: string }) => post<{ gateway: GatewayDto; key: string }>('/gateways', b),
+  rename: (id: string, name: string) => patch<GatewayDto>(`/gateways/${encodeURIComponent(id)}`, { name }),
+  rotate: (id: string) => post<{ gateway: GatewayDto; key: string }>(`/gateways/${encodeURIComponent(id)}/rotate-key`),
+  revoke: (id: string) => del(`/gateways/${encodeURIComponent(id)}`),
+};
+export const commandApi = {
+  setPoll: (deviceId: string, seconds: number) => post<{ commandId: string; seq?: number; state: CommandState; expiresAt?: string }>(`/devices/${encodeURIComponent(deviceId)}/commands`, { type: 'SET_POLL_SECONDS', seconds }),
+  get: (deviceId: string, commandId: string) => get<CommandDto>(`/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(commandId)}`),
+  setAutonomous: (deviceId: string, enabled: boolean) => patch<CollarDto>(`/devices/${encodeURIComponent(deviceId)}/autonomous-signals`, { enabled }),
 };

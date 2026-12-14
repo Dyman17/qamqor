@@ -17,6 +17,7 @@ import { TelemetryService } from './telemetry.service';
 import { DeviceTelemetryDto } from './dto/device-telemetry.dto';
 import { DeviceTelemetryResponseDto } from '@qamqor/contracts';
 import { DeviceAuthGuard, DEVICE_CODE_PATTERN } from '../devices/device-auth.guard';
+import { CurrentGateway, GatewayAuthGuard, GatewayPrincipal } from '../gateways/gateway-auth';
 import { CurrentDevice } from '../devices/current-device.decorator';
 import { RateLimit, RateLimitGuard } from '../common/rate-limit';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -83,7 +84,7 @@ export class TelemetryController {
    */
   @Post('telemetry')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RateLimitGuard, DeviceAuthGuard)
+  @UseGuards(RateLimitGuard, GatewayAuthGuard, DeviceAuthGuard)
   @RateLimit(
     'device-telemetry',
     { limit: 300, windowMs: MIN },
@@ -92,8 +93,9 @@ export class TelemetryController {
   async receiveTelemetry(
     @CurrentDevice() device: any,
     @Body() dto: DeviceTelemetryDto,
+    @CurrentGateway() gateway: GatewayPrincipal | null,
   ): Promise<DeviceTelemetryResponseDto> {
-    const res = await this.telemetryService.processDeviceTelemetry(device, { ...dto, deviceId: device.deviceId });
+    const res = await this.telemetryService.processDeviceTelemetry(device, { ...dto, deviceId: device.deviceId }, { gateway });
     return { ...res, code: device.code };
   }
 }

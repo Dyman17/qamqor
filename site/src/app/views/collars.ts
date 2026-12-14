@@ -2,9 +2,16 @@ import { $, html, raw, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { ApiError, get, post, type CollarDto } from '../api';
+import { ApiError, get, listGateways, post, type CollarDto } from '../api';
 import { collarBadge, emptyState, errText, loadInto, offlineGuard, timeEl, toast } from '../common';
 import { startPolling } from '../poll';
+
+/** "Collars | Bases" switch. Rendered only where the server has the /gateways route (see mount). */
+export function collarsTabs(active: 'collars' | 'gateways'): Safe {
+  const tab = (id: 'collars' | 'gateways', href: string, label: string, ico: string) =>
+    html`<a class="tab" href="${href}" ${active === id ? raw('aria-current="true"') : ''}>${raw(icon(ico, 18))} ${label}</a>`;
+  return html`<nav class="tabs collars-tabs" aria-label="${t('a.gw.tabs')}">${tab('collars', '/app/collars', t('a.co.title'), 'tag')}${tab('gateways', '/app/collars/gateways', t('a.gw.title'), 'broadcast')}</nav>`;
+}
 
 export const rssi = (c: CollarDto): string => (c.signalRssi == null ? '—' : t('a.co.rssi', { n: c.signalRssi }));
 
@@ -39,11 +46,14 @@ export const mount: AppView['mount'] = (el, ctx) => {
     : html``;
 
   el.innerHTML = html`
+    <div id="collars-tabs"></div>
     ${addBox}
     <div id="collars-list-wrap" class="collars-list"></div>
   `.s;
 
   const listWrap = $('#collars-list-wrap', el)!;
+  // an old server has no /gateways: the tabs simply never appear (no error, no empty section)
+  void listGateways().then((g) => { if (g && alive()) $('#collars-tabs', el)!.innerHTML = collarsTabs('collars').s; }).catch(() => undefined);
   const panel = $('#add-collar-panel', el);
   const form = $<HTMLFormElement>('#collar-code-form', el);
   const codeInp = $<HTMLInputElement>('#collar-code-input', el);

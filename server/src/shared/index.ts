@@ -47,6 +47,12 @@ export enum AlertType {
   GPS_LOST = 'GPS_LOST',
   DEVICE_RESTORED = 'DEVICE_RESTORED',
   SIGNAL_LIMIT_REACHED = 'SIGNAL_LIMIT_REACHED',
+  // hardware-v1 (open set: a client must render an unknown type neutrally)
+  GATEWAY_OFFLINE = 'GATEWAY_OFFLINE',
+  GATEWAY_RESTORED = 'GATEWAY_RESTORED',
+  COLLAR_AUTONOMOUS = 'COLLAR_AUTONOMOUS',
+  CONFIG_STALE = 'CONFIG_STALE',
+  BATTERY_LOW = 'BATTERY_LOW',
 }
 
 export enum AlertSeverity {

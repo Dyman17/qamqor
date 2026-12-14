@@ -1,0 +1,4978 @@
+{
+ "generatedBy": "esp/core/tests/vectors/gen-geofence-vectors.ts from server GeofenceService.evaluateLocation (real code, not re-implemented)",
+ "note": "zone thresholds: inside >20 GREEN, >5 YELLOW, else ORANGE; outside RED, >100 m or speed>15 km/h ESCAPE; accuracy>35 UNKNOWN. Distances rounded to 0.1 m by the server.",
+ "polygons": [
+  {
+   "name": "rect-aktau-600x400",
+   "ring": [
+    [
+     51.1462713,
+     43.6482014
+    ],
+    [
+     51.1537287,
+     43.6482014
+    ],
+    [
+     51.1537287,
+     43.6517986
+    ],
+    [
+     51.1462713,
+     43.6517986
+    ],
+    [
+     51.1462713,
+     43.6482014
+    ]
+   ],
+   "vertices": 4,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "L-concave-astana",
+   "ring": [
+    [
+     71.45,
+     51.17
+    ],
+    [
+     71.4614744,
+     51.17
+    ],
+    [
+     71.4614744,
+     51.172698
+    ],
+    [
+     71.4543029,
+     51.172698
+    ],
+    [
+     71.4543029,
+     51.1780939
+    ],
+    [
+     71.45,
+     51.1780939
+    ],
+    [
+     71.45,
+     51.17
+    ]
+   ],
+   "vertices": 6,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "comb-concave-uralsk",
+   "ring": [
+    [
+     51.4,
+     51.2
+    ],
+    [
+     51.4129171,
+     51.2
+    ],
+    [
+     51.4129171,
+     51.2044966
+    ],
+    [
+     51.4100466,
+     51.2044966
+    ],
+    [
+     51.4100466,
+     51.201349
+    ],
+    [
+     51.4078938,
+     51.201349
+    ],
+    [
+     51.4078938,
+     51.2044966
+    ],
+    [
+     51.4050233,
+     51.2044966
+    ],
+    [
+     51.4050233,
+     51.201349
+    ],
+    [
+     51.4028705,
+     51.201349
+    ],
+    [
+     51.4028705,
+     51.2044966
+    ],
+    [
+     51.4,
+     51.2044966
+    ],
+    [
+     51.4,
+     51.2
+    ]
+   ],
+   "vertices": 12,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "star-concave-almaty",
+   "ring": [
+    [
+     76.9086415,
+     43.24
+    ],
+    [
+     76.9028918,
+     43.2410145
+    ],
+    [
+     76.9053879,
+     43.2449218
+    ],
+    [
+     76.9007142,
+     43.2422796
+    ],
+    [
+     76.8980771,
+     43.2461374
+    ],
+    [
+     76.8979988,
+     43.2418281
+    ],
+    [
+     76.8922143,
+     43.2427314
+    ],
+    [
+     76.8967903,
+     43.24
+    ],
+    [
+     76.8922143,
+     43.2372686
+    ],
+    [
+     76.8979988,
+     43.2381719
+    ],
+    [
+     76.8980771,
+     43.2338626
+    ],
+    [
+     76.9007142,
+     43.2377204
+    ],
+    [
+     76.9053879,
+     43.2350782
+    ],
+    [
+     76.9028918,
+     43.2389855
+    ],
+    [
+     76.9086415,
+     43.24
+    ]
+   ],
+   "vertices": 14,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "strip-petropavlovsk-1200x80",
+   "ring": [
+    [
+     69.1406228,
+     54.8696403
+    ],
+    [
+     69.1593772,
+     54.8696403
+    ],
+    [
+     69.1593772,
+     54.8703597
+    ],
+    [
+     69.1406228,
+     54.8703597
+    ],
+    [
+     69.1406228,
+     54.8696403
+    ]
+   ],
+   "vertices": 4,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "circle64-kostanay",
+   "ring": [
+    [
+     63.6116586,
+     53.2
+    ],
+    [
+     63.6116385,
+     53.2006867
+    ],
+    [
+     63.6121168,
+     53.2014438
+    ],
+    [
+     63.6116306,
+     53.2021134
+    ],
+    [
+     63.6111105,
+     53.2027568
+    ],
+    [
+     63.6105323,
+     53.2033723
+    ],
+    [
+     63.6099661,
+     53.203989
+    ],
+    [
+     63.6091394,
+     53.204493
+    ],
+    [
+     63.6085199,
+     53.2051036
+    ],
+    [
+     63.6077244,
+     53.2056382
+    ],
+    [
+     63.6065757,
+     53.2058951
+    ],
+    [
+     63.6055448,
+     53.2062141
+    ],
+    [
+     63.604669,
+     53.2067522
+    ],
+    [
+     63.6034903,
+     53.2068924
+    ],
+    [
+     63.6023006,
+     53.2069281
+    ],
+    [
+     63.6011679,
+     53.2071032
+    ],
+    [
+     63.6,
+     53.2071053
+    ],
+    [
+     63.5988203,
+     53.2071749
+    ],
+    [
+     63.5976855,
+     53.2069701
+    ],
+    [
+     63.5964136,
+     53.2070822
+    ],
+    [
+     63.5954734,
+     53.2065462
+    ],
+    [
+     63.59421,
+     53.2064889
+    ],
+    [
+     63.5934511,
+     53.2058711
+    ],
+    [
+     63.5925435,
+     53.2054426
+    ],
+    [
+     63.5916833,
+     53.2049819
+    ],
+    [
+     63.5908322,
+     53.2045069
+    ],
+    [
+     63.5899849,
+     53.2040086
+    ],
+    [
+     63.5892413,
+     53.2034448
+    ],
+    [
+     63.589187,
+     53.202683
+    ],
+    [
+     63.5882219,
+     53.2021402
+    ],
+    [
+     63.5881823,
+     53.2014081
+    ],
+    [
+     63.5879601,
+     53.2007103
+    ],
+    [
+     63.5878597,
+     53.2
+    ],
+    [
+     63.5877131,
+     53.1992751
+    ],
+    [
+     63.5881324,
+     53.1985859
+    ],
+    [
+     63.5882162,
+     53.1978587
+    ],
+    [
+     63.5886856,
+     53.1971926
+    ],
+    [
+     63.5897,
+     53.1967021
+    ],
+    [
+     63.5902084,
+     53.1960809
+    ],
+    [
+     63.5907954,
+     53.195475
+    ],
+    [
+     63.5915454,
+     53.1949355
+    ],
+    [
+     63.5926,
+     53.1945986
+    ],
+    [
+     63.5934922,
+     53.1941658
+    ],
+    [
+     63.5942472,
+     53.1935529
+    ],
+    [
+     63.5954399,
+     53.1934053
+    ],
+    [
+     63.5965289,
+     53.1931455
+    ],
+    [
+     63.5976613,
+     53.1929569
+    ],
+    [
+     63.5987912,
+     53.1926484
+    ],
+    [
+     63.6,
+     53.1927177
+    ],
+    [
+     63.6011905,
+     53.1927592
+    ],
+    [
+     63.6023193,
+     53.1930154
+    ],
+    [
+     63.6034564,
+     53.1931746
+    ],
+    [
+     63.6044966,
+     53.1934971
+    ],
+    [
+     63.6055371,
+     53.1937946
+    ],
+    [
+     63.606838,
+     53.1938697
+    ],
+    [
+     63.6075382,
+     53.1944978
+    ],
+    [
+     63.6083349,
+     53.1950072
+    ],
+    [
+     63.6093579,
+     53.1953996
+    ],
+    [
+     63.6098886,
+     53.1960421
+    ],
+    [
+     63.6103023,
+     53.1967014
+    ],
+    [
+     63.6112189,
+     53.1972163
+    ],
+    [
+     63.6117839,
+     53.1978587
+    ],
+    [
+     63.6118136,
+     53.1985924
+    ],
+    [
+     63.6121869,
+     53.199281
+    ],
+    [
+     63.6116586,
+     53.2
+    ]
+   ],
+   "vertices": 64,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "triangle-aktau-south",
+   "ring": [
+    [
+     51.2,
+     43.6
+    ],
+    [
+     51.2186279,
+     43.6008993
+    ],
+    [
+     51.2049674,
+     43.6098925
+    ],
+    [
+     51.2,
+     43.6
+    ]
+   ],
+   "vertices": 3,
+   "serverValid": true,
+   "collarValid": true
+  },
+  {
+   "name": "INVALID-bowtie",
+   "ring": [
+    [
+     51.15,
+     43.65
+    ],
+    [
+     51.1549716,
+     43.6535973
+    ],
+    [
+     51.1549716,
+     43.65
+    ],
+    [
+     51.15,
+     43.6535973
+    ],
+    [
+     51.15,
+     43.65
+    ]
+   ],
+   "vertices": 4,
+   "serverValid": false,
+   "collarValid": false
+  },
+  {
+   "name": "INVALID-two-vertices",
+   "ring": [
+    [
+     51.15,
+     43.65
+    ],
+    [
+     51.151,
+     43.651
+    ],
+    [
+     51.15,
+     43.65
+    ]
+   ],
+   "vertices": 2,
+   "serverValid": false,
+   "collarValid": false
+  },
+  {
+   "name": "INVALID-repeated-vertex",
+   "ring": [
+    [
+     51.15,
+     43.65
+    ],
+    [
+     51.1537287,
+     43.65
+    ],
+    [
+     51.1537287,
+     43.65
+    ],
+    [
+     51.1537287,
+     43.652698
+    ],
+    [
+     51.15,
+     43.652698
+    ],
+    [
+     51.15,
+     43.65
+    ]
+   ],
+   "vertices": 5,
+   "serverValid": false,
+   "collarValid": false
+  },
+  {
+   "name": "INVALID-zero-area",
+   "ring": [
+    [
+     51.15,
+     43.65
+    ],
+    [
+     51.151,
+     43.65
+    ],
+    [
+     51.152,
+     43.65
+    ],
+    [
+     51.15,
+     43.65
+    ]
+   ],
+   "vertices": 3,
+   "serverValid": false,
+   "collarValid": false
+  },
+  {
+   "name": "DIVERGENCE-65-vertices",
+   "ring": [
+    [
+     60.008668,
+     51.5
+    ],
+    [
+     60.0086275,
+     51.5005208
+    ],
+    [
+     60.0085065,
+     51.5010367
+    ],
+    [
+     60.008306,
+     51.5015429
+    ],
+    [
+     60.008028,
+     51.5020348
+    ],
+    [
+     60.0076751,
+     51.5025076
+    ],
+    [
+     60.0072505,
+     51.502957
+    ],
+    [
+     60.0067582,
+     51.5033789
+    ],
+    [
+     60.0062028,
+     51.5037691
+    ],
+    [
+     60.0055895,
+     51.5041242
+    ],
+    [
+     60.004924,
+     51.5044408
+    ],
+    [
+     60.0042125,
+     51.5047159
+    ],
+    [
+     60.0034617,
+     51.5049469
+    ],
+    [
+     60.0026785,
+     51.5051318
+    ],
+    [
+     60.0018704,
+     51.5052688
+    ],
+    [
+     60.0010448,
+     51.5053566
+    ],
+    [
+     60.0002095,
+     51.5053944
+    ],
+    [
+     59.9993721,
+     51.5053818
+    ],
+    [
+     59.9985407,
+     51.5053189
+    ],
+    [
+     59.9977229,
+     51.5052064
+    ],
+    [
+     59.9969263,
+     51.5050453
+    ],
+    [
+     59.9961584,
+     51.5048371
+    ],
+    [
+     59.9954264,
+     51.5045837
+    ],
+    [
+     59.9947371,
+     51.5042875
+    ],
+    [
+     59.994097,
+     51.5039513
+    ],
+    [
+     59.9935119,
+     51.5035782
+    ],
+    [
+     59.9929875,
+     51.5031716
+    ],
+    [
+     59.9925285,
+     51.5027355
+    ],
+    [
+     59.9921393,
+     51.5022739
+    ],
+    [
+     59.9918234,
+     51.501791
+    ],
+    [
+     59.9915839,
+     51.5012913
+    ],
+    [
+     59.991423,
+     51.5007797
+    ],
+    [
+     59.9913422,
+     51.5002607
+    ],
+    [
+     59.9913422,
+     51.4997393
+    ],
+    [
+     59.991423,
+     51.4992203
+    ],
+    [
+     59.9915839,
+     51.4987087
+    ],
+    [
+     59.9918234,
+     51.498209
+    ],
+    [
+     59.9921393,
+     51.4977261
+    ],
+    [
+     59.9925285,
+     51.4972645
+    ],
+    [
+     59.9929875,
+     51.4968284
+    ],
+    [
+     59.9935119,
+     51.4964218
+    ],
+    [
+     59.994097,
+     51.4960487
+    ],
+    [
+     59.9947371,
+     51.4957125
+    ],
+    [
+     59.9954264,
+     51.4954163
+    ],
+    [
+     59.9961584,
+     51.4951629
+    ],
+    [
+     59.9969263,
+     51.4949547
+    ],
+    [
+     59.9977229,
+     51.4947936
+    ],
+    [
+     59.9985407,
+     51.4946811
+    ],
+    [
+     59.9993721,
+     51.4946182
+    ],
+    [
+     60.0002095,
+     51.4946056
+    ],
+    [
+     60.0010448,
+     51.4946434
+    ],
+    [
+     60.0018704,
+     51.4947312
+    ],
+    [
+     60.0026785,
+     51.4948682
+    ],
+    [
+     60.0034617,
+     51.4950531
+    ],
+    [
+     60.0042125,
+     51.4952841
+    ],
+    [
+     60.004924,
+     51.4955592
+    ],
+    [
+     60.0055895,
+     51.4958758
+    ],
+    [
+     60.0062028,
+     51.4962309
+    ],
+    [
+     60.0067582,
+     51.4966211
+    ],
+    [
+     60.0072505,
+     51.497043
+    ],
+    [
+     60.0076751,
+     51.4974924
+    ],
+    [
+     60.008028,
+     51.4979652
+    ],
+    [
+     60.008306,
+     51.4984571
+    ],
+    [
+     60.0085065,
+     51.4989633
+    ],
+    [
+     60.0086275,
+     51.4994792
+    ],
+    [
+     60.008668,
+     51.5
+    ]
+   ],
+   "vertices": 65,
+   "serverValid": true,
+   "collarValid": false
+  }
+ ],
+ "points": [
+  {
+   "poly": 0,
+   "lat": 43.6504669,
+   "lon": 51.152983,
+   "accuracy": 7.777690077899024,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6497669,
+   "lon": 51.147017,
+   "accuracy": 7.1302655772306025,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6515918,
+   "lon": 51.1516778,
+   "accuracy": 7.360248403856531,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6515918,
+   "lon": 51.1522726,
+   "accuracy": 6.457114537712187,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.648384,
+   "lon": 51.1509294,
+   "accuracy": 3.3956666595768183,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.648384,
+   "lon": 51.1499148,
+   "accuracy": 8.845181147102267,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6510536,
+   "lon": 51.1465162,
+   "accuracy": 4.091235282598063,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6506667,
+   "lon": 51.1465162,
+   "accuracy": 9.45999474148266,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6498623,
+   "lon": 51.146495,
+   "accuracy": 3.06974503188394,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6501768,
+   "lon": 51.153505,
+   "accuracy": 3.5288799507543445,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6483093,
+   "lon": 51.1487916,
+   "accuracy": 5.794108567060903,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6491503,
+   "lon": 51.1535796,
+   "accuracy": 7.628578751347959,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6497923,
+   "lon": 51.1463372,
+   "accuracy": 8.882048814324662,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6493895,
+   "lon": 51.1536628,
+   "accuracy": 3.0374044221825898,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6506775,
+   "lon": 51.1463297,
+   "accuracy": 5.440097205340862,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6517563,
+   "lon": 51.1515812,
+   "accuracy": 3.462578801671043,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6517806,
+   "lon": 51.1523875,
+   "accuracy": 4.2366281629074365,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6506791,
+   "lon": 51.1462962,
+   "accuracy": 6.4608269080054015,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.649017,
+   "lon": 51.146275,
+   "accuracy": 6.091980612836778,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6482041,
+   "lon": 51.1507826,
+   "accuracy": 6.683126582065597,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6518013,
+   "lon": 51.150002,
+   "accuracy": 6.697847930481657,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6518013,
+   "lon": 51.1515469,
+   "accuracy": 5.345313540194184,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6481834,
+   "lon": 51.1511449,
+   "accuracy": 3.135001274291426,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6481834,
+   "lon": 51.1490249,
+   "accuracy": 7.000433150446042,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6522483,
+   "lon": 51.150729,
+   "accuracy": 3.151060723233968,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6493264,
+   "lon": 51.1543501,
+   "accuracy": 9.73062465293333,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6473048,
+   "lon": 51.1494939,
+   "accuracy": 6.042972547002137,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6493012,
+   "lon": 51.1450321,
+   "accuracy": 6.811560171656311,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6472994,
+   "lon": 51.1497966,
+   "accuracy": 7.464969582622871,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6472994,
+   "lon": 51.1494116,
+   "accuracy": 8.633133394178003,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6494128,
+   "lon": 51.155593,
+   "accuracy": 9.919063225854188,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.651247,
+   "lon": 51.144407,
+   "accuracy": 3.0418351413682103,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6508096,
+   "lon": 51.1475976,
+   "accuracy": 12.246720188297331,
+   "speed": 6.783160526305437,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 106.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6511216,
+   "lon": 51.1454387,
+   "accuracy": 18.952932537533343,
+   "speed": 2.2488261070102453,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 67,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6520994,
+   "lon": 51.1460586,
+   "accuracy": 14.945196419022977,
+   "speed": 3.117886144667864,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 37.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6501252,
+   "lon": 51.1437402,
+   "accuracy": 19.70034583285451,
+   "speed": 3.6800075732171535,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 203.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6480055,
+   "lon": 51.1434389,
+   "accuracy": 16.16665607597679,
+   "speed": 6.60868101939559,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 228.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6505932,
+   "lon": 51.1475537,
+   "accuracy": 15.107473202981055,
+   "speed": 0.983691593632102,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 103.2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6486014,
+   "lon": 51.1466713,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 32.2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6486014,
+   "lon": 51.1466713,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.6475014,
+   "lon": 51.1455713,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 96.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 0,
+   "lat": 43.65,
+   "lon": 51.15,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 200,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1775543,
+   "lon": 71.453111,
+   "accuracy": 7.679756996687502,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1721584,
+   "lon": 71.456928,
+   "accuracy": 9.73632639599964,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1702068,
+   "lon": 71.4590274,
+   "accuracy": 3.9764157470781356,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1778871,
+   "lon": 71.4534237,
+   "accuracy": 6.729106936603785,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1759858,
+   "lon": 71.4502912,
+   "accuracy": 4.069154252531007,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1722352,
+   "lon": 71.4611832,
+   "accuracy": 8.048975295387208,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1725208,
+   "lon": 71.4589457,
+   "accuracy": 9.793705775868148,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1701772,
+   "lon": 71.4590224,
+   "accuracy": 6.452266929903999,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1725589,
+   "lon": 71.4502582,
+   "accuracy": 6.02800911734812,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1725361,
+   "lon": 71.4579424,
+   "accuracy": 7.099766873056069,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1751357,
+   "lon": 71.4541308,
+   "accuracy": 9.983860867796466,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1725901,
+   "lon": 71.4592155,
+   "accuracy": 6.299477584660053,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1738128,
+   "lon": 71.4542269,
+   "accuracy": 7.791787673486397,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1780462,
+   "lon": 71.4513703,
+   "accuracy": 4.696236094692722,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1719108,
+   "lon": 71.461407,
+   "accuracy": 5.489266119198874,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1780516,
+   "lon": 71.452929,
+   "accuracy": 8.809684854699299,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.170018,
+   "lon": 71.454742,
+   "accuracy": 6.716446348465979,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1705689,
+   "lon": 71.4614457,
+   "accuracy": 5.392958528595045,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1759494,
+   "lon": 71.4500043,
+   "accuracy": 8.968013008823618,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1771145,
+   "lon": 71.4542986,
+   "accuracy": 7.509856546763331,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1716446,
+   "lon": 71.4614787,
+   "accuracy": 3.1181707666255534,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1745039,
+   "lon": 71.4499957,
+   "accuracy": 8.907239804277197,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1718003,
+   "lon": 71.4499713,
+   "accuracy": 4.8695549664553255,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1736781,
+   "lon": 71.4543316,
+   "accuracy": 9.462055218173191,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1746736,
+   "lon": 71.45502,
+   "accuracy": 6.083261149236932,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1785436,
+   "lon": 71.4527274,
+   "accuracy": 7.308737456332892,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1704896,
+   "lon": 71.4629044,
+   "accuracy": 7.988408462842926,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1715832,
+   "lon": 71.4629044,
+   "accuracy": 7.824852057732642,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.175267,
+   "lon": 71.4557415,
+   "accuracy": 5.083542708773166,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1736,
+   "lon": 71.4584952,
+   "accuracy": 9.175741756567731,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1794429,
+   "lon": 71.4525293,
+   "accuracy": 4.634414709173143,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.168651,
+   "lon": 71.455672,
+   "accuracy": 8.74119818629697,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1798563,
+   "lon": 71.4553693,
+   "accuracy": 2.7742773182690144,
+   "speed": 5.129966026172042,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 209.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1772051,
+   "lon": 71.4502814,
+   "accuracy": 2.2334743505343795,
+   "speed": 6.307131066918373,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1725852,
+   "lon": 71.4639954,
+   "accuracy": 13.769231660291553,
+   "speed": 3.598852938041091,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 175.8,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1710513,
+   "lon": 71.4526195,
+   "accuracy": 11.134205370210111,
+   "speed": 2.9567689448595047,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 116.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1712081,
+   "lon": 71.4526265,
+   "accuracy": 14.200652305036783,
+   "speed": 1.9553939420729876,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 134.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1724869,
+   "lon": 71.4545692,
+   "accuracy": 14.586024296469986,
+   "speed": 5.181654380634427,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1704,
+   "lon": 71.4504,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 27.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1704,
+   "lon": 71.4504,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.1693,
+   "lon": 71.4493,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 91.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 1,
+   "lat": 51.171349,
+   "lon": 71.4557372,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.203957,
+   "lon": 51.4057126,
+   "accuracy": 7.104444240219891,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 48,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.203957,
+   "lon": 51.4011502,
+   "accuracy": 4.070973190711811,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2036408,
+   "lon": 51.4025404,
+   "accuracy": 5.22845830116421,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2011422,
+   "lon": 51.4043642,
+   "accuracy": 6.986671092920005,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2014023,
+   "lon": 51.4002914,
+   "accuracy": 8.474433673312888,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2001826,
+   "lon": 51.4070216,
+   "accuracy": 5.73510398180224,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2035281,
+   "lon": 51.405306,
+   "accuracy": 7.617404924007133,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2011718,
+   "lon": 51.4046552,
+   "accuracy": 6.3457508771680295,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2035427,
+   "lon": 51.4052816,
+   "accuracy": 4.202957078581676,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2027492,
+   "lon": 51.4052816,
+   "accuracy": 6.742266314802691,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2021399,
+   "lon": 51.4001722,
+   "accuracy": 6.880250876536593,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2022457,
+   "lon": 51.4102188,
+   "accuracy": 6.371313847834244,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2039028,
+   "lon": 51.4101227,
+   "accuracy": 9.301282040774822,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2025978,
+   "lon": 51.4078177,
+   "accuracy": 7.664056486682966,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2044543,
+   "lon": 51.406604,
+   "accuracy": 3.807098069926724,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2027733,
+   "lon": 51.4050908,
+   "accuracy": 9.019446947611868,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2044786,
+   "lon": 51.4072719,
+   "accuracy": 6.566668237093836,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.203864,
+   "lon": 51.405052,
+   "accuracy": 3.9229921193327755,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2018331,
+   "lon": 51.4100509,
+   "accuracy": 3.1141728854272515,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2044939,
+   "lon": 51.4114166,
+   "accuracy": 8.126207157270983,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2044993,
+   "lon": 51.4111612,
+   "accuracy": 4.686947382520884,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2033792,
+   "lon": 51.3999957,
+   "accuracy": 4.815969048300758,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2032242,
+   "lon": 51.4049946,
+   "accuracy": 8.161450950661674,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2037576,
+   "lon": 51.4100179,
+   "accuracy": 4.678610926959664,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2049463,
+   "lon": 51.4004618,
+   "accuracy": 4.000052083050832,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2031424,
+   "lon": 51.3992824,
+   "accuracy": 3.2040598299354315,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.1991034,
+   "lon": 51.4107292,
+   "accuracy": 5.141181843588129,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2022456,
+   "lon": 51.4089117,
+   "accuracy": 4.507873526541516,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 70.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2053986,
+   "lon": 51.4059621,
+   "accuracy": 9.591111574554816,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.20274,
+   "lon": 51.40431,
+   "accuracy": 9.089546061586589,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 49.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.20319,
+   "lon": 51.4050233,
+   "accuracy": 9.148163399659097,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.202698,
+   "lon": 51.4086264,
+   "accuracy": 8.997275003232062,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 51,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.1998423,
+   "lon": 51.3974555,
+   "accuracy": 9.925837994553149,
+   "speed": 5.613293627277017,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 178.2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2049369,
+   "lon": 51.4098192,
+   "accuracy": 10.899992629885674,
+   "speed": 5.312350366264582,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 51.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2054129,
+   "lon": 51.4088187,
+   "accuracy": 11.797991025261581,
+   "speed": 7.892285384237766,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 120.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.200517,
+   "lon": 51.4001004,
+   "accuracy": 15.271892634220421,
+   "speed": 2.523554138839245,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2052021,
+   "lon": 51.4148493,
+   "accuracy": 4.710926523432136,
+   "speed": 2.863214423879981,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 155.8,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2010764,
+   "lon": 51.4049478,
+   "accuracy": 4.73721796926111,
+   "speed": 1.6121508069336414,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 30.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2004,
+   "lon": 51.4004,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 27.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2004,
+   "lon": 51.4004,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.1993,
+   "lon": 51.3993,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 91.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 2,
+   "lat": 51.2022483,
+   "lon": 51.4064585,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 100,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2412738,
+   "lon": 76.8958249,
+   "accuracy": 9.506287986179814,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2432595,
+   "lon": 76.8992169,
+   "accuracy": 5.861738117644563,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2404502,
+   "lon": 76.9048838,
+   "accuracy": 6.140178536996245,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2374045,
+   "lon": 76.9035886,
+   "accuracy": 8.672531221294776,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2420904,
+   "lon": 76.8951234,
+   "accuracy": 7.110774240922183,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2443846,
+   "lon": 76.9047683,
+   "accuracy": 4.617930502863601,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 16.4,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2353396,
+   "lon": 76.8982935,
+   "accuracy": 3.0702327098697424,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2436099,
+   "lon": 76.9042816,
+   "accuracy": 3.688477003481239,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2451708,
+   "lon": 76.8982818,
+   "accuracy": 3.7233759313821793,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2453075,
+   "lon": 76.8983962,
+   "accuracy": 4.57006377982907,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2416167,
+   "lon": 76.8943155,
+   "accuracy": 9.733638443984091,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2392003,
+   "lon": 76.8956843,
+   "accuracy": 8.307867747265846,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.242326,
+   "lon": 76.8944983,
+   "accuracy": 9.471954885870218,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2388602,
+   "lon": 76.8949839,
+   "accuracy": 4.692928739823401,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2415489,
+   "lon": 76.8942869,
+   "accuracy": 4.881706930231303,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2404387,
+   "lon": 76.9059087,
+   "accuracy": 7.478063654154539,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.243448,
+   "lon": 76.8980529,
+   "accuracy": 8.690231003565714,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2431466,
+   "lon": 76.902288,
+   "accuracy": 7.786578572820872,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2374456,
+   "lon": 76.8980157,
+   "accuracy": 4.0491223523858935,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2355019,
+   "lon": 76.9046444,
+   "accuracy": 3.351830053841695,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2377577,
+   "lon": 76.8953639,
+   "accuracy": 5.954880703007802,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2431092,
+   "lon": 76.9042341,
+   "accuracy": 3.4013407088350505,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2365999,
+   "lon": 76.904443,
+   "accuracy": 7.601014934014529,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2429371,
+   "lon": 76.9002924,
+   "accuracy": 5.222966897068545,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2343209,
+   "lon": 76.8990799,
+   "accuracy": 4.545151478378102,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2370091,
+   "lon": 76.8934973,
+   "accuracy": 4.502711419947445,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2441659,
+   "lon": 76.9020433,
+   "accuracy": 9.433643181808293,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2412161,
+   "lon": 76.8928109,
+   "accuracy": 4.316851775860414,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2412848,
+   "lon": 76.8926842,
+   "accuracy": 9.046552813146263,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2366114,
+   "lon": 76.9006562,
+   "accuracy": 9.323812215123326,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50.8,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2378971,
+   "lon": 76.9045898,
+   "accuracy": 3.0837598035577685,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 73.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2416006,
+   "lon": 76.9074368,
+   "accuracy": 7.33870857488364,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2438555,
+   "lon": 76.9057442,
+   "accuracy": 2.566352605819702,
+   "speed": 7.3154813051223755,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 76.2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2470885,
+   "lon": 76.8983408,
+   "accuracy": 8.051656058989465,
+   "speed": 3.4683469776064157,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 107.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2391896,
+   "lon": 76.9042109,
+   "accuracy": 3.616084729321301,
+   "speed": 6.357698619365692,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 3.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2403079,
+   "lon": 76.9024564,
+   "accuracy": 14.266116114333272,
+   "speed": 2.297988599166274,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 86.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2399635,
+   "lon": 76.9053678,
+   "accuracy": 17.676193949766457,
+   "speed": 6.826361728832126,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 58.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2424402,
+   "lon": 76.8908654,
+   "accuracy": 11.566194764338434,
+   "speed": 3.978039311245084,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 114,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2404,
+   "lon": 76.9090415,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 55,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2404,
+   "lon": 76.9090415,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2393,
+   "lon": 76.9079415,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 62.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 3,
+   "lat": 43.2424609,
+   "lon": 76.9070147,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 234.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701472,
+   "lon": 69.1415605,
+   "accuracy": 9.132879911921918,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8698417,
+   "lon": 69.1415605,
+   "accuracy": 6.383258846355602,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 22.4,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8700036,
+   "lon": 69.1590177,
+   "accuracy": 8.370424749562517,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701529,
+   "lon": 69.1502449,
+   "accuracy": 3.983805790543556,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8698652,
+   "lon": 69.1409401,
+   "accuracy": 8.854042358929291,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8700414,
+   "lon": 69.1409401,
+   "accuracy": 9.978725288063288,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701825,
+   "lon": 69.1469572,
+   "accuracy": 8.232269176281989,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701825,
+   "lon": 69.1560149,
+   "accuracy": 6.885925432667136,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8702117,
+   "lon": 69.1590959,
+   "accuracy": 5.283631309866905,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 16.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701978,
+   "lon": 69.1501831,
+   "accuracy": 8.01201777649112,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8698874,
+   "lon": 69.1591897,
+   "accuracy": 4.667539895279333,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8697482,
+   "lon": 69.1468868,
+   "accuracy": 4.188806978520006,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.86992,
+   "lon": 69.1592944,
+   "accuracy": 5.464989251457155,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701195,
+   "lon": 69.1592944,
+   "accuracy": 7.665706114843488,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8699031,
+   "lon": 69.1406963,
+   "accuracy": 3.864629619056359,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8703174,
+   "lon": 69.1557644,
+   "accuracy": 7.477687900420278,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701705,
+   "lon": 69.1593459,
+   "accuracy": 4.738671429920942,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8703417,
+   "lon": 69.1551533,
+   "accuracy": 7.940298957750201,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8699948,
+   "lon": 69.1406275,
+   "accuracy": 9.317888448946178,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8698287,
+   "lon": 69.1593725,
+   "accuracy": 4.240123961819336,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8699346,
+   "lon": 69.1406181,
+   "accuracy": 6.145365703618154,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.869886,
+   "lon": 69.1593819,
+   "accuracy": 9.699117241892964,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8700769,
+   "lon": 69.1405915,
+   "accuracy": 7.718664036132395,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8701858,
+   "lon": 69.1405915,
+   "accuracy": 3.8600764127913862,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8708094,
+   "lon": 69.1562676,
+   "accuracy": 6.347550299949944,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8691906,
+   "lon": 69.1502099,
+   "accuracy": 7.466346003348008,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8687437,
+   "lon": 69.1497134,
+   "accuracy": 3.3953450205735862,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8712563,
+   "lon": 69.1553027,
+   "accuracy": 5.626476015429944,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8697644,
+   "lon": 69.1609447,
+   "accuracy": 4.621546823298559,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8712617,
+   "lon": 69.1552323,
+   "accuracy": 8.036455200519413,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8717087,
+   "lon": 69.1549742,
+   "accuracy": 6.628679913235828,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.870128,
+   "lon": 69.1382785,
+   "accuracy": 9.95733248302713,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8705463,
+   "lon": 69.1415792,
+   "accuracy": 10.816952109336853,
+   "speed": 0.20704912394285202,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 20.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8710492,
+   "lon": 69.1613582,
+   "accuracy": 3.536581707186997,
+   "speed": 7.075028449296951,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 148.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8689794,
+   "lon": 69.156773,
+   "accuracy": 12.71422919165343,
+   "speed": 2.236000193282962,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 73.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8704658,
+   "lon": 69.1409853,
+   "accuracy": 16.35217604972422,
+   "speed": 3.521154023706913,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 11.8,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8694824,
+   "lon": 69.1428734,
+   "accuracy": 2.894580860622227,
+   "speed": 2.575327716767788,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 17.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.869197,
+   "lon": 69.1581961,
+   "accuracy": 9.906929701566696,
+   "speed": 2.272218430414796,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 49.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8700403,
+   "lon": 69.1410228,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 25.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8700403,
+   "lon": 69.1410228,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.8689403,
+   "lon": 69.1399228,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 89.8,
+    "reason": null
+   }
+  },
+  {
+   "poly": 4,
+   "lat": 54.87,
+   "lon": 69.15,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 40,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1950203,
+   "lon": 63.6071211,
+   "accuracy": 9.689223027555272,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1952884,
+   "lon": 63.5923551,
+   "accuracy": 9.688205754384398,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2044581,
+   "lon": 63.5912513,
+   "accuracy": 3.0325120971538126,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.193159,
+   "lon": 63.6019773,
+   "accuracy": 5.60255899769254,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1929295,
+   "lon": 63.6008302,
+   "accuracy": 4.469098753063008,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1990941,
+   "lon": 63.6117652,
+   "accuracy": 4.481705596437678,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2029716,
+   "lon": 63.6105693,
+   "accuracy": 7.286372051341459,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2019148,
+   "lon": 63.6114523,
+   "accuracy": 6.604628375498578,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1978176,
+   "lon": 63.5885385,
+   "accuracy": 3.9369431734085083,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2005106,
+   "lon": 63.6113734,
+   "accuracy": 6.549621087964624,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2040436,
+   "lon": 63.5903016,
+   "accuracy": 5.962870250921696,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1929418,
+   "lon": 63.598151,
+   "accuracy": 8.723171544726938,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2064129,
+   "lon": 63.6051101,
+   "accuracy": 5.450220079394057,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2047105,
+   "lon": 63.6088256,
+   "accuracy": 3.2422495945356786,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2062746,
+   "lon": 63.5940343,
+   "accuracy": 9.422391428146511,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1931162,
+   "lon": 63.6027291,
+   "accuracy": 9.941161236958578,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1958189,
+   "lon": 63.6096707,
+   "accuracy": 8.267286942107603,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1962493,
+   "lon": 63.6099865,
+   "accuracy": 4.024078661808744,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2059627,
+   "lon": 63.5935692,
+   "accuracy": 5.0901058902964,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1946903,
+   "lon": 63.6078331,
+   "accuracy": 4.793971681501716,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2010788,
+   "lon": 63.5880729,
+   "accuracy": 8.03066711477004,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1932573,
+   "lon": 63.5960482,
+   "accuracy": 7.036617240868509,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1968402,
+   "lon": 63.6105932,
+   "accuracy": 6.810090696671978,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2019266,
+   "lon": 63.5881803,
+   "accuracy": 9.084777444368228,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2064944,
+   "lon": 63.5932848,
+   "accuracy": 3.358868559356779,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1945942,
+   "lon": 63.6087176,
+   "accuracy": 8.0765455015935,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1940362,
+   "lon": 63.5911796,
+   "accuracy": 5.27914993930608,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1917695,
+   "lon": 63.5991719,
+   "accuracy": 4.825542249483988,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.194243,
+   "lon": 63.6092031,
+   "accuracy": 8.040463644545525,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1937758,
+   "lon": 63.5919033,
+   "accuracy": 5.046724139712751,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1950753,
+   "lon": 63.5885789,
+   "accuracy": 7.2942579560913146,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2060988,
+   "lon": 63.6100558,
+   "accuracy": 9.392357538919896,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1933633,
+   "lon": 63.6069091,
+   "accuracy": 19.166884592734277,
+   "speed": 7.043943677097559,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 56.5,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1939512,
+   "lon": 63.6087553,
+   "accuracy": 11.44001916795969,
+   "speed": 2.129656344652176,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1972841,
+   "lon": 63.6092319,
+   "accuracy": 11.659599927254021,
+   "speed": 1.5928437691181898,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 96.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2078541,
+   "lon": 63.6041588,
+   "accuracy": 14.019186159595847,
+   "speed": 4.332587447017431,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 113.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1946194,
+   "lon": 63.5954904,
+   "accuracy": 21.18582746759057,
+   "speed": 3.9478733371943235,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 132.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2074752,
+   "lon": 63.5940006,
+   "accuracy": 19.31620356440544,
+   "speed": 4.66725211404264,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 110.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2004,
+   "lon": 63.6120586,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 27.4,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2004,
+   "lon": 63.6120586,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.1993,
+   "lon": 63.6109586,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 74,
+    "reason": null
+   }
+  },
+  {
+   "poly": 5,
+   "lat": 53.2007219,
+   "lon": 63.6118877,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 14.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6026996,
+   "lon": 51.2147856,
+   "accuracy": 4.792954647913575,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6038132,
+   "lon": 51.2027076,
+   "accuracy": 5.335912385489792,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 60,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6009635,
+   "lon": 51.2156642,
+   "accuracy": 8.538413254311308,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6028293,
+   "lon": 51.2152716,
+   "accuracy": 5.418064147233963,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 23,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6006439,
+   "lon": 51.2095482,
+   "accuracy": 9.286804062779993,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6024492,
+   "lon": 51.2158988,
+   "accuracy": 6.676025371067226,
+   "speed": 4,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 20.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6006477,
+   "lon": 51.2097394,
+   "accuracy": 9.09025809331797,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6075212,
+   "lon": 51.204037,
+   "accuracy": 7.012747468193993,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 19.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6004346,
+   "lon": 51.2056423,
+   "accuracy": 7.069190817885101,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6059178,
+   "lon": 51.2032094,
+   "accuracy": 7.756915249628946,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 18,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6066823,
+   "lon": 51.203514,
+   "accuracy": 3.8716095408890396,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6004832,
+   "lon": 51.2077684,
+   "accuracy": 8.73771336255595,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 12,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6042548,
+   "lon": 51.2134331,
+   "accuracy": 9.013311109971255,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6050148,
+   "lon": 51.2025882,
+   "accuracy": 5.30500439577736,
+   "speed": 4,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 5.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6006338,
+   "lon": 51.2122517,
+   "accuracy": 8.268280146177858,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6019265,
+   "lon": 51.2010295,
+   "accuracy": 7.33615440945141,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 4.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6062116,
+   "lon": 51.2031455,
+   "accuracy": 4.554175287019461,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6048152,
+   "lon": 51.2024443,
+   "accuracy": 3.455985026899725,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6071937,
+   "lon": 51.2036162,
+   "accuracy": 6.502507425611839,
+   "speed": 0,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6070705,
+   "lon": 51.2035544,
+   "accuracy": 8.430983840487897,
+   "speed": 4,
+   "expected": {
+    "zone": "ORANGE",
+    "status": "INSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6001616,
+   "lon": 51.203404,
+   "accuracy": 9.773453464498743,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6004911,
+   "lon": 51.2102287,
+   "accuracy": 9.488466063980013,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 0.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6085249,
+   "lon": 51.2070816,
+   "accuracy": 3.1260028940159827,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.606988,
+   "lon": 51.2094161,
+   "accuracy": 9.176551308250055,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6026818,
+   "lon": 51.2006859,
+   "accuracy": 7.8146099268924445,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6038296,
+   "lon": 51.2150999,
+   "accuracy": 8.144456268521026,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 50,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6084709,
+   "lon": 51.2089674,
+   "accuracy": 9.935761495260522,
+   "speed": 0,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.5994813,
+   "lon": 51.2078691,
+   "accuracy": 7.341045106295496,
+   "speed": 4,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 99.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6065012,
+   "lon": 51.2119704,
+   "accuracy": 7.234024723758921,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6084618,
+   "lon": 51.2029236,
+   "accuracy": 8.851360699627548,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 100.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6080454,
+   "lon": 51.2105423,
+   "accuracy": 9.38469193619676,
+   "speed": 0,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.5988894,
+   "lon": 51.2049988,
+   "accuracy": 7.836629944853485,
+   "speed": 4,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6094539,
+   "lon": 51.2034957,
+   "accuracy": 19.839732747524977,
+   "speed": 2.8194115962833166,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 94.7,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6015995,
+   "lon": 51.1988127,
+   "accuracy": 2.7090764585882425,
+   "speed": 4.8961995504796505,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 150.6,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.599928,
+   "lon": 51.2002588,
+   "accuracy": 14.930634561926126,
+   "speed": 2.658658042550087,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 9.4,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6112694,
+   "lon": 51.2049954,
+   "accuracy": 9.901630979031324,
+   "speed": 4.810332307592034,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 153.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.602528,
+   "lon": 51.2174885,
+   "accuracy": 18.38295748271048,
+   "speed": 5.607743918895721,
+   "expected": {
+    "zone": "RED",
+    "status": "OUTSIDE",
+    "distanceMeters": 72.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6108359,
+   "lon": 51.2032132,
+   "accuracy": 6.05668256804347,
+   "speed": 3.1610534247010946,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 175.9,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6004,
+   "lon": 51.2004,
+   "accuracy": 35,
+   "speed": 0,
+   "expected": {
+    "zone": "YELLOW",
+    "status": "INSIDE",
+    "distanceMeters": 15.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6004,
+   "lon": 51.2004,
+   "accuracy": 35.5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "LOW_ACCURACY"
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.5993,
+   "lon": 51.1993,
+   "accuracy": 8,
+   "speed": 20,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 96.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 6,
+   "lat": 43.6049463,
+   "lon": 51.2024837,
+   "accuracy": 8,
+   "speed": 25,
+   "expected": {
+    "zone": "ESCAPE",
+    "status": "OUTSIDE",
+    "distanceMeters": 0,
+    "reason": null
+   }
+  },
+  {
+   "poly": 7,
+   "lat": 43.65,
+   "lon": 51.15,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 7,
+   "lat": 43.6502,
+   "lon": 51.1502,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 7,
+   "lat": 43.6504,
+   "lon": 51.1504,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 7,
+   "lat": 43.6506,
+   "lon": 51.1506,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 8,
+   "lat": 43.65,
+   "lon": 51.15,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 8,
+   "lat": 43.6502,
+   "lon": 51.1502,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 8,
+   "lat": 43.6504,
+   "lon": 51.1504,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 8,
+   "lat": 43.6506,
+   "lon": 51.1506,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 9,
+   "lat": 43.65,
+   "lon": 51.15,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 9,
+   "lat": 43.6502,
+   "lon": 51.1502,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 9,
+   "lat": 43.6504,
+   "lon": 51.1504,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 9,
+   "lat": 43.6506,
+   "lon": 51.1506,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 10,
+   "lat": 43.65,
+   "lon": 51.15,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 10,
+   "lat": 43.6502,
+   "lon": 51.1502,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 10,
+   "lat": 43.6504,
+   "lon": 51.1504,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 10,
+   "lat": 43.6506,
+   "lon": 51.1506,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "UNKNOWN",
+    "status": "UNKNOWN",
+    "distanceMeters": null,
+    "reason": "INVALID_BOUNDARY"
+   }
+  },
+  {
+   "poly": 11,
+   "lat": 51.5,
+   "lon": 60,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 599.3,
+    "reason": null
+   }
+  },
+  {
+   "poly": 11,
+   "lat": 51.5001,
+   "lon": 60.0001,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 586.2,
+    "reason": null
+   }
+  },
+  {
+   "poly": 11,
+   "lat": 51.5002,
+   "lon": 60.0002,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 573.1,
+    "reason": null
+   }
+  },
+  {
+   "poly": 11,
+   "lat": 51.5003,
+   "lon": 60.0003,
+   "accuracy": 5,
+   "speed": 0,
+   "expected": {
+    "zone": "GREEN",
+    "status": "INSIDE",
+    "distanceMeters": 560,
+    "reason": null
+   }
+  }
+ ]
+}

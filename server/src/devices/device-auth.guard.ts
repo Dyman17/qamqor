@@ -5,10 +5,12 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { generateDeviceSecret, hashDeviceSecret } from './device-secret';
+import { gatewayForbiddenDevice } from '../gateways/gateway-auth';
 
 export const DEVICE_AUTH_ERROR = 'Invalid device credentials';
 export const DEVICE_CODE_PATTERN = /^[0-9]{8}$/;
@@ -19,9 +21,24 @@ export const UNCLAIMED_DEVICES_MAX = 500;
 
 /** The 8-digit code of a telemetry request (body first, then the X-Device-Code header), or null. */
 export function requestDeviceCode(req: any): string | null {
-  const raw = req?.body?.code ?? req?.headers?.[DEVICE_CODE_HEADER];
+  // A GET (GET /device/geofence) has no body: the code travels in the query string.
+  const raw = req?.body?.code ?? (req?.method === 'GET' ? req?.query?.code : undefined) ?? req?.headers?.[DEVICE_CODE_HEADER];
   const v = Array.isArray(raw) ? raw[0] : raw;
   return typeof v === 'string' && DEVICE_CODE_PATTERN.test(v) ? v : null;
+}
+
+/**
+ * Telemetry fields that only a base (valid gateway key) may send: they describe the radio link and the replay /
+ * dedupe state, which a bare 8-digit code must not be able to drive (hardware-v1, branch hardware-v1).
+ */
+export const GATEWAY_ONLY_FIELDS = ['rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'events', 'autonomous', 'ackCmd'] as const;
+
+/** The first gateway-only violation of a raw request body, or null. Used before anything is created. */
+export function gatewayOnlyViolation(body: any): string | null {
+  if (!body || typeof body !== 'object') return null;
+  if (body.transport === 'LORA') return 'transport LORA requires a valid gateway key';
+  for (const f of GATEWAY_ONLY_FIELDS) if (body[f] !== undefined) return `${f} requires a valid gateway key`;
+  return null;
 }
 
 /**
@@ -43,12 +60,26 @@ export class DeviceAuthGuard implements CanActivate {
 
     // A body code that disagrees with the header is a malformed request, not a lookup.
     const header = req.headers?.[DEVICE_CODE_HEADER];
-    if (typeof header === 'string' && req.body?.code !== undefined && header !== req.body.code) {
+    const given = req.body?.code ?? (req.method === 'GET' ? req.query?.code : undefined);
+    if (typeof header === 'string' && given !== undefined && header !== given) {
       throw new BadRequestException('code: body and X-Device-Code header disagree');
     }
 
     const include = { farm: true, animal: { include: { activeGeofence: true } } };
+    const gateway = req.gateway ?? null;
+    if (req.method === 'POST' && !gateway) {
+      const v = gatewayOnlyViolation(req.body);
+      if (v) throw new BadRequestException(v);
+    }
+
     let device = await this.prisma.device.findUnique({ where: { code }, include });
+    if (gateway) {
+      // A base only talks about collars of its own farm; it never creates devices. An unknown, unclaimed or
+      // foreign code gets the same answer, so the code space of other farms cannot be probed.
+      if (!device || device.farmId !== gateway.farmId) throw gatewayForbiddenDevice();
+    } else if (!device && req.method === 'GET') {
+      throw new NotFoundException('Device not found');
+    }
     if (!device) {
       const unclaimed = await this.prisma.device.count({ where: { farmId: null, isSimulated: false } });
       if (unclaimed >= UNCLAIMED_DEVICES_MAX) {

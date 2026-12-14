@@ -81,7 +81,7 @@ describe('DevicesService', () => {
     const prisma = makePrisma();
     const svc = new DevicesService(prisma as any);
     await svc.registerDevice('u', 'f', { deviceId: 'QAM-0001' } as any);
-    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).resolves.toEqual({ commandId: 'cmd-1' });
+    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).resolves.toMatchObject({ commandId: 'cmd-1', state: 'QUEUED', transport: 'WIFI', ttlSec: null });
     expect(prisma.deviceCommand.create.mock.calls[0][0].data.command).toBe('TEST_SOUND');
     await expect(svc.queueTestSignal('u', 'other', 'QAM-0001', { signal: 'SOUND' })).rejects.toThrow(NotFoundException);
   });

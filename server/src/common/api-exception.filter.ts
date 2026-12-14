@@ -9,6 +9,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'RATE_LIMITED'
+  | 'UNAVAILABLE'
   | 'PAYLOAD_TOO_LARGE'
   | 'MAIL_NOT_CONFIGURED'
   | 'INTERNAL';
@@ -22,6 +23,7 @@ const BY_STATUS: Record<number, ApiErrorCode> = {
   413: 'PAYLOAD_TOO_LARGE',
   422: 'VALIDATION',
   429: 'RATE_LIMITED',
+  503: 'UNAVAILABLE',
 };
 
 /** Builds the contract error body `{ statusCode, code, message }` for any exception. */
@@ -68,6 +70,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const res = http.getResponse();
     const req = http.getRequest();
+    // 503 PACKET_IN_PROGRESS (a copy of a LoRa packet is still being processed): the client must come back after `retryAfterSec`.
+    if (statusCode === 503 && typeof body.retryAfterSec === 'number') res.setHeader('Retry-After', String(body.retryAfterSec));
     // Only the collar's POST ping speaks the device protocol; the user-facing GET inspection endpoint uses the normal body.
     if (req?.method === 'POST' && typeof req?.originalUrl === 'string' && req.originalUrl.split('?')[0].endsWith('/api/v1/device/telemetry')) {
       // Device protocol: `code` is the request's 8-digit device code (the firmware matches it);

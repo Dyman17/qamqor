@@ -35,6 +35,7 @@ const ROUTES: Route[] = [
   route('/app/alerts', 'alerts', () => import('./views/alerts')),
   route('/app/collars', 'collars', () => import('./views/collars')),
   route('/app/collars/connect', 'collars', () => import('./views/connect')),
+  route('/app/collars/gateways', 'collars', () => import('./views/gateways')),
   route('/app/collars/:deviceId', 'collars', () => import('./views/collar')),
   route('/app/settings', 'settings', () => import('./views/settings')),
 ];

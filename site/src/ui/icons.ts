@@ -42,6 +42,13 @@ import i_arrow_right from '@phosphor-icons/core/assets/regular/arrow-right.svg?r
 import i_arrow_left from '@phosphor-icons/core/assets/regular/arrow-left.svg?raw';
 import i_dots_three from '@phosphor-icons/core/assets/regular/dots-three.svg?raw';
 import i_map_pin from '@phosphor-icons/core/assets/regular/map-pin.svg?raw';
+import i_broadcast from '@phosphor-icons/core/assets/regular/broadcast.svg?raw';
+import i_battery_low from '@phosphor-icons/core/assets/regular/battery-low.svg?raw';
+import i_key from '@phosphor-icons/core/assets/regular/key.svg?raw';
+import i_copy from '@phosphor-icons/core/assets/regular/copy.svg?raw';
+import i_cell_tower from '@phosphor-icons/core/assets/regular/cell-tower.svg?raw';
+import i_cell_signal_full from '@phosphor-icons/core/assets/regular/cell-signal-full.svg?raw';
+import i_clock_countdown from '@phosphor-icons/core/assets/regular/clock-countdown.svg?raw';
 
 const RAW: Record<string, string> = {
   'cpu': i_cpu,
@@ -85,6 +92,13 @@ const RAW: Record<string, string> = {
   'arrow-left': i_arrow_left,
   'dots-three': i_dots_three,
   'map-pin': i_map_pin,
+  'broadcast': i_broadcast,
+  'battery-low': i_battery_low,
+  'key': i_key,
+  'copy': i_copy,
+  'cell-tower': i_cell_tower,
+  'cell-signal-full': i_cell_signal_full,
+  'clock-countdown': i_clock_countdown,
 };
 
 /** The inner shapes of a Phosphor svg (everything between <svg ...> and </svg>). */

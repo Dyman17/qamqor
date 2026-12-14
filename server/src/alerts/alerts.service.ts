@@ -52,6 +52,7 @@ export class AlertsService {
     longitude?: number | null;
     dedupeKey: string;
     isDemo?: boolean;
+    createdAt?: Date;
   }, db: any = this.prisma) {
     // An ACKNOWLEDGED alert is still "open": the condition has not cleared, so it is not re-raised.
     const open = await db.alert.findFirst({ where: { dedupeKey: data.dedupeKey, status: { in: OPEN_STATUSES } } });
@@ -81,6 +82,8 @@ export class AlertsService {
      * BREACH_RESOLVED_COOLDOWN_MS ago is not re-created, so a resolved alert does not come back on the next ping.
      */
     freshBreach?: boolean;
+    /** Time of the event for a queued (backfill) sample; the alert is stamped with it instead of "now". */
+    occurredAt?: Date;
   }) {
     const dedupeKey = `${AlertType.GEOFENCE_BREACH}:${data.animalId}`;
     const existing = await this.prisma.alert.findFirst({
@@ -121,11 +124,85 @@ export class AlertsService {
       longitude: data.longitude,
       dedupeKey,
       isDemo: data.isDemo,
+      ...(data.occurredAt && { createdAt: data.occurredAt }),
     });
   }
 
+  /**
+   * A QUEUED (backfill) sample that was outside the border but is OLDER than the animal's current state (a live packet got in first), so it
+   * must not touch the live state. It still belongs to the history: one breach alert per episode, stamped with the event time.
+   *  - an alert of the same episode already exists (it was open at that time, or it was raised later in the same episode: its time is
+   *    moved back to the earlier sample): nothing new;
+   *  - the animal is back inside now: the alert is created already RESOLVED (WARNING, not a CRITICAL one that nobody can act on);
+   *  - the animal is still outside: a normal ACTIVE alert (deduped against the open one).
+   * Samples of one episode arrive in any order, so the episode is delimited by the stored neighbours: a previous stored sample that was
+   * also outside means the episode began earlier and has its alert.
+   */
+  async recordHistoricBreach(data: {
+    farmId: string; animalId: string; animalName: string; deviceId: string; latitude: number; longitude: number; isDemo?: boolean; occurredAt: Date;
+  }): Promise<'created' | 'active' | 'moved' | 'skipped'> {
+    const at = data.occurredAt;
+    const prev = await this.prisma.telemetry.findFirst({
+      where: { deviceId: data.deviceId, timestamp: { lt: at } },
+      orderBy: { timestamp: 'desc' },
+      select: { isOutsideGeofence: true },
+    });
+    if (prev?.isOutsideGeofence) return 'skipped';
+    const sameEpisode = await this.prisma.alert.findFirst({
+      where: {
+        animalId: data.animalId,
+        type: AlertType.GEOFENCE_BREACH,
+        createdAt: { lte: at },
+        OR: [{ resolvedAt: null }, { resolvedAt: { gte: at } }],
+      },
+      select: { id: true },
+    });
+    if (sameEpisode) return 'skipped';
+    const nextInside = await this.prisma.telemetry.findFirst({
+      where: { deviceId: data.deviceId, timestamp: { gt: at }, isOutsideGeofence: false },
+      orderBy: { timestamp: 'asc' },
+      select: { timestamp: true },
+    });
+    const later = await this.prisma.alert.findFirst({
+      where: {
+        animalId: data.animalId,
+        type: AlertType.GEOFENCE_BREACH,
+        createdAt: { gt: at, ...(nextInside && { lt: new Date(nextInside.timestamp) }) },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (later) {
+      await this.prisma.alert.update({ where: { id: later.id }, data: { createdAt: at } });
+      return 'moved';
+    }
+    const live = await this.prisma.animal.findUnique({ where: { id: data.animalId }, select: { isOutsideGeofence: true, lastSeenAt: true } });
+    if (live?.isOutsideGeofence) {
+      await this.triggerGeofenceBreach({ ...data, freshBreach: true, occurredAt: at });
+      return 'active';
+    }
+    const endedAt = nextInside ? new Date(nextInside.timestamp) : live?.lastSeenAt ? new Date(live.lastSeenAt) : at;
+    await this.prisma.alert.create({
+      data: {
+        farmId: data.farmId,
+        animalId: data.animalId,
+        deviceId: data.deviceId,
+        type: AlertType.GEOFENCE_BREACH,
+        severity: AlertSeverity.WARNING,
+        status: AlertStatus.RESOLVED,
+        resolvedAt: endedAt.getTime() >= at.getTime() ? endedAt : at,
+        createdAt: at,
+        isDemo: data.isDemo ?? false,
+        message: `Животное "${data.animalName}" выходило за границы пастбища (событие из очереди базы, уже завершилось). Координаты: ${data.latitude.toFixed(4)}, ${data.longitude.toFixed(4)}`,
+        latitude: data.latitude,
+        longitude: data.longitude,
+      },
+    });
+    return 'created';
+  }
+
   /** The fix is too inaccurate to judge the position (zone UNKNOWN). One ACTIVE alert per animal. */
-  async triggerGpsLost(data: { farmId: string; animalId: string; animalName: string; deviceId: string; isDemo?: boolean }) {
+  async triggerGpsLost(data: { farmId: string; animalId: string; animalName: string; deviceId: string; isDemo?: boolean; occurredAt?: Date }) {
     const dedupeKey = `${AlertType.GPS_LOST}:${data.animalId}`;
     const existing = await this.prisma.alert.findFirst({ where: { dedupeKey, status: { in: OPEN_STATUSES } } });
     if (existing) return existing;
@@ -138,6 +215,7 @@ export class AlertsService {
       message: `Ненадёжный GPS-сигнал у животного "${data.animalName}": положение не определено.`,
       dedupeKey,
       isDemo: data.isDemo,
+      ...(data.occurredAt && { createdAt: data.occurredAt }),
     });
   }
 
@@ -266,6 +344,143 @@ export class AlertsService {
         },
       });
     }
+  }
+
+  // ==========================================
+  // hardware-v1: base and collar-link alerts. All are idempotent per dedupeKey (partial unique index of 0007).
+  // ==========================================
+
+  /** The base stopped sending heartbeats (all collars behind it are blind). One ACTIVE alert per base. */
+  async triggerGatewayOffline(data: { farmId: string; gatewayId: string; gatewayName: string; lastHeartbeatAt: Date }, db: any = this.prisma) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      type: AlertType.GATEWAY_OFFLINE,
+      severity: AlertSeverity.CRITICAL,
+      message: `Потеряна база «${data.gatewayName}»: состояние её ошейников неизвестно. Последний сигнал базы: ${data.lastHeartbeatAt.toISOString()}.`,
+      dedupeKey: `${AlertType.GATEWAY_OFFLINE}:${data.gatewayId}`,
+    }, db);
+  }
+
+  /** The base is back: close its GATEWAY_OFFLINE alert and leave a GATEWAY_RESTORED note (only if one was open). */
+  async resolveGatewayOffline(data: { farmId: string; gatewayId: string; gatewayName: string }) {
+    const closed = await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.GATEWAY_OFFLINE}:${data.gatewayId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+    if (closed.count === 0) return null;
+    return this.prisma.alert.create({
+      data: {
+        farmId: data.farmId,
+        type: AlertType.GATEWAY_RESTORED,
+        severity: AlertSeverity.INFO,
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        message: `База «${data.gatewayName}» снова на связи.`,
+      },
+    });
+  }
+
+  /**
+   * One summary per autonomous episode of a collar (events produced while it had no link). INFO, WARNING when the collar crossed the
+   * border meanwhile. An open alert is not duplicated, but a later packet of the same episode that reports a breach raises its severity.
+   */
+  async triggerCollarAutonomous(data: {
+    farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; signals: number; breaches: number; isDemo?: boolean;
+  }) {
+    const dedupeKey = `${AlertType.COLLAR_AUTONOMOUS}:${data.deviceId}`;
+    const open = await this.prisma.alert.findFirst({ where: { dedupeKey, status: { in: OPEN_STATUSES } } });
+    if (open) {
+      if (data.breaches > 0 && open.severity !== AlertSeverity.WARNING && open.severity !== AlertSeverity.CRITICAL) {
+        await this.prisma.alert.updateMany({
+          where: { id: open.id, severity: { in: [AlertSeverity.INFO] } },
+          data: { severity: AlertSeverity.WARNING, message: this.autonomousMessage(data) },
+        });
+      }
+      return open;
+    }
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.COLLAR_AUTONOMOUS,
+      severity: data.breaches > 0 ? AlertSeverity.WARNING : AlertSeverity.INFO,
+      message: this.autonomousMessage(data),
+      dedupeKey,
+      isDemo: data.isDemo,
+    });
+  }
+
+  private autonomousMessage(data: { animalName?: string | null; deviceId: string; signals: number; breaches: number }): string {
+    const who = data.animalName ? `животное "${data.animalName}"` : 'без животного';
+    return `Ошейник ${data.deviceId} (${who}) работал автономно, без связи. За время обрыва: сигналов ${data.signals}, выходов за границу ${data.breaches}.`;
+  }
+
+  /** The collar reported `autonomous: false`: the link is back, its COLLAR_AUTONOMOUS alert is closed. */
+  async resolveCollarAutonomous(deviceId: string) {
+    await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.COLLAR_AUTONOMOUS}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+  }
+
+  /** An autonomous episode that is already over when its queued packet arrives: kept as history (RESOLVED), never as an open alert. */
+  async recordCollarAutonomousEpisode(data: {
+    farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; signals: number; breaches: number; isDemo?: boolean;
+  }) {
+    return this.prisma.alert.create({
+      data: {
+        farmId: data.farmId,
+        animalId: data.animalId ?? null,
+        deviceId: data.deviceId,
+        type: AlertType.COLLAR_AUTONOMOUS,
+        severity: data.breaches > 0 ? AlertSeverity.WARNING : AlertSeverity.INFO,
+        status: AlertStatus.RESOLVED,
+        resolvedAt: new Date(),
+        isDemo: data.isDemo ?? false,
+        message: this.autonomousMessage(data),
+      },
+    });
+  }
+
+  /** The collar is on the link but did not take its new config within the allowed time. */
+  async triggerConfigStale(data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; isDemo?: boolean }) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.CONFIG_STALE,
+      severity: AlertSeverity.WARNING,
+      message: `Ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''} на связи, но не принял новый загон: границы на ошейнике устарели.`,
+      dedupeKey: `${AlertType.CONFIG_STALE}:${data.deviceId}`,
+      isDemo: data.isDemo,
+    });
+  }
+
+  async resolveConfigStale(deviceId: string) {
+    await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.CONFIG_STALE}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
+  }
+
+  async triggerBatteryLow(data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; batteryMv: number; isDemo?: boolean }) {
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.BATTERY_LOW,
+      severity: AlertSeverity.WARNING,
+      message: `Низкий заряд ошейника ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''}: ${data.batteryMv} мВ.`,
+      dedupeKey: `${AlertType.BATTERY_LOW}:${data.deviceId}`,
+      isDemo: data.isDemo,
+    });
+  }
+
+  async resolveBatteryLow(deviceId: string) {
+    await this.prisma.alert.updateMany({
+      where: { dedupeKey: `${AlertType.BATTERY_LOW}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+    });
   }
 
   // ==========================================

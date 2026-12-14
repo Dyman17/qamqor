@@ -1,4 +1,4 @@
-import { IsIn, IsNotEmpty, IsNumber, Max, Min, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsNumber, Max, Min, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
 
 export class RegisterDeviceDto {
   /** 8-digit code of the ESP32: the owner "claims" the collar with it. */
@@ -47,4 +47,21 @@ export class ManualPositionDto {
   @Min(-180)
   @Max(180)
   longitude!: number;
+}
+
+export class SetAutonomousSignalsDto {
+  /** true = the collar may signal on its own (policyFlags bit0). Default for every collar: false. */
+  @IsBoolean()
+  enabled!: boolean;
+}
+
+/** hardware-v1: the only radio command of lora-protocol v1 (01 SET_POLL_SECONDS); >= 60 s (and >= the base's minimum). */
+export class CreateCommandDto {
+  @IsIn(['SET_POLL_SECONDS'])
+  type!: 'SET_POLL_SECONDS';
+
+  @IsInt()
+  @Min(60)
+  @Max(3600)
+  seconds!: number;
 }

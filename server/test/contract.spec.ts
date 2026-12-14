@@ -11,6 +11,9 @@ import { AnalyticsController } from '../src/analytics/analytics.controller';
 import { TelemetryController } from '../src/telemetry/telemetry.controller';
 import { CollarControlController } from '../src/telemetry/collar-control.controller';
 import { SimulationController } from '../src/simulation/simulation.controller';
+import { GatewaysController } from '../src/gateways/gateways.controller';
+import { GatewayConfigController } from '../src/gateways/gateway-config.controller';
+import { DeviceGeofenceController } from '../src/collar-config/device-geofence.controller';
 import { toAnimalDto, animalStatus } from '../src/animals/mappers';
 import { toAlertDto } from '../src/alerts/mappers';
 import { toCollarDto } from '../src/devices/devices.service';
@@ -25,6 +28,7 @@ import { pageOf } from '../src/common/pagination';
 import { toErrorBody } from '../src/common/api-exception.filter';
 import { forbiddenFarm, forbiddenRole } from '../src/common/errors';
 import { routesOf } from './helpers/routes';
+import { GatewayHeartbeatController } from '../src/gateways/gateway-heartbeat.controller';
 
 const V = '/api/v1';
 const EXPECTED_ROUTES = [
@@ -43,6 +47,11 @@ const EXPECTED_ROUTES = [
   `GET ${V}/devices`, `GET ${V}/devices/:id`, `POST ${V}/devices`, `PATCH ${V}/devices/:id`,
   `POST ${V}/devices/:id/test-signal`, `DELETE ${V}/devices/:id`,
   `PATCH ${V}/devices/:id/control-mode`, `PUT ${V}/devices/:id/manual-position`,
+  // hardware-v1 (branch hardware-v1, not in production)
+  `PATCH ${V}/devices/:id/autonomous-signals`, `GET ${V}/device/geofence`, `GET ${V}/gateway/config`, `POST ${V}/gateway/heartbeat`,
+  `POST ${V}/devices/:id/commands`, `GET ${V}/devices/:id/commands/:commandId`,
+  `GET ${V}/gateways`, `GET ${V}/gateways/:id`, `POST ${V}/gateways`, `PATCH ${V}/gateways/:id`,
+  `POST ${V}/gateways/:id/rotate-key`, `DELETE ${V}/gateways/:id`,
   `GET ${V}/alerts`, `GET ${V}/alerts/stats`, `POST ${V}/alerts/read-all`, `PATCH ${V}/alerts/:id/status`,
   `GET ${V}/analytics/overview`,
   `POST ${V}/device/telemetry`,
@@ -58,6 +67,7 @@ describe('route inventory matches the contract', () => {
     const actual = [
       AppController, AuthController, FarmsController, AnimalsController, GeofenceController,
       DevicesController, CollarControlController, AlertsController, AnalyticsController, TelemetryController, SimulationController,
+      GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController,
     ].flatMap(routesOf);
     expect(actual.sort()).toEqual([...EXPECTED_ROUTES].sort());
   });
@@ -84,7 +94,7 @@ describe('response shapes (key snapshots)', () => {
   it('AnimalDto', () => {
     const d = toAnimalDto(animalRow(), now.getTime());
     expect(keys(d)).toEqual(
-      ['accuracyM', 'birthDate', 'breed', 'collarId', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'farmId', 'gender', 'id', 'lastHeartRate', 'lastHeartRateAt', 'lastSeenAt', 'lat', 'lng', 'name', 'penId', 'photoUrl', 'positionSource', 'pulseThreat', 'species', 'status', 'tag', 'isDemo'].sort(),
+      ['accuracyM', 'birthDate', 'breed', 'collarId', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'farmId', 'gender', 'id', 'lastHeartRate', 'lastHeartRateAt', 'lastSeenAt', 'lat', 'lng', 'name', 'penId', 'photoUrl', 'positionSource', 'pulseThreat', 'species', 'status', 'tag', 'isDemo', 'transport', 'expectedIntervalSec'].sort(),
     );
     expect(d).toMatchObject({ tag: 'KZ-1', penId: 'p1', collarId: 'QAM-1', lat: 43.65, lng: 51.15, status: 'ok', birthDate: '2024-03-01' });
     expect(JSON.stringify(d)).not.toMatch(forbidden);
@@ -92,9 +102,18 @@ describe('response shapes (key snapshots)', () => {
 
   it('CollarDto', () => {
     const d = toCollarDto({ deviceId: 'QAM-1', signal: -70, firmwareVersion: '1.0.0', lastHeartbeatAt: new Date(), animal: { id: 'a1', name: 'M' }, secretHash: 'x', isSimulated: true });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status']);
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec'].sort());
     expect(d.isDemo).toBe(true);
     expect(JSON.stringify(d)).not.toMatch(forbidden);
+  });
+
+  it('transport and expectedIntervalSec: explicit values, null when unknown (Collar and Animal DTOs)', () => {
+    const dev = { deviceId: 'QAM-1', lastHeartbeatAt: new Date(now.getTime() - 60_000), lastTransport: 'LORA', lastIssuedIntervalSec: 900 };
+    expect(toAnimalDto(animalRow({ device: dev }), now.getTime())).toMatchObject({ transport: 'LORA', expectedIntervalSec: 900 });
+    expect(toCollarDto({ ...dev, animal: null })).toMatchObject({ transport: 'LORA', expectedIntervalSec: 900 });
+    expect(toCollarDto({ deviceId: 'QAM-2', animal: null })).toMatchObject({ transport: null, expectedIntervalSec: null });
+    expect(toAnimalDto(animalRow({ device: null }), now.getTime())).toMatchObject({ transport: null, expectedIntervalSec: null });
+    expect(toCollarDto({ deviceId: 'QAM-3', animal: null, lastTransport: 'bogus', lastIssuedIntervalSec: 0 })).toMatchObject({ transport: null, expectedIntervalSec: null });
   });
 
   it('PenDto', () => {

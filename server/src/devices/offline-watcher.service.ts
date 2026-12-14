@@ -3,12 +3,20 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { loadAppConfig } from '../config/config';
 import { AUTO_RESET_DATA, leaveGpsManual } from './control-mode';
+import { Outage, collarSilenceMs, deviceOfflineThresholdSec, fromProcessEnv, gatewayOfflineAfterSec, transportIntervals } from './intervals';
 
 /** An unclaimed device with no ping for this long is removed. */
 export const UNCLAIMED_TTL_DAYS = 7;
 
 /** Postgres advisory lock key: only one server instance runs a tick at a time. */
 export const OFFLINE_WATCHER_LOCK_KEY = 727301;
+
+interface GatewayState {
+  /** Finished outages of the base (heartbeat gaps longer than the offline threshold). */
+  outages: Outage[];
+  /** Start (ms) of the outage that is going on: the base's last heartbeat; null while the base is up. */
+  openFrom: number | null;
+}
 
 /**
  * Raises DEVICE_OFFLINE for collars of animals that have been silent for longer than
@@ -84,6 +92,46 @@ export class OfflineWatcherService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Bases: a heartbeat older than GATEWAY_HEARTBEAT_INTERVAL_SEC x GATEWAY_OFFLINE_AFTER_MISSED raises one
+   * GATEWAY_OFFLINE per base (the offlineSince flag is claimed with a compare-and-set, the alert is idempotent).
+   * Returns, per base, its finished outages and the one that is going on (for the silence of the collars behind it).
+   */
+  private async checkGateways(tx: any, now: Date): Promise<Map<string, GatewayState>> {
+    const out = new Map<string, GatewayState>();
+    if (!tx.gateway) return out;
+    const afterMs = gatewayOfflineAfterSec(fromProcessEnv) * 1000;
+    const rows: any[] = await tx.gateway.findMany({ where: { revokedAt: null, lastHeartbeatAt: { not: null } } });
+    for (const g of rows) {
+      const last = new Date(g.lastHeartbeatAt).getTime();
+      const down = now.getTime() - last > afterMs;
+      out.set(g.id, {
+        outages: (Array.isArray(g.outages) ? g.outages : [])
+          .map((o: any) => ({ from: new Date(o.from).getTime(), to: new Date(o.to).getTime() }))
+          .filter((o: Outage) => Number.isFinite(o.from) && Number.isFinite(o.to)),
+        openFrom: down ? last : null,
+      });
+      if (!down || g.offlineSince) continue;
+      const claimed = await tx.gateway.updateMany({
+        where: { id: g.id, offlineSince: null, lastHeartbeatAt: { lt: new Date(now.getTime() - afterMs) } },
+        data: { offlineSince: now },
+      });
+      if (claimed.count === 1) {
+        await this.alerts.triggerGatewayOffline({ farmId: g.farmId, gatewayId: g.id, gatewayName: g.name, lastHeartbeatAt: new Date(g.lastHeartbeatAt) }, tx);
+      }
+    }
+    return out;
+  }
+
+  /** Radio commands past their TTL become EXPIRED even when no collar or base talks to the server. */
+  private async commandsExpire(tx: any, now: Date): Promise<void> {
+    if (!tx.deviceCommand?.updateMany) return;
+    await tx.deviceCommand.updateMany({
+      where: { status: { in: ['PENDING', 'SENT'] }, seq: { not: null }, expiresAt: { lt: now } },
+      data: { status: 'EXPIRED' },
+    });
+  }
+
+  /**
    * One pass. Returns whether the lock was obtained and how many stale collars were handled.
    * The periodic pass never touches simulated (demo) collars: their silence is staged by the demo
    * modes, which call this with `deviceIds` to run the real offline logic for exactly those collars.
@@ -101,7 +149,11 @@ export class OfflineWatcherService implements OnModuleInit, OnModuleDestroy {
           const res = await tx.$queryRaw<Array<{ locked: boolean }>>`SELECT pg_try_advisory_xact_lock(${OFFLINE_WATCHER_LOCK_KEY}::bigint) AS locked`;
           if (!res?.[0]?.locked) return { locked: false, stale: 0 };
 
-          const stale = await tx.device.findMany({
+          // hardware-v1: bases first. A base without heartbeat raises GATEWAY_OFFLINE; its collars are then not
+          // reported offline (the router is down, not the animals) until the base is back and they stay silent.
+          const gateways = await this.checkGateways(tx, now);
+
+          const candidates = await tx.device.findMany({
             where: {
               farmId: { not: null },
               animalId: { not: null },
@@ -109,6 +161,16 @@ export class OfflineWatcherService implements OnModuleInit, OnModuleDestroy {
               ...(opts.deviceIds ? { deviceId: { in: opts.deviceIds } } : { isSimulated: false }),
             },
             include: { animal: { select: { id: true, name: true, isDemo: true } } },
+          });
+          // Per-collar threshold (3 x the interval last issued, LoRa: 3 x LORA_NORMAL). Behind a base the silence does not count
+          // the time the BASE was down (it could not hear the collar) but at most GATEWAY_SUPPRESS_MAX_SEC of it, see collarSilenceMs:
+          // a short outage raises nothing for healthy collars, a dead or flapping base cannot hide a lost one for ever.
+          const capMs = transportIntervals(fromProcessEnv).gatewaySuppressMax * 1000;
+          const stale = candidates.filter((d: any) => {
+            const lastSeen = new Date(d.lastHeartbeatAt).getTime();
+            const gw = d.lastTransport === 'LORA' && d.lastGatewayId ? gateways.get(d.lastGatewayId) : undefined;
+            const silent = gw ? collarSilenceMs(lastSeen, now.getTime(), gw.outages, gw.openFrom, capMs) : now.getTime() - lastSeen;
+            return silent > deviceOfflineThresholdSec(d, fromProcessEnv) * 1000;
           });
           // Collars that already have an open (ACTIVE or ACKNOWLEDGED) offline alert are skipped.
           // All writes go through `tx`: the lock transaction owns the connection, so using the
@@ -145,6 +207,7 @@ export class OfflineWatcherService implements OnModuleInit, OnModuleDestroy {
               data: { status: 'OFFLINE' },
             });
           }
+          if (!opts.deviceIds) await this.commandsExpire(tx, now);
           return { locked: true, stale: stale.length };
         },
         { timeout: 20_000 },

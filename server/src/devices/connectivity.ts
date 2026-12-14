@@ -1,4 +1,5 @@
 import { loadAppConfig } from '../config/config';
+import { deviceOfflineThresholdSec } from './intervals';
 
 export type ConnState = 'ONLINE' | 'OFFLINE' | 'UNASSIGNED';
 
@@ -19,4 +20,11 @@ export function computeConnState(
   if (!d.hasAnimal) return 'UNASSIGNED';
   if (!d.lastSeenAt) return 'OFFLINE';
   return now - d.lastSeenAt.getTime() > thresholdMs ? 'OFFLINE' : 'ONLINE';
+}
+
+/** Per-collar threshold (ms): 3 x the interval last issued to it, never below the global one (see intervals.ts). */
+export function deviceThresholdMs(
+  d: { lastIssuedIntervalSec?: number | null; lastTransport?: string | null } | null | undefined,
+): number {
+  return deviceOfflineThresholdSec(d) * 1000;
 }

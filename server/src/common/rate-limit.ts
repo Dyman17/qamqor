@@ -99,7 +99,7 @@ export class RateLimitGuard implements CanActivate {
       let key = `${meta.name}:${i}:${rule.perIp === false ? '*' : ip}`;
       if (rule.perUser) key += `:u:${String(req.user?.id ?? 'anon')}`;
       if (rule.keyField) {
-        const v = req.body?.[rule.keyField] ?? (rule.headerField ? req.headers?.[rule.headerField] : undefined);
+        const v = req.body?.[rule.keyField] ?? (req.method === 'GET' ? req.query?.[rule.keyField] : undefined) ?? (rule.headerField ? req.headers?.[rule.headerField] : undefined);
         key += `:${typeof v === 'string' ? v.toLowerCase().trim().slice(0, 256) : ''}`;
       }
       const r = this.service.limiter.consume(key, rule.limit, rule.windowMs);

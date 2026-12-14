@@ -1,0 +1,108 @@
+import { t } from '../i18n';
+import { ApiError, type CommandState, type GatewayDto } from './api';
+import { errText } from './common';
+import type { Headline } from './headline';
+
+// ---- alert types (known ones get a title, icon and tone; a future type gets a neutral human line, never the raw key) ----
+export const ALERT_TYPES = [
+  'GEOFENCE_BREACH', 'GEOFENCE_RETURN', 'DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GPS_LOST',
+  'GATEWAY_OFFLINE', 'GATEWAY_RESTORED', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW',
+] as const;
+export type KnownAlertType = (typeof ALERT_TYPES)[number];
+const META: Record<KnownAlertType, { icon: string; tone: string }> = {
+  GEOFENCE_BREACH: { icon: 'warning-circle', tone: 'danger' },
+  GEOFENCE_RETURN: { icon: 'check-circle', tone: 'ok' },
+  DEVICE_OFFLINE: { icon: 'wifi-slash', tone: 'offline' },
+  DEVICE_RESTORED: { icon: 'wifi-high', tone: 'ok' },
+  GPS_LOST: { icon: 'warning', tone: 'warning' },
+  SIGNAL_LIMIT_REACHED: { icon: 'info', tone: 'info' },
+  GATEWAY_OFFLINE: { icon: 'cloud-slash', tone: 'danger' },
+  GATEWAY_RESTORED: { icon: 'broadcast', tone: 'ok' },
+  COLLAR_AUTONOMOUS: { icon: 'cpu', tone: 'warning' },
+  CONFIG_STALE: { icon: 'polygon', tone: 'warning' },
+  BATTERY_LOW: { icon: 'battery-low', tone: 'warning' },
+};
+export const isKnownAlert = (type: string): type is KnownAlertType => (ALERT_TYPES as readonly string[]).includes(type);
+export const alertVisual = (type: string): { icon: string; tone: string } => (isKnownAlert(type) ? META[type] : { icon: 'info', tone: 'info' });
+/** Card title ("Нет связи") */
+export const alertTitle = (type: string): string => (isKnownAlert(type) ? t(`a.al.t.${type}` as 'a.al.t.GPS_LOST') : t('a.al.t.unknown'));
+/** Short event phrase after the animal name ("пропала связь") */
+export const alertEvent = (type: string): string => (isKnownAlert(type) ? t(`a.ov.ev.${type}` as 'a.ov.ev.GPS_LOST') : t('a.ov.ev.unknown'));
+/** Alerts about a base open the Bases tab, the rest keep their usual targets */
+export const isGatewayAlert = (type: string): boolean => type === 'GATEWAY_OFFLINE' || type === 'GATEWAY_RESTORED';
+
+// ---- collar link ----
+export type Transport = 'WIFI' | 'LORA' | 'CELL';
+export interface LinkInfo { transport: Transport | null; gatewayName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string | null }
+/**
+ * The server sends the explicit `transport` (the link the collar last reported over); it wins. Only for an old server that sends nothing, a
+ * collar that a base has heard is taken for a LoRa collar; otherwise the transport is unknown (null) and the UI says nothing about it. RSSI/SNR/base come from the base's own "heard" list.
+ */
+export function linkOf(deviceId: string, explicit: Transport | null | undefined, gateways: GatewayDto[] | null): LinkInfo {
+  let best: { g: GatewayDto; h: GatewayDto['collarsHeard'][number] } | null = null;
+  for (const g of gateways ?? []) {
+    if (g.status === 'REVOKED') continue;
+    for (const h of g.collarsHeard) if (h.deviceId === deviceId && (!best || Date.parse(h.lastHeardAt) > Date.parse(best.h.lastHeardAt))) best = { g, h };
+  }
+  const transport = explicit ?? (best ? 'LORA' : null);
+  return { transport, gatewayName: best?.g.name ?? null, rssi: best?.h.rssi ?? null, snr: best?.h.snr ?? null, lastHeardAt: best?.h.lastHeardAt ?? null };
+}
+export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.${x}` as 'a.co.tr.LORA') : t('a.co.tr.unknown'));
+
+// ---- fence in the collar ----
+export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' };
+/** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
+export const SYNC_STALE_MS = 30 * 60 * 1000;
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null }, collarOnline: boolean, now = Date.now()): SyncView {
+  if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
+  if (s.state === 'NO_FENCE') return { tone: 'none', key: 'noFence' };
+  if (s.state === 'NOT_PREPARED') return { tone: 'none', key: 'notPrepared' };
+  if (s.state !== 'PENDING') return { tone: 'none', key: 'unknown' };
+  if (!collarOnline) return { tone: 'off', key: 'unknown' };
+  const applied = s.appliedAt ? Date.parse(s.appliedAt) : NaN;
+  if (s.appliedVersion === null) return { tone: 'warn', key: Number.isFinite(applied) ? 'stale' : 'neverApplied' };
+  return { tone: 'warn', key: Number.isFinite(applied) && now - applied > SYNC_STALE_MS ? 'stale' : 'pending' };
+}
+
+// ---- LoRa poll-interval command ----
+export const POLL_MIN = 60;
+export const POLL_MAX = 3600;
+/** "Executed" is only ever said for EXECUTED (the collar acknowledged it). An unknown future state is shown as "unknown", never as success. */
+export const commandWord = (s: CommandState | string): string => (['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED'].includes(s) ? t(`a.cmd.${s}` as 'a.cmd.QUEUED') : t('a.cmd.unknown'));
+export const commandDone = (s: string): boolean => s === 'EXECUTED' || s === 'EXPIRED';
+
+// ---- the honest herd headline (decision: headline.ts; words: here) ----
+/** `parts` are the "Out of zone: 2" fragments; `fmt` formats an ISO time in the farm's zone. */
+export function headlineText(h: Headline, parts: string[], fmt: (iso: string) => string): string {
+  const when = h.since ? fmt(h.since) : '';
+  const c = h.counts;
+  if (h.kind === 'unknown') {
+    // what is known goes first: an animal OUTSIDE the zone is a fact, "positions unknown" is a caveat on the rest
+    const out = parts.length ? [parts.join('. ') + '.', t('a.ov.hl.unknown')] : [t('a.ov.hl.unknown')];
+    const gwWhen = h.gatewaySince ? fmt(h.gatewaySince) : '';
+    const named = h.reasons.includes('gateway') && Boolean(h.gatewayName) && Boolean(gwWhen);
+    if (h.reasons.includes('gateway')) out.push(named ? t('a.ov.hl.gwNamed', { name: h.gatewayName as string, time: gwWhen }) : t('a.ov.hl.gw'));
+    if (h.reasons.includes('stale')) out.push(t('a.ov.hl.stale', { n: c.stale }));
+    if (h.reasons.includes('critical') && !h.reasons.includes('gateway')) out.push(t('a.ov.hl.crit'));
+    if (when && !(named && h.since === h.gatewaySince)) out.push(t('a.ov.hl.since', { time: when }));
+    return out.join(' ');
+  }
+  if (h.kind === 'issues') return parts.length ? parts.join('. ') + '.' : t('a.ov.hl.crit');
+  if (h.kind === 'allInPlace') return t('a.ov.allOk');
+  if (h.kind === 'noCollars') return t('a.ov.hl.noCollars');
+  if (h.kind === 'noAnimals') return '';
+  const out = [t('a.ov.hl.partial', { n: c.confirmed, total: c.total })];
+  if (c.noCollar) out.push(t('a.ov.hl.noCollar', { n: c.noCollar }));
+  if (c.noPen) out.push(t('a.ov.hl.noPen', { n: c.noPen }));
+  return out.join(' ');
+}
+
+/** Errors of the hardware routes in the user's language (the server message is Russian only). */
+export function hwErrText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === 'LORA_TEST_NOT_SUPPORTED') return t('a.co.loraNoTest');
+    if (e.code === 'COMMAND_REQUIRES_LORA') return t('a.co.cmdNeedsLora');
+    if (e.code === 'POLL_BELOW_MINIMUM') return t('a.co.pollBelow');
+  }
+  return errText(e);
+}

@@ -41,6 +41,13 @@ enum CollarControlMode {
   MANUAL
 }
 
+// hardware-v1 (branch hardware-v1, migration 0016): how a ping reached the server.
+enum Transport {
+  WIFI
+  LORA
+  CELL
+}
+
 enum DeviceStatus {
   ONLINE
   OFFLINE
@@ -55,6 +62,20 @@ enum AlertType {
   GPS_LOST
   DEVICE_RESTORED
   SIGNAL_LIMIT_REACHED
+  // hardware-v1 (migration 0017). Open set for clients: unknown types must render neutrally.
+  GATEWAY_OFFLINE
+  GATEWAY_RESTORED
+  COLLAR_AUTONOMOUS
+  CONFIG_STALE
+  BATTERY_LOW
+}
+
+// hardware-v1 (migration 0017): how a base reaches the internet.
+enum Backhaul {
+  CELL
+  WIFI
+  ETHERNET
+  UNKNOWN
 }
 
 /// REAL = only real collars; MANUAL = owner-driven pilot demo; AUTO = server-driven demo scenario.
@@ -123,6 +144,7 @@ model Farm {
   signalLimits    SignalLimit[]
   signalEvents    SignalEvent[]
   invitations     Invitation[]
+  gateways        Gateway[]
 
   @@map("farms")
 }
@@ -161,6 +183,35 @@ model Device {
   // position, test command). A non-AUTO mode reverts to AUTO CONTROL_MODE_TTL_MIN after the last activity.
   controlModeSince  DateTime?
   controlActivityAt DateTime?
+  // hardware-v1 (migration 0016). All nullable: written only by pings that carry the new fields.
+  lastTransport     Transport?
+  lastGatewayId     String?          // id of the gateway whose authenticated ping was the last LoRa one
+  lastRssi          Float?
+  lastSnr           Float?
+  lastSeq           Int?             // uint16
+  lastBootId        BigInt?          // uint32
+  lastBatteryMv     Int?
+  lastActivity      Int?
+  lastTemperatureC  Float?
+  autonomousSince   DateTime?
+  // Explicit per-device opt-in to autonomous collar signals (policyFlags bit0). null/false = shadow mode.
+  autonomousSignals Boolean?
+  // Collar config (QLC1 blob) bookkeeping: monotonic uint32 version, hash of the blob content without
+  // validUntil, and the validUntil (unix s) the current version carries.
+  cfgVersion        BigInt?
+  cfgBlobHash       String?
+  cfgValidUntil     BigInt?
+  // Config version the collar reported as applied (telemetry cfgVersion), and when.
+  cfgAckVersion     BigInt?
+  cfgAckAt          DateTime?
+  // hardware-v1 (migration 0017). When cfgVersion last changed (CONFIG_STALE baseline).
+  cfgVersionAt      DateTime?
+  // The nextInterval the server issued last to a hardware-v1 ping (offline threshold = 3 x this).
+  lastIssuedIntervalSec Int?
+  // Poll interval set by an executed SET_POLL_SECONDS command (LoRa normal cadence of this collar).
+  pollSecOverride   Int?
+  // Last allocated command sequence number (uint32, monotonic; allocated by an atomic increment). 0 = none yet.
+  cmdSeqCounter     BigInt           @default(0)
   farmId            String?
   farm              Farm?            @relation(fields: [farmId], references: [id], onDelete: SetNull)
   animalId          String?          @unique
@@ -227,6 +278,8 @@ model Geofence {
   polygonJson Json
   isActive    Boolean  @default(true)
   isDemo      Boolean  @default(false)
+  // Human-facing counter, +1 on every polygon edit (migration 0016). Not the collar config version.
+  revision    Int      @default(1)
 
   animals     Animal[]
 
@@ -252,7 +305,31 @@ model Telemetry {
   isOutsideGeofence Boolean  @default(false)
   timestamp         DateTime
   createdAt         DateTime @default(now())
+  // hardware-v1 (migration 0016). All nullable.
+  transport         Transport?
+  gatewayId         String?
+  gateway           Gateway? @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
+  rssi              Float?
+  snr               Float?
+  seq               Int?             // uint16
+  bootId            BigInt?          // uint32
+  batteryMv         Int?
+  activity          Int?
+  motionState       String?
+  temperatureC      Float?
+  ageSec            Int?             // raw value of the request
+  backfill          Boolean?
+  autonomous        Boolean?
+  cfgVersion        BigInt?          // config version the collar reported
+  events            Json?
+  // Claim of the (deviceId, bootId, seq) key (0016). claimedAt = when the current owner took the row; processedAt stays
+  // null until every side effect of the packet has run. An unprocessed row whose claim is older than ~30 s is taken over
+  // (compare-and-set on claimedAt); a younger one makes the base retry (503). Null for rows without a seq.
+  claimedAt         DateTime?
+  processedAt       DateTime?
 
+  @@unique([deviceId, bootId, seq], name: "telemetry_dedupe")
+  @@index([gatewayId, timestamp(sort: Desc)])
   @@index([deviceId, timestamp(sort: Desc)])
   @@index([animalId, timestamp(sort: Desc)])
   @@map("telemetry")
@@ -318,9 +395,17 @@ model DeviceCommand {
   // delivery, then marked EXECUTED: a reply lost to a client timeout must not lose the command.
   deliveredAt   DateTime?
   deliveryCount Int       @default(0)
+  // hardware-v1 (migration 0017): LoRa commands. seq = per-device monotonic uint32 (cmdSeq of the radio protocol);
+  // status gains SENT / EXPIRED. WIFI commands keep seq = null.
+  seq        BigInt?
+  sentAt     DateTime?
+  ackedAt    DateTime?
+  expiresAt  DateTime?
   createdAt  DateTime  @default(now())
 
+  @@unique([deviceId, seq])
   @@index([deviceId, status])
+  @@index([status, expiresAt])
   @@map("device_commands")
 }
 
@@ -386,4 +471,46 @@ model SignalEvent {
   @@index([farmId, animalId, at])
   @@index([animalId, level, at])
   @@map("signal_events")
+}
+
+// hardware-v1 (migration 0016): LoRa/cellular base station of a farm. Authenticates with a bearer key of which
+// only the SHA-256 is stored; the key is shown once (create / rotate-key).
+model Gateway {
+  id             String      @id @default(uuid())
+  farmId         String
+  farm           Farm        @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  name           String
+  keyHash        String      @unique
+  keyPrefix      String
+  lat            Float?
+  lng            Float?
+  // Lower bound of nextInterval for LoRa through this base; the server never goes under 60 s (lora-protocol.md).
+  minIntervalSec Int         @default(60)
+  revokedAt      DateTime?
+  keyRotatedAt   DateTime?
+  // Heartbeat state (migration 0017).
+  lastHeartbeatAt DateTime?
+  firmwareVersion String?
+  backhaul       Backhaul?
+  backhaulRssi   Int?
+  queueDepth     Int?
+  uptimeSec      Int?
+  clockSkewMs    Int?
+  /// [{code, rssi, snr, lastHeardAt}] collars of this farm the base heard (capped, expiring).
+  heard          Json?
+  /// [{code, lastHeardAt}] codes the base heard but does not know; shown to the farm as codes only.
+  unknownHeard   Json?
+  /// Set by the watcher when GATEWAY_OFFLINE was raised; cleared by the heartbeat that restores the base.
+  offlineSince   DateTime?
+  restoredAt     DateTime?
+  /// [{from, to}] ISO times of the base's recent outages (a heartbeat gap longer than the offline threshold), newest last,
+  /// capped. The watcher excludes this time (up to GATEWAY_SUPPRESS_MAX_SEC) from the silence of the collars behind it.
+  outages        Json?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  telemetries    Telemetry[]
+
+  @@index([farmId])
+  @@map("gateways")
 }

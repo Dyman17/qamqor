@@ -24,6 +24,10 @@ import { AlertsController } from '../src/alerts/alerts.controller';
 import { AnalyticsController } from '../src/analytics/analytics.controller';
 import { TelemetryController } from '../src/telemetry/telemetry.controller';
 import { SimulationController } from '../src/simulation/simulation.controller';
+import { GatewaysController } from '../src/gateways/gateways.controller';
+import { GatewayConfigController } from '../src/gateways/gateway-config.controller';
+import { GatewayHeartbeatController } from '../src/gateways/gateway-heartbeat.controller';
+import { DeviceGeofenceController } from '../src/collar-config/device-geofence.controller';
 import { routesOf } from './helpers/routes';
 
 const pipe = new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true });
@@ -120,7 +124,7 @@ describe('DTOs reject too long strings, bad ids and unknown fields (400)', () =>
 describe('README documents only routes that exist', () => {
   const norm = (r: string) => r.replace(/:\w+/g, ':p');
   const actual = new Set(
-    [AppController, AuthController, FarmsController, AnimalsController, GeofenceController, DevicesController, AlertsController, AnalyticsController, TelemetryController, SimulationController]
+    [AppController, AuthController, FarmsController, AnimalsController, GeofenceController, DevicesController, AlertsController, AnalyticsController, TelemetryController, SimulationController, GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController]
       .flatMap(routesOf)
       .map(norm),
   );

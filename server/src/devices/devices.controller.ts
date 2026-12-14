@@ -11,10 +11,11 @@ import {
   Headers,
   UseGuards,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { DevicesService } from './devices.service';
 import { DeviceIdPipe } from './device-id.pipe';
-import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto } from './dto/device.dto';
+import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto, SetAutonomousSignalsDto, CreateCommandDto } from './dto/device.dto';
 import { FarmAccessGuard } from '../farms/farm-access.guard';
 import { PermissionsGuard } from '../farms/permissions.guard';
 import { FarmRoles, RequireBoundaryEdit } from '../farms/roles.decorator';
@@ -88,6 +89,40 @@ export class DevicesController {
     @FarmId() farmId: string,
   ) {
     return this.devicesService.queueTestSignal(user.id, farmId, deviceId, dto);
+  }
+
+  /** hardware-v1: a radio command for a LoRa collar (SET_POLL_SECONDS). Owner only: it changes the collar's cadence. */
+  @Post(':id/commands')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @FarmRoles('OWNER')
+  async createCommand(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', DeviceIdPipe) deviceId: string,
+    @Body() dto: CreateCommandDto,
+    @FarmId() farmId: string,
+  ) {
+    return this.devicesService.queueCommand(user.id, farmId, deviceId, dto);
+  }
+
+  /** hardware-v1: state of a command (first render of the "queued / sent / executed / expired" card). */
+  @Get(':id/commands/:commandId')
+  async getCommand(
+    @Param('id', DeviceIdPipe) deviceId: string,
+    @Param('commandId', ParseUUIDPipe) commandId: string,
+    @FarmId() farmId: string,
+  ) {
+    return this.devicesService.getCommand(farmId, deviceId, commandId);
+  }
+
+  /** hardware-v1 (branch hardware-v1): owner-only opt-in to autonomous collar signals; off by default. */
+  @Patch(':id/autonomous-signals')
+  @FarmRoles('OWNER')
+  async setAutonomousSignals(
+    @Param('id', DeviceIdPipe) deviceId: string,
+    @Body() dto: SetAutonomousSignalsDto,
+    @FarmId() farmId: string,
+  ) {
+    return this.devicesService.setAutonomousSignals(farmId, deviceId, dto.enabled);
   }
 
   @Delete(':id')

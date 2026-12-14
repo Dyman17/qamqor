@@ -2,13 +2,16 @@ import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { patch, post, request, type AlertDto, type AlertType } from '../api';
+import { patch, post, request, type AlertDto } from '../api';
 import { demoTag } from '../demo';
 import { startPolling } from '../poll';
+import { ALERT_TYPES, alertTitle, isGatewayAlert } from '../hw';
 import { errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
 
-const TYPES: AlertType[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN', 'DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GPS_LOST'];
 const SEVERITY_ICON: Record<AlertDto['severity'], string> = { CRITICAL: 'warning-circle', WARNING: 'warning', INFO: 'info' };
+/** a severity the client does not know is shown as plain information */
+const sevIcon = (s: string): string => SEVERITY_ICON[s as AlertDto['severity']] ?? 'info';
+const sevLabel = (s: string): string => t(`a.al.severity.${(s in SEVERITY_ICON ? s : 'INFO') as 'INFO'}` as const);
 const FILTERS = { '': 'a.al.all', ACTIVE: 'a.al.active', ACKNOWLEDGED: 'a.al.ack', RESOLVED: 'a.al.resolved' } as const;
 type StatusFilter = keyof typeof FILTERS;
 
@@ -24,16 +27,16 @@ export const mount: AppView['mount'] = (el, ctx) => {
   setHtml(el, html`
     <div class="toolbar alerts-toolbar">
       <div class="chips" role="group" aria-label="${t('a.al.title')}">${(Object.keys(FILTERS) as StatusFilter[]).map((s) => html`<button type="button" class="chip-btn" data-status="${s}" aria-pressed="${s === st.status}">${t(FILTERS[s])}</button>`)}</div>
-      <div class="field inline"><label class="sr-only" for="al-type">${t('a.al.type')}</label><select class="select" id="al-type"><option value="">${t('a.al.anyType')}</option>${TYPES.map((x) => html`<option value="${x}">${t(`a.al.t.${x}` as 'a.al.t.GPS_LOST')}</option>`)}</select></div>
+      <div class="field inline"><label class="sr-only" for="al-type">${t('a.al.type')}</label><select class="select" id="al-type"><option value="">${t('a.al.anyType')}</option>${ALERT_TYPES.map((x) => html`<option value="${x}">${alertTitle(x)}</option>`)}</select></div>
     </div>
     <div id="list" aria-live="polite"></div>`);
   const list = $('#list', el)!;
 
   const card = (a: AlertDto, offline: boolean): Safe => html`
     <li class="alert-card sev-${a.severity.toLowerCase()} ${a.isRead ? '' : 'unread'}" data-id="${a.id}">
-      <span class="alert-severity" role="img" aria-label="${t(`a.al.severity.${a.severity}` as const)}">${raw(icon(SEVERITY_ICON[a.severity], 22, `severity-${SEVERITY_ICON[a.severity]}`))}</span>
+      <span class="alert-severity" role="img" aria-label="${sevLabel(a.severity)}">${raw(icon(sevIcon(a.severity), 22, `severity-${sevIcon(a.severity)}`))}</span>
       <div class="alert-copy">
-        <h2 class="alert-title">${t(`a.al.t.${a.type}` as 'a.al.t.GPS_LOST')}${demoTag(a.isDemo)}</h2>
+        <h2 class="alert-title">${alertTitle(a.type)}${demoTag(a.isDemo)}</h2>
         ${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
         <p>${a.message}</p>
         <p class="caption muted">${[a.animalName, a.penName].filter(Boolean).join(' · ')}${a.animalName || a.penName ? ' · ' : ''}${timeEl(a.createdAt)}
@@ -42,6 +45,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         </p>
       </div>
       <div class="alert-actions">
+        ${isGatewayAlert(a.type) ? html`<a class="btn btn-secondary btn-sm" href="/app/collars/gateways">${t('a.al.toGateways')}</a>` : ''}
         ${a.animalId ? html`<a class="btn btn-secondary btn-sm" href="/app/herd/${a.animalId}">${t('a.co.toProfile')}</a>` : ''}
         ${a.lat != null && a.lng != null ? html`<a class="btn btn-ghost btn-sm" href="/app/map?at=${a.lat},${a.lng}${a.animalId ? `&animal=${a.animalId}` : ''}">${t('a.map.showOnMap')}</a>` : ''}
         ${a.status === 'ACTIVE' ? html`<button type="button" class="btn btn-ghost btn-sm" data-set="ACKNOWLEDGED" data-write ${offline ? html`disabled title="${t('a.offline.disabled')}"` : ''}>${t('a.al.accept')}</button>` : ''}

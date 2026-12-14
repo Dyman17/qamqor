@@ -12,6 +12,8 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { SimulationModule } from './simulation/simulation.module';
 import { MailModule } from './mail/mail.module';
+import { GatewaysModule } from './gateways/gateways.module';
+import { CollarConfigModule } from './collar-config/collar-config.module';
 import { validateEnv } from './config/env.validation';
 
 // CameraModule is intentionally not mounted: there is no camera hardware yet (owner decision 2026-11-08).
@@ -33,6 +35,8 @@ import { validateEnv } from './config/env.validation';
     TelemetryModule,
     AnalyticsModule,
     SimulationModule,
+    CollarConfigModule,
+    GatewaysModule,
   ],
   controllers: [AppController],
 })

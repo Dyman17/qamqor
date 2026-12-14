@@ -24,15 +24,26 @@ const REL: Record<string, Record<string, { table: string; local?: string; foreig
 const DEFAULTS: Record<string, () => Row> = {
   farm: () => ({ workerCanEditBoundaries: false, timezone: 'Asia/Aqtau', dataMode: 'REAL', simSpeed: 1, simHerd: 8, simUntil: null, simLeaseUntil: null, description: null }),
   animal: () => ({ isDemo: false, isOutsideGeofence: false, gender: 'UNKNOWN', activeGeofenceId: null, lastLatitude: null, lastLongitude: null, lastAccuracy: null, lastSeenAt: null }),
-  device: () => ({ isSimulated: false, status: 'INACTIVE', signal: null, lastHeartbeatAt: null, animalId: null, farmId: null }),
-  geofence: () => ({ isDemo: false, isActive: true, color: '#10B981' }),
+  device: () => ({ cmdSeqCounter: 0n, isSimulated: false, status: 'INACTIVE', signal: null, lastHeartbeatAt: null, animalId: null, farmId: null }),
+  geofence: () => ({ isDemo: false, isActive: true, color: '#10B981', revision: 1 }),
+  gateway: () => ({ minIntervalSec: 60, revokedAt: null, keyRotatedAt: null, lat: null, lng: null, lastHeartbeatAt: null, offlineSince: null, restoredAt: null, heard: null, unknownHeard: null }),
   alert: () => ({ isDemo: false, isRead: false, status: 'ACTIVE', severity: 'WARNING', resolvedAt: null, dedupeKey: null, animalId: null, deviceId: null, latitude: null, longitude: null }),
   telemetry: () => ({ isOutsideGeofence: false }),
   signalEvent: () => ({}),
-  deviceCommand: () => ({ status: 'PENDING' }),
+  deviceCommand: () => ({ status: 'PENDING', seq: null, expiresAt: null, sentAt: null, ackedAt: null, deliveryCount: 0 }),
   signalLimit: () => ({}),
   farmMember: () => ({ role: 'WORKER' }),
 };
+
+/** Prisma's `{ increment: n }` update operator. */
+function applyData(row: Row, data: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(data)) {
+    const inc = v && typeof v === 'object' && !(v instanceof Date) ? (v as any).increment : undefined;
+    out[k] = typeof inc === 'number' ? (typeof row[k] === 'bigint' ? row[k] + BigInt(inc) : (row[k] ?? 0) + inc) : v;
+  }
+  return out;
+}
 
 const ms = (v: any) => (v instanceof Date ? v.getTime() : v);
 
@@ -63,10 +74,19 @@ const OP_KEYS = new Set(['equals', 'not', 'in', 'notIn', 'lt', 'lte', 'gt', 'gte
 export class FakePrisma {
   tables: Record<string, Row[]> = {};
   calls = 0;
+  /**
+   * Ids are random UUIDs by default. A test that needs a repeatable run (ids also break ties of `orderBy: id` and feed the
+   * simulator's seed) sets `deterministicIds = true` BEFORE creating rows: ids then come from a counter.
+   */
+  deterministicIds = false;
+  private idCounter = 0;
+  newId(): string {
+    return this.deterministicIds ? `00000000-0000-4000-8000-${String(++this.idCounter).padStart(12, '0')}` : randomUUID();
+  }
   [k: string]: any;
 
   constructor() {
-    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand']) {
+    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand', 'gateway']) {
       this.tables[t] = [];
       this[t] = this.model(t);
     }
@@ -114,6 +134,13 @@ export class FakePrisma {
       else out[k] = v;
     }
     return out;
+  }
+
+  /** `select: { rel: {select|include} }` also loads the relation (the scalar fields are not narrowed here). */
+  private relOf(table: string, include?: Row, select?: Row): Row | undefined {
+    if (include || !select) return include;
+    const rel = Object.fromEntries(Object.entries(select).filter(([k, v]) => REL[table]?.[k] && v));
+    return Object.keys(rel).length ? rel : undefined;
   }
 
   private withInclude(table: string, row: Row, include?: Row): Row {
@@ -179,19 +206,29 @@ export class FakePrisma {
     const op = <T>(fn: () => T): Promise<T> => { self.calls++; return Promise.resolve().then(fn); };
     const unique = (data: Row, existing?: Row) => {
       if (table === 'device' && rows().some((r) => r !== existing && r.deviceId === data.deviceId)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId'] } });
+      if (table === 'gateway' && rows().some((r) => r !== existing && r.keyHash === data.keyHash)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['keyHash'] } });
+      // hardware-v1: UNIQUE (deviceId, bootId, seq); NULLs never collide (as in PostgreSQL)
+      if (table === 'telemetry' && data.seq != null && data.bootId != null && rows().some((r) => r !== existing && r.deviceId === data.deviceId && r.bootId === data.bootId && r.seq === data.seq)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId', 'bootId', 'seq'] } });
+      // hardware-v1 (0017): UNIQUE (deviceId, seq); NULLs never collide
+      if (table === 'deviceCommand' && data.seq != null && rows().some((r) => r !== existing && r.deviceId === data.deviceId && r.seq === data.seq)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId', 'seq'] } });
+      // 0007: at most one ACTIVE alert per dedupeKey (partial unique index)
+      if (table === 'alert' && data.dedupeKey != null && data.status === 'ACTIVE' && rows().some((r) => r !== existing && r.dedupeKey === data.dedupeKey && r.status === 'ACTIVE')) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['dedupeKey'] } });
       if (table === 'animal' && rows().some((r) => r !== existing && r.farmId === data.farmId && r.tagNumber === data.tagNumber)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['farmId', 'tagNumber'] } });
     };
     return {
-      findMany: ({ where, include, orderBy, take, cursor, skip }: Row = {}) => op(() => {
+      findMany: ({ where, include: inc0, select, orderBy, take, cursor, skip }: Row = {}) => op(() => {
+        const include = self.relOf(table, inc0, select);
         let r = self.sorted(find(where), orderBy);
         if (take) r = r.slice(0, take);
         return r.map((x) => self.withInclude(table, x, include));
       }),
-      findFirst: ({ where, include, orderBy }: Row = {}) => op(() => {
+      findFirst: ({ where, include: inc0, select, orderBy }: Row = {}) => op(() => {
+        const include = self.relOf(table, inc0, select);
         const r = self.sorted(find(where), orderBy)[0];
         return r ? self.withInclude(table, r, include) : null;
       }),
-      findUnique: ({ where, include }: Row) => op(() => {
+      findUnique: ({ where, include: inc0, select }: Row) => op(() => {
+        const include = self.relOf(table, inc0, select);
         const r = find(where)[0];
         return r ? self.withInclude(table, r, include) : null;
       }),
@@ -202,27 +239,27 @@ export class FakePrisma {
       }),
       count: ({ where }: Row = {}) => op(() => find(where).length),
       create: ({ data }: Row) => op(() => {
-        const row: Row = { id: randomUUID(), createdAt: new Date(), updatedAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...data };
+        const row: Row = { id: self.newId(), createdAt: new Date(), updatedAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...data };
         for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
         unique(row);
         rows().push(row);
         return { ...row };
       }),
       createMany: ({ data }: Row) => op(() => {
-        for (const d of data) rows().push({ id: randomUUID(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d });
+        for (const d of data) rows().push({ id: self.newId(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d });
         return { count: data.length };
       }),
       update: ({ where, data, include }: Row) => op(() => {
         const r = find(where)[0];
         if (!r) throw Object.assign(new Error(`${table} not found`), { code: 'P2025' });
-        const next = { ...r, ...data, updatedAt: new Date() };
+        const next = { ...r, ...applyData(r, data), updatedAt: new Date() };
         unique(next, r);
-        Object.assign(r, data, { updatedAt: new Date() });
+        Object.assign(r, applyData(r, data), { updatedAt: new Date() });
         return self.withInclude(table, r, include);
       }),
       updateMany: ({ where, data }: Row) => op(() => {
         const hit = find(where);
-        for (const r of hit) Object.assign(r, data, { updatedAt: new Date() });
+        for (const r of hit) Object.assign(r, applyData(r, data), { updatedAt: new Date() });
         return { count: hit.length };
       }),
       deleteMany: ({ where }: Row = {}) => op(() => {

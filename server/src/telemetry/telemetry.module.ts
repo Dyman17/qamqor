@@ -9,11 +9,14 @@ import { DeviceAuthGuard } from '../devices/device-auth.guard';
 import { LiveViewersService } from './live-viewers.service';
 import { CollarControlController } from './collar-control.controller';
 import { CollarControlService } from './collar-control.service';
+import { CollarConfigModule } from '../collar-config/collar-config.module';
+import { GatewayAuthGuard } from '../gateways/gateway-auth';
+import { DeviceCommandsService } from '../devices/device-commands.service';
 
 @Module({
-  imports: [GeofenceModule, AlertsModule, SignalsModule],
+  imports: [GeofenceModule, AlertsModule, SignalsModule, CollarConfigModule],
   controllers: [TelemetryController, CollarControlController],
-  providers: [TelemetryService, CollarControlService, LiveViewersService, RateLimiterService, RateLimitGuard, DeviceAuthGuard],
-  exports: [TelemetryService],
+  providers: [DeviceCommandsService, TelemetryService, CollarControlService, LiveViewersService, RateLimiterService, RateLimitGuard, DeviceAuthGuard, GatewayAuthGuard],
+  exports: [TelemetryService, LiveViewersService],
 })
 export class TelemetryModule {}

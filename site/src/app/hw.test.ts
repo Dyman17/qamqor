@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { computeHeadline } from './headline.ts';
+
+// hw.ts imports the DOM-bound i18n and api modules (parameter properties, not strip-only TS): stub those two, so only hw.ts itself is tested.
+register('data:text/javascript,' + encodeURIComponent(`
+export async function resolve(spec, ctx, next) {
+  if (/(^|\\/)i18n$/.test(spec) && ctx.parentURL?.endsWith('/hw.ts')) return { url: 'data:text/javascript,export const t = (k) => k;', shortCircuit: true };
+  if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String;', shortCircuit: true };
+  return next(spec, ctx);
+}`));
+const { headlineText, linkOf } = await import('./hw.ts');
+
+const NOW = Date.parse('2026-12-14T12:00:00Z');
+const old = new Date(NOW - 30 * 60000).toISOString();
+
+test('headlineText: the "out of zone" fragment comes BEFORE the "positions unknown" sentence', () => {
+  const h = computeHeadline([{ status: 'danger', collarId: 'c', penId: 'p', lastSeenAt: old }], null, [], NOW);
+  assert.equal(h.kind, 'unknown');
+  const text = headlineText(h, ['OUT-OF-ZONE: 1'], (iso) => iso);
+  assert.ok(text.startsWith('OUT-OF-ZONE: 1.'), text);
+  assert.ok(text.length > 'OUT-OF-ZONE: 1.'.length, 'the unknown sentence still follows');
+  assert.ok(!headlineText(h, [], (iso) => iso).includes('OUT-OF-ZONE'));
+});
+
+test('linkOf: the explicit transport wins over what a base has heard', () => {
+  const gw: any = { status: 'ACTIVE', name: 'B', collarsHeard: [{ deviceId: 'QAM-1', lastHeardAt: '2026-12-14T11:59:00Z', rssi: -90, snr: 5 }] };
+  assert.equal(linkOf('QAM-1', 'WIFI', [gw]).transport, 'WIFI');
+  assert.equal(linkOf('QAM-1', 'CELL', null).transport, 'CELL');
+  assert.equal(linkOf('QAM-1', null, [gw]).transport, 'LORA'); // old server: guess from the base
+  assert.equal(linkOf('QAM-2', null, [gw]).transport, null);
+});

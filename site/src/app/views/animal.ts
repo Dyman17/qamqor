@@ -5,6 +5,7 @@ import type { AppCtx, AppView } from '../app';
 import { ApiError, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
 import { absTime, collarBadge, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, skeleton, SPECIES, speciesName, statusPill, timeEl, toast, withBusy } from '../common';
 import { formModal } from '../forms';
+import { alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
@@ -63,7 +64,7 @@ export async function openAnimalForm(ctx: AppCtx, animal: AnimalDto | undefined,
   });
 }
 
-const alertLabel = (a: AlertDto) => t(`a.al.t.${a.type}` as 'a.al.t.GPS_LOST');
+const alertLabel = (a: AlertDto) => alertTitle(a.type);
 const TRACK_MAX_LIMIT = 500; // Matches the server's TrackQueryDto limit.
 const PROFILE_REFRESH_MS = 5000;
 
@@ -497,7 +498,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       } catch (e) {
         btn.removeAttribute('aria-busy');
         btn.disabled = net.offline;
-        const err = errText(e);
+        const err = hwErrText(e);
         toast(err);
         if (statusEl) {
           statusEl.textContent = err;

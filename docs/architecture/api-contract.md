@@ -362,6 +362,84 @@ Content-Type: application/json
 
 **Удаляются** эндпоинты без авторизации: `POST /device/trigger`, `POST|GET /device/buzzer[/:id]`, `GET /device/status[/:id]`. Статус ошейника для людей отдаёт `GET /devices/:deviceId`.
 
+## 4a. Железо v1: база, LoRa-поля телеметрии, конфигурация ошейника (ветка hardware-v1, не в проде)
+
+Состояние: реализованы фазы 1 и 2 из `docs/architecture/hardware-v1-system.md`. Миграции 0016 и 0017 ни к какой базе не применялись в проде, поэтому отредактированы на месте (новые колонки внутри них); индексы и проверка внешнего ключа вынесены в отдельные однооператорные миграции 0018 (`telemetry(gatewayId, timestamp DESC)`, `CREATE INDEX CONCURRENTLY`), 0019 (уникальный `telemetry(deviceId, bootId, seq)`, `CONCURRENTLY`) и 0020 (`VALIDATE CONSTRAINT telemetry_gatewayId_fkey`; в 0016 FK создаётся `NOT VALID`). Prisma выполняет файл миграции одним скриптом, а `CREATE INDEX CONCURRENTLY` нельзя внутри блока транзакции, поэтому в файле ровно один оператор. Проверено на PostgreSQL 16: `migrate deploy` с нуля, с 0015 при 2 000 000 строк telemetry и параллельной записью (самая долгая вставка 45 мс против 1701 мс у прежнего простого `CREATE INDEX`), `migrate diff` пуст, все `down.sql` исполняются в обратном порядке. Фазы 3 и 4 (heartbeat, команды, интервалы, оповещения, эмулятор) описаны в разделе 4b. При расхождении документов действует `lora-protocol.md` (он новее): `bootId` uint32, `seq` uint16, блоб `QLC1` (12 + 8N байт, N <= 64, до 524 байт), а не `QGF1`/128 вершин/560 байт.
+
+### Старый JSON-пинг
+Пинг без новых полей и без `Authorization` получает ровно прежний ответ: `configVersion: 1`, поля `cfg` нет (golden-тест `server/test/legacy-golden.spec.ts` проходит и на коммите до изменений). Расширенный ответ (`cfg`, настоящий `configVersion`) получает запрос, в котором есть хотя бы одно новое поле или ключ базы.
+
+### База (Gateway)
+- `POST /api/v1/gateways` (O) `{name, lat?, lng?}` -> `{gateway, key}`; ключ `qgw_<43 символа>` показывается один раз, в базе только SHA-256. `GET /gateways`, `GET /gateways/:id` (W); `PATCH /gateways/:id` (O) `{name?, lat?, lng?, minIntervalSec?}`; `POST /gateways/:id/rotate-key` (O) новый ключ, старый перестаёт работать сразу; `DELETE /gateways/:id` (O) отзыв (строка остаётся, история пингов сохраняется). Чужая база: 404.
+- Аутентификация базы: `Authorization: Bearer <ключ>`; `gatewayId` берётся только из ключа. Неверный, отозванный или чужой по форме ключ = «базы нет». Лимит 300 запросов/мин на ключ.
+- Область: ключ базы фермы A и код не из фермы A (чужой, непринятый, неизвестный): `403 GATEWAY_FORBIDDEN_DEVICE` (в ответе на POST телеметрии он лежит в поле `error`, а `code` это эхо кода запроса). База никогда не создаёт устройств.
+- `GET /api/v1/gateway/config` (ключ базы, иначе 401): `{apiLevel: 2, gatewayId, minIntervalSec, devices: [{code, cfgVersion, hasFence}]}` для ошейников своей фермы.
+
+### Новые необязательные поля `POST /device/telemetry`
+`transport` (`WIFI` по умолчанию, у запроса с ключом базы `LORA`), `rssi` (-150..0), `snr` (-30..20), `seq` (0..65535), `bootId` (0..4294967295; `seq` и `bootId` только вместе), `ageSec` (0..86400), `backfill`, `batteryMv` (2500..4500, только при `COLLAR_BATTERY_ENABLED=true`, иначе 400 как неизвестное поле), `activity` (0..100), `motionState`, `temperatureC` (-40..85, не температура тела), `cfgVersion` (uint32, версия конфигурации в ошейнике), `autonomous`, `events` (до 20: `{type: SIGNAL|ZONE, level?, zone?, ageSec}`), `ackCmd` (только ключ базы; см. 4b). Неизвестное поле, в том числе внутри `events`, это 400. Диапазон старого `signal` (-130..0) не менялся.
+
+Только с ключом базы (иначе 400, до создания устройства): `transport: LORA`, `rssi`, `snr`, `seq`, `bootId`, `ageSec`, `backfill`, `events`, `autonomous`. Так простой Wi-Fi пинг, знающий только 8-значный код, не может ни занять ключ дедупликации, ни подменить состояние LoRa.
+
+Время: `timestamp` главнее; иначе `receivedAt - ageSec`; иначе время сервера. Окно возраста 600 с, у `backfill` 86400 с (будущее по-прежнему не позже +120 с).
+
+Для пакетов с ключом базы и `transport: LORA` `seq` и `bootId` ОБЯЗАТЕЛЬНЫ (оба): иначе `400` (раньше такой пакет обходил дедупликацию).
+
+Дедупликация и захват ключа: ключ `(deviceId, bootId, seq)` защищён уникальным индексом БД, строка-владелец вставляется ДО побочных эффектов с `claimedAt = now` и `processedAt = null`; `processedAt` ставится в самом конце обработки. При совпадении ключа: (а) строка обработана (`processedAt` задан) = дубликат, `200` и обычный расчёт зоны, но без сигналов, лимитов, алертов, обновления животного и устройства; (б) строка не обработана и захват старше `SEQ_CLAIM_TTL_MS` (30 с): прежний обработчик умер, новый перехватывает строку атомарным compare-and-set и обрабатывает пакет сам (время события и предыдущее состояние зоны берутся из строки, побочные эффекты идемпотентны: счётчики сигналов с паузой, дедупликация алертов, подтверждение команды); (в) захват моложе 30 с (или перехват проиграл): `503 {code: 'PACKET_IN_PROGRESS', retryAfterSec}` и заголовок `Retry-After`, база обязана оставить пакет в очереди и повторить (эмулятор так и делает, 503 не считается ошибкой). Если обработка бросила исключение, захват снимается сразу, и следующая копия обрабатывает пакет без ожидания TTL. Совпавший ключ `(bootId, seq)` это дубликат всегда, как бы стара ни была первая строка (окно «переворота» `SEQ_WRAP_MIN_MS` удалено: оно позволяло повторить старый пакет ключом базы). Прошивка не оборачивает `seq` внутри загрузки: на 65535 берёт новый `bootId`. Пакеты без `seq` дедуплицируются по `(deviceId, timestamp)` как раньше.
+
+Backfill: строка пишется; `lastSeenAt` животного не уходит назад; сигналов нет; `lastHeartbeatAt`/статус устройства и закрытие DEVICE_OFFLINE не затрагиваются. Проверка «пакет устарел» это одно условное обновление животного (сравнение со `lastSeenAt` в самом `UPDATE`), логика оповещений идёт только если обновление выиграло. Нарушение границы в устаревшем или backfill-образце, пришедшем после более нового живого пакета, не теряется: создаётся оповещение `GEOFENCE_BREACH` со временем события (`occurredAt`); если животное с тех пор вернулось в границу, оно сразу `RESOLVED` (severity WARNING, не активный CRITICAL); состояние животного не трогается; один эпизод даёт одно оповещение.
+
+Поля ответа расширенного пинга: `configVersion` = версия конфигурации ошейника (0, если конфигурации нет), `cfg: {version, hasFence, stale?}`; `stale = cfgVersion запроса != version`, считается только если запрос прислал `cfgVersion`.
+
+### `GET /api/v1/device/geofence?code=<8 цифр>`
+Код в query (или `X-Device-Code`), ключ базы в `Authorization`. GET никогда не создаёт устройство (неизвестный код: 404; с ключом базы: 403). Без ключа базы граница не выдаётся (`403 GATEWAY_KEY_REQUIRED`), пока не включён `COLLAR_GEOFENCE_BY_CODE=true`: 8-значный код это идентификатор, а не секрет, а ответ содержит координаты загона. Лимиты как у телеметрии (300/мин на IP, 120/мин на код). `ETag` + `If-None-Match` -> `304` (ETag не зависит от тикающего `mode.expiresInMin`).
+
+Ответ: `{code (эхо), configVersion, revision, hasFence, reason, species, fence: {originalVertices, vertices, maxDeviationM, areaHa} | null, validUntil, profile: {zones, signals}, mode: {controlMode, autoSignals, zoneAuthority, expiresInMin}, blob: {format: 'QLC1', base64, sizeBytes, crc32} | null}`. `profile` это числа сервера (F7), `dailyCap*` из лимитов фермы.
+
+Блоб: `configVersion u32 | N u8 | N x (lat i32, lon i32) | boundaryMarginM u16 | validUntil u32 | policyFlags u8`, little endian, 1e-7 градуса (как `qc::buildConfigBlob`); `boundaryMarginM = 0` (прошивка его хранит и не использует); CRC-32/ISO-HDLC в `blob.crc32` (8 hex).
+
+`policyFlags`: 0 = теневой режим, сигналы выключены (по умолчанию). Бит0 (сигналы) ставится только при явном `PATCH /devices/:id/autonomous-signals {enabled: true}` (O), режиме AUTO и реальном ошейнике с животным. `MANUAL` -> бит1, бит0 снят. `GPS_MANUAL` -> 0 и `zoneAuthority: SERVER`.
+
+Версия конфигурации (`Device.cfgVersion`, uint32): прошивка отвергает версию ниже применённой, а равную только подтверждает, поэтому версия не может быть хешем. Это сохраняемый монотонный счётчик на ошейник, он растёт на 1 (compare-and-set по прежнему значению, параллельные запросы не выдают один номер дважды), когда меняется хеш содержимого блоба (вершины, margin, policyFlags; без `configVersion` и `validUntil`) или нужно продлить срок. Хеш содержимого хранится отдельно (`Device.cfgBlobHash`), ETag считается от всего ответа.
+
+`validUntil`: срок 14 суток (`CFG_VALIDITY_SEC`), продление, когда осталось меньше половины (7 суток), продление это новая версия, то есть не чаще одного раза в 7 суток на ошейник и только когда ошейник или база запрашивают конфигурацию. Исчерпание `uint32`: `hasFence=false`, `reason: VERSION_EXHAUSTED`.
+
+Упрощение полигона до 64 вершин консервативное: результат лежит внутри исходного полигона (с точностью до округления 1e-7 градуса, до 0,6 см), состоит только из исходных вершин, проходит те же проверки, что `qc::Geofence::load` (3..64 вершин, диапазон, габарит <= 1 градус по каждой оси, без повторов, ненулевая площадь, без самопересечений), `maxDeviationM` оценивается по вершинам и 3 точкам на ребре. Если нельзя или потеря больше 25 м: `hasFence=false` и `reason` (`INVALID_BOUNDARY`, `EXTENT_TOO_LARGE`, `SIMPLIFY_IMPOSSIBLE`, `DEVIATION_TOO_LARGE`, `NOT_CLAIMED`, `NO_ANIMAL`, `NO_FENCE`). Фаза 2 не умеет отправить в ошейник «забора нет»: протокол v1 не имеет такого блоба, прежний забор действует до `validUntil`.
+
+`Geofence.revision` растёт на 1 при каждой правке полигона (для людей, не версия ошейника). В `CollarDto` и `AnimalDto` аддитивно добавлены `transport` (`WIFI|LORA|CELL|null`: канал последнего пакета) и `expectedIntervalSec` (последний выданный интервал, `null` = неизвестен; клиент считает данные свежими в окне `max(10 мин, 2 x expectedIntervalSec)`). В `CollarDto` появились `geofenceSync {state: NO_FENCE|NOT_PREPARED|PENDING|SYNCED, configVersion, appliedVersion, appliedAt}` и `autonomousSignals`.
+
+### Что остаётся открытым
+- Простой Wi-Fi пинг по одному 8-значному коду по-прежнему может двигать положение и `lastSeenAt` животного, статус устройства и подавлять приём реальных пакетов в окне `timestamp` (пинг с `timestamp` до +120 с вперёд делает последующие более ранние пакеты «устаревшими»). Сверх этого он не может занять ключ `(bootId, seq)`, подменить `lastSeq/lastBootId/lastTransport`, `rssi`/`snr`/`events`, `backfill`. Лекарство только устройство-секрет или подпись пакета (HMAC), в плане позже.
+- Ключ базы не привязан к устройству-секрету ошейника: скомпрометированная база может писать за любой ошейник своей фермы.
+- Нет приложения/сайта для баз и новых типов оповещений (см. 4b, клиенты их показывают сырым ключом).
+- Индексы `telemetry` строятся `CONCURRENTLY` отдельными миграциями 0018/0019 (запись не блокируется); при прерывании построения остаётся INVALID-индекс, его нужно удалить и применить миграцию заново.
+
+## 4b. Железо v1: heartbeat базы, команды LoRa, интервалы, оповещения, эмулятор (фазы 3 и 4, ветка hardware-v1, не в проде)
+
+Состояние: миграция `0017_hardware_v1_commands_gateway_link` (аддитивная, есть `down.sql`; содержит `Gateway.outages` и индекс `device_commands(status, expiresAt)`) в прод не применялась. Номер `cmdSeq` выдаётся и команда создаётся в одной транзакции (откат команды возвращает счётчик), `expireDue` работает только по устройствам своего heartbeat и использует индекс. При конфликте документов действует `lora-protocol.md`: `cmdSeq` это uint32, монотонный на устройство; штатный опрос 300 с; интервал LoRa никогда меньше 60 с; `ackCmd` это `cmdSeq`.
+
+### `POST /api/v1/gateway/heartbeat` (ключ базы, иначе 401)
+Тело (строгое, неизвестное поле = 400): `firmwareVersion?`, `backhaul?` (`CELL|WIFI|ETHERNET|UNKNOWN`), `backhaulRssi?`, `uptimeSec?`, `queueDepth?`, `clockSkewMs?`, `heard?` (до 100: `{code, rssi?, snr?, ageSec?}`), `unknownHeard?` (до 50 кодов по 8 цифр). Лимит 6/мин на ключ (`429 RATE_LIMITED`), плюс общий лимит на IP. Heartbeat имеет СВОЁ ведро лимита и не списывается из общего ведра `gateway:<id>` (300/мин), которым база разгребает очередь пакетов: большая очередь не лишает базу heartbeat и не делает её «офлайн». Ферма берётся только из ключа: `heard` чужих кодов отбрасывается; `unknownHeard` хранится как коды (не более 50, срок `GATEWAY_UNKNOWN_HEARD_TTL_SEC`, 1 час), код, который принадлежит другой ферме, не показывается и не раскрывает владельца.
+
+Ответ: `{serverTime, heartbeatIntervalSec: 30, pending: [{code, cmdSeq, commandId, type, argument?, expiresAt}], cfgChanged: [{code, cfgVersion}], nextIntervals: [{code, sec}]}`. `pending` это самая старая невыполненная команда каждого ошейника (она становится `SENT`). Отличие от плана: `cfgChanged` несёт `cfgVersion`, не хеш.
+
+`GatewayDto` дополнен: `linkStatus` (`ONLINE|OFFLINE|NEVER_SEEN`, вычисляется: OFFLINE, если нет heartbeat 90 с = 3 интервала), `lastHeartbeatAt`, `firmwareVersion`, `backhaul`, `backhaulRssi`, `queueDepth`, `uptimeSec`, `collarsHeard`, `unknownHeard`. Прежнее `status` (`ACTIVE|REVOKED`) не менялось. `minIntervalSec` по умолчанию 60, `PATCH` принимает только >= 60.
+
+### Команды
+- `POST /devices/:id/commands` (O) `{type: 'SET_POLL_SECONDS', seconds: 60..3600}` -> 202 `{commandId, seq, state: 'QUEUED', expiresAt}`. Только для LoRa-ошейника (`409 COMMAND_REQUIRES_LORA`), ниже 60 с: `400 POLL_BELOW_MINIMUM`. TTL = max(300 с, 3 x последний выданный интервал).
+- `GET /devices/:id/commands/:commandId` (W) -> `{commandId, type, state: QUEUED|SENT|EXECUTED|EXPIRED, transport, seq, argument, createdAt, sentAt, ackedAt, expiresAt}`.
+- Состояния: `QUEUED` -> `SENT` (отдана базе в heartbeat или в ответе на пинг) -> `EXECUTED` ТОЛЬКО по `ackCmd == cmdSeq` в пакете от этого ошейника через ключ базы; повтор того же `ackCmd` идемпотентен. Просроченная и не отправленная команда не выдаётся никогда. Wi-Fi пинг с `ackCmd` это 400.
+- `POST /devices/:id/test-signal` на LoRa-ошейнике: `409 LORA_TEST_NOT_SUPPORTED` (протокол не имеет команды звука/вибрации). Для Wi-Fi ответ расширен аддитивно: `{commandId, state: 'QUEUED', transport: 'WIFI', expectedDeliveryBy, ttlSec: null}`.
+- SSE-событий `command` нет: состояние читается через GET.
+
+### Интервалы по транспорту
+WIFI без изменений (байт в байт, golden-тест). LoRa: штатно 300 с (`LORA_NORMAL_PING_INTERVAL_SEC`), вне границы или при открытом экране фермы 60 с (`LORA_ALERT_PING_INTERVAL_SEC`, `LORA_LIVE_PING_INTERVAL_SEC`), live ограничен 600 с с начала сессии; все значения не ниже `max(60, gateway.minIntervalSec)` (ниже 60 сервер не стартует). CELL не быстрее `CELL_MIN_PING_INTERVAL_SEC` (30 с). Порог offline на устройство: max(3 x штатный, 3 x последний выданный интервал, для LoRa 3 x `LORA_NORMAL`).
+
+### Оповещения
+Новые `AlertType`: `GATEWAY_OFFLINE` (CRITICAL, один на базу, дедупликация по ключу), `GATEWAY_RESTORED` (INFO, сразу RESOLVED), `COLLAR_AUTONOMOUS` (один на эпизод; severity WARNING, если за время автономной работы были нарушения границы, иначе INFO; закрывается пакетом с `autonomous: false`), `CONFIG_STALE`, `BATTERY_LOW` (только при `COLLAR_BATTERY_ENABLED=true`, порог `BATTERY_LOW_MV` 3500 [ПРОВЕРИТЬ]). `DEVICE_OFFLINE` не создаётся для ошейников упавшей базы, но подавление ограничено: сервер хранит список перерывов базы (`Gateway.outages`, до 50 записей, перерыв = разрыв между heartbeat больше 90 с) и считает молчание ошейника как прошедшее время минус пересечение с перерывами базы, не больше `GATEWAY_SUPPRESS_MAX_SEC` (по умолчанию 7200 с). Поэтому короткий перерыв базы не даёт шквала `DEVICE_OFFLINE`, а база, которая мигает или мертва насовсем, не прячет потерянный ошейник вечно (после лимита оповещение создаётся). События `SIGNAL` из backfill попадают в историю сигналов с реальным временем; `ZONE` остаются в `Telemetry.events`.
+
+### Эмулятор (фаза 4)
+`esp/emulator/hardware-emulator.mjs`: N ошейников и одна база, без зависимостей, виртуальное время. Сценарий из 9 шагов (heartbeat, пинги, граница, потери, дубликаты, обрыв интернета и backfill, команда, смена забора с передачей конфигурации, база офлайн), отчёт PASS/FAIL/SKIP, код выхода 1 при FAIL. Нелокальные URL отклоняются без `--allow-remote`. Jest-тест `server/test/hardware-emulator.spec.ts` гоняет его по loopback на in-memory Prisma.
+
 ## 5. Что нужно подтвердить
 
 См. раздел «Решения владельца» в [плане](../plans/backend-hardening.md): удаление животного, часовой пояс фермы, поведение при достижении лимита сигналов, судьба модуля камеры.
