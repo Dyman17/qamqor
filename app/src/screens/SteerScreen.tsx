@@ -30,6 +30,11 @@ import {
 type Step = 1 | 2 | 3 | 'result';
 type PenFilter = 'all' | 'none' | string;
 
+/** A failed call kept raw and worded at render, so a language switch re-words it. */
+interface Failure {
+  e: unknown;
+}
+
 interface Result {
   /** animals the server accepted, with the pen they came from (for "Вернуть обратно") */
   sent: { id: string; name: string; penId: string | null }[];
@@ -37,20 +42,20 @@ interface Result {
   skippedOffline: string[];
   alreadyThere: number;
   failed: SteerGroup[];
-  error: string | null;
+  error: Failure | null;
 }
 
 interface Undo {
   pending: SteerGroup[];
   done: number;
   skippedOffline: string[];
-  error: string | null;
+  error: Failure | null;
   finished: boolean;
 }
 
 export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { canEditBoundaries } = useSession();
@@ -65,14 +70,14 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const [penFilter, setPenFilter] = useState<PenFilter>('all');
   const [target, setTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const inFlight = useRef(false); // a state flag alone lets a fast second tap through
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const penName = (id: string | null) => (id ? penList.find((p) => p.id === id)?.name ?? 'Загон' : 'Без загона');
+  const penName = (id: string | null) => (id ? penList.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('steer.noPen'));
   const moving = selectedAnimals(herd, selected);
   const targetName = target ? penName(target) : '';
   const visible = herd.filter((a) => (penFilter === 'all' ? true : penFilter === 'none' ? a.penId === null : a.penId === penFilter));
@@ -100,8 +105,8 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     const okIds = new Set(runs.filter((r) => r.res).flatMap((r) => r.group.animalIds));
     if (okIds.size === 0) {
       // nothing was changed: stay on the review step and let the user retry
-      if (base) setResult({ ...base, error: errorText(sum.firstError, tr) });
-      else setError(errorText(sum.firstError, tr));
+      if (base) setResult({ ...base, error: { e: sum.firstError } });
+      else setError({ e: sum.firstError });
       return;
     }
     const sent = [...(base?.sent ?? []), ...candidates.filter((a) => okIds.has(a.id) && !failedIds.has(a.id))];
@@ -111,7 +116,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
       skippedOffline: [...(base?.skippedOffline ?? []), ...sum.skippedOffline],
       alreadyThere: base?.alreadyThere ?? alreadyThere,
       failed: sum.failedGroups,
-      error: sum.failedGroups.length ? errorText(sum.firstError, tr) : null,
+      error: sum.failedGroups.length ? { e: sum.firstError } : null,
     });
     // the way back covers everything accepted so far, unless a return has already started
     setUndo((u) => (u && (u.done > 0 || u.finished) ? u : { pending: planUndo(sent).groups, done: 0, skippedOffline: [], error: null, finished: false }));
@@ -144,7 +149,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
         pending: sum.failedGroups,
         done: u.done + sum.updated,
         skippedOffline: [...u.skippedOffline, ...sum.skippedOffline],
-        error: sum.failedGroups.length ? errorText(sum.firstError, tr) : null,
+        error: sum.failedGroups.length ? { e: sum.firstError } : null,
         finished: sum.failedGroups.length === 0,
       },
     );
@@ -178,7 +183,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
 
   const header = (title: string, indicator?: string) => (
     <View style={styles.header}>
-      <TouchableOpacity style={styles.backButton} hitSlop={hit(44)} onPress={back} disabled={busy} accessibilityRole="button" accessibilityLabel="Назад">
+      <TouchableOpacity style={styles.backButton} hitSlop={hit(44)} onPress={back} disabled={busy} accessibilityRole="button" accessibilityLabel={tr('common.back')}>
         <ArrowLeft color={colors.primary} size={fs(22)} weight="regular" />
       </TouchableOpacity>
       <View style={{ flex: 1 }}>
@@ -192,15 +197,15 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   if (!canEditBoundaries) {
     return (
       <View style={styles.container}>
-        {header('Перегон')}
-        <Text style={[typography.body, { color: colors.ink2 }]}>Перегон доступен владельцу или работнику с правом изменять границы.</Text>
+        {header(tr('steer.title'))}
+        <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.noRight')}</Text>
       </View>
     );
   }
   if (loadingAny || loadError) {
     return (
       <View style={styles.container}>
-        {header('Перегон')}
+        {header(tr('steer.title'))}
         <StateBox loading={loadingAny} error={loadError} onRetry={reloadAll} />
       </View>
     );
@@ -208,9 +213,9 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   if (step !== 'result' && (herd.length === 0 || penList.length === 0)) {
     return (
       <View style={styles.container}>
-        {header('Перегон')}
+        {header(tr('steer.title'))}
         <StateBox
-          empty={penList.length === 0 ? 'Сначала нужно создать загон: перегонять некуда.' : 'В хозяйстве пока нет животных.'}
+          empty={penList.length === 0 ? tr('steer.emptyNoPens') : tr('steer.emptyNoAnimals')}
         />
       </View>
     );
@@ -228,42 +233,42 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
           <View style={styles.resultHead}>
             <CheckCircle color={colors.ok} size={fs(32)} weight="fill" />
             <Text style={[typography.title1, { flexShrink: 1 }]}>
-              {animalsWord(result.sent.length)} переназначено в «{penName(result.targetPenId)}»
+              {tr('steer.moved', { animals: animalsWord(tr, result.sent.length), pen: penName(result.targetPenId) })}
             </Text>
           </View>
           <Text style={[typography.body, { color: colors.ink2 }]}>
-            Сервер сохранил новый загон. Ошейник получит новую границу при следующем выходе на связь.
+            {tr('steer.savedNote')}
           </Text>
           {result.alreadyThere > 0 && (
             <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {animalsWord(result.alreadyThere)} уже были в этом загоне, команда для них не отправлялась.
+              {tr('steer.alreadyThere', { animals: animalsWord(tr, result.alreadyThere) })}
             </Text>
           )}
           {offlineNames.length > 0 && (
             <View style={styles.note}>
-              <Text style={[typography.bodyL, { color: colors.warning }]}>Сейчас без связи: {offlineNames.length}</Text>
+              <Text style={[typography.bodyL, { color: colors.warning }]}>{tr('steer.offlineNow', { n: offlineNames.length })}</Text>
               <Text style={[typography.body, { color: colors.ink2 }]}>
-                {offlineNames.join(', ')}. Они уже переназначены на загон и получат новую границу, когда ошейник выйдет на связь.
+                {tr('steer.offlineNames', { names: offlineNames.join(', ') })}
               </Text>
             </View>
           )}
           {result.error && (
             <View style={[styles.note, { borderLeftColor: colors.signal }]}>
               <Text style={[typography.bodyL, { color: colors.signal }]}>
-                Часть не отправлена: {animalsWord(result.failed.reduce((n, g) => n + g.animalIds.length, 0))}
+                {tr('steer.partFailed', { animals: animalsWord(tr, result.failed.reduce((n, g) => n + g.animalIds.length, 0)) })}
               </Text>
-              <Text style={[typography.body, { color: colors.ink2 }]}>{result.error}</Text>
-              <Button label="Повторить для них" onPress={retryFailed} disabled={busy} loading={busy} secondary />
+              <Text style={[typography.body, { color: colors.ink2 }]}>{errorText(result.error.e, tr)}</Text>
+              <Button label={tr('steer.retryThem')} onPress={retryFailed} disabled={busy} loading={busy} secondary />
             </View>
           )}
 
           {undo?.finished && (
             <View style={styles.note}>
-              <Text style={[typography.bodyL, { color: colors.ok }]}>Возвращено: {animalsWord(undo.done)}</Text>
-              <Text style={[typography.body, { color: colors.ink2 }]}>Животные снова в прежних загонах.</Text>
+              <Text style={[typography.bodyL, { color: colors.ok }]}>{tr('steer.undone', { animals: animalsWord(tr, undo.done) })}</Text>
+              <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.undoneNote')}</Text>
               {undoOfflineNames.length > 0 && (
                 <Text style={[typography.body, { color: colors.ink2 }]}>
-                  Без связи сейчас: {undoOfflineNames.join(', ')}. Прежнюю границу получат, когда выйдут на связь.
+                  {tr('steer.undoOffline', { names: undoOfflineNames.join(', ') })}
                 </Text>
               )}
             </View>
@@ -272,34 +277,34 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
             <View style={[styles.note, { borderLeftColor: colors.signal }]}>
               <WarningCircle color={colors.signal} size={fs(20)} weight="fill" />
               <Text style={[typography.body, { color: colors.signal }]}>
-                Не все животные возвращены: {undo.error} Уже возвращено: {animalsWord(undo.done)}.
+                {tr('steer.undoPartial', { error: errorText(undo.error.e, tr), animals: animalsWord(tr, undo.done) })}
               </Text>
             </View>
           )}
           {plan.unreturnable.length > 0 && !undo?.finished && (
             <Text style={[typography.caption, { color: colors.ink2 }]}>
               {plan.groups.length === 0
-                ? 'Вернуть обратно нельзя: у этих животных не было загона.'
-                : `${animalsWord(plan.unreturnable.length)} без прежнего загона вернуть обратно нельзя.`}
+                ? tr('steer.noUndoAll')
+                : tr('steer.noUndoSome', { animals: animalsWord(tr, plan.unreturnable.length) })}
             </Text>
           )}
           {plan.unreturnable.length > 0 && undo?.finished && (
             <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {animalsWord(plan.unreturnable.length)} без прежнего загона вернуть не удалось: у них загона не было.
+              {tr('steer.noUndoDone', { animals: animalsWord(tr, plan.unreturnable.length) })}
             </Text>
           )}
         </ScrollView>
         <View style={styles.footer}>
           {canUndo && (
             <Button
-              label={undo!.error ? 'Повторить возврат' : 'Вернуть обратно'}
+              label={undo!.error ? tr('steer.retryUndo') : tr('steer.undo')}
               onPress={goBack}
               disabled={busy}
               loading={busy}
               secondary
             />
           )}
-          <Button label="Готово" onPress={finish} disabled={busy} />
+          <Button label={tr('steer.done')} onPress={finish} disabled={busy} />
         </View>
       </View>
     );
@@ -309,10 +314,10 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   if (step === 1) {
     return (
       <View style={styles.container}>
-        {header('Кого переместить', 'Шаг 1 из 3')}
+        {header(tr('steer.who'), tr('steer.stepOf', { n: 1 }))}
         <View style={{ marginBottom: spacing.sm }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {([['all', 'Все'], ...penList.map((p) => [p.id, p.name]), ['none', 'Без загона']] as [string, string][]).map(([key, label]) => (
+            {([['all', tr('steer.filterAll')], ...penList.map((p) => [p.id, p.name]), ['none', tr('steer.noPen')]] as [string, string][]).map(([key, label]) => (
               <TouchableOpacity
                 key={key}
                 style={[styles.chip, penFilter === key && styles.chipActive]}
@@ -328,17 +333,17 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
         </View>
         <View style={styles.toolRow}>
           <TouchableOpacity style={styles.toolBtn} hitSlop={hit(44)} onPress={() => setSelected((s) => addIds(s, visible.map((a) => a.id)))} accessibilityRole="button">
-            <Text style={styles.toolBtnText}>{penFilter === 'all' ? 'Всё стадо' : 'Выбрать показанных'}</Text>
+            <Text style={styles.toolBtnText}>{penFilter === 'all' ? tr('steer.selectHerd') : tr('steer.selectShown')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolBtn} hitSlop={hit(44)} onPress={() => setSelected([])} disabled={selected.length === 0} accessibilityRole="button">
-            <Text style={[styles.toolBtnText, selected.length === 0 && { color: colors.disabledText }]}>Сбросить</Text>
+            <Text style={[styles.toolBtnText, selected.length === 0 && { color: colors.disabledText }]}>{tr('steer.clear')}</Text>
           </TouchableOpacity>
         </View>
         <FlatList
           style={{ flex: 1 }}
           data={visible}
           keyExtractor={(a) => a.id}
-          ListEmptyComponent={<Text style={[typography.body, { color: colors.ink2, textAlign: 'center', padding: spacing.lg }]}>В этом загоне нет животных.</Text>}
+          ListEmptyComponent={<Text style={[typography.body, { color: colors.ink2, textAlign: 'center', padding: spacing.lg }]}>{tr('steer.penEmpty')}</Text>}
           renderItem={({ item }) => {
             const on = selected.includes(item.id);
             return (
@@ -351,7 +356,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
                 {check(on)}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={typography.bodyL} numberOfLines={1}>{item.name}</Text>
-                  <Text style={[typography.caption, { color: colors.ink2 }]} numberOfLines={1}>Бирка {item.tag} · {penName(item.penId)}</Text>
+                  <Text style={[typography.caption, { color: colors.ink2 }]} numberOfLines={1}>{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
                 </View>
               </TouchableOpacity>
             );
@@ -359,10 +364,9 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
         />
         <View style={styles.footer}>
           <Text style={[typography.caption, { color: colors.ink2 }]}>
-            Выбрано: {moving.length}
-            {moving.length === 0 ? '. Отметьте хотя бы одно животное.' : ''}
+            {moving.length === 0 ? tr('steer.selectOne', { n: 0 }) : tr('steer.selected', { n: moving.length })}
           </Text>
-          <Button label="Далее" onPress={() => setStep(2)} disabled={moving.length === 0} />
+          <Button label={tr('steer.next')} onPress={() => setStep(2)} disabled={moving.length === 0} />
         </View>
       </View>
     );
@@ -372,7 +376,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   if (step === 2) {
     return (
       <View style={styles.container}>
-        {header('Куда', 'Шаг 2 из 3')}
+        {header(tr('steer.where'), tr('steer.stepOf', { n: 2 }))}
         <ScrollView contentContainerStyle={styles.body}>
           {penList.map((p) => {
             const on = target === p.id;
@@ -387,7 +391,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
                 <View style={[styles.swatch, { backgroundColor: p.color }]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={typography.bodyL} numberOfLines={1}>{p.name}</Text>
-                  <Text style={[typography.caption, { color: colors.ink2 }]}>Сейчас в загоне: {p.animalsCount}</Text>
+                  <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('steer.nowInPen', { n: p.animalsCount })}</Text>
                 </View>
                 {on && <CheckCircle color={colors.primary} size={fs(24)} weight="fill" />}
               </TouchableOpacity>
@@ -395,9 +399,9 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
           })}
         </ScrollView>
         <View style={styles.footer}>
-          {!target && <Text style={[typography.caption, { color: colors.ink2 }]}>Выберите загон.</Text>}
-          <Button label="Далее" onPress={() => setStep(3)} disabled={!target} />
-          <Button label="Назад" onPress={() => setStep(1)} secondary />
+          {!target && <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('steer.pickPen')}</Text>}
+          <Button label={tr('steer.next')} onPress={() => setStep(3)} disabled={!target} />
+          <Button label={tr('common.back')} onPress={() => setStep(1)} secondary />
         </View>
       </View>
     );
@@ -406,39 +410,39 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   // --- step 3: review ---
   return (
     <View style={styles.container}>
-      {header('Проверьте', 'Шаг 3 из 3')}
+      {header(tr('steer.review'), tr('steer.stepOf', { n: 3 }))}
       <ScrollView contentContainerStyle={styles.body}>
         {toMove.length > 0 ? (
           <Text style={typography.title2}>
-            {animalsWord(toMove.length)}: {describeSources(toMove, (id) => penName(id))} → «{targetName}»
+            {tr('steer.summary', { animals: animalsWord(tr, toMove.length), sources: describeSources(tr, toMove, (id) => penName(id)), pen: targetName })}
           </Text>
         ) : (
           <Text style={[typography.body, { color: colors.ink2 }]}>
-            Все выбранные животные уже в загоне «{targetName}». Выберите другой загон или других животных.
+            {tr('steer.allThere', { pen: targetName })}
           </Text>
         )}
         {alreadyThere > 0 && toMove.length > 0 && (
           <Text style={[typography.caption, { color: colors.ink2 }]}>
-            {animalsWord(alreadyThere)} уже в загоне «{targetName}», их не трогаем.
+            {tr('steer.someThere', { animals: animalsWord(tr, alreadyThere), pen: targetName })}
           </Text>
         )}
         {knownOffline.length > 0 && (
           <View style={styles.note}>
-            <Text style={[typography.bodyL, { color: colors.warning }]}>Без связи по данным списка: {knownOffline.length}</Text>
+            <Text style={[typography.bodyL, { color: colors.warning }]}>{tr('steer.knownOffline', { n: knownOffline.length })}</Text>
             <Text style={[typography.body, { color: colors.ink2 }]}>
-              {knownOffline.map((a) => a.name).join(', ')}. Они тоже будут переназначены и получат новую границу, когда ошейник выйдет на связь.
+              {tr('steer.knownOfflineNote', { names: knownOffline.map((a) => a.name).join(', ') })}
             </Text>
           </View>
         )}
         {error && (
           <View style={[styles.note, { borderLeftColor: colors.signal }]}>
-            <Text style={[typography.body, { color: colors.signal }]}>{error} Перегон не выполнен, можно повторить.</Text>
+            <Text style={[typography.body, { color: colors.signal }]}>{tr('steer.failedRetry', { error: errorText(error.e, tr) })}</Text>
           </View>
         )}
       </ScrollView>
       <View style={styles.footer}>
-        <Button label="Начать перегон" onPress={start} disabled={busy || toMove.length === 0} loading={busy} />
-        <Button label="Назад" onPress={() => setStep(2)} disabled={busy} secondary />
+        <Button label={tr('steer.start')} onPress={start} disabled={busy || toMove.length === 0} loading={busy} />
+        <Button label={tr('common.back')} onPress={() => setStep(2)} disabled={busy} secondary />
       </View>
     </View>
   );

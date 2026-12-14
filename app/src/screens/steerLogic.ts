@@ -1,5 +1,6 @@
 // Pure logic of the group move ("перегон", S4). No React, no network: see steerLogic.test.ts.
 import type { Animal } from '../types';
+import type { TFn } from '../i18n/types';
 
 /** Subset of an animal the logic needs; the full Animal fits. */
 export type SteerAnimal = Pick<Animal, 'id' | 'name' | 'penId'>;
@@ -58,21 +59,14 @@ export function groupByOriginPen<T extends SteerAnimal>(animals: readonly T[]): 
 }
 
 /** "3 из «Север», 2 без загона" (review step). */
-export function describeSources(animals: readonly SteerAnimal[], penName: (id: string) => string): string {
+export function describeSources(t: TFn, animals: readonly SteerAnimal[], penName: (id: string) => string): string {
   return groupByOriginPen(animals)
-    .map((g) => (g.penId ? `${g.animals.length} из «${penName(g.penId)}»` : `${g.animals.length} без загона`))
+    .map((g) => (g.penId ? t('steer.src.pen', { n: g.animals.length, pen: penName(g.penId) }) : t('steer.src.none', { n: g.animals.length })))
     .join(', ');
 }
 
-/** Russian plural: 1 животное, 2 животных... forms = [one, few, many]. */
-export function plural(n: number, forms: [string, string, string]): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return forms[0];
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return forms[1];
-  return forms[2];
-}
-export const animalsWord = (n: number) => `${n} ${plural(n, ['животное', 'животных', 'животных'])}`;
+/** "1 животное", "2 животных" (ru), "2 жануар" (kk): the plural comes from the dictionary. */
+export const animalsWord = (t: TFn, n: number): string => t('steer.animals', { n });
 
 /** Splits ids into server-sized batches. */
 export function chunk<T>(items: readonly T[], size = STEER_MAX_IDS): T[][] {

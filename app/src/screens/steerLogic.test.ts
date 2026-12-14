@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createT } from '../i18n/translate.ts';
 import assert from 'node:assert/strict';
 import {
   addIds,
@@ -55,16 +56,28 @@ test('groupByOriginPen groups by pen, null is its own group', () => {
   assert.deepEqual(g.map((x) => [x.penId, x.animals.length]), [['north', 2], ['south', 1], [null, 1]]);
 });
 
-test('describeSources names every origin', () => {
-  assert.equal(describeSources(herd, (id) => pens[id]), '2 из «Север», 1 из «Юг», 1 без загона');
+test('describeSources names every origin (ru and kk)', () => {
+  assert.equal(describeSources(createT('ru'), herd, (id) => pens[id]), '2 из «Север», 1 из «Юг», 1 без загона');
+  assert.equal(describeSources(createT('kk'), herd, (id) => pens[id]), '«Север» қорасынан 2, «Юг» қорасынан 1, қорасыз 1');
 });
 
-test('animalsWord inflects like Russian', () => {
-  assert.equal(animalsWord(1), '1 животное');
-  assert.equal(animalsWord(2), '2 животных');
-  assert.equal(animalsWord(5), '5 животных');
-  assert.equal(animalsWord(11), '11 животных');
-  assert.equal(animalsWord(21), '21 животное');
+test('animalsWord inflects like Russian: 0/1/2/5/11/21/101', () => {
+  const t = createT('ru');
+  const want: [number, string][] = [
+    [0, '0 животных'],
+    [1, '1 животное'],
+    [2, '2 животных'],
+    [5, '5 животных'],
+    [11, '11 животных'],
+    [21, '21 животное'],
+    [101, '101 животное'],
+  ];
+  for (const [n, s] of want) assert.equal(animalsWord(t, n), s);
+});
+
+test('animalsWord in Kazakh does not inflect', () => {
+  const t = createT('kk');
+  for (const n of [0, 1, 2, 5, 11, 21, 101]) assert.equal(animalsWord(t, n), n + ' жануар');
 });
 
 test('chunk and planForward respect the 500 ids limit', () => {

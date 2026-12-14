@@ -2,26 +2,29 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
+import { tx } from '../i18n/translate';
+import type { MsgKey, Tx } from '../i18n/types';
 import { api } from '../services/api';
-import { errorText } from '../services/errors';
+import { errorTx } from '../services/errors';
+import { responseDetails } from '../services/simText';
 import { useSession } from '../state/session';
 import { useLoad } from '../state/useLoad';
 import { Animal, CollarResponseDto, DataMode, GeofencePen, SimEvent, SimulationDto } from '../types';
 
-const MODES: { v: DataMode; label: string }[] = [
-  { v: 'REAL', label: 'Реальный' },
-  { v: 'MANUAL', label: 'Пилотный' },
-  { v: 'AUTO', label: 'Автоматический' },
-];
+const MODES = [
+  { v: 'REAL', label: 'mode.REAL' },
+  { v: 'MANUAL', label: 'mode.MANUAL' },
+  { v: 'AUTO', label: 'mode.AUTO' },
+] as const satisfies readonly { v: DataMode; label: MsgKey }[];
 const SPEEDS = [1, 2, 5, 10] as const;
-const EVENTS: { v: SimEvent; label: string }[] = [
-  { v: 'BREACH', label: 'Выход за границу' },
-  { v: 'ESCAPE', label: 'Побег' },
-  { v: 'RETURN', label: 'Возврат' },
-  { v: 'GPS_LOST', label: 'Потеря GPS' },
-  { v: 'COLLAR_OFFLINE', label: 'Ошейник молчит' },
-  { v: 'COLLAR_ONLINE', label: 'Связь есть' },
-];
+const EVENTS = [
+  { v: 'BREACH', label: 'mode.event.BREACH' },
+  { v: 'ESCAPE', label: 'mode.event.ESCAPE' },
+  { v: 'RETURN', label: 'mode.event.RETURN' },
+  { v: 'GPS_LOST', label: 'mode.event.GPS_LOST' },
+  { v: 'COLLAR_OFFLINE', label: 'mode.event.COLLAR_OFFLINE' },
+  { v: 'COLLAR_ONLINE', label: 'mode.event.COLLAR_ONLINE' },
+] as const satisfies readonly { v: SimEvent; label: MsgKey }[];
 
 // local flat-earth geometry (metres): a point `insideM` metres inside the nearest border of the pen
 function nearestBorderInside(pen: GeofencePen, lat: number, lng: number, insideM: number) {
@@ -50,13 +53,13 @@ function nearestBorderInside(pen: GeofencePen, lat: number, lng: number, insideM
 
 export const ModeSection: React.FC = () => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { farmId, isOwner, dataMode, setDataMode } = useSession();
   const [sim, setSim] = useState<SimulationDto | null>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [msg, setMsg] = useState<{ tx: Tx; error?: boolean } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [latS, setLatS] = useState('');
   const [lngS, setLngS] = useState('');
@@ -76,7 +79,7 @@ export const ModeSection: React.FC = () => {
       setDataMode(s.dataMode);
       setSpeed(s.speed);
     } catch (e) {
-      setMsg({ text: errorText(e, tr), error: true });
+      setMsg({ tx: errorTx(e), error: true });
     }
   }, [farmId, setDataMode]);
 
@@ -93,14 +96,14 @@ export const ModeSection: React.FC = () => {
     return () => clearInterval(id);
   }, [dataMode, poll, reloadAnimals]);
 
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<Tx | void>) => {
     setBusy(true);
     setMsg(null);
     try {
-      const text = await fn();
-      if (text) setMsg({ text });
+      const done = await fn();
+      if (done) setMsg({ tx: done });
     } catch (e) {
-      setMsg({ text: errorText(e, tr), error: true });
+      setMsg({ tx: errorTx(e), error: true });
     } finally {
       setBusy(false);
     }
@@ -122,11 +125,11 @@ export const ModeSection: React.FC = () => {
       });
     if (m === 'REAL') {
       Alert.alert(
-        'Вернуться в реальный режим?',
-        'Все демо-данные (животные, загон, оповещения) будут удалены. Настоящие данные не затрагиваются.',
+        tr('mode.confirm.title'),
+        tr('mode.confirm.body'),
         [
-          { text: 'Отмена', style: 'cancel' },
-          { text: 'Удалить демо и вернуться', style: 'destructive', onPress: go },
+          { text: tr('common.cancel'), style: 'cancel' },
+          { text: tr('mode.confirm.ok'), style: 'destructive', onPress: go },
         ],
       );
     } else go();
@@ -136,14 +139,14 @@ export const ModeSection: React.FC = () => {
     run(async () => {
       setLast(await api.simTelemetry(farmId!, { animalId: selected!, lat, lng }));
       animals.reload();
-      return 'Позиция отправлена';
+      return tx('mode.posSent');
     });
 
   const manualPos = () => {
     const lat = parseFloat(latS.replace(',', '.'));
     const lng = parseFloat(lngS.replace(',', '.'));
     if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-      setMsg({ text: 'Введите корректные широту и долготу', error: true });
+      setMsg({ tx: tx('mode.err.coords'), error: true });
       return;
     }
     sendTelemetry(lat, lng);
@@ -153,12 +156,12 @@ export const ModeSection: React.FC = () => {
     const list = pens.data ?? [];
     const pen = list.find((p) => p.id === current?.penId) ?? list.find((p) => p.isDemo) ?? list[0];
     if (!pen || !current || current.lat == null || current.lng == null) {
-      setMsg({ text: 'Сначала отправьте позицию животного', error: true });
+      setMsg({ tx: tx('mode.err.noPos'), error: true });
       return;
     }
     const p = nearestBorderInside(pen, current.lat, current.lng, 3);
     if (!p) {
-      setMsg({ text: 'У загона нет границы', error: true });
+      setMsg({ tx: tx('mode.err.noBorder'), error: true });
       return;
     }
     sendTelemetry(p.lat, p.lng);
@@ -169,7 +172,7 @@ export const ModeSection: React.FC = () => {
       const r = await api.simEvent(farmId!, selected!, ev);
       setLast('zone' in r ? r : null);
       animals.reload();
-      return 'Событие выполнено';
+      return tx('mode.eventDone');
     });
 
   const addAnimal = () =>
@@ -178,7 +181,7 @@ export const ModeSection: React.FC = () => {
       setSelected(a.id);
       animals.reload();
       pens.reload();
-      return `Добавлено: ${a.name}`;
+      return tx('mode.added', { name: a.name });
     });
 
   const chip = (key: string, active: boolean, label: string, onPress: () => void, disabled?: boolean) => (
@@ -206,39 +209,43 @@ export const ModeSection: React.FC = () => {
     </TouchableOpacity>
   );
 
-  const modeLabel = MODES.find((m) => m.v === dataMode)?.label;
+  const modeKey = MODES.find((m) => m.v === dataMode)?.label;
+  const lastExtra = last?.distanceToBorderMeters != null ? [tr('mode.distance', { m: fmt.num(Math.round(last.distanceToBorderMeters)) })] : [];
 
   return (
     <View style={styles.card}>
-      <Text style={[typography.caption, { color: colors.ink2 }]}>Режим</Text>
+      <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('mode.title')}</Text>
 
       {!isOwner ? (
-        <Text style={typography.body}>Режим данных: {modeLabel}. Менять может только владелец.</Text>
+        <Text style={typography.body}>{tr('mode.current', { mode: modeKey ? tr(modeKey) : '' })}</Text>
       ) : (
         <>
           {sim && !sim.enabled && (
-            <Text style={[typography.caption, { color: colors.signal }]}>Демо-режимы отключены на сервере.</Text>
+            <Text style={[typography.caption, { color: colors.signal }]}>{tr('mode.simDisabled')}</Text>
           )}
           <View style={styles.chips}>
             {MODES.map((m) =>
-              chip(m.v, dataMode === m.v, m.label, () => changeMode(m.v), busy || (!!sim && !sim.enabled && m.v !== 'REAL')),
+              chip(m.v, dataMode === m.v, tr(m.label), () => changeMode(m.v), busy || (!!sim && !sim.enabled && m.v !== 'REAL')),
             )}
           </View>
 
           {dataMode === 'REAL' && (
-            <Text style={typography.caption}>Показываются только данные настоящих ошейников.</Text>
+            <Text style={typography.caption}>{tr('mode.realHint')}</Text>
           )}
 
           {dataMode === 'AUTO' && (
             <View style={{ gap: spacing.sm }}>
               <Text style={typography.body}>
-                {sim?.running ? 'Симуляция идёт' : 'Симуляция остановлена'} · животных: {sim?.demo.animals ?? '…'} ·
-                демо-оповещений: {sim?.demo.alerts ?? '…'}
+                {tr('mode.simStats', {
+                  state: sim?.running ? tr('mode.running') : tr('mode.stopped'),
+                  animals: sim?.demo.animals ?? '…',
+                  alerts: sim?.demo.alerts ?? '…',
+                })}
               </Text>
               {sim?.until && (
-                <Text style={typography.caption}>Автостоп: {new Date(sim.until).toLocaleTimeString('ru-RU')}</Text>
+                <Text style={typography.caption}>{tr('mode.until', { time: fmt.time(sim.until) })}</Text>
               )}
-              <Text style={styles.label}>Скорость</Text>
+              <Text style={styles.label}>{tr('mode.speed')}</Text>
               <View style={styles.chips}>
                 {SPEEDS.map((s) =>
                   chip(
@@ -256,62 +263,58 @@ export const ModeSection: React.FC = () => {
               </View>
               <View style={styles.chips}>
                 {sim?.running
-                  ? btn('Остановить', () => run(async () => applySim(await api.stopSimulation(farmId!))), true)
-                  : btn('Запустить', () => run(async () => applySim(await api.startSimulation(farmId!, { speed }))))}
-                {btn('Сбросить сценарий', () => run(async () => applySim(await api.resetSimulation(farmId!))), true)}
+                  ? btn(tr('mode.stop'), () => run(async () => applySim(await api.stopSimulation(farmId!))), true)
+                  : btn(tr('mode.start'), () => run(async () => applySim(await api.startSimulation(farmId!, { speed }))))}
+                {btn(tr('mode.reset'), () => run(async () => applySim(await api.resetSimulation(farmId!))), true)}
               </View>
             </View>
           )}
 
           {dataMode === 'MANUAL' && (
             <View style={{ gap: spacing.sm }}>
-              <Text style={styles.label}>Демо-животное</Text>
+              <Text style={styles.label}>{tr('mode.demoAnimal')}</Text>
               <View style={styles.chips}>
                 {demoAnimals.map((a) => chip(a.id, selected === a.id, a.name, () => setSelected(a.id)))}
-                {btn('+ Добавить демо-животное', addAnimal, true)}
+                {btn(tr('mode.addDemo'), addAnimal, true)}
               </View>
 
               {current && (
                 <>
                   <Text style={typography.caption}>
-                    Позиция:{' '}
-                    {current.lat != null && current.lng != null
-                      ? `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}`
-                      : 'не задана'}
+                    {tr('mode.position', {
+                      pos: current.lat != null && current.lng != null ? fmt.coord(current.lat, current.lng) : tr('mode.posUnset'),
+                    })}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
                       value={latS}
                       onChangeText={setLatS}
-                      placeholder="Широта"
+                      placeholder={tr('mode.lat')}
                       placeholderTextColor={colors.ink3}
                       keyboardType="numbers-and-punctuation"
-                      accessibilityLabel="Широта"
+                      accessibilityLabel={tr('mode.lat')}
                     />
                     <TextInput
                       style={[styles.input, { flex: 1 }]}
                       value={lngS}
                       onChangeText={setLngS}
-                      placeholder="Долгота"
+                      placeholder={tr('mode.lng')}
                       placeholderTextColor={colors.ink3}
                       keyboardType="numbers-and-punctuation"
-                      accessibilityLabel="Долгота"
+                      accessibilityLabel={tr('mode.lng')}
                     />
                   </View>
                   <View style={styles.chips}>
-                    {btn('Отправить позицию', manualPos)}
-                    {btn('К границе', toBorder, true)}
-                    {btn('За границу', () => fireEvent('BREACH'), true)}
+                    {btn(tr('mode.sendPos'), manualPos)}
+                    {btn(tr('mode.toBorder'), toBorder, true)}
+                    {btn(tr('mode.beyond'), () => fireEvent('BREACH'), true)}
                   </View>
-                  <Text style={styles.label}>События</Text>
-                  <View style={styles.chips}>{EVENTS.map((e) => chip(e.v, false, e.label, () => fireEvent(e.v), busy))}</View>
+                  <Text style={styles.label}>{tr('mode.events')}</Text>
+                  <View style={styles.chips}>{EVENTS.map((e) => chip(e.v, false, tr(e.label), () => fireEvent(e.v), busy))}</View>
                   {last && (
                     <Text style={typography.caption}>
-                      Ответ ошейнику: зона {last.zone}
-                      {last.distanceToBorderMeters != null ? `, до границы ${Math.round(last.distanceToBorderMeters)} м` : ''}
-                      {last.sound ? ', звук' : ''}
-                      {last.vibrate ? ', вибрация' : ''}
+                      {tr('mode.response', { details: responseDetails(tr, last, lastExtra) })}
                     </Text>
                   )}
                 </>
@@ -321,7 +324,7 @@ export const ModeSection: React.FC = () => {
         </>
       )}
 
-      {msg && <Text style={[typography.caption, { color: msg.error ? colors.signal : colors.ok }]}>{msg.text}</Text>}
+      {msg && <Text style={[typography.caption, { color: msg.error ? colors.signal : colors.ok }]}>{txt(msg.tx)}</Text>}
     </View>
   );
 };

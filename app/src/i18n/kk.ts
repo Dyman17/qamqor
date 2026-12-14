@@ -240,4 +240,92 @@ export const kk: KkDict = {
   'gw.offlineNote': 'Станция байланыста емес: оның қарғыбауларының деректері келмейді және ескірген болуы мүмкін.', // С draft
   'gw.unknownOwner': 'Белгісіз кодтар естіледі: {codes}. Бұл сіздің қарғыбауыңыз болса, оны «+ Қосу» батырмасымен қосыңыз.', // Н draft
   'gw.unknownWorker': 'Белгісіз кодтар естіледі: {codes}. Кодты тек ферма иесі қабылдай алады.', // Н draft
+  'mode.title': 'Режим', // С draft
+  'mode.REAL': 'Нақты', // С draft
+  'mode.MANUAL': 'Сынақ', // Н draft
+  'mode.AUTO': 'Автоматты', // С draft
+  'mode.current': 'Деректер режимі: {mode}. Өзгертуді тек иесі жасай алады.', // С draft
+  'mode.simDisabled': 'Демо-режимдер серверде өшірілген.', // С draft
+  'mode.realHint': 'Тек нақты қарғыбаулардың деректері көрсетіледі.', // С draft
+  'mode.confirm.title': 'Нақты режимге қайту керек пе?', // С draft
+  'mode.confirm.body': 'Барлық демо-деректер (жануарлар, қора, ескертулер) жойылады. Нақты деректерге әсер етпейді.', // С draft
+  'mode.confirm.ok': 'Демоны жойып, қайту', // С draft
+  'mode.running': 'Симуляция жүріп жатыр', // С draft
+  'mode.stopped': 'Симуляция тоқтатылған', // С draft
+  'mode.simStats': '{state} · жануарлар: {animals} · демо-ескертулер: {alerts}', // С draft
+  'mode.until': 'Автотоқтату: {time}', // Н draft
+  'mode.speed': 'Жылдамдық', // В draft
+  'mode.stop': 'Тоқтату', // В draft
+  'mode.start': 'Іске қосу', // В draft
+  'mode.reset': 'Сценарийді қайта бастау', // С draft
+  'mode.demoAnimal': 'Демо-жануар', // С draft
+  'mode.addDemo': '+ Демо-жануар қосу', // С draft
+  'mode.position': 'Орны: {pos}', // С draft
+  'mode.posUnset': 'берілмеген', // С draft
+  'mode.lat': 'Ендік', // В draft
+  'mode.lng': 'Бойлық', // В draft
+  'mode.sendPos': 'Орынды жіберу', // С draft
+  'mode.toBorder': 'Шекараға', // С draft
+  'mode.beyond': 'Шекарадан тыс', // С draft
+  'mode.events': 'Оқиғалар', // В draft
+  'mode.event.BREACH': 'Шекарадан шығу', // С draft
+  'mode.event.ESCAPE': 'Қашу', // В draft
+  'mode.event.RETURN': 'Қайту', // С draft
+  'mode.event.GPS_LOST': 'GPS жоғалды', // Н draft
+  'mode.event.COLLAR_OFFLINE': 'Қарғыбау үнсіз', // Н draft
+  'mode.event.COLLAR_ONLINE': 'Байланыс бар', // С draft
+  'mode.response': 'Қарғыбауға жауап: {details}', // С draft
+  'mode.distance': 'шекараға дейін {m} м', // С draft
+  'mode.posSent': 'Орын жіберілді', // С draft
+  'mode.eventDone': 'Оқиға орындалды', // С draft
+  'mode.added': 'Қосылды: {name}', // С draft
+  'mode.err.coords': 'Ендік пен бойлықты дұрыс енгізіңіз', // С draft
+  'mode.err.noPos': 'Алдымен жануардың орнын жіберіңіз', // С draft
+  'mode.err.noBorder': 'Қорада шекара жоқ', // С draft
+  'steer.title': 'Көшіру', // Н draft
+  'steer.noRight': 'Көшіру иесіне немесе шекараны өзгертуге құқығы бар жұмысшыға қолжетімді.', // Н draft
+  'steer.emptyNoPens': 'Алдымен қора жасау керек: көшіретін жер жоқ.', // С draft
+  'steer.emptyNoAnimals': 'Шаруашылықта әзірге жануар жоқ.', // С draft
+  'steer.stepOf': '3 қадамның {n}-і', // Н draft
+  'steer.who': 'Кімді көшіреміз', // Н draft
+  'steer.where': 'Қайда', // С draft
+  'steer.review': 'Тексеріңіз', // С draft
+  'steer.animals': { one: '{n} жануар', other: '{n} жануар' }, // В draft
+  'steer.src.pen': '«{pen}» қорасынан {n}', // Н draft
+  'steer.src.none': 'қорасыз {n}', // Н draft
+  'steer.moved': '{animals} «{pen}» қорасына ауыстырылды', // С draft
+  'steer.savedNote': 'Сервер жаңа қораны сақтады. Қарғыбау келесі байланысқа шыққанда жаңа шекараны алады.', // С draft
+  'steer.alreadyThere': '{animals} бұл қорада болған, оларға команда жіберілмеді.', // С draft
+  'steer.offlineNow': 'Қазір байланыссыз: {n}', // С draft
+  'steer.offlineNames': '{names}. Олар қораға қайта тағайындалды, қарғыбау байланысқа шыққанда жаңа шекараны алады.', // С draft
+  'steer.partFailed': 'Бір бөлігі жіберілмеді: {animals}', // С draft
+  'steer.retryThem': 'Олар үшін қайталау', // С draft
+  'steer.undone': 'Қайтарылды: {animals}', // С draft
+  'steer.undoneNote': 'Жануарлар қайтадан бұрынғы қораларында.', // С draft
+  'steer.undoOffline': 'Қазір байланыссыз: {names}. Олар байланысқа шыққанда бұрынғы шекараны алады.', // С draft
+  'steer.undoPartial': 'Барлық жануар қайтарылған жоқ: {error} Қайтарылғаны: {animals}.', // Н draft
+  'steer.noUndoAll': 'Кері қайтаруға болмайды: бұл жануарлардың қорасы болмаған.', // С draft
+  'steer.noUndoSome': '{animals} бұрынғы қорасыз, оларды кері қайтаруға болмайды.', // Н draft
+  'steer.noUndoDone': '{animals} бұрынғы қорасыз, қайтару мүмкін болмады: олардың қорасы болмаған.', // Н draft
+  'steer.retryUndo': 'Қайтаруды қайталау', // С draft
+  'steer.undo': 'Кері қайтару', // С draft
+  'steer.done': 'Дайын', // В draft
+  'steer.filterAll': 'Барлығы', // В draft
+  'steer.noPen': 'Қорасыз', // С draft
+  'steer.selectHerd': 'Бүкіл табын', // С draft
+  'steer.selectShown': 'Көрсетілгендерді таңдау', // С draft
+  'steer.clear': 'Тазалау', // С draft
+  'steer.penEmpty': 'Бұл қорада жануар жоқ.', // С draft
+  'steer.selected': 'Таңдалды: {n}', // С draft
+  'steer.selectOne': 'Таңдалды: {n}. Кемінде бір жануарды белгілеңіз.', // С draft
+  'steer.next': 'Әрі қарай', // В draft
+  'steer.nowInPen': 'Қазір қорада: {n}', // С draft
+  'steer.pickPen': 'Қораны таңдаңыз.', // С draft
+  'steer.summary': '{animals}: {sources} → «{pen}»', // С draft
+  'steer.allThere': 'Таңдалған жануарлардың бәрі «{pen}» қорасында. Басқа қораны немесе басқа жануарларды таңдаңыз.', // С draft
+  'steer.someThere': '{animals} «{pen}» қорасында, оларға тиіспейміз.', // С draft
+  'steer.knownOffline': 'Тізім деректері бойынша байланыссыз: {n}', // Н draft
+  'steer.knownOfflineNote': '{names}. Олар да қайта тағайындалады және қарғыбау байланысқа шыққанда жаңа шекараны алады.', // С draft
+  'steer.failedRetry': '{error} Көшіру орындалмады, қайталауға болады.', // С draft
+  'steer.start': 'Көшіруді бастау', // Н draft
 };

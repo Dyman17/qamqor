@@ -9,9 +9,6 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOT_MIGRATED: string[] = [
-  'screens/ModeSection.tsx',
-  'screens/SteerScreen.tsx',
-  'screens/steerLogic.ts',
 ];
 
 const CYRILLIC = /[\u0400-\u052F]/;
