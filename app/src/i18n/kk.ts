@@ -166,6 +166,23 @@ export const kk: KkDict = {
   'map.tile.out': 'Аймақтан тыс', // В glossary
   'map.tile.noPen': 'Шекарасыз', // С site
   'map.tile.offline': 'Байланыс жоқ', // В glossary
+  'map.base.unavailable': 'Карта фоны қолжетімсіз. Жануарлар мен шекаралар фонсыз көрсетілген.', // Н draft
+  'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
+  'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
+  'map.ctl.showHerd': 'Табынды көрсету', // Н draft
+  'map.sel.seen': 'Соңғы сигнал: {ago}', // Н draft
+  'map.sel.stale': 'Орын ескіруі мүмкін: жаға көптен бері байланысқа шықпады.', // Н draft
+  'map.sel.unconfirmed': 'Орын жағамен расталмаған.', // Н draft
+  'map.sel.noPosition': 'Бұл жануардың картада орны жоқ.', // Н draft
+  'map.sel.hereOn': 'Осында қою', // Н draft
+  'map.sel.hereOff': 'Қоюды болдырмау', // Н draft
+  'map.sel.close': 'Таңдауды алып тастау', // Н draft
+  'map.hint.placeNative': 'Қою үшін картаға тиіңіз: {name}', // Н draft
+  'map.hint.selectedNative': 'Таңдалды: {name}. Картаны ұзақ басу немесе «Осында қою» жануарды қояды.', // Н draft
+  'map.skipped': 'Координаталары қате болғандықтан картада көрсетілмеді: {n}', // Н draft
+  'map.a11y.animal': '{name}, {status}', // Н draft
+  'map.a11y.stale': '{name}, {status}, орын ескіруі мүмкін', // Н draft
+  'map.a11y.unconfirmed': '{name}, {status}, орын расталмаған', // Н draft
   'sim.zone': '{zone} аймағы', // Н draft
   'sim.zone.GREEN': 'жасыл', // С draft
   'sim.zone.YELLOW': 'сары', // С draft

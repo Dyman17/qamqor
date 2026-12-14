@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, LayoutChangeEvent, PanResponder, Pressable, ScrollView } from 'react-native';
-import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, LayoutChangeEvent, ScrollView } from 'react-native';
 import { Gear } from 'phosphor-react-native/lib/module/icons/Gear';
+import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
+import { Minus } from 'phosphor-react-native/lib/module/icons/Minus';
+import { Crosshair } from 'phosphor-react-native/lib/module/icons/Crosshair';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
-import { StateBox } from '../components';
+import { StateBox, StatusMark, statusLabel } from '../components';
 import type { Tx } from '../i18n/types';
 import { tx } from '../i18n/translate';
 import { responseDetails } from '../services/simText';
@@ -17,7 +19,6 @@ import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { useLayout } from '../navigation/useLayout';
-import { buildProjection, project, unprojectSafe, type Area } from './mapGeometry';
 import { placeAllowed } from './placeGuard';
 import { countKind, countNote, countText } from '../state/countState';
 import { mapBack } from '../navigation/backLevels';
@@ -25,93 +26,33 @@ import { useHardwareBack } from '../state/useHardwareBack';
 import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from '../navigation/mapSheet';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
+import { toMapAnimals, toMapFences } from '../map/convert';
+import { isLngLat } from '../map/geojson';
+import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 
-const PAD = 36;
-// default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
-const DEFAULT_CENTER = { lat: 43.65, lng: 51.157 };
-const DEFAULT_HALF_LAT = 0.0018; // ~200 m
-const DEFAULT_HALF_LNG = 0.0037; // ~300 m at this latitude
+// The map surface is loaded only when this screen is shown, so the native map module is not evaluated at startup. If it is
+// missing (or fails to load) the SVG scheme takes its place: animals and fences stay visible.
+const NativeSurface = React.lazy(() => import('../map/MapSurface').catch(() => import('../map/MapSurface.web')));
+const SchemeSurface = React.lazy(() => import('../map/MapSurface.web'));
 
-interface MarkerProps {
-  x: number;
-  y: number;
-  label: string;
-  fill: string;
-  selected: boolean;
-  draggable: boolean;
-  maxX: number;
-  maxY: number;
-  onTap: () => void;
-  onDrop: (x: number, y: number) => void;
-  styles: ReturnType<typeof createStyles>;
-  selectedColor: string;
-  accessibilityLabel: string;
+class SurfaceBoundary extends React.Component<{ fallback: React.ReactNode; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }
 
-// A marker that follows the finger while dragged (PanResponder); a short touch is a tap.
-/** a marker's tappable box: a real 48 dp (was 44) */
-const MARKER_TOUCH = 48;
-
-const DraggableMarker: React.FC<MarkerProps> = (props) => {
-  const { x, y, label, fill, selected, draggable, styles, selectedColor } = props;
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const live = useRef(props);
-  live.current = props;
-  const start = useRef({ x: 0, y: 0 });
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        start.current = { x: live.current.x, y: live.current.y };
-      },
-      onPanResponderMove: (_, g) => {
-        if (live.current.draggable) setDrag({ x: start.current.x + g.dx, y: start.current.y + g.dy });
-      },
-      onPanResponderRelease: (_, g) => {
-        const moved = Math.hypot(g.dx, g.dy) > 6;
-        setDrag(null);
-        if (live.current.draggable && moved) {
-          const nx = Math.max(0, Math.min(live.current.maxX, start.current.x + g.dx));
-          const ny = Math.max(0, Math.min(live.current.maxY, start.current.y + g.dy));
-          live.current.onDrop(nx, ny);
-        } else {
-          live.current.onTap();
-        }
-      },
-      onPanResponderTerminate: () => setDrag(null),
-    }),
-  ).current;
-
-  const px = drag ? drag.x : x;
-  const py = drag ? drag.y : y;
-  return (
-    <View
-      {...pan.panHandlers}
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      style={[styles.marker, { left: px - MARKER_TOUCH / 2, top: py - MARKER_TOUCH / 2 }, drag ? { zIndex: 5 } : null]}
-    >
-      <View
-        style={[
-          styles.markerInnerOut,
-          { backgroundColor: fill },
-          selected && { borderColor: selectedColor, borderWidth: 4 },
-          draggable && drag && { transform: [{ scale: 1.4 }] },
-        ]}
-      />
-      <Text style={styles.markerText} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-};
+const NO_IDS: ReadonlySet<string> = new Set();
+/** the confidence of a position is re-judged this often (a collar that goes quiet turns "stale" without any new data) */
+const NOW_TICK_MS = 60000;
 
 export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, tx: txt } = useI18n();
-  const { colors, typography, hit, fs, spacing } = t;
+  const { t: tr, tx: txt, fmt } = useI18n();
+  const { colors, typography, fs, spacing } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const topPad = useTopPad();
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
@@ -120,18 +61,29 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
   const layout = useLayout();
   const rail = layout.navKind === 'rail';
-  const [box, setBox] = useState({ w: 0, h: 0 });
   const [sheetH, setSheetH] = useState(0);
+  const [boxH, setBoxH] = useState(0);
   const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
   const sheet = normalizeSheet(sheetRaw, layout.lowHeight);
-  // the map fills the whole area and the sheet lies over it: the part where things are placed is what the top bar and the sheet leave free
+  // the map fills the whole area and the sheet lies over it: the camera keeps the herd out of what the top bar and the sheet cover
   const insetTop = topPad + t.sizes.fab + spacing.sm;
-  const visibleH = Math.max(0, box.h - insetTop - sheetH);
+  const insets = useMemo(() => ({ top: insetTop, right: 0, bottom: sheetH, left: 0 }), [insetTop, sheetH]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
+  const [placeMode, setPlaceMode] = useState(false);
   const [note, setNote] = useState<{ text?: Tx; sent?: Pick<CollarResponseDto, 'zone' | 'sound' | 'vibrate'>; error?: boolean } | null>(null);
+  const surfaceRef = useRef<MapSurfaceHandle>(null);
+  const [baseState, setBaseState] = useState<BaseMapState>('loading');
+  const [caps, setCaps] = useState({ zoom: false, tiles: false });
+  const [usable, setUsable] = useState(true);
+  const [skipped, setSkipped] = useState({ animals: 0, fences: 0 });
+  const onSkipped = useCallback((n: { animals: number; fences: number }) => setSkipped((p) => (p.animals === n.animals && p.fences === n.fences ? p : n)), []);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    return () => clearInterval(id);
+  }, []);
 
-  const list = animals.data ?? [];
+  const list = useMemo(() => animals.data ?? [], [animals.data]);
   // unknown is not zero: a dash until a successful response, "outdated" after a failed refresh
   const kind = countKind(animals);
   const cNote = countNote(kind);
@@ -146,114 +98,139 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const pilot = dataMode === 'MANUAL' && isOwner;
   const unplaced = pilot ? list.filter((a) => a.isDemo && (a.lat == null || a.lng == null)) : [];
   const selected: Animal | undefined = list.find((a) => a.id === selectedId);
+  const selectedPlaceable = pilot && !!selected?.isDemo;
   // what a drop / tap may rely on is read at the moment of the call, not from a closure of an earlier render
   const liveRef = useRef<{ farmId: string | null; isOwner: boolean; dataMode: typeof dataMode; animals: Animal[] | null }>({ farmId, isOwner, dataMode, animals: animals.data });
   liveRef.current = { farmId, isOwner, dataMode, animals: animals.data };
-  // an obsolete selection goes away when the herd, the farm, the mode or the account changes
-  useEffect(() => {
+
+  const clearSelection = useCallback(() => {
     setSelectedId(null);
-    setOverride({});
-  }, [farmId, user?.id]);
+    setPlaceMode(false);
+  }, []);
+  // an obsolete selection goes away when the farm or the account changes, or when its animal is gone / no longer placeable
   useEffect(() => {
-    if (selectedId && (!pilot || (animals.data && !animals.data.some((a) => a.id === selectedId && a.isDemo)))) setSelectedId(null);
-  }, [selectedId, pilot, animals.data]);
+    clearSelection();
+  }, [farmId, user?.id, clearSelection]);
+  useEffect(() => {
+    if (selectedId && animals.data && !animals.data.some((a) => a.id === selectedId)) clearSelection();
+  }, [selectedId, animals.data, clearSelection]);
+  useEffect(() => {
+    if (placeMode && !selectedPlaceable) setPlaceMode(false);
+  }, [placeMode, selectedPlaceable]);
   useHardwareBack(navigation, () => {
     const d = mapBack(selectedId, sheet === 'expanded');
-    if (d === 'clearSelection') setSelectedId(null);
+    if (d === 'clearSelection') clearSelection();
     else if (d === 'collapseSheet') setSheetRaw(nextSheetState(sheet, layout.lowHeight));
     return d !== 'leave';
   });
 
-  const area: Area = useMemo(() => ({ w: box.w, top: insetTop, h: visibleH }), [box.w, insetTop, visibleH]);
-  const scene = useMemo(() => {
-    if (box.w === 0 || !pens.data || !animals.data) return null;
-    const penRings = pens.data.map((p) => {
-      const ring = (p.polygon?.coordinates?.[0] ?? []).map(([lng, lat]) => ({ lat, lng }));
-      return { id: p.id, name: p.name, isDemo: p.isDemo, ring };
-    });
-    const located = list.filter((a) => a.lat != null && a.lng != null);
-    const penPts = penRings.flatMap((r) => r.ring);
+  const demoName = useCallback((name: string, isDemo: boolean) => (isDemo ? tr('map.demoName', { name }) : name), [tr]);
+  const mapAnimals = useMemo(
+    () =>
+      toMapAnimals(list, now, {
+        label: (a) => demoName(a.name, a.isDemo),
+        a11y: (a, c) => {
+          const name = demoName(a.name, a.isDemo);
+          const status = statusLabel(tr, a.status);
+          return c === 'stale' ? tr('map.a11y.stale', { name, status }) : c === 'unconfirmed' ? tr('map.a11y.unconfirmed', { name, status }) : tr('map.a11y.animal', { name, status });
+        },
+      }),
+    [list, now, demoName, tr],
+  );
+  const mapFences = useMemo(() => toMapFences(pens.data ?? [], (p) => demoName(p.name, p.isDemo)), [pens.data, demoName]);
+  const draggableIds = useMemo(() => (pilot ? new Set(list.filter((a) => a.isDemo).map((a) => a.id)) : NO_IDS), [pilot, list]);
+  const scopeKey = `${user?.id ?? ''}:${farmId ?? ''}`;
+  const surfaceLabels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('nav.map') }), [tr]);
 
-    // In pilot mode the view is fixed to the pens (plus a margin) so markers do not jump after a drop.
-    const pts: { lat: number; lng: number }[] = pilot && penPts.length > 0 ? [...penPts] : [...penPts];
-    if (!(pilot && penPts.length > 0)) located.forEach((a) => pts.push({ lat: a.lat as number, lng: a.lng as number }));
-    if (pts.length === 0) {
-      pts.push(
-        { lat: DEFAULT_CENTER.lat - DEFAULT_HALF_LAT, lng: DEFAULT_CENTER.lng - DEFAULT_HALF_LNG },
-        { lat: DEFAULT_CENTER.lat + DEFAULT_HALF_LAT, lng: DEFAULT_CENTER.lng + DEFAULT_HALF_LNG },
-      );
-    }
+  const onSelectAnimal = useCallback(
+    (id: string | null) => {
+      if (id == null) {
+        clearSelection();
+        return;
+      }
+      setSelectedId(id);
+      setPlaceMode(false);
+      // the sheet already shows the selection: in a normal window it is the peek state, in a low one its one row names the animal
+    },
+    [clearSelection],
+  );
 
-    let minLat = Math.min(...pts.map((p) => p.lat));
-    let maxLat = Math.max(...pts.map((p) => p.lat));
-    let minLng = Math.min(...pts.map((p) => p.lng));
-    let maxLng = Math.max(...pts.map((p) => p.lng));
-    if (pilot) {
-      // 35 % margin on every side: room to drag an animal outside the border
-      const mLat = (maxLat - minLat || 1e-4) * 0.35;
-      const mLng = (maxLng - minLng || 1e-4) * 0.35;
-      minLat -= mLat; maxLat += mLat; minLng -= mLng; maxLng += mLng;
-    }
-    // no projection (too little room left above the sheet): nothing is placed and no coordinate is ever computed
-    const proj = buildProjection({ minLat, maxLat, minLng, maxLng }, area, PAD);
-    if (!proj) return { proj: null, pens: [], animals: [], empty: false };
-
-    return {
-      proj,
-      pens: penRings.map((r) => ({ ...r, xy: r.ring.map((q) => project(proj, q.lat, q.lng)) })),
-      animals: located.map((a) => ({ a, ...project(proj, a.lat as number, a.lng as number) })),
-      empty: penPts.length === 0 && located.length === 0,
-    };
-  }, [pens.data, animals.data, list, box.w, box.h, area, pilot]);
-
-  const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
-
-  // convert a screen point to lat/lng and send it as a demo telemetry ping
-  const place = async (animalId: string, x: number, y: number) => {
-    const started = farmId;
-    if (!scene || !started || !placeAllowed(liveRef.current, animalId, started)) {
-      setSelectedId(null);
-      return;
-    }
-    const pt = unprojectSafe(scene.proj, area, x, y);
-    if (!pt) {
-      setNote({ text: tx('map.place.invalid'), error: true });
-      return;
-    }
-    const { lat, lng } = pt;
-    setOverride((o) => ({ ...o, [animalId]: { x, y } }));
-    setNote(null);
-    try {
-      const r = await api.simTelemetry(started, { animalId, lat, lng });
-      if (liveRef.current.farmId !== started) return; // the farm changed while the request was on its way
-      // keep the collar answer itself: the sentence is built at render, so a language switch re-words it
-      setNote({ sent: { zone: r.zone, sound: r.sound, vibrate: r.vibrate } });
-      await animals.reload();
-    } catch (e) {
-      setNote({ text: errorTx(e), error: true });
-    } finally {
-      setOverride((o) => {
-        const { [animalId]: _drop, ...rest } = o;
-        return rest;
-      });
-    }
-  };
-
-  const onCanvasPress = (e: any) => {
-    if (!pilot || !selectedId) return;
-    place(selectedId, e.nativeEvent.locationX, e.nativeEvent.locationY);
-  };
-
-  const markerFill = (a: Animal) =>
-    a.status === 'danger' ? colors.signalMap : a.status === 'offline' ? colors.offline : a.status === 'warning' ? colors.warning : colors.okDot;
+  // a coordinate arrives here already validated by the surface; every guard is checked again at this moment
+  const place = useCallback(
+    async (animalId: string, lat: number, lng: number) => {
+      const started = liveRef.current.farmId;
+      if (!started || !placeAllowed(liveRef.current, animalId, started)) {
+        clearSelection();
+        return;
+      }
+      if (!isLngLat(lng, lat)) {
+        setNote({ text: tx('map.place.invalid'), error: true });
+        return;
+      }
+      setNote(null);
+      setPlaceMode(false);
+      try {
+        const r = await api.simTelemetry(started, { animalId, lat, lng });
+        if (liveRef.current.farmId !== started) return; // the farm changed while the request was on its way
+        // keep the collar answer itself: the sentence is built at render, so a language switch re-words it
+        setNote({ sent: { zone: r.zone, sound: r.sound, vibrate: r.vibrate } });
+        await animals.reload();
+      } catch (e) {
+        setNote({ text: errorTx(e), error: true });
+      }
+    },
+    [animals, clearSelection],
+  );
 
   const farmLabel = farm?.farmName ?? tr('map.farmDefault');
+  const empty = !!pens.data && !!animals.data && mapFences.every((f) => f.ring.length === 0) && mapAnimals.every((a) => a.lat == null || a.lng == null);
+  const controlsBottom = sheetH + spacing.sm + t.sizes.touch + spacing.sm; // above the map's attribution button
+  const surface = (
+    <SurfaceBoundary
+      fallback={
+        <Suspense fallback={null}>
+          <SchemeSurface {...surfaceProps()} />
+        </Suspense>
+      }
+    >
+      <Suspense fallback={null}>
+        <NativeSurface ref={surfaceRef} {...surfaceProps()} />
+      </Suspense>
+    </SurfaceBoundary>
+  );
+  function surfaceProps() {
+    return {
+      animals: mapAnimals,
+      fences: mapFences,
+      selectedId,
+      insets,
+      scopeKey,
+      placing: placeMode && selectedPlaceable ? selectedId : null,
+      draggableIds,
+      fixedView: pilot,
+      onSelectAnimal,
+      onPlace: place,
+      onBaseState: setBaseState,
+      onUsable: setUsable,
+      onCapabilities: setCaps,
+      onSkipped,
+      labels: surfaceLabels,
+    };
+  }
+
+  const ctl = (testID: string, label: string, onPress: () => void, icon: React.ReactNode) => (
+    <TouchableOpacity testID={testID} style={styles.ctl} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      {icon}
+    </TouchableOpacity>
+  );
+  const confidenceNote = selected ? (selected.lat == null || selected.lng == null ? 'map.sel.noPosition' : mapAnimals.find((a) => a.id === selected.id)?.confidence === 'stale' ? 'map.sel.stale' : mapAnimals.find((a) => a.id === selected.id)?.confidence === 'unconfirmed' ? 'map.sel.unconfirmed' : null) : null;
+  const statusColor = (s: string) => (s === 'danger' ? colors.signalMap : s === 'offline' ? colors.offline : s === 'warning' ? colors.warning : colors.okDot);
+
   return (
     <View style={styles.container}>
       <View style={[styles.topbar, { top: topPad }]}>
         <TouchableOpacity
           style={styles.farmButton}
-         
           disabled={memberships.length < 2}
           onPress={changeFarm}
           accessibilityLabel={memberships.length < 2 ? farmLabel : tr('map.farmButton', { name: farmLabel })}
@@ -272,68 +249,46 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         )}
       </View>
 
-      <View style={[styles.mapCanvas, { paddingTop: insetTop, paddingBottom: sheetH }]} onLayout={onLayout}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCanvasPress} accessibilityLabel={tr('nav.map')} />
-        <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
-          {(scene?.pens ?? []).map((p) => (
-            <React.Fragment key={p.id}>
-              <Polygon
-                points={p.xy.map((q) => `${q.x},${q.y}`).join(' ')}
-                fill={colors.mapFillActive}
-                stroke={colors.mapLine}
-                strokeWidth={1.5}
-              />
-              {p.xy.length > 0 && (
-                <SvgText x={p.xy[0].x + 4} y={p.xy[0].y - 6} fill={colors.mapLine} fontSize={fs(11)}>
-                  {p.isDemo ? tr('map.demoName', { name: p.name }) : p.name}
-                </SvgText>
-              )}
-            </React.Fragment>
-          ))}
-        </Svg>
-
-        {(scene?.animals ?? []).map(({ a, x, y }) => {
-          const o = override[a.id];
-          const canDrag = pilot && a.isDemo && !!scene?.proj;
-          return (
-            <DraggableMarker
-              key={a.id}
-              x={o ? o.x : x}
-              y={o ? o.y : y}
-              label={a.isDemo ? tr('map.demoName', { name: a.name }) : a.name}
-              fill={markerFill(a)}
-              selected={a.id === selectedId}
-              draggable={canDrag}
-              maxX={box.w}
-              maxY={box.h}
-              styles={styles}
-              selectedColor={colors.signalMap}
-              // the spoken name carries the demo flag too, like the drawn label
-              accessibilityLabel={canDrag ? tr('map.markerDrag', { name: a.isDemo ? tr('map.demoName', { name: a.name }) : a.name }) : a.isDemo ? tr('map.demoName', { name: a.name }) : a.name}
-              onTap={() => (canDrag ? setSelectedId(a.id === selectedId ? null : a.id) : navigation.navigate('Profile', { animalId: a.id }))}
-              onDrop={(nx, ny) => {
-                setSelectedId(a.id);
-                place(a.id, nx, ny);
-              }}
-            />
-          );
-        })}
+      <View testID="map-surface" style={styles.mapCanvas} onLayout={(e: LayoutChangeEvent) => setBoxH(e.nativeEvent.layout.height)}>
+        {surface}
 
         <StateBox
           loading={(animals.loading && !animals.data) || (pens.loading && !pens.data)}
           error={animals.error || pens.error}
           onRetry={() => { animals.reload(); pens.reload(); }}
         />
-        {!animals.loading && !animals.error && scene?.empty && !pilot && (
-          <Text style={[typography.caption, { color: colors.mapLine }]}>{tr('map.empty')}</Text>
+        {!animals.loading && !animals.error && empty && !pilot && (
+          <Text style={[typography.caption, styles.emptyNote, { top: insetTop + spacing.lg }]}>{tr('map.empty')}</Text>
         )}
-        {pilot && scene && !scene.proj && (
+        {pilot && !usable && (
           <Text accessibilityLiveRegion="polite" style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>{tr('map.tooSmall')}</Text>
         )}
-        {pilot && (!scene || scene.proj) && (
+        {pilot && usable && (
           <Text style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>
-            {selected ? tr('map.hint.selected', { name: selected.name }) : tr('map.hint.drag')}
+            {selected
+              ? placeMode && caps.tiles
+                ? tr('map.hint.placeNative', { name: selected.name })
+                : tr(caps.tiles ? 'map.hint.selectedNative' : 'map.hint.selected', { name: selected.name })
+              : tr('map.hint.drag')}
           </Text>
+        )}
+
+        {/* the map background is the provider's; the animals and fences are ours and stay on the screen without it */}
+        {baseState === 'unavailable' && caps.tiles && (
+          <View accessibilityLiveRegion="polite" style={[styles.notice, { top: insetTop }]}>
+            <Text style={[typography.caption, { color: colors.ink, flex: 1 }]}>{tr('map.base.unavailable')}</Text>
+            <TouchableOpacity testID="map-base-retry" style={styles.btnSmall} onPress={() => surfaceRef.current?.retryBase()} accessibilityRole="button">
+              <Text style={styles.btnSmallText}>{tr('common.retry')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {caps.zoom && (
+          <View pointerEvents="box-none" style={[styles.controls, { bottom: controlsBottom }]}>
+            {ctl('map-zoom-in', tr('map.ctl.zoomIn'), () => surfaceRef.current?.zoomBy(1), <Plus color={colors.ink} size={fs(22)} />)}
+            {ctl('map-zoom-out', tr('map.ctl.zoomOut'), () => surfaceRef.current?.zoomBy(-1), <Minus color={colors.ink} size={fs(22)} />)}
+            {ctl('map-recenter', tr('map.ctl.showHerd'), () => surfaceRef.current?.showHerd(), <Crosshair color={colors.ink} size={fs(22)} />)}
+          </View>
         )}
       </View>
 
@@ -341,6 +296,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       <View style={[styles.sheet, { maxHeight: sheetMaxHeight(sheet, layout.h) }]} onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}>
       {/* the handle is decoration; the real control is this labelled button */}
       <TouchableOpacity
+        testID="map-sheet-toggle"
         accessibilityRole="button"
         accessibilityLabel={tr(sheet === 'expanded' ? 'map.sheet.collapse' : 'map.sheet.expand')}
         accessibilityState={{ expanded: sheet === 'expanded' }}
@@ -351,14 +307,41 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         {sheet !== 'collapsed' && <View style={styles.sheetHandle} importantForAccessibility="no" accessibilityElementsHidden />}
         <View style={styles.sheetHeaderRow}>
           <Text style={[typography.caption, { color: colors.ink, flex: 1 }]} numberOfLines={1}>
-            {sheet === 'collapsed' ? `${cnt(counts.danger)} ${tr('map.tile.out')} · ${cnt(counts.noPen)} ${tr('map.tile.noPen')} · ${cnt(counts.offline)} ${tr('map.tile.offline')}${kind === 'outdated' ? ` · ${tr('count.outdated')}` : ''}` : tr('map.sheet.title')}
+            {sheet === 'collapsed' && selected ? `${demoName(selected.name, selected.isDemo)} · ${statusLabel(tr, selected.status)}` : sheet === 'collapsed' ? `${cnt(counts.danger)} ${tr('map.tile.out')} · ${cnt(counts.noPen)} ${tr('map.tile.noPen')} · ${cnt(counts.offline)} ${tr('map.tile.offline')}${kind === 'outdated' ? ` · ${tr('count.outdated')}` : ''}` : tr('map.sheet.title')}
           </Text>
           {sheet === 'expanded' ? <CaretDown color={colors.ink} size={fs(20)} /> : <CaretUp color={colors.ink} size={fs(20)} />}
         </View>
       </TouchableOpacity>
       {sheet !== 'collapsed' && (
       <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded'} contentContainerStyle={styles.sheetContent}>
+        {selected && (
+          <View testID="map-selected" style={styles.selBlock}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <StatusMark status={selected.status} color={statusColor(selected.status)} size={fs(18)} />
+              <Text style={[typography.bodyL, { color: colors.ink, flex: 1 }]}>{demoName(selected.name, selected.isDemo)}</Text>
+            </View>
+            <Text style={[typography.caption, { color: colors.ink2 }]}>{statusLabel(tr, selected.status)}</Text>
+            <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('map.sel.seen', { ago: fmt.ago(selected.lastSeenAt) })}</Text>
+            {confidenceNote && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.ink }]}>{tr(confidenceNote)}</Text>}
+            <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+              <TouchableOpacity testID="map-selected-profile" style={styles.btnSmall} onPress={() => navigation.navigate('Profile', { animalId: selected.id })} accessibilityRole="button">
+                <Text style={styles.btnSmallText}>{tr('common.profile')}</Text>
+              </TouchableOpacity>
+              {selectedPlaceable && caps.tiles && (
+                <TouchableOpacity testID="map-place-here" style={[styles.btnSmall, styles.btnSmallSecondary]} onPress={() => setPlaceMode((m) => !m)} accessibilityRole="button" accessibilityState={{ selected: placeMode }}>
+                  <Text style={[styles.btnSmallText, { color: colors.ink }]}>{tr(placeMode ? 'map.sel.hereOff' : 'map.sel.hereOn')}</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity testID="map-selected-clear" style={[styles.btnSmall, styles.btnSmallSecondary]} onPress={clearSelection} accessibilityRole="button">
+                <Text style={[styles.btnSmallText, { color: colors.ink }]}>{tr('map.sel.close')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
         {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} />}
+        {skipped.animals + skipped.fences > 0 && (
+          <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('map.skipped', { n: skipped.animals + skipped.fences })}</Text>
+        )}
         {pilot && (
           <View style={{ gap: spacing.sm }}>
             {unplaced.length > 0 && (
@@ -369,8 +352,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     <TouchableOpacity
                       key={a.id}
                       style={[styles.chip, a.id === selectedId && styles.chipActive]}
-                     
-                      onPress={() => setSelectedId(a.id === selectedId ? null : a.id)}
+                      onPress={() => (a.id === selectedId ? clearSelection() : onSelectAnimal(a.id))}
                       accessibilityRole="button"
                     >
                       <Text style={[styles.chipText, a.id === selectedId && styles.chipTextActive]}>{a.name}</Text>
@@ -383,11 +365,6 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <TouchableOpacity style={styles.btnSmall} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
                 <Text style={styles.btnSmallText}>{tr('herd.add')}</Text>
               </TouchableOpacity>
-              {selected && (
-                <TouchableOpacity style={[styles.btnSmall, styles.btnSmallSecondary]} onPress={() => navigation.navigate('Profile', { animalId: selected.id })} accessibilityRole="button">
-                  <Text style={[styles.btnSmallText, { color: colors.ink }]}>{tr('common.profile')}</Text>
-                </TouchableOpacity>
-              )}
             </View>
             {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text>}
           </View>
@@ -509,6 +486,11 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     ...typography.caption,
     color: colors.mapLine,
   },
+  controls: { position: 'absolute', right: spacing.lg, gap: spacing.sm, zIndex: 5 },
+  ctl: { width: sizes.touch, height: sizes.touch, borderRadius: sizes.touch / 2, backgroundColor: colors.surfaceGlass, borderWidth: 1, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center' },
+  notice: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceGlass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, padding: spacing.sm },
+  selBlock: { gap: spacing.xs, backgroundColor: colors.surface2, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
+  emptyNote: { position: 'absolute', alignSelf: 'center', color: colors.ink2, textAlign: 'center' },
   hint: { position: 'absolute', bottom: spacing.sm, left: spacing.lg, right: spacing.lg, color: colors.mapLine, textAlign: 'center' },
   chip: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface2 },
   chipActive: { backgroundColor: colors.primary },
@@ -517,27 +499,6 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   btnSmall: { minHeight: sizes.btnCompact, minWidth: sizes.touch, paddingHorizontal: spacing.md, backgroundColor: colors.primary, borderRadius: radius.sm, justifyContent: 'center' },
   btnSmallSecondary: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle },
   btnSmallText: { ...typography.caption, color: colors.onPrimary, fontWeight: '600' },
-  marker: {
-    position: 'absolute',
-    width: MARKER_TOUCH,
-    height: MARKER_TOUCH,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  markerInnerOut: {
-    width: sz(16),
-    height: sz(16),
-    borderRadius: sz(8),
-    backgroundColor: colors.signalMap,
-    borderWidth: 2.5,
-    borderColor: colors.mapLine,
-  },
-  markerText: {
-    ...typography.caption,
-    fontSize: fs(11),
-    color: colors.mapLine,
-    marginTop: sz(2),
-  },
   sheet: {
     // wide windows: the summary sheet is a 480 dp column in the middle, never a stretched bar
     ...columnStyle('form'),

@@ -117,6 +117,7 @@ export const LoginScreen: React.FC = () => {
           <View style={styles.field}>
             <Text style={styles.label}>{tr('login.email')}</Text>
             <TextInput
+              testID="login-email"
               style={styles.input}
               value={email}
               onChangeText={setEmail}
@@ -129,13 +130,13 @@ export const LoginScreen: React.FC = () => {
 
           <View style={styles.field}>
             <Text style={styles.label}>{tr('login.password')}</Text>
-            <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel={tr('login.password')} />
+            <TextInput testID="login-password" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel={tr('login.password')} />
           </View>
 
           {busy && waking && <Text accessibilityLiveRegion="polite" style={[typography.caption, { marginTop: t.spacing.sm }]}>{tr('login.waking')}</Text>}
           {error && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal, marginTop: t.spacing.sm }]}>{txt(error)}</Text>}
 
-          <TouchableOpacity style={styles.btnLogin} onPress={submit} disabled={busy} accessibilityRole="button">
+          <TouchableOpacity testID="login-submit" style={styles.btnLogin} onPress={submit} disabled={busy} accessibilityRole="button">
             {busy ? (
               <ActivityIndicator color={colors.onPrimary} />
             ) : (
