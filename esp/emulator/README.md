@@ -24,7 +24,22 @@ QAMQOR_GATEWAY_KEY=qgw_... node esp/emulator/hardware-emulator.mjs --url http://
   --token <owner JWT> --farm <farmId> [--geofence <id>] [--seed 7]
 ```
 
-Steps (each prints PASS, FAIL or SKIP): heartbeat, regular pings, border crossing, packet loss, duplicates, internet outage with base queue and backfill, command round trip (SENT, then EXECUTED only after `ackCmd`), fence change with 52-byte config fragments over a lossy link and a CRC reject, base offline. Steps that need the operator token, or control of the server clock (the base-offline step; the 2-hour replay inside the duplicates step), are SKIP when it is missing, never PASS. Exit code 1 if any step FAILs. The gateway key is read from the environment or `--gateway-key` and is never printed.
+The emulator speaks the real radio protocol v1 (`docs/architecture/lora-protocol.md`) between simulated collars and the base: 12-byte header as AAD, AES-128-CCM (13-byte nonce, 8-byte MIC, fixed TEST keys derived from the ids), all ten message types including the proposed 0x15 CONFIG_CLEAR, replay window of 32, separate sender counters. There is no 52-byte shortcut and no combined JSON ack. Every valid uplink gets at most one RX1 downlink (opens 250 ms after TX end, 2 s preamble timeout, long frames are received to their end); the base never sends a generic ack.
+
+Modules:
+- `lora-codec.mjs`: frame layouts, strict validation, nonce, AES-CCM, config blob and geofence validity, airtime (43 B = 534.528 ms), 36 s per rolling hour budget, replay window. Ported from `esp/core`.
+- `lora-link.mjs`: `CollarLink` (port of `qc_link`), `TelemetryQueue`, base decision rule (`baseNextAction`, 12-downlink cap), `BaseRadio`, in-memory store with failure injection.
+- `lora-sim.mjs`: seeded `Air` (loss, PHY CRC, corruption, duplicate, echo, reorder, scripted per frame type), `Collar`, `World` (virtual-time scheduler: 300 s normal, 60 s accelerated, never below).
+- `hardware-emulator.mjs`: entry point, CLI, local-URL check, HTTP side of the base, the scenario.
+- `tools/gen-golden.mjs` + `tools/golden.cpp`: compile the real `esp/core` codec with g++ in a temp directory (nothing is written into `esp/core`) and write `test-vectors/golden-cpp.json`; `lora-codec.test.mjs` compares the JS codec to it. Regenerate with `node esp/emulator/tools/gen-golden.mjs` (needs g++).
+
+Tests: `node --test esp/emulator/*.test.mjs` (codec, link state machines, virtual-time simulation against a stub HTTP server).
+
+Steps (each prints PASS, FAIL or SKIP): heartbeat, regular pings, border crossing, packet loss, duplicates, internet outage with base queue and backfill, command round trip (SENT, then EXECUTED only after the applied CMD_ACK reaches HTTP), fence change over a lossy link (BEGIN, lowest missing fragment, COMMIT, CONFIG_ACK), base offline, rejected command (CMD_ACK status 3), rejected config (corrupted fragment, status 1, old fence kept). Steps that need the operator token, or control of the server clock, are SKIP when it is missing, never PASS. Exit code 1 if any step FAILs. The gateway key is read from the environment or `--gateway-key` and is never printed.
+
+Outcomes go to HTTP as telemetry `ackCmd` + `ackCmdStatus` (0..3) / `ackCfg` + `ackCfgStatus` (0..4), or as heartbeat `acks` entries (one operation each, retried until accepted). If the server answers 400 because it does not know these fields, the run reports `SERVER_FIELDS_UNSUPPORTED`, the two rejection steps are SKIP, an applied command is still told the legacy way (plain `ackCmd`), and rejections and config outcomes stay queued instead of being sent as a false success.
+
+Known limits: protocol v1 has no telemetry delivery confirmation, so a lost sample is gone unless `telemetryRepeats` > 1; a failed 12-downlink transfer has no HTTP field to report it; CONFIG_CLEAR is a proposal not yet approved; RF propagation, CAD, provisioning and battery are not modelled.
 
 Only literal local hosts (`127.0.0.1`, `[::1]`, `localhost`) are accepted; anything else needs `--allow-remote`. Do not point it at production.
 

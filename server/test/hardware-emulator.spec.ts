@@ -47,7 +47,7 @@ describe('hardware emulator (phase 4) against the real server code over loopback
   const prisma = new FakePrisma();
   const nativeRequire = process.getBuiltinModule('module').createRequire(__filename);
   const emu = nativeRequire('../../esp/emulator/hardware-emulator.mjs') as {
-    runScenario: (o: any) => Promise<{ ok: boolean; failed: number; steps: Array<{ name: string; status: string; detail: string }>; metrics: any }>;
+    runScenario: (o: any) => Promise<{ ok: boolean; failed: number; steps: Array<{ name: string; status: string; detail: string }>; metrics: any; traceHash: string; serverFieldsUnsupported: null | { status: number; where: string; message: string } }>;
     formatReport: (r: any) => string;
     assertLocalUrl: (url: string, allow?: boolean) => string;
     crc32: (b: Uint8Array) => number;
@@ -146,10 +146,18 @@ describe('hardware emulator (phase 4) against the real server code over loopback
     console.log(report + `\nwall time ${Math.round(wall)} ms`);
     jest.useRealTimers();
     expect(result.steps.filter((s) => s.status === 'FAIL')).toEqual([]);
-    expect(result.steps.filter((s) => s.status === 'SKIP')).toEqual([]);
-    expect(result.steps.length).toBe(9);
+    // While the server does not know the radio outcome fields yet the two outcome steps are SKIP and the state is REPORTED, never hidden.
+    const skipped = result.steps.filter((s) => s.status === 'SKIP').map((s) => s.name);
+    if (result.serverFieldsUnsupported) {
+      expect(report).toMatch(/SERVER_FIELDS_UNSUPPORTED/);
+      expect(skipped.every((n) => /^rejected (command|config)/.test(n))).toBe(true);
+    } else {
+      expect(skipped).toEqual([]);
+    }
+    expect(result.steps.length).toBe(11);
     expect(result.ok).toBe(true);
     expect(result.metrics.collars.every((c: any) => c.minIntervalSec === null || c.minIntervalSec >= 60)).toBe(true);
+    expect(result.traceHash).toMatch(/^[0-9a-f]{16}$/);
     expect(wall).toBeLessThan(60_000);
   }, 120_000);
 
@@ -164,7 +172,7 @@ describe('hardware emulator (phase 4) against the real server code over loopback
       onRateLimited: async () => { limiter.limiter.reset(); },
     });
     const skipped = result.steps.filter((s) => s.status === 'SKIP').map((s) => s.name);
-    expect(skipped.length).toBe(3);
+    expect(skipped.length).toBe(5); // command, fence change, base offline, rejected command, rejected config
     expect(skipped.some((n) => /base offline/.test(n))).toBe(true);
   }, 60_000);
 });
@@ -203,33 +211,50 @@ describe('hardware emulator base: a 503 (PACKET_IN_PROGRESS) keeps the packet qu
     expect(sent.map((b) => [b.seq, !!b.backfill])).toEqual([[5, false], [5, true], [5, true]]);
     expect(base.stats.backfilled).toBe(1);
   });
-  it('CONFIG_CLEAR: the base forwards a cleared version, the collar drops its fence and reports the cleared version', async () => {
-    let now = 1_000_000;
+  it('CONFIG_CLEAR over the radio: 0x15 frames, the collar drops its fence, CONFIG_ACK is forwarded to HTTP, the old fence is never kept silently', async () => {
+    const emuAll = nativeRequire('../../esp/emulator/hardware-emulator.mjs') as any;
+    const sim = nativeRequire('../../esp/emulator/lora-sim.mjs') as any;
+    const link = nativeRequire('../../esp/emulator/lora-link.mjs') as any;
+    const codec = nativeRequire('../../esp/emulator/lora-codec.mjs') as any;
+    let now = 1_000_000_000_000;
     const clock = { now: () => now, advance: async (ms: number) => { now += ms; } };
-    let cfg: any = { version: 2, hasFence: false, cleared: true };
-    const sent: any[] = [];
+    const blob = codec.buildConfigBlob({ version: 1, vertices: [{ lat: 436450000, lon: 511500000 }, { lat: 436450000, lon: 511650000 }, { lat: 436550000, lon: 511650000 }, { lat: 436550000, lon: 511500000 }], boundaryMarginM: 0, validUntil: 1900000000, policyFlags: 0 });
+    let cfgVersion = 1, cleared = false;
+    const calls: any[] = [];
     const fetchImpl = async (url: string, init: any) => {
-      if (String(url).endsWith('/gateway/heartbeat')) {
-        return { status: 200, headers: { get: () => null }, json: async () => ({ serverTime: new Date(now).toISOString(), pending: [], nextIntervals: [], cfgChanged: [{ code: '11111111', cfgVersion: 2, clear: true }] }) };
-      }
-      sent.push(JSON.parse(init.body));
-      return { status: 200, headers: { get: () => null }, json: async () => ({ success: true, nextInterval: 300, cfg, sound: false, vibrate: false }) };
+      const body = init?.body ? JSON.parse(init.body) : null;
+      calls.push({ url: String(url), body });
+      const ok = (json: any, headers: Record<string, string> = {}) => ({ status: 200, headers: { get: (h: string) => headers[h.toLowerCase()] ?? null }, json: async () => json });
+      if (String(url).endsWith('/gateway/heartbeat')) return ok({ serverTime: new Date(now).toISOString(), heartbeatIntervalSec: 30, pending: [], nextIntervals: [], cfgChanged: [{ code: '11111111', cfgVersion, ...(cleared && { clear: true }) }] });
+      if (String(url).includes('/device/geofence')) return ok({ configVersion: cfgVersion, blob: { base64: blob.toString('base64'), sizeBytes: blob.length, crc32: codec.crc32(blob).toString(16).padStart(8, '0') } }, { etag: '"v' + cfgVersion + '"' });
+      return ok({ success: true, nextInterval: 300, cfg: { version: cfgVersion, hasFence: !cleared, ...(cleared && { cleared: true }) }, sound: false, vibrate: false });
     };
-    const base = new emu.Base({ baseUrl: 'http://127.0.0.1:1', key: 'qgw_x', fetchImpl, clock, onRateLimited: async () => {} });
-    const radio = { ul: () => true, dl: () => true, fragment: (b: Buffer) => b };
-    const collar = new emu.Collar({ code: '11111111', radio, base, clock, rnd: () => 0.5 });
-    collar.cfgVersion = 1; collar.cfgBytes = Buffer.from([1, 0, 0, 0]);
-    await base.heartbeat();
-    const r = await collar.ping({ lat: 43.65, lng: 51.157 });
-    expect(r.ack).toMatchObject({ cfgStale: true, cfgClear: true, cfgVersion: 2 });
-    expect(r.synced).toBe(true);
-    expect(collar.cfgBytes).toBeNull();
+    const http = new emuAll.Base({ baseUrl: 'http://127.0.0.1:1', key: 'qgw_x', fetchImpl, clock, onRateLimited: async () => {} });
+    const store = new link.MemStore(); link.SenderCounters.provision(store);
+    const radio = new link.BaseRadio({ baseId: sim.BASE_ID, store, clock, http });
+    const air = new sim.Air(3);
+    const collar = new emuAll.Collar({ code: '11111111', radio: air, base: radio, clock, rnd: () => 0.5 });
+    const world = new emuAll.World({ clock, base: http, radio, collars: [collar], air, pos: { inside: { lat: 43.65, lng: 51.157 } } });
+    await world.run(10 * 60);
+    expect(collar.link.hasCfg).toBe(true);
+    expect(collar.cfgVersion).toBe(1);
+    // the farmer removes the fence: version 2, a clear
+    cfgVersion = 2; cleared = true;
+    const air0 = air.stats.dlSent;
+    await world.run(15 * 60);
+    expect(collar.link.hasCfg).toBe(false);
+    expect(collar.link.cleared).toBe(true);
     expect(collar.cfgVersion).toBe(2);
-    await clock.advance(300_000);
-    await collar.ping({ lat: 43.65, lng: 51.157 });
-    expect(sent[sent.length - 1].cfgVersion).toBe(2); // the ack: reported through cfgVersion
-    // an older clear (version not above the collar's) changes nothing
-    expect(collar.clearConfig(2)).toBe(false);
-    cfg = { version: 2, hasFence: false, cleared: true, stale: false };
+    expect(collar.stats.rx.APPLIED).toBeGreaterThan(0);
+    expect(air.stats.dlSent - air0).toBeGreaterThanOrEqual(1);
+    // the clear was acknowledged by CONFIG_ACK(2, APPLIED) on the radio and forwarded through HTTP (heartbeat acks)
+    const acked = calls.flatMap((c) => c.body?.acks ?? []).filter((a: any) => a.ackCfg === 2 && a.ackCfgStatus === 0);
+    expect(acked.length).toBeGreaterThanOrEqual(1);
+    expect(http.outcomes.filter((o: any) => o.kind === 'cfg')).toHaveLength(0);
+    // an older clear (version not above the collar's) is rejected, nothing changes
+    expect(collar.link.onClear({ configVersion: 2 })).toBe('APPLIED'); // idempotent: the same cleared version is acked APPLIED again, no write
+    expect(collar.link.onClear({ configVersion: 1 })).toBe('APPLIED');
+    expect(collar.link.pendCfgVer).toBe(1); expect(collar.link.pendCfgStatus).toBe(4); // REJECTED_VERSION
+    expect(collar.cfgVersion).toBe(2);
   });
 });
