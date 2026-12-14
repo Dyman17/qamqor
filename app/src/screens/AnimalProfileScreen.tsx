@@ -4,19 +4,21 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-nati
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
-import { errorText } from '../services/errors';
+import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
+import { tx } from '../i18n/translate';
+import type { Tx } from '../i18n/types';
 import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { canEditBoundaries } = useSession();
   const animalId: string = route?.params?.animalId;
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const animal = useLoad(() => api.getAnimal(animalId), navigation);
@@ -25,16 +27,16 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
 
   const a = animal.data;
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
-  const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? 'Загон' : 'Без границы';
+  const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
 
-  const run = async (fn: () => Promise<string>) => {
+  const run = async (fn: () => Promise<Tx>) => {
     setBusy(true);
     setFeedback(null);
     try {
       setFeedback({ text: await fn() });
     } catch (e) {
-      setFeedback({ text: errorText(e, tr), error: true });
+      setFeedback({ text: errorTx(e), error: true });
     } finally {
       setBusy(false);
     }
@@ -43,7 +45,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const sendTest = (signal: 'SOUND' | 'SPEAKER' | 'BUZZER' | 'VIBRATION') =>
     run(async () => {
       await api.testSignal(a!.collarId!, signal);
-      return 'Команда поставлена в очередь. Ошейник выполнит её при следующем выходе на связь.';
+      return tx('profile.queued');
     });
 
   const assign = (deviceId: string | null) =>
@@ -52,7 +54,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
       else await api.assignCollar(a!.collarId!, null);
       animal.reload();
       collars.reload();
-      return deviceId ? 'Ошейник привязан' : 'Ошейник отвязан';
+      return tx(deviceId ? 'profile.bound' : 'profile.unbound');
     });
 
   return (
@@ -60,7 +62,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
       <TouchableOpacity style={styles.backButton} hitSlop={hit(36)} onPress={() => navigation.goBack()}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-          <Text style={styles.backText}>Назад к списку</Text>
+          <Text style={styles.backText}>{tr('profile.back')}</Text>
         </View>
       </TouchableOpacity>
 
@@ -76,7 +78,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                   {a.isDemo && <DemoBadge />}
                 </View>
                 <Text style={[typography.caption, { color: colors.ink2 }]}>
-                  {a.breed ? `${a.breed} · ` : ''}Бирка {a.tag}
+                  {a.breed ? `${a.breed} · ` : ''}{tr('profile.tag', { tag: a.tag })}
                 </Text>
               </View>
               <View style={styles.badgeDanger}>
@@ -86,29 +88,29 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
 
             <View style={styles.grid}>
               <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>Текущий загон</Text>
+                <Text style={styles.gridLabel}>{tr('profile.pen')}</Text>
                 <Text style={styles.gridVal}>{penName}</Text>
               </View>
               <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>Ошейник</Text>
+                <Text style={styles.gridLabel}>{tr('profile.collar')}</Text>
                 <Text style={styles.gridVal}>
-                  {a.collarId ? `${a.collarId}${collar ? ` (${connLabel(tr, collar.status)})` : ''}` : 'Не привязан'}
+                  {a.collarId ? `${a.collarId}${collar ? ` (${connLabel(tr, collar.status)})` : ''}` : tr('common.unbound')}
                 </Text>
               </View>
               <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>Координаты</Text>
+                <Text style={styles.gridLabel}>{tr('profile.coords')}</Text>
                 <Text style={styles.gridVal}>
-                  {a.lat != null && a.lng != null ? `${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}` : 'нет данных'}
+                  {a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')}
                 </Text>
               </View>
               <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>Пульс</Text>
+                <Text style={styles.gridLabel}>{tr('profile.pulse')}</Text>
                 <Text style={styles.gridVal}>
-                  {a.lastHeartRate != null ? `${a.lastHeartRate} уд/мин` : 'нет данных'}
+                  {a.lastHeartRate != null ? tr('profile.bpm', { n: a.lastHeartRate }) : tr('common.noData')}
                 </Text>
               </View>
               <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>Связь</Text>
+                <Text style={styles.gridLabel}>{tr('profile.link')}</Text>
                 <Text style={styles.gridVal}>{fmt.ago(a.lastSeenAt)}</Text>
               </View>
             </View>
@@ -121,23 +123,23 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                 accessibilityRole="button"
                 onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })}
               >
-                <Text style={styles.btnMapText}>Перегнать</Text>
+                <Text style={styles.btnMapText}>{tr('profile.steer')}</Text>
               </TouchableOpacity>
             )}
 
             {a.collarId && (
               <TouchableOpacity style={styles.btnMap} hitSlop={hit(44)} disabled={busy} onPress={() => assign(null)}>
-                <Text style={styles.btnMapText}>Отвязать ошейник</Text>
+                <Text style={styles.btnMapText}>{tr('profile.unbind')}</Text>
               </TouchableOpacity>
             )}
           </View>
 
           {!a.collarId && (
             <View style={styles.panel}>
-              <Text style={typography.title2}>Привязать ошейник</Text>
+              <Text style={typography.title2}>{tr('profile.bindTitle')}</Text>
               {freeCollars.length === 0 ? (
                 <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.xs }]}>
-                  Свободных ошейников нет. Владелец добавляет ошейник по коду на вкладке «Ошейники».
+                  {tr('profile.noFree')}
                 </Text>
               ) : (
                 <View style={[styles.triggerList, { marginTop: spacing.sm }]}>
@@ -145,7 +147,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                     <View key={c.deviceId} style={styles.triggerItem}>
                       <Text style={[styles.triggerTitle, { flex: 1 }]}>{c.deviceId}</Text>
                       <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => assign(c.deviceId)}>
-                        <Text style={styles.triggerActionText}>Привязать</Text>
+                        <Text style={styles.triggerActionText}>{tr('profile.bind')}</Text>
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -156,41 +158,41 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
 
           <View style={styles.panel}>
             <View style={styles.panelHeader}>
-              <Text style={typography.title2}>Тест ошейника</Text>
+              <Text style={typography.title2}>{tr('profile.testTitle')}</Text>
             </View>
             <Text style={[typography.caption, { color: colors.ink2, marginBottom: spacing.md }]}>
-              Тестовый сигнал ставится в очередь на сервере. Ошейник получит его при следующем выходе на связь.
+              {tr('profile.testHint')}
             </Text>
 
             {a.collarId ? (
               <View style={styles.triggerList}>
                 <View style={styles.triggerItem}>
                   <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>Левый динамик</Text>
+                    <Text style={styles.triggerTitle}>{tr('profile.speaker')}</Text>
                   </View>
                   <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('SPEAKER')}>
-                    <Text style={styles.triggerActionText}>Тест динамика</Text>
+                    <Text style={styles.triggerActionText}>{tr('profile.testSpeaker')}</Text>
                   </TouchableOpacity>
                 </View>
                 <View style={styles.triggerItem}>
                   <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>Правый зуммер</Text>
+                    <Text style={styles.triggerTitle}>{tr('profile.buzzer')}</Text>
                   </View>
                   <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('BUZZER')}>
-                    <Text style={styles.triggerActionText}>Тест зуммера</Text>
+                    <Text style={styles.triggerActionText}>{tr('profile.testBuzzer')}</Text>
                   </TouchableOpacity>
                 </View>
                 <View style={styles.triggerItem}>
                   <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>Вибромотор</Text>
+                    <Text style={styles.triggerTitle}>{tr('profile.motor')}</Text>
                   </View>
                   <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('VIBRATION')}>
-                    <Text style={styles.triggerActionText}>Тест вибро</Text>
+                    <Text style={styles.triggerActionText}>{tr('profile.testVibro')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>
             ) : (
-              <Text style={[typography.caption, { color: colors.ink2 }]}>Привяжите ошейник, чтобы отправить тестовый сигнал.</Text>
+              <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('profile.needBind')}</Text>
             )}
           </View>
         </>
@@ -198,7 +200,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
 
       {feedback && (
         <View style={[styles.feedbackBox, { marginBottom: spacing.x10 }, feedback.error && { borderLeftColor: colors.signal }]}>
-          <Text style={[styles.feedbackText, feedback.error && { color: colors.signal }]}>{feedback.text}</Text>
+          <Text style={[styles.feedbackText, feedback.error && { color: colors.signal }]}>{txt(feedback.text)}</Text>
         </View>
       )}
       <View style={{ height: spacing.x10 }} />

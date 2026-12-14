@@ -9,14 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOT_MIGRATED: string[] = [
-  'screens/AddAnimalScreen.tsx',
   'screens/AlertsScreen.tsx',
-  'screens/AnimalProfileScreen.tsx',
   'screens/CollarsScreen.tsx',
-  'screens/HerdScreen.tsx',
-  'screens/MapScreen.tsx',
   'screens/ModeSection.tsx',
-  'screens/PositionsBanner.tsx',
   'screens/SteerScreen.tsx',
   'screens/steerLogic.ts',
   'services/alertStatus.ts',

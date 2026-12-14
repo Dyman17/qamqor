@@ -4,21 +4,17 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Activi
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
-import { errorText } from '../services/errors';
+import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
+import { tx } from '../i18n/translate';
+import type { Tx } from '../i18n/types';
 import { Animal } from '../types';
 
-const SPECIES: { v: Animal['species']; label: string }[] = [
-  { v: 'CATTLE', label: 'Корова' },
-  { v: 'HORSE', label: 'Лошадь' },
-  { v: 'CAMEL', label: 'Верблюд' },
-  { v: 'SHEEP', label: 'Овца' },
-  { v: 'GOAT', label: 'Коза' },
-];
+const SPECIES = ['CATTLE', 'HORSE', 'CAMEL', 'SHEEP', 'GOAT'] as const satisfies readonly Animal['species'][];
 
 export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const pens = useLoad(() => api.getGeofences());
@@ -28,10 +24,10 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const [species, setSpecies] = useState<Animal['species']>('CATTLE');
   const [penId, setPenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Tx | null>(null);
 
   const submit = async () => {
-    if (!name.trim() || !tag.trim()) return setError('Укажите кличку и номер бирки');
+    if (!name.trim() || !tag.trim()) return setError(tx('add.err.required'));
     setBusy(true);
     setError(null);
     try {
@@ -44,7 +40,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       });
       navigation.replace('Profile', { animalId: created.id });
     } catch (e) {
-      setError(errorText(e, tr));
+      setError(errorTx(e));
     } finally {
       setBusy(false);
     }
@@ -61,30 +57,30 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       <TouchableOpacity hitSlop={hit(36)} onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-          <Text style={[typography.body, { color: colors.primary }]}>Назад</Text>
+          <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>
         </View>
       </TouchableOpacity>
-      <Text style={[typography.title1, { marginBottom: spacing.lg }]}>Добавить животное</Text>
+      <Text accessibilityRole="header" style={[typography.title1, { marginBottom: spacing.lg }]}>{tr('add.title')}</Text>
 
-      <Text style={styles.label}>Кличка</Text>
-      <TextInput style={styles.input} value={name} onChangeText={setName} accessibilityLabel="Кличка" />
-      <Text style={styles.label}>Номер бирки</Text>
-      <TextInput style={styles.input} value={tag} onChangeText={setTag} autoCapitalize="characters" accessibilityLabel="Номер бирки" />
-      <Text style={styles.label}>Порода (необязательно)</Text>
-      <TextInput style={styles.input} value={breed} onChangeText={setBreed} accessibilityLabel="Порода" />
+      <Text style={styles.label}>{tr('add.name')}</Text>
+      <TextInput style={styles.input} value={name} onChangeText={setName} accessibilityLabel={tr('add.name')} />
+      <Text style={styles.label}>{tr('add.tag')}</Text>
+      <TextInput style={styles.input} value={tag} onChangeText={setTag} autoCapitalize="characters" accessibilityLabel={tr('add.tag')} />
+      <Text style={styles.label}>{tr('add.breed')}</Text>
+      <TextInput style={styles.input} value={breed} onChangeText={setBreed} accessibilityLabel={tr('add.breed.a11y')} />
 
-      <Text style={styles.label}>Вид</Text>
+      <Text style={styles.label}>{tr('add.species')}</Text>
       <View style={styles.chips}>
         {SPECIES.map((s) => (
-          <Chip key={s.v} active={species === s.v} label={s.label} onPress={() => setSpecies(s.v)} />
+          <Chip key={s} active={species === s} label={tr(`species.${s}` as const)} onPress={() => setSpecies(s)} />
         ))}
       </View>
 
       {(pens.data ?? []).length > 0 && (
         <>
-          <Text style={styles.label}>Загон (необязательно)</Text>
+          <Text style={styles.label}>{tr('add.pen')}</Text>
           <View style={styles.chips}>
-            <Chip active={penId === null} label="Без границы" onPress={() => setPenId(null)} />
+            <Chip active={penId === null} label={tr('pen.none')} onPress={() => setPenId(null)} />
             {(pens.data ?? []).map((p) => (
               <Chip key={p.id} active={penId === p.id} label={p.name} onPress={() => setPenId(p.id)} />
             ))}
@@ -92,10 +88,10 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
         </>
       )}
 
-      {error && <Text style={[typography.caption, { color: colors.signal, marginTop: spacing.md }]}>{error}</Text>}
+      {error && <Text style={[typography.caption, { color: colors.signal, marginTop: spacing.md }]}>{txt(error)}</Text>}
 
       <TouchableOpacity style={styles.btn} onPress={submit} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>Сохранить</Text>}
+        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>{tr('add.save')}</Text>}
       </TouchableOpacity>
       <View style={{ height: spacing.x10 }} />
     </ScrollView>

@@ -13,31 +13,6 @@ import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
 
-const herdEmptyCopy = {
-  ru: {
-    emptyHerd: 'Животных нет',
-    noSearchMatches: 'По этому запросу ничего не найдено',
-    noStatusMatches: 'Нет животных с выбранным статусом',
-    clearFilters: 'Сбросить фильтры',
-  },
-  en: {
-    emptyHerd: 'No animals in the herd',
-    noSearchMatches: 'No animals match your search',
-    noStatusMatches: 'No animals have the selected status',
-    clearFilters: 'Clear filters',
-  },
-  // Draft translations pending native-speaker review.
-  kk: {
-    emptyHerd: 'Табында мал жоқ',
-    noSearchMatches: 'Іздеу бойынша мал табылмады',
-    noStatusMatches: 'Таңдалған күйдегі мал жоқ',
-    clearFilters: 'Сүзгілерді тазалау',
-  },
-};
-
-// The mobile app currently displays Russian copy.
-const copy = herdEmptyCopy.ru;
-
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
   const { t: tr, fmt } = useI18n();
@@ -52,7 +27,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const pens = useLoad(() => api.getGeofences(), navigation);
   const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
 
-  const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? 'Загон' : 'Без границы');
+  const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('pen.none'));
   const all = animals.data ?? [];
   const q = search.trim().toLowerCase();
   const searchMatches = q
@@ -82,7 +57,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={typography.title1}>Стадо ({all.length})</Text>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('herd.title', { n: all.length })}</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {canEditBoundaries && all.length > 0 && (
             <TouchableOpacity
@@ -91,11 +66,11 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
               accessibilityRole="button"
             >
-              <Text style={[styles.actionButtonText, { color: colors.primary }]}>{selecting ? 'Отмена' : 'Выбрать'}</Text>
+              <Text style={[styles.actionButtonText, { color: colors.primary }]}>{tr(selecting ? 'common.cancel' : 'herd.select')}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity style={styles.actionButton} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
-            <Text style={styles.actionButtonText}>+ Животное</Text>
+            <Text style={styles.actionButtonText}>{tr('herd.add')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -105,11 +80,11 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       <View style={styles.searchBar}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Кличка или бирка..."
+          placeholder={tr('herd.search.placeholder')}
           placeholderTextColor={colors.ink3}
           value={search}
           onChangeText={setSearch}
-          accessibilityLabel="Поиск животного"
+          accessibilityLabel={tr('herd.search.a11y')}
         />
       </View>
 
@@ -123,7 +98,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               onPress={() => setFilter(st)}
             >
               <Text style={[styles.chipText, filter === st && styles.chipTextActive]}>
-                {st === 'all' ? 'Все' : statusLabel(tr, st)}
+                {st === 'all' ? tr('herd.chip.all') : statusLabel(tr, st)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -133,7 +108,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       <StateBox
         loading={animals.loading && !animals.data}
         error={animals.error}
-        empty={emptyState ? copy[emptyState] : null}
+        empty={emptyState ? tr(`herd.empty.${emptyState}` as const) : null}
         onRetry={animals.reload}
         emptyAction={emptyState && emptyState !== 'emptyHerd' && (
           <TouchableOpacity
@@ -141,7 +116,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             onPress={clearFilters}
             accessibilityRole="button"
           >
-            <Text style={styles.actionButtonText}>{copy.clearFilters}</Text>
+            <Text style={styles.actionButtonText}>{tr('herd.clearFilters')}</Text>
           </TouchableOpacity>
         )}
       />
@@ -182,7 +157,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 <Text style={[styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>{item.name}</Text>
                 {item.isDemo && <DemoBadge />}
               </View>
-              <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="tail">Бирка {item.tag} · {penName(item.penId)}</Text>
+              <Text style={styles.rowSub} numberOfLines={1} ellipsizeMode="tail">{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
             </View>
             <Text style={styles.rowTime} numberOfLines={1}>{fmt.ago(item.lastSeenAt)}</Text>
           </TouchableOpacity>
@@ -190,7 +165,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       />
       {selecting && (
         <View style={styles.selectBar}>
-          <Text style={[typography.caption, { color: colors.ink2 }]}>Выбрано: {picked.length}</Text>
+          <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('herd.selected', { n: picked.length })}</Text>
           <TouchableOpacity
             style={[styles.steerBtn, picked.length === 0 && styles.steerBtnOff]}
             disabled={picked.length === 0}
@@ -199,7 +174,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             accessibilityRole="button"
             accessibilityState={{ disabled: picked.length === 0 }}
           >
-            <Text style={[styles.actionButtonText, { fontSize: typography.bodyL.fontSize }, picked.length === 0 && { color: colors.disabledText }]}>Перегнать</Text>
+            <Text style={[styles.actionButtonText, { fontSize: typography.bodyL.fontSize }, picked.length === 0 && { color: colors.disabledText }]}>{tr('herd.steer')}</Text>
           </TouchableOpacity>
         </View>
       )}

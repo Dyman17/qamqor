@@ -84,4 +84,104 @@ export const kk: KkDict = {
   // --- farm select
   'farm.title': 'Фермаңызды таңдаңыз', // С draft
   'farm.empty': 'Сізде бірде-бір фермаға қолжетімділік жоқ.', // С draft
+
+  // --- shared words
+  'common.profile': 'Профиль', // В glossary
+  'common.noData': 'дерек жоқ', // С site
+  'common.unbound': 'Байланбаған', // С site
+  'pen.default': 'Қора', // С glossary
+  'pen.none': 'Шекарасыз', // С site
+  'species.CATTLE': 'Сиыр', // В glossary
+  'species.HORSE': 'Жылқы', // В glossary
+  'species.CAMEL': 'Түйе', // В glossary
+  'species.SHEEP': 'Қой', // В glossary
+  'species.GOAT': 'Ешкі', // В glossary
+
+  // --- positions headline
+  'headline.outside': 'Қорадан тыс: {n}', // С draft
+  'headline.unknown': 'Малдың орны белгісіз немесе ескірген.', // С draft
+  'headline.gatewayNamed': '«{name}» станциясы {when} бастап байланыста жоқ.', // Н draft
+  'headline.gateway': 'Станция байланыста жоқ.', // С draft
+  'headline.stale': 'Қарғыбаулардан жаңа деректер жоқ: {n}.', // С draft
+  'headline.critical': 'Белсенді сыни ескерту бар.', // Н draft
+  'headline.since': 'Деректер {when} бастап ескірген.', // С draft
+  'headline.confirmed': 'Орнында расталды: {total} ішінен {confirmed}.', // С draft
+  'headline.noCollar': 'Қарғыбаусыз: {n}.', // С draft
+  'headline.noPen': 'Қорасыз: {n}.', // С draft
+
+  // --- herd
+  'herd.title': 'Табын ({n})', // В glossary
+  'herd.select': 'Таңдау', // С draft
+  'herd.add': '+ Жануар', // С glossary
+  'herd.search.placeholder': 'Лақап аты немесе бирка...', // С site
+  'herd.search.a11y': 'Жануарды іздеу', // С site
+  'herd.chip.all': 'Барлығы', // В site
+  'herd.rowSub': 'Бирка {tag} · {pen}', // С site
+  'herd.selected': 'Таңдалды: {n}', // С draft
+  'herd.steer': 'Ауыстыру', // С glossary
+  'herd.empty.emptyHerd': 'Табында мал жоқ', // С existing
+  'herd.empty.noSearchMatches': 'Іздеу бойынша мал табылмады', // С existing
+  'herd.empty.noStatusMatches': 'Таңдалған күйдегі мал жоқ', // С existing
+  'herd.clearFilters': 'Сүзгілерді тазалау', // С existing
+
+  // --- map
+  'map.changeFarm': 'Ферманы ауыстыру', // С draft
+  'map.farmDefault': 'Ферма', // В site
+  'map.demoName': '{name} (демо)', // В site
+  'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
+  'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
+  'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
+  'map.hint.drag': 'Жануарды сүйреңіз', // С draft
+  'map.unplaced': 'Картада жоқ (таңдаңыз, сосын картаға тиіңіз)', // Н draft
+  'map.tile.out': 'Аймақтан тыс', // В glossary
+  'map.tile.noPen': 'Шекарасыз', // С site
+  'map.tile.offline': 'Байланыс жоқ', // В glossary
+  'sim.zone': '{zone} аймағы', // Н draft
+  'sim.zone.GREEN': 'жасыл', // С draft
+  'sim.zone.YELLOW': 'сары', // С draft
+  'sim.zone.ORANGE': 'қызғылт сары', // С draft
+  'sim.zone.RED': 'қызыл', // С draft
+  'sim.zone.ESCAPE': 'қашу', // С site
+  'sim.zone.UNKNOWN': 'белгісіз', // С draft
+  'sim.effect.sound': 'дыбыс', // В site
+  'sim.effect.vibrate': 'діріл', // С site
+  'sim.sent': 'Орын жіберілді: {details}', // С draft
+
+  // --- animal profile
+  'profile.back': 'Табын тізіміне', // С site
+  'profile.tag': 'Бирка {tag}', // С site
+  'profile.pen': 'Қазіргі қора', // С draft
+  'profile.collar': 'Қарғыбау', // Н site
+  'profile.coords': 'Координаттар', // С draft
+  'profile.pulse': 'Тамыр соғуы', // С site
+  'profile.link': 'Байланыс', // В site
+  'profile.bpm': '{n} соғу/мин', // С site
+  'profile.steer': 'Ауыстыру', // С glossary
+  'profile.unbind': 'Қарғыбауды ажырату', // С site
+  'profile.bindTitle': 'Қарғыбауды байлау', // С site
+  'profile.noFree': 'Бос қарғыбау жоқ. Иесі қарғыбауды «Қарғыбаулар» бөлімінде код арқылы қосады.', // С site
+  'profile.bind': 'Байлау', // С site
+  'profile.testTitle': 'Қарғыбауды сынау', // С site
+  'profile.testHint': 'Сынақ сигналы серверде кезекке қойылады. Қарғыбау оны келесі байланысқа шыққанда алады.', // С site
+  'profile.speaker': 'Сол жақ динамик', // С site
+  'profile.testSpeaker': 'Динамикті сынау', // С draft
+  'profile.buzzer': 'Оң жақ зуммер', // С site
+  'profile.testBuzzer': 'Зуммерді сынау', // С draft
+  'profile.motor': 'Діріл моторы', // Н draft
+  'profile.testVibro': 'Дірілді сынау', // С draft
+  'profile.needBind': 'Сынақ сигналын жіберу үшін қарғыбауды байлаңыз.', // С draft
+  'profile.queued': 'Команда кезекке қойылды. Қарғыбау оны келесі байланысқа шыққанда орындайды.', // С site
+  'profile.bound': 'Қарғыбау байланды', // С site
+  'profile.unbound': 'Қарғыбау ажыратылды', // С site
+
+  // --- add animal
+  'add.title': 'Жануар қосу', // С glossary
+  'add.name': 'Лақап аты', // С site
+  'add.tag': 'Бирка нөмірі', // С site
+  'add.breed': 'Тұқымы (міндетті емес)', // С site
+  'add.breed.a11y': 'Тұқымы', // С site
+  'add.species': 'Түрі', // С site
+  'add.pen': 'Қора (міндетті емес)', // С site
+  'add.save': 'Сақтау', // В glossary
+  'add.err.required': 'Лақап атын және бирка нөмірін көрсетіңіз', // С draft
 };

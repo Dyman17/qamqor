@@ -1,5 +1,7 @@
 import type { AlertType, Gateway } from '../types';
 import type { Headline } from './positionsHeadline';
+import type { Fmt } from '../i18n/translate.ts';
+import type { TFn } from '../i18n/types';
 
 // Titles for every alert type; a type the app does not know yet gets a neutral line, never the raw key.
 const ALERT_TITLES: Record<AlertType, string> = {
@@ -26,30 +28,25 @@ export const BACKHAUL_LABEL: Record<string, string> = { CELL: 'Сотовая с
 export const backhaulLabel = (b: Gateway['backhaul']): string => (b ? BACKHAUL_LABEL[b] ?? BACKHAUL_LABEL.UNKNOWN : '—');
 export const GATEWAY_LINK_LABEL: Record<Gateway['linkStatus'], string> = { ONLINE: 'На связи', OFFLINE: 'Нет связи', NEVER_SEEN: 'Ещё не выходила на связь' };
 
-const clock = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ru-RU', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
-};
-
 /** Words for the honest headline; null when there is nothing to warn about (the app never shows a reassurance of its own). */
-export function headlineWarning(h: Headline, parts: string[] = []): string | null {
+export function headlineWarning(h: Headline, parts: string[], t: TFn, fmt: Fmt): string | null {
   const c = h.counts;
-  const when = h.since ? clock(h.since) : '';
+  const when = h.since ? fmt.dateTime(h.since) : '';
   if (h.kind === 'unknown') {
     // what is known goes first: an animal OUTSIDE the zone is a fact, "positions unknown" is a caveat on the rest
-    const out = parts.length ? [parts.join('. ') + '.', 'Положение животных неизвестно или устарело.'] : ['Положение животных неизвестно или устарело.'];
-    const gwWhen = h.gatewaySince ? clock(h.gatewaySince) : '';
+    const out = parts.length ? [parts.join('. ') + '.', t('headline.unknown')] : [t('headline.unknown')];
+    const gwWhen = h.gatewaySince ? fmt.dateTime(h.gatewaySince) : '';
     const named = h.reasons.includes('gateway') && Boolean(h.gatewayName) && Boolean(gwWhen);
-    if (h.reasons.includes('gateway')) out.push(named ? `База «${h.gatewayName}» не на связи с ${gwWhen}.` : 'База не на связи.');
-    if (h.reasons.includes('stale')) out.push(`Нет свежих данных от ошейников: ${c.stale}.`);
-    if (h.reasons.includes('critical') && !h.reasons.includes('gateway')) out.push('Есть активное критичное оповещение.');
-    if (when && !(named && h.since === h.gatewaySince)) out.push(`Данные устарели с ${when}.`);
+    if (h.reasons.includes('gateway')) out.push(named ? t('headline.gatewayNamed', { name: h.gatewayName as string, when: gwWhen }) : t('headline.gateway'));
+    if (h.reasons.includes('stale')) out.push(t('headline.stale', { n: c.stale }));
+    if (h.reasons.includes('critical') && !h.reasons.includes('gateway')) out.push(t('headline.critical'));
+    if (when && !(named && h.since === h.gatewaySince)) out.push(t('headline.since', { when }));
     return out.join(' ');
   }
   if (h.kind === 'partial') {
-    const out = [`Подтверждено на месте: ${c.confirmed} из ${c.total}.`];
-    if (c.noCollar) out.push(`Без ошейника: ${c.noCollar}.`);
-    if (c.noPen) out.push(`Без загона: ${c.noPen}.`);
+    const out = [t('headline.confirmed', { confirmed: c.confirmed, total: c.total })];
+    if (c.noCollar) out.push(t('headline.noCollar', { n: c.noCollar }));
+    if (c.noPen) out.push(t('headline.noPen', { n: c.noPen }));
     return out.join(' ');
   }
   return null;

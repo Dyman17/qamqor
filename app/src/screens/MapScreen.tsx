@@ -5,10 +5,13 @@ import { Gear } from 'phosphor-react-native/lib/module/icons/Gear';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
-import { errorText } from '../services/errors';
+import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
+import { tx } from '../i18n/translate';
+import type { Tx } from '../i18n/types';
+import { responseDetails } from '../services/simText';
 import { Animal } from '../types';
 import { PositionsBanner } from './PositionsBanner';
 
@@ -110,7 +113,7 @@ const DraggableMarker: React.FC<MarkerProps> = (props) => {
 
 export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, fmt } = useI18n();
+  const { t: tr, tx: txt } = useI18n();
   const { colors, typography, hit, fs, spacing } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner } = useSession();
@@ -120,7 +123,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
-  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+  const [note, setNote] = useState<{ text: Tx; error?: boolean } | null>(null);
 
   const list = animals.data ?? [];
   const counts = {
@@ -186,10 +189,10 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setNote(null);
     try {
       const r = await api.simTelemetry(farmId, { animalId, lat, lng });
-      setNote({ text: `Позиция отправлена: зона ${r.zone}${r.sound ? ', звук' : ''}${r.vibrate ? ', вибрация' : ''}` });
+      setNote({ text: tx('sim.sent', { details: responseDetails(tr, r) }) });
       await animals.reload();
     } catch (e) {
-      setNote({ text: errorText(e, tr), error: true });
+      setNote({ text: errorTx(e), error: true });
     } finally {
       setOverride((o) => {
         const { [animalId]: _drop, ...rest } = o;
@@ -214,21 +217,21 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           hitSlop={hit(36)}
           disabled={memberships.length < 2}
           onPress={changeFarm}
-          accessibilityLabel="Сменить ферму"
+          accessibilityLabel={tr('map.changeFarm')}
         >
-          <Text style={styles.farmName} numberOfLines={1}>{farm?.farmName ?? 'Ферма'}</Text>
+          <Text style={styles.farmName} numberOfLines={1}>{farm?.farmName ?? tr('map.farmDefault')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.connPill} hitSlop={hit(36)} onPress={() => navigation.navigate('Herd')}>
           <View style={styles.sdot} />
           <Text style={styles.connText}>{online}/{list.length}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.gearButton} hitSlop={hit(48)} accessibilityLabel="Настройки" onPress={() => navigation.navigate('Settings')}>
+        <TouchableOpacity style={styles.gearButton} hitSlop={hit(48)} accessibilityLabel={tr('settings.title')} onPress={() => navigation.navigate('Settings')}>
           <Gear color={colors.ink} size={fs(20)} weight="regular" />
         </TouchableOpacity>
       </View>
 
       <View style={styles.mapCanvas} onLayout={onLayout}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCanvasPress} accessibilityLabel="Карта" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onCanvasPress} accessibilityLabel={tr('nav.map')} />
         <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
           {(scene?.pens ?? []).map((p) => (
             <React.Fragment key={p.id}>
@@ -240,7 +243,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               />
               {p.xy.length > 0 && (
                 <SvgText x={p.xy[0].x + 4} y={p.xy[0].y - 6} fill={colors.mapLine} fontSize={fs(11)}>
-                  {p.isDemo ? `${p.name} (демо)` : p.name}
+                  {p.isDemo ? tr('map.demoName', { name: p.name }) : p.name}
                 </SvgText>
               )}
             </React.Fragment>
@@ -255,7 +258,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               key={a.id}
               x={o ? o.x : x}
               y={o ? o.y : y}
-              label={a.isDemo ? `${a.name} (демо)` : a.name}
+              label={a.isDemo ? tr('map.demoName', { name: a.name }) : a.name}
               fill={markerFill(a)}
               selected={a.id === selectedId}
               draggable={canDrag}
@@ -263,7 +266,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               maxY={box.h}
               styles={styles}
               selectedColor={colors.signalMap}
-              accessibilityLabel={canDrag ? `${a.name}, перетащите, чтобы переместить` : a.name}
+              accessibilityLabel={canDrag ? tr('map.markerDrag', { name: a.name }) : a.name}
               onTap={() => (canDrag ? setSelectedId(a.id === selectedId ? null : a.id) : navigation.navigate('Profile', { animalId: a.id }))}
               onDrop={(nx, ny) => {
                 setSelectedId(a.id);
@@ -279,11 +282,11 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           onRetry={() => { animals.reload(); pens.reload(); }}
         />
         {!animals.loading && !animals.error && scene?.empty && !pilot && (
-          <Text style={[typography.caption, { color: colors.mapLine }]}>Нет загонов и животных с координатами</Text>
+          <Text style={[typography.caption, { color: colors.mapLine }]}>{tr('map.empty')}</Text>
         )}
         {pilot && (
           <Text style={[typography.caption, styles.hint]}>
-            {selected ? `Выбрано: ${selected.name}. Коснитесь карты, чтобы поставить, или перетащите` : 'Перетащите животное'}
+            {selected ? tr('map.hint.selected', { name: selected.name }) : tr('map.hint.drag')}
           </Text>
         )}
       </View>
@@ -295,7 +298,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <View style={{ gap: spacing.sm }}>
             {unplaced.length > 0 && (
               <>
-                <Text style={[typography.caption, { color: colors.ink2 }]}>Не на карте (коснитесь, затем коснитесь карты)</Text>
+                <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('map.unplaced')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
                   {unplaced.map((a) => (
                     <TouchableOpacity
@@ -313,29 +316,29 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             )}
             <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
               <TouchableOpacity style={styles.btnSmall} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
-                <Text style={styles.btnSmallText}>+ Животное</Text>
+                <Text style={styles.btnSmallText}>{tr('herd.add')}</Text>
               </TouchableOpacity>
               {selected && (
                 <TouchableOpacity style={[styles.btnSmall, styles.btnSmallSecondary]} hitSlop={hit(36)} onPress={() => navigation.navigate('Profile', { animalId: selected.id })} accessibilityRole="button">
-                  <Text style={[styles.btnSmallText, { color: colors.ink }]}>Профиль</Text>
+                  <Text style={[styles.btnSmallText, { color: colors.ink }]}>{tr('common.profile')}</Text>
                 </TouchableOpacity>
               )}
             </View>
-            {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{note.text}</Text>}
+            {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{txt(note.text)}</Text>}
           </View>
         )}
         <View style={styles.summaryRow}>
           <TouchableOpacity style={[styles.sumTile, styles.sumTileDanger]} onPress={() => navigation.navigate('Herd')}>
             <Text style={styles.tileNumber}>{counts.danger}</Text>
-            <Text style={styles.tileLabel}>Вне зоны</Text>
+            <Text style={styles.tileLabel}>{tr('map.tile.out')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.sumTile} onPress={() => navigation.navigate('Herd')}>
             <Text style={styles.tileNumber}>{counts.noPen}</Text>
-            <Text style={styles.tileLabel}>Без границы</Text>
+            <Text style={styles.tileLabel}>{tr('map.tile.noPen')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.sumTile} onPress={() => navigation.navigate('Herd')}>
             <Text style={styles.tileNumber}>{counts.offline}</Text>
-            <Text style={styles.tileLabel}>Нет связи</Text>
+            <Text style={styles.tileLabel}>{tr('map.tile.offline')}</Text>
           </TouchableOpacity>
         </View>
       </View>
