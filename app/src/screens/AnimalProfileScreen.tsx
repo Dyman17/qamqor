@@ -270,7 +270,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   useEffect(() => {
     if (!enteringTwoPane(two, fromHerd, navigation.isFocused?.() ?? true)) return;
     select(animalId, false);
-    navigation.navigate('Main', { screen: 'Herd' });
+    navigation.popTo('Main', { screen: 'Herd' }); // pops back to the existing Main: navigate() would push a second one
   }, [two, fromHerd, animalId]);
   return <AnimalDetail animalId={animalId} navigation={navigation} showBack />;
 };

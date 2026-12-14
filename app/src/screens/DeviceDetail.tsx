@@ -163,7 +163,7 @@ export const DeviceDetailScreen: React.FC<{ route: any; navigation: any }> = ({ 
   useEffect(() => {
     if (!enteringTwoPane(two, fromList, navigation.isFocused?.() ?? true)) return;
     select(deviceKey, false);
-    navigation.navigate('Main', { screen: 'Collars' });
+    navigation.popTo('Main', { screen: 'Collars' }); // pops back to the existing Main: navigate() would push a second one
   }, [two, fromList, deviceKey]);
   return <DeviceDetail deviceKey={deviceKey} collars={collars} gateways={gateways} navigation={navigation} showBack />;
 };
