@@ -158,6 +158,7 @@ GovDecision Governor::decide(const GovInputs& in, const SignalRequest& req) {
   if (!quietDone_ && elapsedMs(in.nowMs, bootStartMs_) >= kQuietMs) quietDone_ = true;
   if (!configured_) return denyAll(Deny::NOT_CONFIGURED);
   if (fault_) return denyAll(Deny::COUNTER_FAULT);
+  if (in.signalsInhibited) return denyAll(Deny::LINK_INHIBITED);
   if (in.state != SysState::EVAL && in.state != SysState::TRACK) return denyAll(Deny::STATE);
   if (!in.fixPassedFilters) return denyAll(Deny::FIX);
   if (!in.timeValid) return denyAll(Deny::TIME);
@@ -173,6 +174,8 @@ GovDecision Governor::decide(const GovInputs& in, const SignalRequest& req) {
   if (in.zone == Zone::ESCAPE || in.rawZone == Zone::ESCAPE) return denyAll(Deny::ZONE_ESCAPE);
   if (in.zone != Zone::YELLOW && in.zone != Zone::ORANGE && in.zone != Zone::RED) return denyAll(Deny::ZONE_NO_SIGNAL);
   if (in.confirmations < 3) return denyAll(Deny::CONFIRMATIONS);
+  // Second, independent gate: the filter verdict. `confirmations` alone is not enough (E,E,Y used to reach 3).
+  if (!in.signalEligible) return denyAll(Deny::NOT_ELIGIBLE);
   if (!quietDone_) return denyAll(Deny::QUIET);
   const bool shadowMode = !cfg_.signalsEnabled;
   Episode& ep = shadowMode ? shEp_ : ep_;

@@ -37,7 +37,7 @@ struct ZoneDecision {
   FixVerdict verdict = FixVerdict::REJ_INVALID;
   Zone rawZone = Zone::UNKNOWN;        // zone of this fix (after the uncertainty cap)
   Zone confirmed = Zone::UNKNOWN;      // zone after confirmation/hysteresis (UNKNOWN until a fix is accepted)
-  uint8_t confirmations = 0;           // consecutive accepted fixes consistent with `confirmed`
+  uint8_t confirmations = 0;           // consecutive accepted fixes consistent with `confirmed`, capped at the consecutive non-ESCAPE run; 0 for a rejected fix
   float signedM = 0.0f;
   bool uncertainCapped = false;        // |d| < accuracy kept the zone from becoming RED
   bool signalEligible = false;         // fix OK, confirmed in {YELLOW,ORANGE,RED}, >= 3 consistent fixes, RAW zone of this fix not ESCAPE,

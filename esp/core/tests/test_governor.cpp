@@ -18,7 +18,7 @@ struct Rig {
     adv(61000);   // past the post-boot quiet period
   }
   GovInputs in() const {
-    GovInputs i; i.nowMs = now; i.timeValid = true; i.utcSec = utc; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+    GovInputs i; i.nowMs = now; i.timeValid = true; i.utcSec = utc; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
     i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
     i.distM = 12; i.hdop = 1.2f; i.sats = 9; return i;
   }
@@ -44,7 +44,7 @@ struct Rig {
 
 TEST(gov_denied_until_configured_and_in_fault) {
   MemStore s; provisionGov(s); Governor g; CHECK(g.init(&s, 1, 0));
-  GovInputs i; i.nowMs = 100000; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.battery = BatteryLevel::OK;
+  GovInputs i; i.nowMs = 100000; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false; i.battery = BatteryLevel::OK;
   i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
   SignalRequest r; r.sound = true;
   CHECK_EQ((int)g.decide(i, r).soundReason, (int)Deny::NOT_CONFIGURED);
@@ -88,7 +88,7 @@ TEST(gov_every_forbidding_condition_denies_and_writes_nothing) {
 TEST(gov_post_boot_quiet_60s_with_wraparound) {
   for (uint32_t start : {1000u, 0xFFFFFFFFu - 20000u}) {
     MemStore s; provisionGov(s); Governor g; g.init(&s, 1, start); GovernorConfig c; c.signalsEnabled = true; g.configure(c);
-    GovInputs i; i.timeValid = true; i.utcSec = 1800000000u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.battery = BatteryLevel::OK;
+    GovInputs i; i.timeValid = true; i.utcSec = 1800000000u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false; i.battery = BatteryLevel::OK;
     i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::ORANGE; i.confirmations = 3;
     SignalRequest r; r.sound = true;
     i.nowMs = start + 59999; CHECK_EQ((int)g.decide(i, r).soundReason, (int)Deny::QUIET);
@@ -199,13 +199,13 @@ TEST(gov_reboot_keeps_daily_counter_and_cooldown) {
   GovernorConfig c; c.signalsEnabled = true; c.dailyCapSound = 2;
   {
     Governor g; g.init(&s, 1, 1000); g.configure(c);
-    GovInputs i; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.battery = BatteryLevel::OK; i.tempOk = true;
+    GovInputs i; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false; i.battery = BatteryLevel::OK; i.tempOk = true;
     i.radioTx = false; i.safeFlag = false; i.zone = Zone::ORANGE; i.confirmations = 3; SignalRequest r; r.sound = true;
     for (int k = 0; k < 2; k++) { i.nowMs = 70000 + k * 31000; i.utcSec = utc + 70 + k * 31; CHECK(g.decide(i, r).sound); }
   }
   // collar reset: new boot id, monotonic clock restarts at 0, RAM episode state is gone
   Governor g2; CHECK(g2.init(&s, 2, 0)); g2.configure(c); CHECK_EQ((int)g2.recordCount(), 2);
-  GovInputs i; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.battery = BatteryLevel::OK; i.tempOk = true;
+  GovInputs i; i.timeValid = true; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false; i.battery = BatteryLevel::OK; i.tempOk = true;
   i.radioTx = false; i.safeFlag = false; i.zone = Zone::ORANGE; i.confirmations = 3; SignalRequest r; r.sound = true;
   i.nowMs = 30000; i.utcSec = utc + 200 + 30; CHECK_EQ((int)g2.decide(i, r).soundReason, (int)Deny::QUIET);
   i.nowMs = 61000; i.utcSec = utc + 200 + 61; CHECK_EQ((int)g2.decide(i, r).soundReason, (int)Deny::DAY_CAP);   // reset did not zero the counter
@@ -216,7 +216,7 @@ TEST(gov_reboot_keeps_daily_counter_and_cooldown) {
 TEST(gov_uncertain_time_is_conservative) {
   MemStore s; provisionGov(s); GovernorConfig c; c.signalsEnabled = true;
   Governor g; g.init(&s, 1, 0); g.configure(c);
-  GovInputs i; i.nowMs = 70000; i.timeValid = true; i.utcSec = 1800000100u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+  GovInputs i; i.nowMs = 70000; i.timeValid = true; i.utcSec = 1800000100u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
   i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
   SignalRequest r; r.sound = true; CHECK(g.decide(i, r).sound);
   // same boot, UTC jumps a week forward (module garbage): monotonic age (10 s) wins, cooldown still holds
@@ -238,10 +238,10 @@ TEST(gov_uncertain_time_is_conservative) {
 TEST(gov_corrupt_or_unreadable_state_fails_closed) {
   MemStore s; provisionGov(s); GovernorConfig c; c.signalsEnabled = true;
   { Governor g; g.init(&s, 1, 0); g.configure(c);
-    GovInputs i; i.nowMs = 70000; i.timeValid = true; i.utcSec = 1800000100u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+    GovInputs i; i.nowMs = 70000; i.timeValid = true; i.utcSec = 1800000100u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
     i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
     SignalRequest r; r.sound = true; CHECK(g.decide(i, r).sound); }
-  GovInputs i; i.nowMs = 200000; i.timeValid = true; i.utcSec = 1800000300u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+  GovInputs i; i.nowMs = 200000; i.timeValid = true; i.utcSec = 1800000300u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
   i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
   SignalRequest r; r.sound = true;
   { MemStore bad = s; bad.m[(int)StoreRecord::GOVERNOR][100] ^= 0x01;     // bit flip -> CRC mismatch
@@ -271,7 +271,7 @@ TEST(gov_millis_wraparound_cooldown_and_hour_window) {
 TEST(gov_missing_record_latches_fault_until_authorised_provisioning) {
   MemStore s; Governor g; CHECK(!g.init(&s, 1, 0)); CHECK(g.counterFault());           // factory-fresh/erased flash = NOT_FOUND
   GovernorConfig c; c.signalsEnabled = true; g.configure(c);
-  GovInputs i; i.nowMs = 100000; i.timeValid = true; i.utcSec = 1800000000u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+  GovInputs i; i.nowMs = 100000; i.timeValid = true; i.utcSec = 1800000000u; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
   i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3;
   SignalRequest r; r.sound = true; r.vib = true;
   GovDecision d = g.decide(i, r);

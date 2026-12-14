@@ -48,7 +48,7 @@ bool CollarLink::provision(Store* store, bool newKeyInstalled) {
 
 bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t) {
   store_ = store; collarId_ = collarId; baseId_ = baseId; off_ = RadioOff::NONE;
-  boot_ = 0; txBoot_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); cleared_ = false; clearedVer_ = 0; cfgGen_ = 0; xfer_ = Xfer::IDLE; mask_ = 0;
+  boot_ = 0; txBoot_ = 0; counterLast_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); cleared_ = false; clearedVer_ = 0; cfgGen_ = 0; xfer_ = Xfer::IDLE; mask_ = 0;
   haveCmd_ = false; lastCmdSeq_ = 0; poll_ = kDefaultPollSeconds; pendCfgAck_ = false; pendCmdAck_ = false;
   if (!store) { off_ = RadioOff::STORE; return false; }
   uint8_t b[64]; size_t n = 0;
@@ -65,7 +65,7 @@ bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t
   // read back: a write that reported success but did not persist must not start a nonce space
   r = store->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
   if (r != StoreRead::OK || !openRecord(b, n, 4) || getU32(b) != prev + 1) { off_ = RadioOff::COUNTER; return false; }
-  boot_ = prev + 1; txBoot_ = boot_;
+  boot_ = prev + 1; txBoot_ = boot_; counterLast_ = boot_;
   // 2. replay state
   r = store->read(StoreRecord::REPLAY_BASE, b, sizeof b, &n);
   if (r == StoreRead::OK) {
@@ -280,19 +280,44 @@ RxResult CollarLink::onCommand(const Command& c, bool timeValid, uint32_t utc) {
 //  * when it is exhausted, reserveBootForTx() takes the next counter value the same way (persist + read back)
 //    before any further transmission.
 // TX_STATE is no longer written or read. Not covered: restoring an old flash snapshot (counter goes back).
-bool CollarLink::reserveBootForTx() {
+//
+// Counter values and what they are used for. Every value reserved here is handed out ONCE and used for ONE purpose:
+//  * boot_       (init)           -> session id AND first txBoot_ AND first sample boot id (one number, three namespaces:
+//                                    CCM nonce space / sample identity / governor+log id; the namespaces never mix with
+//                                    each other, so sharing the initial value is harmless);
+//  * txBoot_     (reserveBootForTx) -> frame header/nonce boot id only;
+//  * sample id   (reserveSampleBootId) -> TelemetryQueue sampleBootId only.
+// The counter is strictly increasing and a reserved value is persisted before use, so (a) no value is ever reserved
+// twice (not by two purposes, not by two runs, not after a power cut: a lost reservation is simply skipped), hence
+// (b) nonce uniqueness (senderId, txBoot, txSeq) and sample identity uniqueness (sampleBootId, sampleSeq) both hold,
+// and later reboots always start above every value used before. counterLast_ is the value this run last wrote: if the
+// stored counter differs, someone else changed it and uniqueness cannot be proven (radio off).
+bool CollarLink::reserveCounter(uint32_t* out) {
   uint8_t b[64]; size_t n = 0;
   StoreRead r = store_->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
   if (r != StoreRead::OK || !openRecord(b, n, 4)) { fail(RadioOff::COUNTER); return false; }
   const uint32_t prev = getU32(b);
-  if (prev != txBoot_) { fail(RadioOff::COUNTER); return false; }       // counter changed under us: cannot prove uniqueness
+  if (prev != counterLast_) { fail(RadioOff::COUNTER); return false; }       // counter changed under us: cannot prove uniqueness
   if (prev == 0xFFFFFFFFu) { fail(RadioOff::SEQ_EXHAUSTED); return false; }   // counter space exhausted
   uint8_t w[4], rec[8]; putU32(w, prev + 1); sealRecord(w, 4, rec);
   if (!store_->write(StoreRecord::BOOT_COUNTER, rec, 8)) { fail(RadioOff::COUNTER); return false; }
   r = store_->read(StoreRecord::BOOT_COUNTER, b, sizeof b, &n);
   if (r != StoreRead::OK || !openRecord(b, n, 4) || getU32(b) != prev + 1) { fail(RadioOff::COUNTER); return false; }
-  txBoot_ = prev + 1; seqNext_ = 0;       // boot_ (session id: sample identity, governor) deliberately unchanged
+  counterLast_ = prev + 1; *out = prev + 1;
   return true;
+}
+
+bool CollarLink::reserveBootForTx() {
+  uint32_t v;
+  if (!reserveCounter(&v)) return false;
+  txBoot_ = v; seqNext_ = 0;       // boot_ (session id: governor, log identity) deliberately unchanged
+  return true;
+}
+
+bool CollarLink::reserveSampleBootId(uint32_t* out) {
+  if (!out) return false;
+  if (off_ != RadioOff::NONE || !store_) return false;   // not initialised or already faulted: no identity
+  return reserveCounter(out);
 }
 
 bool CollarLink::nextTx(Header* h) {

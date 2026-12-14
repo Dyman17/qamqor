@@ -41,6 +41,17 @@ class CollarLink {
   // Boot id placed in frame headers/nonces. Equals bootId() until the 16-bit txSeq space is exhausted; then a NEW
   // counter value is reserved (persisted + read back) and this advances while bootId() stays unchanged.
   uint32_t txBootId() const { return txBoot_; }
+  // Reserves a NEW sample boot id for TelemetryQueue::rollover() when its 16-bit sample counter is exhausted.
+  // Takes the next value of the SAME persisted boot counter (read, +1, write, read back) that init() and the txSeq
+  // reservation use, and uses it for NOTHING else (txBootId()/bootId() never take this value). Any failure (link not
+  // initialised, store read/write/read-back, counter changed under us, counter space exhausted) returns false and
+  // switches the radio off like every other counter fault: no identity is ever produced without being persisted.
+  bool reserveSampleBootId(uint32_t* out);
+  // FAIL-CLOSED predicate for the caller: true = automatic signals must NOT fire (pass it as GovInputs::signalsInhibited).
+  // True before a successful init(), after any init() failure, and after ANY store/counter fault (RadioOff != NONE:
+  // replay/command/config/counter persistence failed, txSeq counter exhausted). Latched until the next successful
+  // init(). Telemetry collection (GNSS, queue) is not affected by it.
+  bool signalsInhibited() const { return off_ != RadioOff::NONE; }
 
   void setInRxWindow(bool in) { inRx_ = in; }   // collar never transmits inside its own RX window
   void tick(uint32_t nowMs);                    // 30 min partial-transfer timeout
@@ -65,7 +76,9 @@ class CollarLink {
   uint32_t configGeneration() const { return cfgGen_; }
   const Geofence& fence() const { return geo_; }
   uint8_t policyFlags() const { return hasCfg_ ? cfg_.policyFlags : 0; }
-  bool protectionAvailable(bool timeValid, uint32_t utcSec) const { return hasCfg_ && blobProtectionAvailable(cfg_, timeValid, utcSec); }
+  // false while signalsInhibited(): a RAM fence that cannot be kept in step with the persisted state (e.g. a CLEAR whose
+  // replay record could not be stored) is not protection.
+  bool protectionAvailable(bool timeValid, uint32_t utcSec) const { return !signalsInhibited() && hasCfg_ && blobProtectionAvailable(cfg_, timeValid, utcSec); }
   uint16_t pollSeconds() const { return poll_; }
   uint32_t lastCmdSeq() const { return lastCmdSeq_; }
   Xfer xferState() const { return xfer_; }
@@ -82,7 +95,8 @@ class CollarLink {
   bool persistCleared(uint32_t v);   // one atomic CONFIG_ACTIVE replace + read-back compare
   void dropFence();                   // RAM: no geometry
   bool nextTx(Header* h);
-  bool reserveBootForTx();     // txSeq exhausted: persist counter+1, read back, then restart txSeq at 0
+  bool reserveCounter(uint32_t* out);   // persist counter+1, read back; the ONLY place that advances the counter after init()
+  bool reserveBootForTx();     // txSeq exhausted: reserveCounter(), then restart txSeq at 0
   RxResult apply(const Payload& p, uint32_t nowMs, bool timeValid, uint32_t utc);
   RxResult onBegin(const ConfigBegin& b, uint32_t nowMs);
   RxResult onFragment(const ConfigFragment& f, uint32_t nowMs);
@@ -95,6 +109,7 @@ class CollarLink {
   Store* store_ = nullptr;
   RadioOff off_ = RadioOff::STORE;
   uint32_t collarId_ = 0, baseId_ = 0, boot_ = 0, txBoot_ = 0;
+  uint32_t counterLast_ = 0;   // highest persisted counter value THIS run has reserved (init, tx or sample)
   uint32_t seqNext_ = 0;     // 0..65536 (65536 = exhausted); RAM only
   bool inRx_ = false;
   ReplayWindow replay_;

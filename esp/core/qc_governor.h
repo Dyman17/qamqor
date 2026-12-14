@@ -29,7 +29,9 @@ enum class BatteryLevel : uint8_t { OK = 0, LOW = 1, CRITICAL = 2 };
 enum class Deny : uint8_t {
   NONE = 0, NOT_CONFIGURED, COUNTER_FAULT, STATE, FIX, TIME, NO_FENCE, MANUAL, BATTERY, TEMP, RADIO_TX,
   SAFE, ZONE_ESCAPE, ZONE_NO_SIGNAL, CONFIRMATIONS, QUIET, EPISODE, COOLDOWN, HOUR_CAP, DAY_CAP, WINDOW30,
-  SHADOW, NOTHING_REQUESTED, PERSIST_FAIL
+  SHADOW, NOTHING_REQUESTED, PERSIST_FAIL,
+  NOT_ELIGIBLE,      // ZoneDecision::signalEligible was not passed as true (appended: earlier values keep their numbers)
+  LINK_INHIBITED     // CollarLink::signalsInhibited() (store/counter fault, link not initialised) or the field was not set
 };
 
 struct GovernorConfig {   // tighten-only; defaults are the hard constants, signals OFF until enabled
@@ -57,6 +59,14 @@ struct GovInputs {
   Zone rawZone = Zone::UNKNOWN;  // zone of THIS fix (ZoneDecision::rawZone). ESCAPE => no signal, whatever `zone` says (defence in depth).
                                  // UNKNOWN (default, e.g. a caller that does not set it) does not deny by itself.
   uint8_t confirmations = 0;
+  // FAIL-CLOSED inputs: the defaults deny, so a caller that forgets them never signals.
+  // signalEligible: pass ZoneDecision::signalEligible of the SAME fix. It is the single carrier of everything the
+  //   governor cannot see itself: >= confirmWorse consecutive non-ESCAPE fixes and the stricter accuracy limit for
+  //   YELLOW/ORANGE (the governor has no accuracy input; duplicating the limit here would only let it drift).
+  bool signalEligible = false;
+  // signalsInhibited: pass CollarLink::signalsInhibited(). true (default) = store/counter fault or link not
+  //   initialised: automatic signals are denied (telemetry collection is unaffected).
+  bool signalsInhibited = true;
   float distM = 0, hdop = 0;
   uint8_t sats = 0;
 };

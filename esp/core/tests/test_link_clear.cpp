@@ -428,7 +428,7 @@ TEST(gov_fence_changed_restarts_the_green_run) {
   uint32_t now = 1000, utc = kUtc;
   auto adv = [&](uint32_t ms) { now += ms; utc += ms / 1000; };
   auto sound = [&]() {
-    GovInputs i; i.nowMs = now; i.timeValid = true; i.utcSec = utc; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true;
+    GovInputs i; i.nowMs = now; i.timeValid = true; i.utcSec = utc; i.state = SysState::EVAL; i.fixPassedFilters = true; i.fenceOk = true; i.signalEligible = true; i.signalsInhibited = false;
     i.battery = BatteryLevel::OK; i.tempOk = true; i.radioTx = false; i.safeFlag = false; i.zone = Zone::YELLOW; i.confirmations = 3; i.distM = 12; i.hdop = 1.2f; i.sats = 9;
     SignalRequest r; r.sound = true; return g.decide(i, r);
   };

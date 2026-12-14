@@ -81,7 +81,10 @@ void ZoneFilter::accept(const Fix& f, uint32_t, const Geofence& fence, ZoneDecis
   if (r == 4) { nonEscapeRun_ = 0; streak_ = 0; }
   else if (nonEscapeRun_ < 255) nonEscapeRun_++;
   out->confirmed = zoneOf(confirmedRank_);
-  out->confirmations = streak_;
+  // confirmations can never exceed the consecutive non-ESCAPE run: E,E,Y confirms YELLOW (minimum of the worse
+  // fixes) with streak 3, but only ONE of those fixes was non-ESCAPE. Either this cap or signalEligible alone
+  // keeps such a state from reaching a signal.
+  out->confirmations = streak_ < nonEscapeRun_ ? streak_ : nonEscapeRun_;
   out->signalEligible = r != 4 && nonEscapeRun_ >= cfg_.confirmWorse &&
                         (confirmedRank_ >= 1 && confirmedRank_ <= 3) && streak_ >= cfg_.confirmWorse;
   if ((confirmedRank_ == 1 || confirmedRank_ == 2) && !(f.accuracyM <= cfg_.maxAccuracyYellowOrangeM)) out->signalEligible = false;
@@ -92,7 +95,7 @@ ZoneDecision ZoneFilter::update(const Fix& f, uint32_t nowMs, const Geofence& fe
   out.confirmed = haveConfirmed_ ? zoneOf(confirmedRank_) : Zone::UNKNOWN;
   out.confirmations = streak_;
   auto reject = [&](FixVerdict v) {
-    out.verdict = v; out.signalEligible = false;
+    out.verdict = v; out.signalEligible = false; out.confirmations = 0;
     worseCount_ = 0; betterCount_ = 0; streak_ = 0; nonEscapeRun_ = 0;   // "N consecutive": a rejected fix breaks every run
     return out;
   };
