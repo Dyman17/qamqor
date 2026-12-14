@@ -39,7 +39,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -49,7 +49,8 @@ jobs:
       - name: Build release APK (signed with debug key, for sideloading)
         id: gradle
         working-directory: app/android
-        run: ./gradlew assembleRelease --no-daemon
+        # phones and tablets: 64-bit and 32-bit ARM only (the default build also carries x86 and x86_64, 129 MB)
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
       - name: Inspect APK (targetSdk, ABIs, signing certificate, 16 KB alignment)
         run: |
@@ -81,6 +82,9 @@ jobs:
           (grep '^lib/' entries.txt || true) | cut -d/ -f2 | sort -u | tee abis.txt
           echo "::endgroup::"
           echo "- ABIs: \`$(paste -sd, abis.txt)\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(paste -sd, abis.txt)" != "arm64-v8a,armeabi-v7a" ]; then
+            echo "::error::expected exactly the ABIs arm64-v8a,armeabi-v7a, got '$(paste -sd, abis.txt)'"; exit 1
+          fi
 
           echo "::group::Signing certificate"
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee certs.txt
@@ -109,29 +113,38 @@ jobs:
           # the list goes to a file first: a failing find must stop the step, not vanish inside a process substitution
           find so-check -name '*.so' > so-list.raw || { echo "::error::listing so-check failed"; exit 1; }
           sort so-list.raw > so-list.txt || { echo "::error::sorting the list failed"; exit 1; }
-          BAD=0; TOTAL=0
+          # The 16 KB page size requirement is for 64-bit ABIs (arm64-v8a, x86_64): they fail the build.
+          # 32-bit libraries (armeabi-v7a, x86) are only reported.
+          BAD=0; TOTAL=0; BAD32=0; TOTAL32=0; ARM64=0
           while IFS= read -r so; do
-            TOTAL=$((TOTAL+1))
+            rel=${so#so-check/}                 # lib/<abi>/<name>.so
+            abi=$(echo "$rel" | cut -d/ -f2)
             # readelf output is captured first: a failure must not vanish inside a process substitution
             if ! LOADS=$(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}'); then
-              echo "::error::readelf failed on ${so#so-check/}"; exit 1
+              echo "::error::readelf failed on $rel"; exit 1
             fi
             if [ -z "$LOADS" ]; then
-              echo "::error::no LOAD segments in ${so#so-check/}"; exit 1
+              echo "::error::no LOAD segments in $rel"; exit 1
             fi
             ok=1
             for al in $LOADS; do
               [ $((al)) -ge 16384 ] || ok=0
             done
-            if [ "$ok" -eq 0 ]; then
-              echo "NOT 16 KB aligned: ${so#so-check/}"; BAD=$((BAD+1))
-            fi
+            case "$abi" in
+              arm64-v8a|x86_64)
+                TOTAL=$((TOTAL+1))
+                [ "$abi" != "arm64-v8a" ] || ARM64=$((ARM64+1))
+                if [ "$ok" -eq 0 ]; then echo "NOT 16 KB aligned (64-bit, fails the build): $rel"; BAD=$((BAD+1)); fi ;;
+              *)
+                TOTAL32=$((TOTAL32+1))
+                if [ "$ok" -eq 0 ]; then echo "not 16 KB aligned (32-bit, informational): $rel"; BAD32=$((BAD32+1)); fi ;;
+            esac
           done < so-list.txt
-          echo "ELF check: $TOTAL libraries, $BAD not 16 KB aligned"
-          if [ "$TOTAL" -eq 0 ]; then echo "::error::the APK has no .so libraries"; exit 1; fi
+          echo "ELF check, 64-bit: $TOTAL libraries, $BAD not 16 KB aligned; 32-bit (informational): $TOTAL32 libraries, $BAD32 not aligned"
+          if [ "$ARM64" -eq 0 ]; then echo "::error::no libraries in lib/arm64-v8a"; exit 1; fi
           [ "$BAD" -eq 0 ] || FAIL=1
           echo "::endgroup::"
-          echo "- 16 KB: zipalign \`$ZA\`; ELF LOAD alignment \`$((TOTAL-BAD))/$TOTAL\` libraries OK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 16 KB: zipalign \`$ZA\`; 64-bit ELF LOAD alignment \`$((TOTAL-BAD))/$TOTAL\` OK; 32-bit (informational) \`$((TOTAL32-BAD32))/$TOTAL32\` aligned" >> "$GITHUB_STEP_SUMMARY"
           if [ "$FAIL" -ne 0 ]; then echo "::error::APK is not 16 KB page-size compatible"; exit 1; fi
 
       # uploaded even when the inspection fails (the build is long); the job still fails, and publish needs the whole job to succeed
