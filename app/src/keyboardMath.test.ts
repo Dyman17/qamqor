@@ -25,3 +25,7 @@ test('reveal: visible field needs no scroll, hidden one scrolls, never negative'
   assert.equal(revealOffset({ fieldY: 10, fieldH: 48, scrollY: 100, viewportH: 400, margin: 24 }), 0);
   assert.equal(revealOffset({ fieldY: 10, fieldH: 48, scrollY: 0, viewportH: 0, margin: 24 }), null);
 });
+test('reveal with the keyboard open: the field goes to the top so what follows it fits', () => {
+  assert.equal(revealOffset({ fieldY: 250, fieldH: 48, scrollY: 0, viewportH: 370, margin: 24, toTop: true }), 226);
+  assert.equal(revealOffset({ fieldY: 250, fieldH: 48, scrollY: 226, viewportH: 370, margin: 24, toTop: true }), null);
+});

@@ -7,7 +7,6 @@ import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-nativ
 import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
-import { COUNT_ICONS } from './countIcons';
 import { clampZoom, fitPadding, shouldFit } from './camera';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 
@@ -16,8 +15,13 @@ const DEFAULT_CENTER: [number, number] = [51.157, 43.65];
 const DEFAULT_ZOOM = 13;
 /** an animal icon is a 64 px image drawn at this scale */
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
-/** a 64x32 px count image drawn at this scale (inside a 40 dp disc) */
-const COUNT_ICON_SCALE = 0.6;
+/**
+ * Clustering is OFF on the native map. A cluster is only useful with its number, and neither way of drawing the number was proven on a
+ * device: map text needs the provider's glyphs (no text was drawn on the emulator at all), and a count drawn as a bundled image was not
+ * drawn either (images are registered as placeholders and replaced after an async load; the symbols laid out meanwhile are not relaid,
+ * not proven). Every animal is therefore drawn as its own icon (outside animals on top); the totals are in the sheet.
+ */
+const NATIVE_CLUSTERING = false;
 const ICON_SCALE = 0.42;
 /** the finger target around a drawn animal (dp): 24 each side of the centre, so a 27 dp icon is still a 48 dp target */
 const HITBOX = { top: 24, right: 24, bottom: 24, left: 24 };
@@ -30,7 +34,6 @@ const FONT_REGULAR = ['literal', ['Noto Sans Regular']] as never;
 const FONT_ITALIC = ['literal', ['Noto Sans Italic']] as never;
 
 const ICONS = {
-  ...COUNT_ICONS,
   'animal-circle': require('../../assets/map/animal-circle.png'),
   'animal-diamond': require('../../assets/map/animal-diamond.png'),
   'animal-triangle': require('../../assets/map/animal-triangle.png'),
@@ -60,7 +63,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // ---- the background: the real style, or a plain one with the data still drawn -----------------------------
   const [fallback, setFallback] = useState(false);
   // without the provider there are no glyphs: no text layer is mounted at all (the cluster count is an image, not text)
-  const cluster = shouldCluster(drawn); // the count is an image, so clustering works without the provider too
+  const cluster = NATIVE_CLUSTERING && shouldCluster(drawn);
   const textOk = !fallback;
   const [mapKey, setMapKey] = useState(0);
   const [mapReady, setMapReady] = useState(false);
@@ -291,17 +294,6 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           type="circle"
           filter={['has', 'point_count']}
           paint={{ 'circle-radius': 20, 'circle-color': colors.primary, 'circle-stroke-color': colors.surface2White, 'circle-stroke-width': 2 }}
-        />
-        <Layer
-          id="cluster-count"
-          type="symbol"
-          filter={['has', 'point_count']}
-          layout={{
-            'icon-image': ['case', ['<', ['get', 'point_count'], 100], ['concat', 'count-', ['to-string', ['get', 'point_count']]], 'count-99p'],
-            'icon-size': COUNT_ICON_SCALE,
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
-          }}
         />
         <Layer
           id="animal-selected"

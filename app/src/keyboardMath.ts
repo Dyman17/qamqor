@@ -15,10 +15,15 @@ export function keyboardOverlap(a: { bottom: number; windowH: number; kbHeight: 
 
 /**
  * Where to scroll so that a field stays visible. Returns null when the field (with `margin` below it) already is inside the
- * viewport; otherwise the offset that puts it `margin` below the top edge. Never negative.
+ * viewport; otherwise the offset that puts it `margin` below the top edge. With `toTop` (keyboard open) the field always goes to the top
+ * edge, so the password and the submit button under an email field are inside the small visible area too. Never negative.
  */
-export function revealOffset(a: { fieldY: number; fieldH: number; scrollY: number; viewportH: number; margin: number }): number | null {
+export function revealOffset(a: { fieldY: number; fieldH: number; scrollY: number; viewportH: number; margin: number; /** keyboard open: put the field at the TOP so that what follows it (next field, submit) has the room that is left */ toTop?: boolean }): number | null {
   if (!(a.viewportH > 0)) return null;
+  if (a.toTop) {
+    const target = Math.max(0, Math.round(a.fieldY - a.margin));
+    return Math.abs(target - a.scrollY) < 4 ? null : target;
+  }
   const visible = a.fieldY - a.margin >= a.scrollY && a.fieldY + a.fieldH + a.margin <= a.scrollY + a.viewportH;
   if (visible) return null;
   return Math.max(0, Math.round(a.fieldY - a.margin));

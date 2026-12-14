@@ -264,7 +264,9 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           onRetry={() => { animals.reload(); pens.reload(); }}
         />
         {!animals.loading && !animals.error && !pens.error && empty && (!pilot || emptyFarm) && (
-          <Text style={[typography.caption, styles.emptyNote, { top: insetTop + spacing.lg }]}>{tr(emptyFarm ? 'map.emptyFarm' : 'map.empty')}</Text>
+          <View accessibilityLiveRegion="polite" style={[styles.emptyNote, { top: insetTop + spacing.lg }]}>
+            <Text style={[typography.caption, { color: colors.ink, textAlign: 'center' }]}>{tr(emptyFarm ? 'map.emptyFarm' : 'map.empty')}</Text>
+          </View>
         )}
         {pilot && !usable && (
           <Text accessibilityLiveRegion="polite" style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>{tr('map.tooSmall')}</Text>
@@ -503,7 +505,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   ctl: { width: sizes.touch, height: sizes.touch, borderRadius: sizes.touch / 2, backgroundColor: colors.surfaceGlass, borderWidth: 1, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center' },
   notice: { position: 'absolute', left: spacing.lg, right: spacing.lg + sizes.touch + spacing.sm, /* the zoom column keeps its place */ zIndex: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceGlass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, padding: spacing.sm },
   selBlock: { gap: spacing.xs, backgroundColor: colors.surface2, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
-  emptyNote: { position: 'absolute', alignSelf: 'center', color: colors.ink2, textAlign: 'center' },
+  // a surface of its own: the text lies over a map with streets, so it needs the same glass as the notice
+  emptyNote: { position: 'absolute', alignSelf: 'center', maxWidth: '86%', backgroundColor: colors.surfaceGlass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   hint: { position: 'absolute', bottom: spacing.sm, left: spacing.lg, right: spacing.lg, color: colors.mapLine, textAlign: 'center' },
   chip: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface2 },
   chipActive: { backgroundColor: colors.primary },

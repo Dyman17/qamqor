@@ -68,6 +68,8 @@ export const FormScroll = forwardRef<ScrollView, ScrollViewProps>(({ children, o
   useImperativeHandle(fwd, () => ref.current as ScrollView);
   const pos = useRef({ y: 0, h: 0 });
   const { keyboardHeight } = useContext(ShellContext);
+  const kbOpen = useRef(false);
+  kbOpen.current = keyboardHeight > 0;
   const { width, height } = useWindowDimensions();
 
   const reveal = useCallback((input: TextInput | null) => {
@@ -75,7 +77,7 @@ export const FormScroll = forwardRef<ScrollView, ScrollViewProps>(({ children, o
     const inner = (ref.current as unknown as { getInnerViewRef?: () => unknown } | null)?.getInnerViewRef?.();
     if (!node?.measureLayout || !inner) return;
     node.measureLayout(inner, (_x, y, _w, h) => {
-      const to = revealOffset({ fieldY: y, fieldH: h, scrollY: pos.current.y, viewportH: pos.current.h, margin: 24 });
+      const to = revealOffset({ fieldY: y, fieldH: h, scrollY: pos.current.y, viewportH: pos.current.h, margin: 24, toTop: kbOpen.current });
       if (to !== null) ref.current?.scrollTo({ y: to, animated: true });
     }, () => {});
   }, []);
