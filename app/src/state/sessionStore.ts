@@ -50,6 +50,10 @@ export interface SessionStore {
   load(): Promise<LoadResult>;
   /** true = the record is stored (one write, read back). false = the session lives in memory only. Never throws. */
   save(s: StoredSession): Promise<boolean>;
+  /** A write that follows the session (refresh, farm change). Inside the queue the record is read again and written only while it
+   *  still holds the SAME user AND token; otherwise the write is dropped ('stale': the session ended or changed elsewhere) so a
+   *  background task can never bring back an identity. Only save() (an explicit login/register) creates one. */
+  saveFollowing(s: StoredSession): Promise<'written' | 'stale' | 'failed'>;
   /** logout: overwrite with a signed-out value, then delete; either one succeeding is durable. Never throws. */
   clear(): Promise<{ durable: boolean }>;
 }
@@ -194,6 +198,33 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV; /** pa
           return true;
         } catch {
           return false;
+        }
+      }),
+
+    saveFollowing: (s) =>
+      run(async () => {
+        try {
+          let raw: string | null;
+          try {
+            raw = await rec.get(KEYS.record);
+          } catch {
+            return 'failed'; // cannot tell whose record it is: write nothing
+          }
+          const cur = raw === null ? null : parseRecord(raw);
+          if (!cur || cur.in !== 1 || cur.u !== s.user.id || cur.t !== s.token) return 'stale';
+          const base = { v: 3, in: 1, t: s.token, u: s.user.id, f: s.farmId };
+          const withUser = JSON.stringify({ ...base, n: { email: s.user.email, fullName: s.user.fullName, phone: s.user.phone } });
+          const json = !secure || utf8Bytes(withUser) <= MAX_SECURE_BYTES ? withUser : JSON.stringify(base);
+          if (secure && utf8Bytes(json) > MAX_SECURE_BYTES) return 'failed';
+          const ok = await attempt(async () => {
+            await rec.set(KEYS.record, json);
+            if ((await rec.get(KEYS.record)) !== json) throw new Error('read-back mismatch');
+          });
+          if (!ok) return 'failed';
+          await attempt(() => plain.set(KEYS.cache, JSON.stringify({ userId: s.user.id, user: s.user, memberships: s.memberships })));
+          return 'written';
+        } catch {
+          return 'failed';
         }
       }),
 

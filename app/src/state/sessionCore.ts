@@ -25,6 +25,10 @@ export interface SessionView {
   restoreIssue: boolean;
   /** the last sign-in could not be stored: restartLogin = sign in again after a restart; oldMayReturn = a previous account may reappear */
   saveIssue: SaveIssue;
+  /** a sign-out is waiting for the store to report durable or failed: show "signing out", not the login screen yet */
+  signingOut: boolean;
+  /** moves on every sign-in, sign-out and change of identity: a login answer captured under an older value is refused */
+  epoch: number;
 }
 
 export interface CoreApi {
@@ -37,17 +41,20 @@ export interface CoreApi {
 export interface SessionCore {
   view(): SessionView;
   restore(): Promise<void>;
-  signIn(r: AuthResponse): Promise<void>;
+  /** `opts.epoch`: the epoch the form was submitted under; an answer of an earlier epoch (logout while the form was open) is refused */
+  signIn(r: AuthResponse, opts?: { epoch: number }): Promise<void>;
   signOut(): Promise<void>;
   selectFarm(id: string): void;
   changeFarm(): void;
   /** asks the server for the current user and memberships (the record already names the user; this refreshes the rest) */
   refresh(): Promise<void>;
+  /** follow the stored record (another tab changed it) */
+  sync(): Promise<void>;
   /** repeat the clean-up of the last sign-out */
   retrySignOut(): Promise<void>;
 }
 
-const EMPTY: SessionView = { user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null };
+const EMPTY: SessionView = { user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 };
 
 export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onReset: () => void; onView: (v: SessionView) => void }): SessionCore {
   const { store, api, onReset } = deps;
@@ -57,12 +64,49 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
   let epoch = 0; // moves on every sign-in / sign-out: a late answer of an earlier state is ignored
 
   const set = (patch: Partial<SessionView>) => {
-    v = { ...v, ...patch };
+    v = { ...v, ...patch, epoch };
     deps.onView(v);
   };
+  // a session whose sign-in could not be stored lives in memory only: nothing follows it into storage
+  const memoryOnly = () => v.saveIssue !== null;
+  // a following write never creates an identity: when the record is not this session's any more, the local session is stale
   const persist = (user: UserDto, memberships: MembershipDto[], farmId: string | null) => {
-    if (token) void store.save({ token, user, memberships, farmId });
+    if (!token || memoryOnly()) return;
+    const myEpoch = epoch;
+    void store.saveFollowing({ token, user, memberships, farmId }).then((r) => {
+      if (r === 'stale' && myEpoch === epoch) void sync();
+    });
   };
+
+  /** the record is the truth: follow it when another tab / process changed it (storage event, or a refused background write) */
+  async function sync(): Promise<void> {
+    if (memoryOnly()) return;
+    const myEpoch = epoch;
+    const r = await store.load();
+    if (myEpoch !== epoch || r.status === 'unreadable') return;
+    if (r.status === 'none') {
+      if (!token) return;
+      epoch++; // the session ended elsewhere: end it here without touching the storage
+      onReset();
+      token = null;
+      wantedFarm = null;
+      api.setAuthToken(null);
+      api.setFarmId(null);
+      set({ user: null, memberships: [], farmId: null, restoring: false, saveIssue: null });
+      return;
+    }
+    const s = r.session;
+    if (token === s.token && v.user?.id === s.user.id) return;
+    epoch++;
+    onReset();
+    token = s.token;
+    api.setAuthToken(s.token);
+    wantedFarm = s.farmId;
+    api.setFarmId(s.farmId);
+    const farmOk = !!s.farmId && s.memberships.some((m) => m.farmId === s.farmId);
+    set({ user: s.user, memberships: s.memberships, farmId: farmOk ? s.farmId : null, restoring: false });
+    await refresh();
+  }
 
   async function refresh(): Promise<void> {
     if (!token || !v.user) return;
@@ -113,7 +157,8 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
     await refresh();
   }
 
-  async function signIn(r: AuthResponse): Promise<void> {
+  async function signIn(r: AuthResponse, opts?: { epoch: number }): Promise<void> {
+    if (opts && opts.epoch !== epoch) return; // the form was submitted under an earlier state
     epoch++;
     const myEpoch = epoch;
     onReset();
@@ -122,7 +167,7 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
     api.setAuthToken(r.token);
     const farmId = r.memberships.length === 1 ? r.memberships[0].farmId : null;
     api.setFarmId(farmId);
-    set({ user: r.user, memberships: r.memberships, farmId, restoring: false, signOutIssue: false, restoreIssue: false, saveIssue: null });
+    set({ user: r.user, memberships: r.memberships, farmId, restoring: false, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false });
     const ok = await store.save({ token: r.token, user: r.user, memberships: r.memberships, farmId });
     if (ok || myEpoch !== epoch) return;
     // the record was not stored. A record of an earlier account may still exist: wipe it, so that a restart shows the login
@@ -132,9 +177,12 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
     set({ saveIssue: wiped.durable ? 'restartLogin' : 'oldMayReturn' });
   }
 
+  // Limit, recorded here and not fixable from the app: on Android the SecureStore module ignores a failed commit of a write, so
+  // a "durable" answer from it can be wrong. The overwrite + delete + the pending state are the most the app can do.
   async function runClear(): Promise<void> {
+    set({ signingOut: true });
     const res = await store.clear();
-    set({ signOutIssue: !res.durable });
+    set({ signOutIssue: !res.durable, signingOut: false });
   }
 
   async function signOut(): Promise<void> {
@@ -144,7 +192,7 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
     wantedFarm = null;
     api.setAuthToken(null);
     api.setFarmId(null);
-    set({ user: null, memberships: [], farmId: null, restoring: false, restoreIssue: false, saveIssue: null });
+    set({ user: null, memberships: [], farmId: null, restoring: false, restoreIssue: false, saveIssue: null, signingOut: true });
     await runClear();
   }
 
@@ -154,6 +202,7 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
     signIn,
     signOut,
     refresh,
+    sync,
     retrySignOut: runClear,
     selectFarm(id) {
       wantedFarm = null;

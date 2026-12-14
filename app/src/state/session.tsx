@@ -1,9 +1,10 @@
+import { Platform } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
 import { useI18n } from '../i18n/provider';
 import { bannerFor, CHECKING_NOTICE_DELAY_MS, confirmedMode, createFarmMode, type Banner, type ModeState, type ModeWrite } from './farmMode';
-import { createSessionStore } from './sessionStore';
+import { createSessionStore, KEYS } from './sessionStore';
 import { createSessionCore, type SessionView } from './sessionCore';
 import { secureKv } from './secureKv';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
@@ -23,6 +24,10 @@ interface Session {
   saveIssue: 'restartLogin' | 'oldMayReturn' | null;
   /** the last sign-out may not survive an app restart: tell the user, offer a retry */
   signOutIssue: boolean;
+  /** a sign-out waits for the store to report: the shell shows "signing out" instead of the login screen */
+  signingOut: boolean;
+  /** a login answer is accepted only under the epoch it was submitted in (logout while the form is open) */
+  authEpoch: number;
   retrySignOut: () => void;
   /** the stored session could not be read; it was not touched */
   restoreIssue: boolean;
@@ -30,14 +35,15 @@ interface Session {
   /** farm data mode as the server confirmed it; null while loading or after a failed first read (never assumed REAL) */
   dataMode: DataMode | null;
   modeState: ModeState;
-  /** the notice bar of the shell: demo warning, or the neutral "mode not confirmed" notice; null = none */
+  /** the mode notice of the shell: demo warning, or the neutral "mode not confirmed" notice; null = none.
+   *  Independent of `saveIssue`: both can be visible together. */
   banner: Banner | null;
   /** a ticket for an async writer of the farm mode; there is no unguarded setter */
   beginModeWrite: (kind: 'read' | 'mutation') => ModeWrite;
   refreshMode: () => void;
   /** signed in and a farm is chosen (or the only one) */
   ready: boolean;
-  signIn: (r: AuthResponse) => void;
+  signIn: (r: AuthResponse, opts?: { epoch: number }) => void;
   signOut: () => void;
   selectFarm: (id: string) => void;
   /** go back to the farm picker */
@@ -65,7 +71,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mode = modeRef.current;
 
   // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
-  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null });
+  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 });
   const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
   if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView });
   const core = coreRef.current;
@@ -75,7 +81,17 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     void core.restore();
   }, [core]);
 
-  const signIn = useCallback((r: AuthResponse) => void core.signIn(r), [core]);
+  // another tab / window changed the stored record (web): follow it
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEYS.record || e.key === null) void core.sync();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [core]);
+
+  const signIn = useCallback((r: AuthResponse, opts?: { epoch: number }) => void core.signIn(r, opts), [core]);
   const signOut = useCallback(() => void core.signOut(), [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
@@ -134,12 +150,14 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       restoring,
       saveIssue: view.saveIssue,
       signOutIssue: view.signOutIssue,
+      signingOut: view.signingOut,
+      authEpoch: view.epoch,
       retrySignOut,
       restoreIssue: view.restoreIssue,
       retryRestore,
       dataMode: confirmedMode(modeState),
       modeState,
-      banner: view.saveIssue ? (view.saveIssue === 'oldMayReturn' ? 'NOSAVE_OLD' : 'NOSAVE') : bannerFor(modeState, ready, checkingSlow),
+      banner: bannerFor(modeState, ready, checkingSlow),
       beginModeWrite: mode.begin,
       refreshMode,
       ready,
@@ -148,7 +166,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       selectFarm,
       changeFarm,
     };
-  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore]);
+  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

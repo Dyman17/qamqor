@@ -112,8 +112,8 @@ export function createFarmMode(onChange: (s: ModeState) => void = () => {}): Far
 /** Show the "checking" notice only after this long, so a normal fast load never flashes it. */
 export const CHECKING_NOTICE_DELAY_MS = 700;
 
-/** NOSAVE / NOSAVE_OLD come from the session (the sign-in could not be stored), the rest from the farm mode */
-export type Banner = 'AUTO' | 'MANUAL' | 'CHECKING' | 'FAILED' | 'NOSAVE' | 'NOSAVE_OLD';
+/** the mode notice of the shell (the sign-in storage notice is separate, see saveIssue) */
+export type Banner = 'AUTO' | 'MANUAL' | 'CHECKING' | 'FAILED';
 
 /** The notice bar of the shell: null = nothing. REAL is shown as "no bar" only when confirmed. */
 export function bannerFor(state: ModeState, ready: boolean, checkingSlow: boolean): Banner | null {

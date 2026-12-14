@@ -184,3 +184,108 @@ test('view type has no leftover unverified state', () => {
   const v: SessionView = setup().core.view();
   assert.equal('verified' in v, false);
 });
+
+// --- two tabs / processes sharing one storage ---
+test('a slow /auth/me of tab 2 must not write user A back after tab 1 signed out and signed in as B', async () => {
+  const tab1 = setup();
+  await tab1.core.signIn(auth('a'));
+  const tab2 = restart(tab1); // same storage, its own queue
+  let release: () => void = () => {};
+  const gate = new Promise<void>((res) => (release = res));
+  const realMe = tab2.api.me;
+  tab2.api.me = async () => {
+    const x = await realMe();
+    await gate;
+    return x;
+  };
+  const restored = tab2.core.restore();
+  await flush();
+  await tab1.core.signOut();
+  await tab1.core.signIn(auth('b'));
+  release();
+  await restored;
+  await flush();
+  const rec = JSON.parse(tab1.secure!.data.get(KEYS.record)!);
+  assert.equal(rec.u, 'b', 'the record still names B');
+  assert.equal(rec.t, 't-b');
+  // tab 2 dropped its stale session and now follows the record
+  assert.notEqual(tab2.core.view().user?.id, 'a');
+});
+
+test('a background write for a signed-out record is dropped; the local session ends', async () => {
+  const tab1 = setup();
+  await tab1.core.signIn(auth('a', ['f1', 'f2']));
+  const tab2 = restart(tab1);
+  await tab2.core.restore();
+  await tab1.core.signOut();
+  tab2.core.selectFarm('f2'); // background write of A
+  await flush();
+  assert.equal(tab2.secure!.data.has(KEYS.record), false, 'nothing was written back');
+  assert.equal(tab2.core.view().user, null, 'the stale local session ended');
+});
+
+test('a memory-only session (save failed) is not dropped by a refused background write', async () => {
+  const secure = mem([{ op: 'set', from: 0, count: Infinity }]);
+  const s = setup({ secure });
+  await s.core.signIn(auth('a', ['f1', 'f2']));
+  assert.equal(s.core.view().saveIssue, 'restartLogin');
+  s.core.selectFarm('f2');
+  await flush();
+  assert.equal(s.core.view().user?.id, 'a');
+  assert.equal(s.core.view().farmId, 'f2');
+});
+
+test('sync(): the record changed to another user (storage event): the local session follows it', async () => {
+  const tab1 = setup();
+  await tab1.core.signIn(auth('a'));
+  const tab2 = restart(tab1);
+  await tab2.core.restore();
+  await tab1.core.signOut();
+  await tab1.core.signIn(auth('b'));
+  await tab2.core.sync();
+  assert.equal(tab2.core.view().user?.id, 'b');
+  await tab1.core.signOut();
+  await tab2.core.sync();
+  assert.equal(tab2.core.view().user, null);
+});
+
+test('sign-out shows a pending state until the store reports durable or failed', async () => {
+  const secure = mem();
+  const s = setup({ secure });
+  await s.core.signIn(auth('a'));
+  let release: () => void = () => {};
+  const gate = new Promise<void>((res) => (release = res));
+  const realSet = secure!.set.bind(secure);
+  secure!.set = async (k, v) => {
+    await gate;
+    return realSet(k, v);
+  };
+  const p = s.core.signOut();
+  await flush();
+  assert.equal(s.core.view().user, null, 'the session is gone at once');
+  assert.equal(s.core.view().signingOut, true, 'but the login screen waits for the store');
+  release();
+  await p;
+  assert.equal(s.core.view().signingOut, false);
+  assert.equal(s.core.view().signOutIssue, false);
+});
+
+test('sign-out that fails ends the pending state with an issue', async () => {
+  const secure = mem();
+  const s = setup({ secure });
+  await s.core.signIn(auth('a'));
+  secure!.faults.push({ op: 'set', from: 0, count: Infinity }, { op: 'remove', from: 0, count: Infinity });
+  await s.core.signOut();
+  assert.equal(s.core.view().signingOut, false);
+  assert.equal(s.core.view().signOutIssue, true);
+});
+
+test('a login answer from before a logout is refused (auth epoch)', async () => {
+  const s = setup();
+  const epochAtSubmit = s.core.view().epoch;
+  await s.core.signOut(); // logout while the form was mounted
+  await s.core.signIn(auth('a'), { epoch: epochAtSubmit });
+  assert.equal(s.core.view().user, null);
+  await s.core.signIn(auth('a'), { epoch: s.core.view().epoch });
+  assert.equal(s.core.view().user?.id, 'a');
+});
