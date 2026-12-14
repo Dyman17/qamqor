@@ -16,3 +16,7 @@ export const herdBack = (selecting: boolean, paneOpen = false): HerdBack => (sel
 
 export type MapBack = 'clearSelection' | 'collapseSheet' | 'leave';
 export const mapBack = (selectedId: string | null, sheetExpanded: boolean): MapBack => (selectedId ? 'clearSelection' : sheetExpanded ? 'collapseSheet' : 'leave');
+
+export type ListBack = 'closeForm' | 'closeDetail' | 'leave';
+/** alerts and devices with a right pane: an open form first, then the open detail, then leave */
+export const listBack = (formOpen: boolean, paneOpen: boolean): ListBack => (formOpen ? 'closeForm' : paneOpen ? 'closeDetail' : 'leave');

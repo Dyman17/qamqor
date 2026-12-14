@@ -249,6 +249,24 @@ export const kk: KkDict = {
   'alerts.ack': 'Қабылдау', // С site
   'alerts.close': 'Жабу', // В glossary
   'alerts.err.closed': 'Ескерту бұрын жабылған', // С draft
+  'alerts.detail.empty': 'Тізімнен оқиғаны таңдаңыз', // Н draft
+  'alerts.detail.stale': 'Бұл оқиға тізімнің соңғы жаңартуында жоқ. Оның соңғы белгілі көшірмесі көрсетілген; ол қайта шыққанша әрекеттер өшірулі.', // Н draft
+  'alerts.f.time': 'Уақыты', // Н draft
+  'alerts.f.kind': 'Түрі', // Н draft
+  'alerts.f.animal': 'Жануар', // Н draft
+  'alerts.f.pen': 'Қора', // Н draft
+  'alerts.f.place': 'Оқиға орны', // Н draft
+  'alerts.f.placeNote': 'Оқиғаның өз координаттары, жануардың қазіргі орны емес', // Н draft
+  'alerts.f.placeNone': 'Бұл оқиғада координаттар жоқ', // Н draft
+  'alerts.f.status': 'Күйі', // Н draft
+  'alerts.f.base': 'База', // Н draft
+  'alerts.f.baseSeen': 'Базаның соңғы сигналы', // Н draft
+  'alerts.f.baseNone': 'Бұл оқиғада база туралы мәлімет жоқ. Оның күйін «Жағалар» қойындысынан қараңыз.', // Н draft
+  'alerts.f.none': 'дерек жоқ', // Н draft
+  'alerts.status.ACTIVE': 'Белсенді', // Н draft
+  'alerts.status.ACKNOWLEDGED': 'Қабылданды', // Н draft
+  'alerts.status.RESOLVED': 'Жабылды', // Н draft
+  'alerts.status.unknown': 'Күйі белгісіз', // Н draft
   'alertType.GEOFENCE_BREACH': 'Шекарадан шықты', // В site
   'alertType.GEOFENCE_RETURN': 'Шекараға оралды', // С site
   'alertType.DEVICE_OFFLINE': 'Қарғыбаумен байланыс жоқ', // С draft

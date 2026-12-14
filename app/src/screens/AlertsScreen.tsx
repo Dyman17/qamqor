@@ -9,8 +9,16 @@ import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible, type CardE
 import { useAlertHistory } from '../state/useAlertHistory';
 import { useSession } from '../state/session';
 import { StateBox, DemoBadge } from '../components';
+import type { AlertItem } from '../types';
 import { KNOWN_ALERT_TYPES, alertDetail, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
 import { useTopPad } from '../state/useTopPad';
+import { ListDetail } from '../navigation/ListDetail';
+import { useLayout } from '../navigation/useLayout';
+import { useAlertSelection } from '../state/alertSelection';
+import { resolveAlertPane } from '../services/alertView';
+import { listBack } from '../navigation/backLevels';
+import { useHardwareBack } from '../state/useHardwareBack';
+import { AlertDetail, alertStatusKey } from './AlertDetail';
 
 const ALWAYS_CHIPS: AlertFilter[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN'];
 
@@ -21,6 +29,11 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const styles = useMemo(() => createStyles(t), [t]);
   const { user, farmId } = useSession();
   const { snap, refresh, more, bind } = useAlertHistory(`${user?.id ?? ''}/${farmId ?? ''}`);
+  const layout = useLayout();
+  const two = layout.panes !== null;
+  const sel = useAlertSelection();
+  // the last copy of the selected event: it stands in for the event while a refresh is running and after it has gone from the records
+  const remembered = useRef<AlertItem | null>(null);
     const [filterState, setFilterState] = useState<{ key: string; value: AlertFilter }>({ key: '', value: 'all' });
   const key = `${user?.id ?? ''}/${farmId ?? ''}`;
   // the filter belongs to one user/farm pair: a stale one is ignored before the new farm is shown
@@ -61,6 +74,14 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
 
   const all = snap.items;
+  const found = sel.id ? all.find((a) => a.id === sel.id) : undefined;
+  if (found) remembered.current = found;
+  const pane = resolveAlertPane(sel.id, all, remembered.current, snap.loaded, snap.loading !== null);
+  useHardwareBack(navigation, () => {
+    if (listBack(false, two && !!sel.id) === 'leave') return false;
+    sel.close();
+    return true;
+  });
   const items = all.filter((a) => matchesAlertFilter(a.type, filter));
   const hasOther = all.some((a) => matchesAlertFilter(a.type, 'other'));
   const chips: AlertFilter[] = [
@@ -141,7 +162,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     <View style={styles.footer}>{button(tr('alerts.loadMore'), more, busyMore || snap.loading !== null)}</View>
   ) : null;
 
-  return (
+  const list = (
     <View style={styles.container}>
       {stale && (
         // outside the scrolling list: visible however deep the user has scrolled
@@ -165,11 +186,36 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={footer}
+        extraData={two ? sel.id : null}
         renderItem={({ item }) => {
           const critical = item.severity === 'CRITICAL';
           const warning = item.severity === 'WARNING';
           const busy = pending.includes(item.id);
           const err = cardErrorVisible(cardError, key, item);
+          if (two) {
+            // two panes: the row only chooses the event; time, place and actions are in the right pane
+            const chosen = sel.id === item.id;
+            const text = alertDetail(tr, fmt, lang, item);
+            const statusWord = tr(alertStatusKey(item.status));
+            return (
+              <TouchableOpacity
+                testID={`alert-row-${item.id}`}
+                style={[styles.card, critical && styles.cardDanger, warning && styles.cardWarning, chosen && styles.cardChosen]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: chosen }}
+                {...({ 'aria-selected': chosen } as object)}
+                onPress={() => sel.select(item.id)}
+              >
+                <View style={styles.cardHeader}>
+                  <Text style={[typography.bodyL, { flexShrink: 1, color: critical ? colors.signal : warning ? colors.warning : colors.ink }]}>{alertTitle(tr, item.type)}</Text>
+                  {item.isDemo && <DemoBadge />}
+                  <Text style={styles.cardTime}>{fmt.ago(item.createdAt)}</Text>
+                </View>
+                {!!text && <Text style={[typography.body, { color: colors.ink, marginVertical: spacing.xs }]} numberOfLines={2}>{text}</Text>}
+                <Text style={[typography.caption, { color: colors.ink2 }]}>{statusWord}</Text>
+              </TouchableOpacity>
+            );
+          }
           return (
             <View style={[styles.card, critical && styles.cardDanger, warning && styles.cardWarning]}>
               <View style={styles.cardHeader}>
@@ -219,6 +265,27 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       />
     </View>
   );
+
+  const detail =
+    pane.kind === 'empty' ? (
+      <View style={[styles.detailBox, { paddingTop: topPad }]}>
+        <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink2 }]}>{tr('alerts.detail.empty')}</Text>
+      </View>
+    ) : (
+      <AlertDetail
+        key={`${user?.id ?? ''}|${farmId ?? ''}|${pane.item.id}`}
+        item={pane.item}
+        stale={pane.kind === 'stale'}
+        busy={pending.includes(pane.item.id)}
+        error={cardErrorVisible(cardError, key, pane.item)}
+        navigation={navigation}
+        onStatus={setStatus}
+        focusHeading={sel.focusId === pane.item.id}
+        onFocused={sel.focusDone}
+      />
+    );
+
+  return <ListDetail panes={layout.panes} list={list} detail={detail} />;
 };
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) => {
@@ -271,6 +338,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     borderLeftWidth: sz(4),
     borderLeftColor: colors.signal,
   },
+  cardChosen: { borderColor: colors.primary, borderWidth: 2 },
+  detailBox: { flex: 1, paddingHorizontal: spacing.lg },
   cardWarning: {
     borderLeftWidth: sz(4),
     borderLeftColor: colors.warning,
