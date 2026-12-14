@@ -72,3 +72,67 @@ export function diffShare(a, b, rect) {
   }
   return n ? d / n : 0;
 }
+
+const near = (img, i, rgb, tol) => Math.abs(img.px[i] - rgb[0]) <= tol && Math.abs(img.px[i + 1] - rgb[1]) <= tol && Math.abs(img.px[i + 2] - rgb[2]) <= tol;
+
+/** pixels of the rectangle whose channels are all within `tol` of `rgb` */
+export function countColour(img, rect, rgb, tol = 24) {
+  const l = Math.max(0, Math.round(rect.l)), t = Math.max(0, Math.round(rect.t)), r = Math.min(img.width, Math.round(rect.r)), b = Math.min(img.height, Math.round(rect.b));
+  let n = 0;
+  for (let y = t; y < b; y++) for (let x = l; x < r; x++) if (near(img, (y * img.width + x) * img.bpp, rgb, tol)) n++;
+  return n;
+}
+
+/** pixels that look like dark neutral text (all channels close to each other, dark): the labels of a base map */
+export function countNeutralDark(img, rect, maxLevel = 120, spread = 14) {
+  const l = Math.max(0, Math.round(rect.l)), t = Math.max(0, Math.round(rect.t)), r = Math.min(img.width, Math.round(rect.r)), b = Math.min(img.height, Math.round(rect.b));
+  let n = 0;
+  for (let y = t; y < b; y++) for (let x = l; x < r; x++) {
+    const i = (y * img.width + x) * img.bpp;
+    const mx = Math.max(img.px[i], img.px[i + 1], img.px[i + 2]), mn = Math.min(img.px[i], img.px[i + 1], img.px[i + 2]);
+    if (mx <= maxLevel && mx - mn <= spread) n++;
+  }
+  return n;
+}
+
+/**
+ * Blobs of one colour (4-connected on a grid of `step` px). Returns {cx, cy, area (px), l, t, r, b}, biggest first.
+ * Used to find the discs of clusters and to look inside them for the digits.
+ */
+export function blobs(img, rect, rgb, tol = 24, step = 2, minArea = 300) {
+  const l = Math.max(0, Math.round(rect.l)), t = Math.max(0, Math.round(rect.t)), r = Math.min(img.width, Math.round(rect.r)), b = Math.min(img.height, Math.round(rect.b));
+  const gw = Math.ceil((r - l) / step), gh = Math.ceil((b - t) / step);
+  const mask = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) if (near(img, ((t + gy * step) * img.width + (l + gx * step)) * img.bpp, rgb, tol)) mask[gy * gw + gx] = 1;
+  const out = [];
+  const stack = [];
+  for (let s0 = 0; s0 < mask.length; s0++) {
+    if (mask[s0] !== 1) continue;
+    let n = 0, sx = 0, sy = 0, x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    stack.push(s0); mask[s0] = 2;
+    while (stack.length) {
+      const c = stack.pop(), cx = c % gw, cy = (c - cx) / gw;
+      n++; sx += cx; sy += cy; x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const ni = ny * gw + nx;
+        if (mask[ni] === 1) { mask[ni] = 2; stack.push(ni); }
+      }
+    }
+    const area = n * step * step;
+    if (area >= minArea) out.push({ cx: l + (sx / n) * step, cy: t + (sy / n) * step, area, l: l + x0 * step, t: t + y0 * step, r: l + (x1 + 1) * step, b: t + (y1 + 1) * step });
+  }
+  return out.sort((a, b2) => b2.area - a.area);
+}
+
+/** white pixels inside a circle around (cx, cy): the digits of a cluster disc */
+export function countWhiteInCircle(img, cx, cy, radius) {
+  let n = 0;
+  for (let y = Math.max(0, Math.round(cy - radius)); y < Math.min(img.height, Math.round(cy + radius)); y++) for (let x = Math.max(0, Math.round(cx - radius)); x < Math.min(img.width, Math.round(cx + radius)); x++) {
+    if (Math.hypot(x - cx, y - cy) > radius) continue;
+    const i = (y * img.width + x) * img.bpp;
+    if (img.px[i] >= 225 && img.px[i + 1] >= 225 && img.px[i + 2] >= 225) n++;
+  }
+  return n;
+}

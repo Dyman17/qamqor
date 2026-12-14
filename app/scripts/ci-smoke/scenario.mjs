@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize } from './uia.mjs';
-import { decodePng, colourStats, diffShare } from './png.mjs';
+import { decodePng, colourStats, diffShare, countColour, countNeutralDark, blobs, countWhiteInCircle } from './png.mjs';
 import { fitProjection, boundsOf } from './mapmath.mjs';
-import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost } from './parse.mjs';
+import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
 import * as mock from './mock-api.mjs';
 
@@ -46,7 +46,15 @@ async function waitUntil(pred, { timeout = 30000, every = 1500, what = 'conditio
   throw err;
 }
 const waitFor = (matchers, o = {}) => waitUntil((n) => find(n, matchers), { what: JSON.stringify([].concat(matchers).map(String)), ...o }).then((r) => r.value);
-const tapNode = async (matchers, o) => { const n = await waitFor(matchers, o); await adb.tap(n.bounds.cx, n.bounds.cy); return n; };
+/** An app defect, not a test problem: a control whose centre is under the soft keyboard cannot be tapped by a user either. */
+async function assertNotCovered(n, what = 'node') {
+  const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }).catch(() => ''));
+  if (!shown) return;
+  const f = imeFrame(await adb.shell('dumpsys window windows', { timeout: 30000 }).catch(() => ''));
+  if (!f) return; // the keyboard window frame is not readable on this image: no verdict
+  if (n.bounds.cy > f.top && n.bounds.cy < f.bottom) throw new Error(`covered by the keyboard: ${what} centre y=${n.bounds.cy} is inside the keyboard (top y=${f.top}); the user cannot reach it`);
+}
+const tapNode = async (matchers, o) => { const n = await waitFor(matchers, o); await assertNotCovered(n, JSON.stringify([].concat(matchers)[0])); await adb.tap(n.bounds.cx, n.bounds.cy); return n; };
 
 // ---- matchers (testID first, labels as fallback; the UI is Russian)
 const rx = (s) => new RegExp(`^${s}(,|$)`);
@@ -57,7 +65,8 @@ const PASS_F = [{ id: /^(login-)?password(-input)?$/ }, { desc: /^Пароль$/
 const SUBMIT = [{ id: /^(login-)?submit$/ }, { text: 'Войти' }, { desc: 'Войти' }];
 const LOGOUT = [{ id: /^(settings-)?(logout|sign-?out)$/ }, { text: 'Выйти из аккаунта' }, { desc: 'Выйти из аккаунта' }];
 const ANIMAL1 = { name: 'Ақбота', tag: /KZ-SM-001/ };
-const onLogin = (n) => find(n, EMAIL_F) && find(n, SUBMIT) && !find(n, tab('Map'));
+// the email field is the sign of the login screen (the submit button may be below the fold, e.g. in landscape)
+const onLogin = (n) => find(n, EMAIL_F) && !find(n, tab('Map')) && !find(n, tab('Herd'));
 const onMain = (n) => !!find(n, tab('Map')) || !!find(n, tab('Herd'));
 
 // ---- step runner: failures keep the screenshot and the hierarchy; dependent steps become "not run"
@@ -150,6 +159,120 @@ async function mapShot(name) {
   } catch (e) { mapInfo.push(`${name}: colour statistics unavailable (${e.message})`); }
   return { file, img, rect, stats };
 }
+// ---- what the map must SHOW. A screenshot with the right number of colours is not proof (an empty map passed once): markers are looked
+// for by their own colours near the position where the fit puts them, the paddock border by its ink colour along its edges, a cluster by the
+// white digits inside its disc.
+const COL = { circle: [0x14, 0x93, 0x4f], diamond: [0xd9, 0x8a, 0x00], triangle: [0xff, 0x5a, 0x1f], square: [0x46, 0x55, 0x4c], ink: [0x0b, 0x1a, 0x12], primary: [0x0d, 0x4a, 0x2b] };
+const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline: 'square' };
+/** projection of the fit as the screen shows it now (estimate: the pads come from the measured top bar and sheet) */
+async function projector() {
+  const nodes = await ui();
+  const s = find(nodes, MAP.surface), tg = find(nodes, MAP.toggle), farm = find(nodes, [{ desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
+  if (!s || !tg) return null;
+  const k = (await density()) / 160;
+  const pad = { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 };
+  const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
+  const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, pad);
+  const px = (lng, lat) => { const p = project(lng, lat); return { x: s.bounds.l + p.x * k, y: s.bounds.t + p.y * k }; };
+  return { px, k, zoom, rect: { l: s.bounds.l, t: s.bounds.t, r: s.bounds.r, b: Math.min(s.bounds.b, tg.bounds.t) } };
+}
+/**
+ * mode 'fit': animals of the mock near their projected positions (their own icon colour) and the border of the paddock along its four
+ * edges; mode 'any': only that the colours exist in the map area (for zoomed views, where the projection is not known).
+ * Each fact is its own report line, so a failure says what is missing.
+ */
+async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
+  if (!m.img) { report.add(id, title, 'not run', 'no screenshot decoded', { soft }); return null; }
+  const rect = m.rect;
+  const out = { markers: null, border: null };
+  const facts = [];
+  const green = countColour(m.img, rect, COL.circle, 28), ink = countColour(m.img, rect, COL.ink, 28);
+  if (mode === 'any') {
+    out.markers = green >= 60; out.border = ink >= 200;
+    facts.push(`marker-green px ${green}, ink px ${ink}`);
+  } else {
+    const pr = await projector();
+    if (!pr) { report.add(id, title, 'not run', 'projection unavailable (surface or sheet not found)', { soft }); return null; }
+    const r = Math.round(26 * pr.k);
+    const hit = [];
+    for (const a of mock.getAnimals().filter((x) => x.lat != null)) {
+      const p = pr.px(a.lng, a.lat);
+      const rgb = COL[ICON_OF[a.status === 'offline' ? 'offline' : a.status] ?? 'circle'];
+      const n = countColour(m.img, { l: p.x - r, t: p.y - r, r: p.x + r, b: p.y + r }, rgb, 28);
+      hit.push([a.name, n >= 25]);
+    }
+    out.markers = hit.filter((h) => h[1]).length >= Math.ceil(hit.length * 0.6);
+    facts.push(`markers by their colour near the fit position: ${hit.filter((h) => h[1]).length}/${hit.length} (${hit.map((h) => h[0] + (h[1] ? '+' : '-')).join(' ')})`);
+    const ring = mock.getPen().polygon.coordinates[0];
+    let edgesOk = 0;
+    for (let e = 0; e < 4; e++) {
+      let ok = 0;
+      for (let q = 1; q <= 5; q++) {
+        const f = q / 6, A = ring[e], B = ring[e + 1];
+        const p = pr.px(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f);
+        const rr = Math.round(12 * pr.k);
+        if (countColour(m.img, { l: p.x - rr, t: p.y - rr, r: p.x + rr, b: p.y + rr }, COL.ink, 40) >= 6) ok++;
+      }
+      if (ok >= 3) edgesOk++;
+    }
+    out.border = edgesOk >= 3;
+    facts.push(`paddock border (ink) found on ${edgesOk}/4 edges`);
+  }
+  report.add(id, title, out.markers && out.border ? 'pass' : 'fail', facts.join('; '), { soft, evidence: m.file });
+  return out;
+}
+/** cluster: disc blobs in the primary colour, and white pixels (the digits) inside the middle of each */
+async function assertClusterNumber(m, id, title) {
+  if (!m.img) { report.add(id, title, 'not run', 'no screenshot decoded', { soft: true }); return; }
+  const k = (await density()) / 160;
+  const discs = blobs(m.img, m.rect, COL.primary, 24, 2, Math.round(400 * k * k));
+  const rows = discs.slice(0, 6).map((d) => ({ d, white: countWhiteInCircle(m.img, d.cx, d.cy, Math.min(d.r - d.l, d.b - d.t) * 0.32) }));
+  const withNumber = rows.filter((r) => r.white >= Math.round(20 * k));
+  report.add(id, title, discs.length && withNumber.length === rows.length ? 'pass' : 'fail',
+    discs.length ? `${rows.length} cluster discs, ${withNumber.length} with white digit pixels inside (${rows.map((r) => r.white).join(', ')})` : 'no cluster disc found in the map area', { soft: true, evidence: m.file });
+}
+/** names under the markers: ink pixels (text with a white halo) in a box below each marker. Says whether TEXT is drawn at all. */
+async function assertNamesDrawn(m, id, title) {
+  const pr = await projector();
+  if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft: true }); return; }
+  const k = pr.k;
+  let seen = 0;
+  const all = mock.getAnimals();
+  for (const a of all) {
+    const p = pr.px(a.lng, a.lat);
+    if (countColour(m.img, { l: p.x - 40 * k, t: p.y + 6 * k, r: p.x + 40 * k, b: p.y + 28 * k }, COL.ink, 40) >= 25) seen++;
+  }
+  report.add(id, title, seen >= Math.ceil(all.length * 0.6) ? 'pass' : 'fail', `names (ink text pixels under the marker) found for ${seen}/${all.length} animals`, { soft: true, evidence: m.file });
+}
+// ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
+let baseWin = null;
+const rotationSet = (r) => adb.shell(`settings put system user_rotation ${r}`);
+const sameWin = (s, w) => s && w && s.w === w.w && s.h === w.h;
+async function ensureBaseRotation() {
+  await rotationSet(0);
+  if (baseWin) await waitUntil((n) => sameWin(screenSize(n), baseWin), { timeout: 30000, what: `window ${baseWin.w}x${baseWin.h} (rotation 0)` });
+}
+/** run fn in the other orientation; the device is ALWAYS put back and the original window waited for */
+async function inRotated(fn) {
+  await ensureBaseRotation();
+  const w0 = baseWin ?? screenSize(await ui());
+  let result;
+  try {
+    await rotationSet(1);
+    await waitUntil((n) => { const s = screenSize(n); return s && s.w === w0.h && s.h === w0.w; }, { timeout: 30000, what: `swapped window ${w0.h}x${w0.w}` });
+    result = await fn(w0);
+  } finally {
+    await rotationSet(0).catch(() => {});
+    try { await waitUntil((n) => sameWin(screenSize(n), w0), { timeout: 40000, what: 'original window size' }); } catch (e) { report.note(`ROTATION NOT RESTORED: ${e.message}`); }
+  }
+  return result;
+}
+// ---- planned network cuts: the only time MapLibre network errors in logcat are expected
+const cutWindows = [];
+let cutFrom = null;
+const devClock = async () => (await adb.shell("date '+%m-%d %H:%M:%S'")).trim();
+const cutOn = async () => { cutFrom = await devClock(); await iptables(RULES); };
+const cutOff = async () => { try { await iptables(UNDO); } finally { cutWindows.push({ from: cutFrom, to: await devClock() }); } };
 const statText = (m) => (m.stats ? `${m.stats.distinct} colours, dominant ${(m.stats.dominantShare * 100).toFixed(0)}%` : 'no statistics');
 async function ctl(dataset) {
   const r = await fetch(`http://127.0.0.1:${mock.PORT}/api/v1/__ctl`, { method: 'POST', body: JSON.stringify({ dataset }) });
@@ -243,6 +366,7 @@ await step('window-size', 'Window size matches the profile', async () => {
   const w = Math.round((s.w * 160) / density), h = Math.round((s.h * 160) / density);
   const okP = PROFILE === 'phone' ? w >= 360 && w <= 420 && h > w : w >= 1200 && w <= 1300 && h >= 740 && h <= 820;
   expect(okP, `window is ${w}x${h} dp`);
+  baseWin = { w: s.w, h: s.h }; // px of the window in rotation 0: every rotation step restores exactly this
   return { detail: `${w}x${h} dp` };
 }, { needs: ['cold-start'] });
 
@@ -250,11 +374,12 @@ await step('login-screen', 'Login screen has email, password and submit', async 
   const n = await ui();
   expect(find(n, EMAIL_F), 'no email field');
   expect(find(n, PASS_F), 'no password field');
-  expect(find(n, SUBMIT), 'no submit button');
+  if (!find(n, SUBMIT)) await scrollTo(SUBMIT).catch(() => { throw new Error('no submit button (not found even after scrolling)'); });
   return { shot: 'login-screen' };
 }, { needs: ['cold-start'] });
 
-await step('type-credentials', 'Credentials typed with the soft keyboard open', async () => {
+const clearFocused = () => adb.shell('input keyevent 123 ' + '67 '.repeat(48)); // MOVE_END, then DEL x48
+await step('type-credentials', 'Credentials typed with the soft keyboard open (a field or button under the keyboard is an app defect)', async () => {
   await tapNode(EMAIL_F);
   await sleep(1500);
   const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
@@ -265,24 +390,46 @@ await step('type-credentials', 'Credentials typed with the soft keyboard open', 
   let n = await ui();
   expect(n.some((x) => x.text === mock.EMAIL), 'typed email is not shown in the field');
   const ev1 = await shot('keyboard-email');
-  await tapNode(PASS_F);
-  await sleep(800);
-  await adb.text(mock.PASSWORD);
-  await sleep(800);
-  n = await ui();
-  const pw = find(n, PASS_F);
-  expect(pw && pw.text.length > 0, 'password field is empty after typing');
-  return { detail: `keyboard ${shown}; email text present; password length ${pw.text.length}; first shot ${ev1}`, shot: 'keyboard-password' };
-}, { needs: ['login-screen'] });
+  // the password field is tapped WITH the keyboard open, as a user does. A field the keyboard covers fails here ("covered by the keyboard").
+  let defect = null;
+  try {
+    await tapNode(PASS_F);
+    await sleep(800);
+    await adb.text(mock.PASSWORD);
+    await sleep(800);
+    n = await ui();
+    const pw0 = find(n, PASS_F);
+    expect(pw0 && pw0.text.length > 0, 'password field is empty after typing');
+  } catch (e) { defect = e.message; }
+  if (defect) {
+    // recorded as a failure of its own, then the run goes on: the fields are filled through focus keys (no taps), so the other checks still run
+    const evF = await shot('FAIL-keyboard-password');
+    report.add('keyboard-password-reachable', 'The password field can be tapped and typed into with the keyboard open', 'fail', defect, { soft: true, evidence: evF });
+    await adb.shell('input keyevent 61'); // TAB to the next field
+    await sleep(600);
+    await clearFocused();
+    await adb.text(mock.PASSWORD);
+    await sleep(800);
+    await adb.key(4); // close the keyboard
+    await sleep(1000);
+    n = await ui();
+    const pw1 = find(n, PASS_F);
+    expect(pw1 && pw1.text.length > 0, 'recovery through focus keys did not fill the password');
+    return { detail: `DEFECT (recorded as keyboard-password-reachable): ${defect}. Recovered through TAB; first shot ${ev1}`, evidence: evF };
+  }
+  report.add('keyboard-password-reachable', 'The password field can be tapped and typed into with the keyboard open', 'pass', `email and password typed; password length ${find(n, PASS_F).text.length}`, { soft: true });
+  return { detail: `keyboard ${shown}; email text present; first shot ${ev1}`, shot: 'keyboard-password' };
+}, { needs: ['login-screen'], soft: true });
 
 await step('login', 'Sign in with the mock credentials reaches the main screen', async () => {
   const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
   if (shown) { await adb.key(4); await sleep(1000); }
+  await scrollTo(SUBMIT);
   await tapNode(SUBMIT);
   await waitUntil(onMain, { timeout: 90000, what: 'main screen after login' });
   await sleep(2500);
   return { shot: 'after-login' };
-}, { needs: ['type-credentials'] });
+}, { needs: ['login-screen'] });
 
 let fit0 = null;
 let lastMap = null;
@@ -296,6 +443,8 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
   report.add('map-attribution', 'Map attribution control is visible', find(n, MAP.attribution) ? 'pass' : 'fail',
     find(n, MAP.attribution) ? 'found in the hierarchy' : 'not found by content-desc or text (the native control may carry no label): check the screenshot', { soft: true, evidence: m.file });
   expect(find(n, MAP.zoomIn) && find(n, MAP.zoomOut) && find(n, MAP.recenter), 'zoom or show-herd control missing: the native map did not report its capabilities');
+  await assertDrawn(m, 'map-first-fit-drawn', 'Online first fit: markers (own colours at their fit positions) and the paddock border are drawn');
+  await assertNamesDrawn(m, 'map-names-online', 'Online: animal names are drawn as text under the markers');
   return { detail: statText(m), evidence: m.file };
 }, { needs: ['login'] });
 
@@ -307,6 +456,7 @@ await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
   expect(await foreground(), 'app left the foreground while zooming');
   const dIn = fit0?.img && a.img ? diffShare(fit0.img, a.img, a.rect) : null;
   report.add('map-zoom-changes-view', 'Zooming in changes the picture (cheap check)', dIn == null ? 'not run' : dIn > 0.02 ? 'pass' : 'fail', dIn == null ? 'no image' : `${(dIn * 100).toFixed(1)}% of the map area differs from the first fit`, { soft: true, evidence: a.file });
+  await assertDrawn(a, 'map-zoomed-drawn', 'Zoomed in: markers and border colours are still on the map (the herd did not slide away)', { mode: 'any' });
   lastMap = b;
   return { detail: `zoomed in: ${statText(a)}; back out: ${statText(b)}`, evidence: `${a.file}, ${b.file}` };
 }, { needs: ['map-first-fit'] });
@@ -328,6 +478,7 @@ await step('map-show-herd', 'Map: "show the herd" returns to the fit', async () 
   const m = await mapShot('map-show-herd');
   const d = fit0?.img && m.img ? diffShare(fit0.img, m.img, m.rect) : null;
   report.add('map-show-herd-matches-fit', 'After "show the herd" the picture is close to the first fit (cheap check)', d == null ? 'not run' : d < 0.15 ? 'pass' : 'fail', d == null ? 'no image' : `${(d * 100).toFixed(1)}% of the map area differs from the first fit`, { soft: true, evidence: m.file });
+  await assertDrawn(m, 'map-show-herd-drawn', 'After "show the herd" markers and the border are at the fit positions', {});
   lastMap = m;
   return { detail: statText(m), evidence: m.file };
 }, { needs: ['map-first-fit'] });
@@ -395,16 +546,17 @@ await step('map-memory', 'Map opened 3 times: memory recorded (information)', as
   return { detail: rows.join('; '), evidence: 'meminfo-open1..3.txt' };
 }, { needs: ['map-first-fit'] });
 
-await step('map-rotate', 'Map: rotate and back', async () => {
-  const s0 = find(await ui(), MAP.surface).bounds;
-  await adb.shell('settings put system user_rotation 1');
-  await waitUntil((n) => { const s = find(n, MAP.surface); return s && s.bounds.w === s0.h ? s : null; }, { timeout: 25000, what: 'rotated map surface' });
-  const a = await mapShot('map-rotated');
-  expect(await foreground(), 'app left the foreground on rotation');
-  await adb.shell('settings put system user_rotation 0');
-  await waitUntil((n) => { const s = find(n, MAP.surface); return s && s.bounds.w === s0.w; }, { timeout: 25000, what: 'map surface back' });
-  const b = await mapShot('map-rotated-back');
-  return { detail: `rotated: ${statText(a)}; back: ${statText(b)}`, evidence: `${a.file}, ${b.file}` };
+await step('map-rotate', 'Map: rotate and back; an untouched camera is refitted so the herd is not under the sheet', async () => {
+  await ensureBaseRotation();
+  await tapNode(MAP.recenter); // the camera is at the fit and the user has not moved it since
+  await sleep(1500);
+  return inRotated(async (w0) => {
+    expect(find(await ui(), MAP.surface), 'map surface missing after rotation');
+    const a = await mapShot('map-rotated');
+    expect(await foreground(), 'app left the foreground on rotation');
+    await assertDrawn(a, 'map-rotated-drawn', 'After rotation (camera untouched) markers and the border are at the refit positions, not under the sheet', {});
+    return { detail: `window ${w0.w}x${w0.h} -> ${w0.h}x${w0.w}; ${statText(a)}`, evidence: a.file };
+  });
 }, { needs: ['map-first-fit'] });
 
 await step('map-home-resume', 'Map: HOME and resume keep the map', async () => {
@@ -457,16 +609,12 @@ await step('nav-settings', 'Settings opens with the sign-out button', async () =
 }, { needs: ['login'] });
 
 await step('rotate', 'Rotation swaps the window and the app survives', async () => {
-  const s0 = screenSize(await ui());
-  await adb.shell('settings put system user_rotation 1');
-  const r = await waitUntil((n) => { const s = screenSize(n); return s && s.w === s0.h && s.h === s0.w ? s : null; }, { timeout: 20000, what: 'swapped window size' });
-  await sleep(1500);
-  const ev = await shot('rotated');
-  expect(await foreground(), 'app left the foreground on rotation');
-  await adb.shell('settings put system user_rotation 0');
-  await waitUntil((n) => { const s = screenSize(n); return s && s.w === s0.w && s.h === s0.h; }, { timeout: 20000, what: 'original window size' });
-  await sleep(1500);
-  return { detail: `${s0.w}x${s0.h} -> ${r.value.w}x${r.value.h} -> back; rotated shot ${ev}`, shot: 'rotated-back' };
+  return inRotated(async (w0) => {
+    await sleep(1500);
+    const ev = await shot('rotated');
+    expect(await foreground(), 'app left the foreground on rotation');
+    return { detail: `${w0.w}x${w0.h} -> ${w0.h}x${w0.w} -> back (restored in a finally block); rotated shot ${ev}`, evidence: ev };
+  });
 }, { needs: ['nav-settings'] });
 
 await step('home-resume', 'HOME then resume keeps the screen', async () => {
@@ -511,6 +659,7 @@ await step('map-cluster', 'Map: 50 animals (clustering screenshot, visual eviden
     await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
     await gotoMap();
     const m = await mapShot('map-50-animals');
+    await assertClusterNumber(m, 'map-cluster-number', 'Clusters of 50 animals show a number (white digit pixels inside every cluster disc)');
     return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. Whether markers cluster is judged on the screenshot, not asserted`, evidence: m.file };
   } finally { await ctl('default'); }
 }, { needs: ['restart-signed-in'] });
@@ -521,7 +670,7 @@ await step('map-offline', 'Map: internet cut, mock reachable: "background unavai
   const t0 = Date.now();
   let cut = false;
   try {
-    await iptables(RULES);
+    await cutOn();
     cut = true;
     const after = await pingOk();
     report.note(`network cut: ping 1.1.1.1 before ${before ? 'answered' : 'failed'}, after ${after ? 'answered (the cut did not work)' : 'failed (cut effective)'}`);
@@ -539,11 +688,15 @@ await step('map-offline', 'Map: internet cut, mock reachable: "background unavai
     const reqs2 = fs.readFileSync(path.join(OUT, 'mock-requests.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => Date.parse(r.t) >= t0 && r.path === '/animals' && r.status === 200);
     report.add('map-offline-notice', 'Without internet the map shows the "background unavailable" notice with a retry button', noticeSeen && find(n, MAP.retry) ? 'pass' : 'fail',
       `notice ${noticeSeen ? 'shown' : 'not shown'}, retry ${find(n, MAP.retry) ? 'present' : 'absent'}; cached map files removed: ${found ? found.split('\n').length : 0}`, { soft: true, evidence: m.file });
-    report.add('map-offline-animals', 'Without internet the animals data still loads from the mock and the map controls stay', reqs2.length && find(n, MAP.zoomIn) ? 'pass' : 'fail',
-      `${reqs2.length} successful /animals requests after the cut; drawing of the markers is judged on the screenshot (${statText(m)})`, { soft: true, evidence: m.file });
+    report.add('map-offline-animals', 'Without internet the animals data loads from the mock and the map controls stay', reqs2.length && find(n, MAP.zoomIn) ? 'pass' : 'fail',
+      `${reqs2.length} successful /animals requests after the cut`, { soft: true, evidence: m.file });
+    // the notice says "animals and borders are shown": prove it from the pixels
+    await tapNode(MAP.recenter).catch(() => {});
+    const m2 = await mapShot('map-offline-herd');
+    await assertDrawn(m2, 'map-offline-drawn', 'Without internet the animals and the paddock border ARE drawn on the plain background (colours at the fit positions)', {});
     return { detail: `${statText(m)}`, evidence: m.file };
   } finally {
-    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+    if (cut) { try { await cutOff(); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
   }
 }, { needs: ['restart-signed-in'], soft: true });
 
@@ -551,7 +704,7 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
   if (!(await asRoot())) throw new NotRun('adb root is not available on this image: the internet cannot be cut without also cutting the mock (10.0.2.2)');
   let cut = false;
   try {
-    await iptables(RULES);
+    await cutOn();
     cut = true;
     if (await pingOk()) throw new NotRun('the iptables cut did not stop outbound traffic (ping still answers)');
     await forceStop();
@@ -572,8 +725,7 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
     // show the herd, then judge the camera by the picture: animals and the paddock must be drawn without the base map
     await tapNode(MAP.recenter);
     const b = await mapShot('map-offline-cold-herd');
-    report.add('map-offline-cold-drawn', 'Cold start without internet: something is drawn over the plain background (colour statistics, judge the screenshot)', b.stats && b.stats.distinct >= 3 ? 'pass' : 'fail',
-      statText(b), { soft: true, evidence: b.file });
+    await assertDrawn(b, 'map-offline-cold-drawn', 'Cold start without internet: animals and the paddock border are drawn at the herd fit (own colours at the fit positions)', {});
     // + and - right after Retry (the retry remounts the map: a late style event must not break the controls)
     if (find(await ui(), MAP.retry)) {
       await tapNode(MAP.retry);
@@ -588,7 +740,7 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
       `notice ${find(nC, MAP.notice) ? 'shown again' : 'not shown'}; ${statText(c)}`, { soft: true, evidence: c.file });
     return { detail: `${statText(a)}; after retry ${statText(c)}`, evidence: `${a.file}, ${b.file}, ${c.file}` };
   } finally {
-    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+    if (cut) { try { await cutOff(); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
   }
 }, { needs: ['restart-signed-in'], soft: true });
 
@@ -601,7 +753,7 @@ await step('map-network-lost-pan', 'Map: internet lost after the map loaded, the
     await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
     await gotoMap();
     const before = await mapShot('map-lost-before');
-    await iptables(RULES);
+    await cutOn();
     cut = true;
     const s = find(await ui(), MAP.surface);
     const y = Math.round(s.bounds.t + s.bounds.h * 0.45);
@@ -614,8 +766,57 @@ await step('map-network-lost-pan', 'Map: internet lost after the map loaded, the
       d == null ? 'no image' : `${(d * 100).toFixed(1)}% of the map area differs`, { soft: true, evidence: after.file });
     return { detail: `${statText(before)} -> ${statText(after)}`, evidence: `${before.file}, ${after.file}` };
   } finally {
-    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+    if (cut) { try { await cutOff(); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
   }
+}, { needs: ['restart-signed-in'], soft: true });
+
+await step('map-base-labels-control', 'Control: the base map at its starting camera (Aktau, no farm data) shows its own place labels', async () => {
+  await ctl('empty');
+  try {
+    await forceStop();
+    await sleep(1000);
+    await adb.shell('logcat -c');
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    const m = await mapShot('map-aktau-control');
+    const k = (await density()) / 160;
+    const area = { l: m.rect.l, t: m.rect.t + 140 * k, r: m.rect.r - 70 * k, b: m.rect.b - 160 * k };
+    const dark = m.img ? countNeutralDark(m.img, area) : null;
+    const lc = await adb.shell('logcat -d -v threadtime', { timeout: 60000 }).catch(() => '');
+    const glyphErr = (lc.match(/Failed to load glyph range/g) || []).length;
+    const glyphReq = (lc.match(/glyph/gi) || []).length;
+    report.add('map-base-labels', 'The provider\'s own labels (text) appear on the base map: separates a broken text pipeline of the emulator from ours', dark == null ? 'not run' : dark >= Math.round(300 * k * k) ? 'pass' : 'fail',
+      `${dark} dark neutral (text-like) pixels in the map area; glyph errors in logcat: ${glyphErr}; lines mentioning glyphs: ${glyphReq}. If this fails ONLINE, text cannot be drawn on this emulator at all (software GL / glyphs), which is not an app defect`, { soft: true, evidence: m.file });
+    return { detail: `neutral dark px ${dark}; ${statText(m)}`, evidence: m.file };
+  } finally { await ctl('default'); }
+}, { needs: ['restart-signed-in'], soft: true });
+
+await step('collar-form-keyboard', 'Collars: the registration form with the keyboard open (field and submit reachable)', async () => {
+  await forceStop();
+  await sleep(1000);
+  await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+  await tapNode(tab('Collars'));
+  await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
+  await tapNode([{ id: 'collar-add' }, { text: /Добавить|Привязать/ }]);
+  await tapNode([{ id: 'collar-code' }, { cls: /EditText$/ }]);
+  await sleep(1500);
+  const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
+  expect(shown !== false, 'the keyboard did not open for the code field');
+  await adb.text('01234567');
+  await sleep(800);
+  const ev = await shot('collar-keyboard');
+  // both must be tappable with the keyboard open: tapNode refuses a centre under the keyboard ("covered by the keyboard")
+  const submit = await waitFor([{ id: 'collar-submit' }, { text: /Привязать|Добавить ошейник|Зарегистрировать/ }], { timeout: 20000 });
+  await assertNotCovered(submit, 'collar-submit');
+  const field = await waitFor([{ id: 'collar-code' }, { cls: /EditText$/ }], { timeout: 20000 });
+  await assertNotCovered(field, 'collar-code');
+  await adb.key(4);
+  await sleep(1000);
+  const cancel = find(await ui(), [{ id: 'collar-add' }]);
+  if (cancel) await adb.tap(cancel.bounds.cx, cancel.bounds.cy);
+  return { detail: `keyboard ${shown}; field y=${field.bounds.cy}, submit y=${submit.bounds.cy}`, evidence: ev };
 }, { needs: ['restart-signed-in'], soft: true });
 
 await step('sign-out', 'Sign out reaches the login screen', async () => {
@@ -645,7 +846,8 @@ await step('restart-signed-out', 'Force-stop and restart after sign-out: login s
 let logText = '';
 try { logText = await adb.shell('logcat -d -v threadtime', { timeout: 90000 }); fs.writeFileSync(path.join(OUT, 'logcat.txt'), logText); } catch (e) { report.note(`logcat dump failed: ${e.message}`); }
 if (logText) {
-  const a = analyzeLogcat(logText, PKG);
+  const a = analyzeLogcat(logText, PKG, cutWindows);
+  if (a.allowed.length) report.note(`logcat: ${a.allowed.length} MapLibre network errors inside the planned network cuts (${cutWindows.map((c) => `${c.from}..${c.to}`).join('; ')}) were expected and not counted; only the style-load and glyph-range "Unable to resolve host" patterns are allowed there`);
   report.add('log-fatal', 'Whole run: no FATAL EXCEPTION, ANR or ReactNativeJS error', a.fatal.length + a.anr.length + a.js.length ? 'fail' : 'pass',
     a.fatal.length + a.anr.length + a.js.length ? [...a.fatal, ...a.anr, ...a.js].slice(0, 3).join(' || ') : `ReactNativeJS warnings: ${a.warn.length}`, { evidence: 'logcat.txt' });
   report.add('log-prod-host', 'Logcat never mentions the production API host', mentionsHost(logText, PROD_HOST) ? 'fail' : 'pass', '', { evidence: 'logcat.txt' });

@@ -39,12 +39,13 @@ export function keyboardShown(text) {
 }
 
 /** logcat (threadtime) -> problems of the app under test. */
-export function analyzeLogcat(text, pkg) {
+export function analyzeLogcat(text, pkg, cuts = []) {
   const lines = text.split(/\r?\n/);
   const fatal = [];
   const anr = [];
   const js = [];
   const warn = [];
+  const allowed = [];
   lines.forEach((l, i) => {
     if (/FATAL EXCEPTION/.test(l)) {
       const ctx = lines.slice(i, i + 6).join('\n');
@@ -52,10 +53,13 @@ export function analyzeLogcat(text, pkg) {
     }
     if (new RegExp(`ANR in ${pkg.replace(/\./g, '\\.')}`).test(l)) anr.push(l.trim());
     const m = /^\S+\s+\S+\s+\d+\s+\d+\s+([VDIWEF])\s+ReactNativeJS\s*:\s*(.*)$/.exec(l);
-    if (m && m[1] === 'E') js.push(m[2].slice(0, 300));
+    if (m && m[1] === 'E') {
+      if (CUT_PATTERNS.some((re) => re.test(m[2])) && inCutWindow(l, cuts)) allowed.push(m[2].slice(0, 200));
+      else js.push(m[2].slice(0, 300));
+    }
     if (m && m[1] === 'W') warn.push(m[2].slice(0, 200));
   });
-  return { fatal, anr, js, warn };
+  return { fatal, anr, js, warn, allowed };
 }
 
 /** Does the text contain the host (case-insensitive)? */
@@ -67,3 +71,38 @@ export function parseMeminfo(text) {
   const totalRow = /^\s*TOTAL\s+(\d+)/m.exec(text);
   return { totalPssKb: row('TOTAL PSS') ?? (totalRow ? Number(totalRow[1]) : null), javaHeapKb: row('Java Heap'), nativeHeapKb: row('Native Heap'), graphicsKb: row('Graphics') };
 }
+
+/**
+ * Top and bottom edge (px) of the soft keyboard window from `dumpsys window windows`. null = no InputMethod window or no frame found.
+ * Reads the block of the window whose header mentions InputMethod and takes its first frame (frame=[l,t][r,b], mFrame=..., or Rect(l, t - r, b)).
+ */
+export function imeFrame(text) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*Window #\d+ .*InputMethod/.test(lines[i])) continue;
+    for (let j = i; j < Math.min(lines.length, i + 40); j++) {
+      if (j > i && /^\s*Window #\d+ /.test(lines[j])) break;
+      let m = /\b(?:m?[Ff]rame)=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(lines[j]);
+      if (m) return { top: +m[2], bottom: +m[4] };
+      m = /\b(?:m?[Ff]rame)=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)/.exec(lines[j]);
+      if (m) return { top: +m[2], bottom: +m[4] };
+    }
+  }
+  return null;
+}
+
+/** "MM-DD HH:MM:SS" -> seconds of the year-less clock (enough to compare lines of one run) */
+export function clockSec(s) {
+  const m = /(\d\d)-(\d\d)\s+(\d\d):(\d\d):(\d\d)/.exec(s);
+  return m ? ((+m[1] * 31 + +m[2]) * 24 + +m[3]) * 3600 + +m[4] * 60 + +m[5] : null;
+}
+
+/** The only ReactNativeJS errors that a planned network cut explains: MapLibre cannot resolve the host (style, glyph ranges). Exactly these two. */
+export const CUT_PATTERNS = [
+  /MapLibre Native \[ERROR\] \[Mbgl\].*loading style failed: .*Unable to resolve host/,
+  /MapLibre Native \[ERROR\] \[Mbgl\].*Failed to load glyph range .*Unable to resolve host/,
+];
+export const inCutWindow = (ts, cuts, slackSec = 8) => {
+  const t = clockSec(ts);
+  return t !== null && cuts.some((c) => { const a = clockSec(c.from), b = clockSec(c.to); return a !== null && b !== null && t >= a - 1 && t <= b + slackSec; });
+};

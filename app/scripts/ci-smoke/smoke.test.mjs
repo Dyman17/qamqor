@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHierarchy, find, findAll, screenSize, matches } from './uia.mjs';
-import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat } from './parse.mjs';
+import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
+import { blobs, countWhiteInCircle, countColour } from './png.mjs';
 import { Report } from './report.mjs';
 import { route, EMAIL, PASSWORD } from './mock-api.mjs';
 
@@ -198,4 +199,42 @@ test('mock: herd50 dataset switch through the control endpoint', () => {
   assert.equal(route('POST', '/__ctl', {}, '{"dataset":"zzz"}')[0], 400);
   assert.equal(route('POST', '/__ctl', {}, '{"dataset":"default"}')[0], 200);
   assert.equal(route('GET', '/animals', h, '')[1].length, 5);
+});
+
+test('ime: the keyboard window frame is read from dumpsys window', () => {
+  const t = [
+    '  Window #3 Window{1a2b3c u0 InputMethod}:',
+    '    mDisplayId=0 rootTaskId=1 mSession=Session{x}',
+    '    Frames: parent=[0,0][1280,800] display=[0,0][1280,800] frame=[0,480][1280,800] last=[0,480][1280,800]',
+    '  Window #4 Window{4d5e6f u0 kz.qamqor.app/kz.qamqor.app.MainActivity}:',
+    '    Frames: parent=[0,0][1280,800] frame=[0,0][1280,800]',
+  ].join('\n');
+  assert.deepEqual(imeFrame(t), { top: 480, bottom: 800 });
+  assert.equal(imeFrame('  Window #4 Window{4d5e6f u0 kz.qamqor.app/MainActivity}:\n    frame=[0,0][1,1]'), null);
+});
+test('logcat: only the two MapLibre network errors inside a cut window are allowed', () => {
+  const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
+  const style = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Setup]: loading style failed: Unable to resolve host "tiles.openfreemap.org": No address';
+  const glyph = 'MapLibre Native [ERROR] [Mbgl] {RenderThread 10}[Style]: Failed to load glyph range 1024-1279 for font stack Noto Sans Regular:( Unable to resolve host "x")';
+  const other = 'TypeError: undefined is not a function';
+  const cuts = [{ from: '12-14 21:22:40', to: '12-14 21:23:10' }];
+  const text = [l('12-14 21:22:41.985', style), l('12-14 21:22:42.100', glyph), l('12-14 21:22:43.000', other), l('12-14 21:40:00.000', style)].join('\n');
+  const a = analyzeLogcat(text, 'kz.qamqor.app', cuts);
+  assert.equal(a.allowed.length, 2);
+  assert.equal(a.js.length, 2); // the unrelated error and the style error OUTSIDE the window
+  assert.ok(inCutWindow('12-14 21:23:15.000', cuts) && !inCutWindow('12-14 21:23:30.000', cuts));
+});
+test('png: blobs and white pixels find a disc with a digit', async () => {
+  const W = 80, H = 80, px = Buffer.alloc(W * H * 3, 200);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, d = Math.hypot(x - 40, y - 40);
+    if (d <= 30) { px[i] = 0x0d; px[i + 1] = 0x4a; px[i + 2] = 0x2b; }
+    if (Math.abs(x - 40) < 4 && Math.abs(y - 40) < 10) { px[i] = px[i + 1] = px[i + 2] = 255; }
+  }
+  const img = { width: W, height: H, bpp: 3, px };
+  const b = blobs(img, { l: 0, t: 0, r: W, b: H }, [0x0d, 0x4a, 0x2b], 10, 2, 300);
+  assert.equal(b.length, 1);
+  assert.ok(Math.abs(b[0].cx - 40) < 3 && Math.abs(b[0].cy - 40) < 3);
+  assert.ok(countWhiteInCircle(img, 40, 40, 20) > 100);
+  assert.ok(countColour(img, { l: 0, t: 0, r: W, b: H }, [0x0d, 0x4a, 0x2b], 10) > 2000);
 });
