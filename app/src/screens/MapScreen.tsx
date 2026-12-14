@@ -9,11 +9,11 @@ import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
-import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { responseDetails } from '../services/simText';
-import { Animal } from '../types';
+import { Animal, CollarResponseDto } from '../types';
 import { PositionsBanner } from './PositionsBanner';
+import { useTopPad } from '../state/useTopPad';
 
 const PAD = 36;
 // default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
@@ -116,6 +116,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { t: tr, tx: txt } = useI18n();
   const { colors, typography, hit, fs, spacing } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
@@ -123,7 +124,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
-  const [note, setNote] = useState<{ text: Tx; error?: boolean } | null>(null);
+  const [note, setNote] = useState<{ text?: Tx; sent?: Pick<CollarResponseDto, 'zone' | 'sound' | 'vibrate'>; error?: boolean } | null>(null);
 
   const list = animals.data ?? [];
   const counts = {
@@ -189,7 +190,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setNote(null);
     try {
       const r = await api.simTelemetry(farmId, { animalId, lat, lng });
-      setNote({ text: tx('sim.sent', { details: responseDetails(tr, r) }) });
+      // keep the collar answer itself: the sentence is built at render, so a language switch re-words it
+      setNote({ sent: { zone: r.zone, sound: r.sound, vibrate: r.vibrate } });
       await animals.reload();
     } catch (e) {
       setNote({ text: errorTx(e), error: true });
@@ -209,17 +211,18 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const markerFill = (a: Animal) =>
     a.status === 'danger' ? colors.signalMap : a.status === 'offline' ? colors.offline : a.status === 'warning' ? colors.warning : colors.okDot;
 
+  const farmLabel = farm?.farmName ?? tr('map.farmDefault');
   return (
     <View style={styles.container}>
-      <View style={styles.topbar}>
+      <View style={[styles.topbar, { top: topPad }]}>
         <TouchableOpacity
           style={styles.farmButton}
           hitSlop={hit(36)}
           disabled={memberships.length < 2}
           onPress={changeFarm}
-          accessibilityLabel={tr('map.changeFarm')}
+          accessibilityLabel={memberships.length < 2 ? farmLabel : tr('map.farmButton', { name: farmLabel })}
         >
-          <Text style={styles.farmName} numberOfLines={1}>{farm?.farmName ?? tr('map.farmDefault')}</Text>
+          <Text style={styles.farmName} numberOfLines={1}>{farmLabel}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.connPill} hitSlop={hit(36)} onPress={() => navigation.navigate('Herd')}>
           <View style={styles.sdot} />
@@ -266,7 +269,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               maxY={box.h}
               styles={styles}
               selectedColor={colors.signalMap}
-              accessibilityLabel={canDrag ? tr('map.markerDrag', { name: a.name }) : a.name}
+              // the spoken name carries the demo flag too, like the drawn label
+              accessibilityLabel={canDrag ? tr('map.markerDrag', { name: a.isDemo ? tr('map.demoName', { name: a.name }) : a.name }) : a.isDemo ? tr('map.demoName', { name: a.name }) : a.name}
               onTap={() => (canDrag ? setSelectedId(a.id === selectedId ? null : a.id) : navigation.navigate('Profile', { animalId: a.id }))}
               onDrop={(nx, ny) => {
                 setSelectedId(a.id);
@@ -324,7 +328,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 </TouchableOpacity>
               )}
             </View>
-            {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{txt(note.text)}</Text>}
+            {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text>}
           </View>
         )}
         <View style={styles.summaryRow}>
@@ -354,7 +358,6 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   topbar: {
     position: 'absolute',
-    top: 50,
     left: spacing.lg,
     right: spacing.lg,
     zIndex: 10,

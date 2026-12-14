@@ -1,7 +1,7 @@
-import type { AlertType, Gateway } from '../types';
+import type { AlertItem, AlertType, Gateway } from '../types';
 import type { Headline } from './positionsHeadline';
 import type { Fmt } from '../i18n/translate.ts';
-import type { MsgKey, TFn } from '../i18n/types';
+import type { Lang, MsgKey, TFn } from '../i18n/types';
 
 // Titles for every alert type; a type the app does not know yet gets a neutral line, never the raw key.
 const ALERT_TITLE_KEYS = {
@@ -20,6 +20,23 @@ const ALERT_TITLE_KEYS = {
 export const KNOWN_ALERT_TYPES = Object.keys(ALERT_TITLE_KEYS) as AlertType[];
 export const isKnownAlertType = (type: string): type is AlertType => Object.prototype.hasOwnProperty.call(ALERT_TITLE_KEYS, type);
 export const alertTitle = (t: TFn, type: string): string => t(isKnownAlertType(type) ? ALERT_TITLE_KEYS[type] : 'alertType.other');
+/**
+ * The line under an alert title. Animal and pen first; a base alert is worded from its own fields (name, last signal);
+ * otherwise Russian shows the server's message (it is Russian), Kazakh shows nothing: the localized title is enough, never raw Russian.
+ */
+export function alertDetail(t: TFn, fmt: Fmt, lang: Lang, item: Pick<AlertItem, 'type' | 'animalName' | 'penName' | 'message' | 'gatewayName' | 'gatewayLastSeenAt'>): string {
+  const who = [item.animalName, item.penName].filter(Boolean).join(' · ');
+  if (who) return who;
+  if (item.gatewayName) {
+    if (item.type === 'GATEWAY_OFFLINE') {
+      const seen = item.gatewayLastSeenAt ? fmt.dateTime(item.gatewayLastSeenAt) : '';
+      return [t('alerts.gw.offline', { name: item.gatewayName }), ...(seen ? [t('alerts.gw.lastSeen', { when: seen })] : [])].join(' · ');
+    }
+    if (item.type === 'GATEWAY_RESTORED') return t('alerts.gw.restored', { name: item.gatewayName });
+  }
+  return lang === 'ru' ? item.message : '';
+}
+
 /** Alert filter chips: 'all', one per known type, 'other' for a type this version does not know. */
 export type AlertFilter = 'all' | AlertType | 'other';
 export const matchesAlertFilter = (type: string, f: AlertFilter): boolean => f === 'all' || (f === 'other' ? !isKnownAlertType(type) : type === f);

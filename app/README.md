@@ -36,3 +36,19 @@ npx expo export --platform android   # JS bundle check
 ```
 
 APK build (not run from this repo yet): `npx expo prebuild --platform android` then Gradle, or EAS Build. Android package `kz.qamqor.app`, versionCode 1.
+
+## Languages and the Kazakh gate
+
+The app has two typed dictionaries, `src/i18n/ru.ts` (source of keys and parameters) and `src/i18n/kk.ts`. The Kazakh strings are drafts: no native speaker has checked them (list: `docs/frontend/qa/kk-app-pending.md`). Until that happens, a published build must not offer or select Kazakh.
+
+One build-time flag decides it, `EXPO_PUBLIC_KK_DRAFT` (`src/i18n/flags.ts`):
+
+| Build | Flag | Kazakh |
+|---|---|---|
+| development (`expo start`) | unset, so on in `__DEV__` | offered; chosen automatically on a kk device |
+| verify build (CI: push to master, manual run without `publish`) | `true` | offered |
+| published build (manual run on master with `publish=true`) | `false` | not offered, not auto-selected; a saved `kk` choice falls back to Russian (the saved value is kept) |
+
+The language switch (login and Settings) is hidden when only one language is on offer. To open Kazakh for everyone, set the flag to `true` in `.github/workflows/android-apk.yml` after the native-speaker check, not before.
+
+Local test of a published-like build: `EXPO_PUBLIC_KK_DRAFT=false npx expo export --platform web --clear`.

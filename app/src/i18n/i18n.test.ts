@@ -5,6 +5,7 @@ import { kk } from './kk.ts';
 import { agoUnit, formatCoord, formatNumber, interpolate, manualPluralCategory, paramNamesOf, pickPlural, pluralCategory, wallClock, NBSP, type IntlLike } from './format.ts';
 import { createFmt, createT, dictionaries, tx, txText } from './translate.ts';
 import { LANG_STORAGE_KEY, detectLang, loadLang, saveLang, type KeyValueStore } from './choice.ts';
+import { kkDraftFromEnv, offeredLangs } from './flags.ts';
 import { LANGS, LANG_NAME, isLang } from './languages.ts';
 
 type Entry = string | Record<string, string>;
@@ -145,11 +146,11 @@ test('wallClock uses the farm time zone when the engine knows it', () => {
 test('wallClock fallback: unknown zone, no Intl, broken Intl, bad date', () => {
   const dev = new Date('2026-12-14T20:30:00Z');
   const local = { year: dev.getFullYear(), month: dev.getMonth() + 1, day: dev.getDate(), hour: dev.getHours(), minute: dev.getMinutes() };
-  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Mars/Phobos'), local);
+  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Mars/Phobos'), { ...local, fallback: true });
   assert.deepEqual(wallClock('2026-12-14T20:30:00Z', null), local);
-  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', {}), local);
+  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', {}), { ...local, fallback: true });
   const broken: IntlLike = { DateTimeFormat: class { formatToParts() { return []; } resolvedOptions() { return { locale: 'en-US' }; } } as never };
-  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', broken), local);
+  assert.deepEqual(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', broken), { ...local, fallback: true });
   assert.equal(wallClock('nope', 'Asia/Aqtau'), null);
 });
 
@@ -204,29 +205,108 @@ const memoryStore = (initial: Record<string, string> = {}): KeyValueStore & { da
 };
 
 test('first choice: kk device locale -> kk, anything else -> ru', () => {
-  assert.equal(detectLang(intlOf('kk-KZ')), 'kk');
-  assert.equal(detectLang(intlOf('kk')), 'kk');
-  assert.equal(detectLang(intlOf('ru-RU')), 'ru');
-  assert.equal(detectLang(intlOf('en-US')), 'ru');
-  assert.equal(detectLang(intlOf('kkk-XX')), 'ru');
-  assert.equal(detectLang({}), 'ru');
-  assert.equal(detectLang(undefined as never), detectLang());
-  assert.equal(detectLang({ DateTimeFormat: class { constructor() { throw new Error('x'); } } as never }), 'ru');
+  assert.equal(detectLang(intlOf('kk-KZ'), true), 'kk');
+  assert.equal(detectLang(intlOf('kk'), true), 'kk');
+  assert.equal(detectLang(intlOf('ru-RU'), true), 'ru');
+  assert.equal(detectLang(intlOf('en-US'), true), 'ru');
+  assert.equal(detectLang(intlOf('kkk-XX'), true), 'ru');
+  assert.equal(detectLang({}, true), 'ru');
+  assert.equal(detectLang(undefined as never, true), 'ru');
+  assert.equal(detectLang({ DateTimeFormat: class { constructor() { throw new Error('x'); } } as never }, true), 'ru');
 });
 
 test('a saved choice beats the device locale and survives a "restart" (new load from the same store)', async () => {
   const store = memoryStore();
-  assert.equal(await loadLang(store, () => 'kk'), 'kk');
+  assert.equal(await loadLang(store, () => 'kk', true), 'kk');
   assert.equal(await saveLang(store, 'ru'), true);
   assert.equal(store.data[LANG_STORAGE_KEY], 'ru');
-  assert.equal(await loadLang(store, () => 'kk'), 'ru');
+  assert.equal(await loadLang(store, () => 'kk', true), 'ru');
   assert.equal(await saveLang(store, 'kk'), true);
-  assert.equal(await loadLang(store, () => 'ru'), 'kk');
+  assert.equal(await loadLang(store, () => 'ru', true), 'kk');
 });
 
 test('an invalid saved value is ignored, a failing store does not break the app', async () => {
-  assert.equal(await loadLang(memoryStore({ [LANG_STORAGE_KEY]: 'en' }), () => 'kk'), 'kk');
+  assert.equal(await loadLang(memoryStore({ [LANG_STORAGE_KEY]: 'en' }), () => 'kk', true), 'kk');
   const broken: KeyValueStore = { getItem: async () => { throw new Error('disk'); }, setItem: async () => { throw new Error('disk'); } };
-  assert.equal(await loadLang(broken, () => 'ru'), 'ru');
+  assert.equal(await loadLang(broken, () => 'ru', true), 'ru');
   assert.equal(await saveLang(broken, 'kk'), false);
+});
+
+// ---- an engine that ignores `timeZone` -------------------------------------------------------------------------------
+
+/** A fake Intl whose DateTimeFormat silently ignores the timeZone option and always answers in the device zone. */
+const zoneBlindIntl: IntlLike = {
+  DateTimeFormat: class {
+
+    formatToParts(d: Date) {
+      return [
+        { type: 'year', value: String(d.getFullYear()) },
+        { type: 'month', value: String(d.getMonth() + 1) },
+        { type: 'day', value: String(d.getDate()) },
+        { type: 'hour', value: String(d.getHours()) },
+        { type: 'minute', value: String(d.getMinutes()) },
+      ];
+    }
+    resolvedOptions() {
+      return { locale: 'en-US' };
+    }
+  } as never,
+};
+
+test('wallClock marks the device time when the engine ignores timeZone', () => {
+  const w = wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', zoneBlindIntl);
+  assert.ok(w);
+  assert.equal(w.fallback, true);
+});
+
+test('wallClock does not mark a correct farm time, nor a time without any farm zone', () => {
+  assert.equal(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau')?.fallback, undefined);
+  assert.equal(wallClock('2026-12-14T20:30:00Z', null)?.fallback, undefined);
+});
+
+test('wallClock marks an unknown zone name and a broken Intl as device time too', () => {
+  assert.equal(wallClock('2026-12-14T20:30:00Z', 'Mars/Phobos')?.fallback, true);
+  assert.equal(wallClock('2026-12-14T20:30:00Z', 'Asia/Aqtau', {})?.fallback, true);
+});
+
+test('fmt.time and fmt.dateTime say "device time" instead of passing a wrong farm time off as the farm time', () => {
+  for (const lang of ['ru', 'kk'] as const) {
+    const t = createT(lang);
+    const blind = createFmt(t, 'Asia/Aqtau', zoneBlindIntl);
+    const suffix = t('format.deviceZone');
+    assert.ok(blind.time('2026-12-14T20:30:00Z').endsWith(suffix), `${lang} time`);
+    assert.ok(blind.dateTime('2026-12-14T20:30:00Z').endsWith(suffix), `${lang} dateTime`);
+    const ok = createFmt(t, 'Asia/Aqtau');
+    assert.equal(ok.time('2026-12-14T20:30:00Z'), '01:30');
+    assert.ok(!ok.dateTime('2026-12-14T20:30:00Z').includes(suffix));
+  }
+});
+
+// ---- the Kazakh gate (EXPO_PUBLIC_KK_DRAFT) ---------------------------------------------------------------------------
+
+test('kkDraftFromEnv: an explicit flag wins, otherwise development builds only', () => {
+  assert.equal(kkDraftFromEnv('true', false), true);
+  assert.equal(kkDraftFromEnv('1', false), true);
+  assert.equal(kkDraftFromEnv('false', true), false);
+  assert.equal(kkDraftFromEnv('0', true), false);
+  assert.equal(kkDraftFromEnv(undefined, true), true);
+  assert.equal(kkDraftFromEnv(undefined, false), false);
+  assert.equal(kkDraftFromEnv('', false), false);
+  assert.equal(kkDraftFromEnv('maybe', false), false);
+});
+
+test('with the gate closed kk is not offered', () => {
+  assert.deepEqual(offeredLangs(true), ['kk', 'ru']);
+  assert.deepEqual(offeredLangs(false), ['ru']);
+});
+
+test('with the gate closed a kk device is not auto-switched to kk', () => {
+  assert.equal(detectLang(intlOf('kk-KZ'), false), 'ru');
+});
+
+test('with the gate closed a saved kk preference falls back to ru (and stays saved for when the gate opens)', async () => {
+  const store = memoryStore({ [LANG_STORAGE_KEY]: 'kk' });
+  assert.equal(await loadLang(store, () => 'kk', false), 'ru');
+  assert.equal(store.data[LANG_STORAGE_KEY], 'kk');
+  assert.equal(await loadLang(store, () => 'ru', true), 'kk');
 });

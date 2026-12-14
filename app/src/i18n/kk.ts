@@ -14,6 +14,7 @@ export const kk: KkDict = {
 
   // --- formats
   'format.months': 'қаң.|ақп.|нау.|сәу.|мам.|мау.|шіл.|там.|қыр.|қаз.|қар.|жел.', // С draft
+  'format.deviceZone': '(құрылғы уақыты)', // С draft
   'ago.none': 'дерек жоқ', // С site
   'ago.now': 'дәл қазір', // С draft
   'ago.min': '{n} мин бұрын', // С draft
@@ -25,10 +26,17 @@ export const kk: KkDict = {
   'err.FORBIDDEN_ROLE': 'Бұл әрекет үшін құқық жеткіліксіз', // С draft
   'err.FORBIDDEN_FARM': 'Бұл фермаға қолжетімділік жоқ', // С draft
   'err.NOT_FOUND': 'Табылмады', // В draft
-  'err.CONFLICT': 'Қайшылық: мұндай жазба бұрыннан бар', // С draft
+  'err.CONFLICT': 'Деректер өзгерген немесе бір-біріне қайшы келеді. Экранды жаңартып, қайталаңыз.', // Н draft
+  'err.conflict.tag': 'Мұндай сырға нөмірі бар мал бұрыннан бар', // Н draft
+  'err.conflict.collarCode': 'Бұл кодты қарғыбау бұрыннан тіркелген', // Н draft
+  'err.conflict.collarBound': 'Қарғыбау басқа малға байланған немесе жарамайды: демо және нақты деректер араласпайды', // Н draft
+  'err.conflict.email': 'Бұл email-мен пайдаланушы бұрыннан тіркелген', // С draft
+  'err.UNAVAILABLE': 'Сервер уақытша қолжетімсіз. Кейінірек қайталаңыз.', // С draft
+  'err.PAYLOAD_TOO_LARGE': 'Сұрау тым үлкен. Көлемін азайтып, қайталаңыз.', // С draft
+  'err.CMD_SEQ_EXHAUSTED': 'Қарғыбау пәрмендерінің санауышы таусылды. Қолдау қызметіне хабарласыңыз.', // Н draft
   'err.RATE_LIMITED': 'Сұраныс тым көп, кейінірек қайталаңыз', // С draft
   'err.VALIDATION': 'Енгізілген деректерді тексеріңіз', // С draft
-  'err.network': 'Серверге қосылу жоқ. Интернетті тексеріп, қайталаңыз.', // С draft
+  'err.network': 'Сервермен байланыс жоқ. Интернетті тексеріп, қайталаңыз.', // С draft
   'err.generic': 'Әрекет орындалмады. Кейінірек қайталаңыз.', // С site
 
   // --- navigation
@@ -44,7 +52,7 @@ export const kk: KkDict = {
   'role.WORKER': 'Жұмысшы', // С site
 
   // --- login / register
-  'login.subtitle': 'Спутник арқылы малды ақылды жаю', // Н draft
+  'login.subtitle': 'Спутник арқылы мал жаюды басқару', // Н draft
   'login.name': 'Атыңыз', // С site
   'login.farmName': 'Ферма атауы (міндетті емес)', // С site
   'login.farmName.a11y': 'Ферма атауы', // С site
@@ -100,12 +108,12 @@ export const kk: KkDict = {
   // --- positions headline
   'headline.outside': 'Қорадан тыс: {n}', // С draft
   'headline.unknown': 'Малдың орны белгісіз немесе ескірген.', // С site
-  'headline.gatewayNamed': '«{name}» станциясы {when} бері байланыста емес.', // С site
+  'headline.gatewayNamed': '«{name}» станциясымен байланыс үзілген уақыт: {when}.', // Н draft
   'headline.gateway': 'Станция байланыста емес.', // С site
   'headline.stale': 'Қарғыбаулардан жаңа деректер жоқ: {n}.', // С site
   'headline.critical': 'Белсенді шұғыл хабарлама бар.', // С site
-  'headline.since': 'Деректер {when} бері ескірген.', // С site
-  'headline.confirmed': 'Орнында расталды: {total} ішінен {confirmed}.', // С draft
+  'headline.since': 'Соңғы деректер алынған уақыт: {when}.', // Н draft
+  'headline.confirmed': 'Орнында екені расталған мал саны: {confirmed}/{total}.', // С draft
   'headline.noCollar': 'Қарғыбаусыз: {n}.', // С site
   'headline.noPen': 'Қорасыз: {n}.', // С site
 
@@ -116,7 +124,7 @@ export const kk: KkDict = {
   'herd.search.placeholder': 'Лақап аты немесе бирка...', // С site
   'herd.search.a11y': 'Жануарды іздеу', // С site
   'herd.chip.all': 'Барлығы', // В site
-  'herd.rowSub': 'Бирка {tag} · {pen}', // С site
+  'herd.rowSub': 'Сырға {tag} · {pen}', // С draft
   'herd.selected': 'Таңдалды: {n}', // С draft
   'herd.steer': 'Ауыстыру', // С glossary
   'herd.empty.emptyHerd': 'Табында мал жоқ', // С existing
@@ -128,6 +136,7 @@ export const kk: KkDict = {
   'map.changeFarm': 'Ферманы ауыстыру', // С draft
   'map.farmDefault': 'Ферма', // В site
   'map.demoName': '{name} (демо)', // В site
+  'map.farmButton': '{name}: ферманы ауыстыру', // С draft
   'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
   'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
@@ -149,7 +158,7 @@ export const kk: KkDict = {
 
   // --- animal profile
   'profile.back': 'Табын тізіміне', // С site
-  'profile.tag': 'Бирка {tag}', // С site
+  'profile.tag': 'Сырға {tag}', // С draft
   'profile.pen': 'Қазіргі қора', // С draft
   'profile.collar': 'Қарғыбау', // Н site
   'profile.coords': 'Координаттар', // С draft
@@ -177,7 +186,7 @@ export const kk: KkDict = {
   // --- add animal
   'add.title': 'Жануар қосу', // С glossary
   'add.name': 'Лақап аты', // С site
-  'add.tag': 'Бирка нөмірі', // С site
+  'add.tag': 'Сырға нөмірі', // С draft
   'add.breed': 'Тұқымы (міндетті емес)', // С site
   'add.breed.a11y': 'Тұқымы', // С site
   'add.species': 'Түрі', // С site
@@ -208,6 +217,9 @@ export const kk: KkDict = {
   'alertType.DEVICE_RESTORED': 'Байланыс қалпына келді', // С site
   'alertType.SIGNAL_LIMIT_REACHED': 'Сигнал лимитіне жетті', // В site
   'alertType.GPS_LOST': 'GPS жоқ', // Н site
+  'alerts.gw.offline': '«{name}» станциясымен байланыс жоқ', // С draft
+  'alerts.gw.lastSeen': 'Соңғы сигнал: {when}', // С draft
+  'alerts.gw.restored': '«{name}» станциясы қайтадан байланыста', // С draft
   'alertType.GATEWAY_OFFLINE': 'Станция байланыста емес', // С site
   'alertType.GATEWAY_RESTORED': 'Станциямен байланыс қалпына келді', // С site
   'alertType.COLLAR_AUTONOMOUS': 'Қарғыбау дербес жұмыс істеп тұр', // С site
@@ -220,7 +232,7 @@ export const kk: KkDict = {
   'collars.add': '+ Қосу', // С draft
   'collars.codeHint': 'Қарғыбаудың 8 таңбалы цифрлық кодын енгізіңіз (микробағдарламада көрсетілген)', // С site
   'collars.code.a11y': 'Қарғыбау коды, 8 сан', // С site
-  'collars.err.code': 'Қарғыбау коды дәл 8 саннан тұруы керек', // С site
+  'collars.err.code': 'Қарғыбау коды 8 цифрдан тұруы керек', // С draft
   'collars.addSubmit': 'Қарғыбау қосу', // С site
   'collars.added': '{code} қарғыбауы сәтті қосылды', // С site
   'collars.empty': 'Қарғыбаулар әзірге жоқ', // С site
@@ -236,13 +248,13 @@ export const kk: KkDict = {
   'gw.bh.UNKNOWN': 'Анықталмаған', // С site
   'gw.rssi': '{n} дБм', // С site
   'gw.never': 'ешқашан', // С site
-  'gw.summary': 'Соңғы сигнал: {last} · Арна: {channel} · Кезек: {queue} · Есітілген қарғыбаулар: {heard}', // С site
+  'gw.summary': 'Соңғы сигнал: {last} · Арна: {channel} · Кезек: {queue} · Сигналы қабылданған қарғыбаулар: {heard}', // С draft
   'gw.offlineNote': 'Станция байланыста емес: оның қарғыбауларының деректері келмейді және ескірген болуы мүмкін.', // С draft
   'gw.unknownOwner': 'Белгісіз кодтар естіледі: {codes}. Бұл сіздің қарғыбауыңыз болса, оны «+ Қосу» батырмасымен қосыңыз.', // Н draft
   'gw.unknownWorker': 'Белгісіз кодтар естіледі: {codes}. Кодты тек ферма иесі қабылдай алады.', // Н draft
   'mode.title': 'Режим', // С draft
   'mode.REAL': 'Нақты', // С draft
-  'mode.MANUAL': 'Сынақ', // Н draft
+  'mode.MANUAL': 'Пилоттық (қолмен)', // Н draft
   'mode.AUTO': 'Автоматты', // С draft
   'mode.current': 'Деректер режимі: {mode}. Өзгертуді тек иесі жасай алады.', // С draft
   'mode.simDisabled': 'Демо-режимдер серверде өшірілген.', // С draft
@@ -282,12 +294,12 @@ export const kk: KkDict = {
   'mode.err.coords': 'Ендік пен бойлықты дұрыс енгізіңіз', // С draft
   'mode.err.noPos': 'Алдымен жануардың орнын жіберіңіз', // С draft
   'mode.err.noBorder': 'Қорада шекара жоқ', // С draft
-  'steer.title': 'Көшіру', // Н draft
-  'steer.noRight': 'Көшіру иесіне немесе шекараны өзгертуге құқығы бар жұмысшыға қолжетімді.', // Н draft
-  'steer.emptyNoPens': 'Алдымен қора жасау керек: көшіретін жер жоқ.', // С draft
+  'steer.title': 'Табынды ауыстыру', // Н draft
+  'steer.noRight': 'Табынды ауыстыру иесіне немесе шекараны өзгертуге құқығы бар жұмысшыға қолжетімді.', // Н draft
+  'steer.emptyNoPens': 'Алдымен қора жасау керек: ауыстыратын жер жоқ.', // С draft
   'steer.emptyNoAnimals': 'Шаруашылықта әзірге жануар жоқ.', // С draft
-  'steer.stepOf': '3 қадамның {n}-і', // Н draft
-  'steer.who': 'Кімді көшіреміз', // Н draft
+  'steer.stepOf': '{n}-қадам (барлығы 3)', // С draft
+  'steer.who': 'Қай малды ауыстырамыз?', // Н draft
   'steer.where': 'Қайда', // С draft
   'steer.review': 'Тексеріңіз', // С draft
   'steer.animals': { one: '{n} жануар', other: '{n} жануар' }, // В draft
@@ -326,6 +338,6 @@ export const kk: KkDict = {
   'steer.someThere': '{animals} «{pen}» қорасында, оларға тиіспейміз.', // С draft
   'steer.knownOffline': 'Тізім деректері бойынша байланыссыз: {n}', // Н draft
   'steer.knownOfflineNote': '{names}. Олар да қайта тағайындалады және қарғыбау байланысқа шыққанда жаңа шекараны алады.', // С draft
-  'steer.failedRetry': '{error} Көшіру орындалмады, қайталауға болады.', // С draft
-  'steer.start': 'Көшіруді бастау', // Н draft
+  'steer.failedRetry': '{error} Ауыстыру орындалмады, қайталауға болады.', // С draft
+  'steer.start': 'Ауыстыруды бастау', // Н draft
 };

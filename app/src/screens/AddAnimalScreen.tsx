@@ -9,6 +9,7 @@ import { useLoad } from '../state/useLoad';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { Animal } from '../types';
+import { useTopPad } from '../state/useTopPad';
 
 const SPECIES = ['CATTLE', 'HORSE', 'CAMEL', 'SHEEP', 'GOAT'] as const satisfies readonly Animal['species'][];
 
@@ -17,6 +18,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const { t: tr, tx: txt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const pens = useLoad(() => api.getGeofences());
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
@@ -40,7 +42,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       });
       navigation.replace('Profile', { animalId: created.id });
     } catch (e) {
-      setError(errorTx(e));
+      setError(errorTx(e, 'tag'));
     } finally {
       setBusy(false);
     }
@@ -53,7 +55,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   );
 
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView style={[styles.container, { paddingTop: topPad }]} keyboardShouldPersistTaps="handled">
       <TouchableOpacity hitSlop={hit(36)} onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
@@ -100,7 +102,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
 
 const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingTop: 54, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
     label: { ...typography.caption, color: colors.ink2, marginBottom: spacing.xs, marginTop: spacing.md },
     input: {
       backgroundColor: colors.surface2,

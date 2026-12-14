@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
 import { useI18n } from '../i18n/provider';
+import { createLatest } from './latest';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
 interface Session {
@@ -48,6 +49,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [restoring, setRestoring] = useState(true);
   const [dataMode, setDataMode] = useState<DataMode>('REAL');
   const [workerEdit, setWorkerEdit] = useState(false);
+  const latestRef = React.useRef(createLatest());
   const tokenRef = React.useRef<string | null>(null);
   const snapRef = React.useRef<{ user: UserDto; memberships: MembershipDto[] } | null>(null);
 
@@ -136,11 +138,17 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [persist]);
 
+  // the farm the screen currently shows; a late answer for another farm must not write into it
+  const activeFarmRef = React.useRef<string | null>(farmId);
+  activeFarmRef.current = farmId;
+
   const refreshMode = useCallback(() => {
     if (!farmId) return;
+    const current = latestRef.current.begin();
     api
       .getFarm(farmId)
       .then((f) => {
+        if (!current() || activeFarmRef.current !== farmId) return;
         setDataMode(f.dataMode ?? 'REAL');
         setWorkerEdit(f.workerCanEditBoundaries === true);
         setTimeZone(f.timezone || null);
@@ -149,6 +157,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [farmId, setTimeZone]);
 
   useEffect(() => {
+    latestRef.current.invalidate();
     setDataMode('REAL');
     setWorkerEdit(false);
     setTimeZone(null);

@@ -3,16 +3,18 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native
 import { useTheme, Theme } from '../theme/scale';
 import { useSession } from '../state/session';
 import { useI18n } from '../i18n/provider';
+import { useTopPad } from '../state/useTopPad';
 
 export const FarmSelectScreen: React.FC = () => {
   const t = useTheme();
   const { typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { memberships, selectFarm, signOut } = useSession();
   const { t: tr } = useI18n();
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       <Text style={[typography.title1, { marginBottom: t.spacing.md }]} accessibilityRole="header">{tr('farm.title')}</Text>
       <FlatList
         data={memberships}
@@ -34,7 +36,7 @@ export const FarmSelectScreen: React.FC = () => {
 
 const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingTop: 54, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
     row: {
       minHeight: sizes.touch,
       flexDirection: 'row',

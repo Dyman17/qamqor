@@ -10,12 +10,14 @@ import { useSession } from '../state/session';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
+import { useTopPad } from '../state/useTopPad';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { canEditBoundaries } = useSession();
   const animalId: string = route?.params?.animalId;
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
@@ -30,13 +32,13 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
 
-  const run = async (fn: () => Promise<Tx>) => {
+  const run = async (fn: () => Promise<Tx>, conflict?: 'collarBound') => {
     setBusy(true);
     setFeedback(null);
     try {
       setFeedback({ text: await fn() });
     } catch (e) {
-      setFeedback({ text: errorTx(e), error: true });
+      setFeedback({ text: errorTx(e, conflict), error: true });
     } finally {
       setBusy(false);
     }
@@ -55,10 +57,10 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
       animal.reload();
       collars.reload();
       return tx(deviceId ? 'profile.bound' : 'profile.unbound');
-    });
+    }, 'collarBound');
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={[styles.container, { paddingTop: topPad }]}>
       <TouchableOpacity style={styles.backButton} hitSlop={hit(36)} onPress={() => navigation.goBack()}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
@@ -137,7 +139,12 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
           {!a.collarId && (
             <View style={styles.panel}>
               <Text style={typography.title2}>{tr('profile.bindTitle')}</Text>
-              {freeCollars.length === 0 ? (
+              {collars.loading && !collars.data ? (
+                <StateBox loading />
+              ) : collars.error && freeCollars.length === 0 ? (
+                // a failed or unfinished load must not read as "no free collars"
+                <StateBox error={collars.error} onRetry={collars.reload} />
+              ) : freeCollars.length === 0 ? (
                 <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.xs }]}>
                   {tr('profile.noFree')}
                 </Text>
@@ -213,7 +220,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-    paddingTop: 54,
+   
     paddingHorizontal: spacing.lg,
   },
   backButton: {

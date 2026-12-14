@@ -12,12 +12,14 @@ import { StateBox, statusLabel, DemoBadge } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
+import { useTopPad } from '../state/useTopPad';
 
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
   const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
   const [search, setSearch] = useState('');
   const { canEditBoundaries } = useSession();
@@ -55,7 +57,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={typography.title1}>{tr('herd.title', { n: all.length })}</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -187,7 +189,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-    paddingTop: 54,
+   
     paddingHorizontal: spacing.lg,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },

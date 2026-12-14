@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
@@ -10,17 +9,17 @@ import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible, type CardE
 import { useAlertHistory } from '../state/useAlertHistory';
 import { useSession } from '../state/session';
 import { StateBox, DemoBadge } from '../components';
-import { KNOWN_ALERT_TYPES, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
+import { KNOWN_ALERT_TYPES, alertDetail, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
+import { useTopPad } from '../state/useTopPad';
 
 const ALWAYS_CHIPS: AlertFilter[] = ['GEOFENCE_BREACH', 'GEOFENCE_RETURN'];
 
 export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
-  const { t: tr, tx: txt, fmt } = useI18n();
+  const { t: tr, tx: txt, fmt, lang } = useI18n();
   const { colors, spacing, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
-  const insets = useSafeAreaInsets();
-  const { user, farmId, dataMode } = useSession();
+  const { user, farmId } = useSession();
   const { snap, refresh, more, bind } = useAlertHistory(`${user?.id ?? ''}/${farmId ?? ''}`);
     const [filterState, setFilterState] = useState<{ key: string; value: AlertFilter }>({ key: '', value: 'all' });
   const key = `${user?.id ?? ''}/${farmId ?? ''}`;
@@ -72,7 +71,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   ];
   const firstLoad = !snap.loaded;
   const busyMore = snap.loading === 'more';
-  const topPad = dataMode !== 'REAL' ? spacing.md : insets.top + spacing.md;
+  const topPad = useTopPad(spacing.md);
   const stale = snap.loaded && !!snap.refreshError;
 
   const button = (label: string, onPress: () => void, disabled = false) => (
@@ -185,9 +184,9 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 {item.isDemo && <DemoBadge />}
                 <Text style={styles.cardTime}>{fmt.ago(item.createdAt)}</Text>
               </View>
-              <Text style={[typography.body, { color: colors.ink, marginVertical: spacing.xs }]}>
-                {[item.animalName, item.penName].filter(Boolean).join(' · ')}
-              </Text>
+              {!!alertDetail(tr, fmt, lang, item) && (
+                <Text style={[typography.body, { color: colors.ink, marginVertical: spacing.xs }]}>{alertDetail(tr, fmt, lang, item)}</Text>
+              )}
               {err && (
                 <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal, marginTop: spacing.xs }]}>
                   {txt(err)}

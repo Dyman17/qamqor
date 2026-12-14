@@ -42,6 +42,8 @@ export interface Fmt {
 export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now: () => number = Date.now): Fmt {
   const tt = t as unknown as (k: MsgKey, p?: Params) => string;
   const months = () => tt('format.months').split('|');
+  // the farm zone could not be applied: say that this is the device clock instead of passing it off as the farm time
+  const zoneNote = (w: { fallback?: true }) => (w.fallback ? ' ' + tt('format.deviceZone') : '');
   return {
     ago(iso) {
       const u = agoUnit(iso, now());
@@ -60,11 +62,11 @@ export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now:
     },
     dateTime(iso) {
       const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
-      return w ? formatDayTime(w, months()[w.month - 1] ?? '') : '';
+      return w ? formatDayTime(w, months()[w.month - 1] ?? '') + zoneNote(w) : '';
     },
     time(iso) {
       const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
-      return w ? formatClock(w) : '';
+      return w ? formatClock(w) + zoneNote(w) : '';
     },
     num: (n, opts) => formatNumber(n, opts),
     coord: formatCoord,

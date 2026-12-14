@@ -11,12 +11,14 @@ import { useSession } from '../state/session';
 import { StateBox, connLabel, DemoBadge } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
 import type { Gateway } from '../types';
+import { useTopPad } from '../state/useTopPad';
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, radius, sizes, hit } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { isOwner } = useSession();
   const collars = useLoad(() => api.getCollars(), navigation);
   // read-only status of the bases; null on an old server (no /gateways) or on a failed read: the section is simply absent
@@ -44,7 +46,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       setAdding(false);
       collars.reload();
     } catch (e) {
-      setFormError(errorTx(e));
+      setFormError(errorTx(e, 'collarCode'));
     } finally {
       setBusy(false);
     }
@@ -53,7 +55,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const items = collars.data ?? [];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: items.length })}</Text>
         {isOwner && (
@@ -178,7 +180,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-    paddingTop: 54,
+   
     paddingHorizontal: spacing.lg,
   },
   headerRow: {

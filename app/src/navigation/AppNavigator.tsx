@@ -23,6 +23,7 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { AddAnimalScreen } from '../screens/AddAnimalScreen';
 import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
+import { demoBannerShown } from '../state/topPad';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -60,6 +61,8 @@ function MainTabs() {
           height: sizes.nav + sz(8) + insets.bottom,
           paddingBottom: spacing.sm + insets.bottom,
           paddingTop: spacing.sm,
+          // left/right insets belong to the stack screen that holds the tabs (contentStyle): the bar must not add them a second time
+          paddingHorizontal: 0,
         },
         tabBarLabelStyle: {
           fontSize: typography.nav.fontSize,
@@ -102,7 +105,7 @@ export function AppNavigator() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
-    {ready && dataMode !== 'REAL' && (
+    {demoBannerShown(ready, dataMode) && (
       <View
         accessibilityRole="alert"
         style={{ backgroundColor: colors.warning, paddingTop: insets.top + 2, paddingBottom: 4, paddingHorizontal: spacing.lg }}

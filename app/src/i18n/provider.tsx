@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadLang, saveLang, detectLang } from './choice';
+import { OFFERED_LANGS } from './flags';
 import { createFmt, createT, txText, type Fmt } from './translate';
 import type { Lang, TFn, Tx } from './types';
 
@@ -33,11 +34,12 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const setLang = useCallback((l: Lang) => {
+    if (!OFFERED_LANGS.includes(l)) return; // a gated-off language cannot be chosen
     setLangState(l);
     void saveLang(AsyncStorage, l);
   }, []);
 
-  const active: Lang = lang ?? detectLang();
+  const active: Lang = lang && OFFERED_LANGS.includes(lang) ? lang : detectLang();
   useEffect(() => {
     // web only: the document language follows the app language (screen readers pick the voice from it)
     if (typeof document !== 'undefined') document.documentElement.lang = active;

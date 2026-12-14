@@ -102,13 +102,39 @@ export interface WallClock {
   day: number;
   hour: number;
   minute: number;
+  /** true when a farm time zone was asked for but could not be applied: these are the DEVICE's clock fields */
+  fallback?: true;
 }
 
-/** Wall-clock fields of an instant in the farm time zone; the device zone when `timeZone` is missing, unknown or unsupported. */
+const probed = new WeakMap<object, boolean>();
+/** Does this engine really apply the `timeZone` option? Some ignore it silently and answer in the device zone. */
+function honoursTimeZone(intl: IntlLike): boolean {
+  const DTF = intl.DateTimeFormat;
+  if (!DTF) return false;
+  const ctor = DTF as unknown as object;
+  const known = probed.get(ctor);
+  if (known !== undefined) return known;
+  let ok = false;
+  try {
+    const at = new Date('2026-01-01T00:00:00Z');
+    const hourIn = (timeZone: string) => {
+      const f = new DTF('en-US', { timeZone, hourCycle: 'h23', day: 'numeric', hour: 'numeric' });
+      return f.formatToParts(at).map((p) => (p.type === 'day' || p.type === 'hour' ? p.value : '')).join('/');
+    };
+    // UTC and UTC+14 can never look the same at one instant
+    ok = hourIn('UTC') !== hourIn('Pacific/Kiritimati');
+  } catch {
+    ok = false;
+  }
+  probed.set(ctor, ok);
+  return ok;
+}
+
+/** Wall-clock fields of an instant in the farm time zone. With a zone that cannot be applied (unknown, unsupported or ignored by the engine) the device clock is returned with `fallback: true`. */
 export function wallClock(iso: string, timeZone: string | null | undefined, intl: IntlLike | undefined = globalIntl()): WallClock | null {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  if (timeZone && intl?.DateTimeFormat) {
+  if (timeZone && intl?.DateTimeFormat && honoursTimeZone(intl)) {
     try {
       // numeric fields only, in a locale every engine has: the language of the text never depends on Intl data
       const f = new intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
@@ -119,7 +145,8 @@ export function wallClock(iso: string, timeZone: string | null | undefined, intl
       /* unknown zone or no zone support */
     }
   }
-  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes() };
+  const device = { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(), minute: d.getMinutes() };
+  return timeZone ? { ...device, fallback: true } : device;
 }
 
 const two = (n: number) => String(n).padStart(2, '0');

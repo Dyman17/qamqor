@@ -6,15 +6,18 @@ import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useI18n } from '../i18n/provider';
 import { LanguageSwitch } from '../i18n/LanguageSwitch';
+import { OFFERED_LANGS } from '../i18n/flags';
 import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { ModeSection } from './ModeSection';
+import { useTopPad } from '../state/useTopPad';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { t: tr, tx: txt } = useI18n();
   const { user, farm, farmId, isOwner, memberships, signOut, changeFarm } = useSession();
   const farmData = useLoad(() => api.getFarm(farmId!), navigation);
@@ -35,7 +38,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={[styles.container, { paddingTop: topPad }]}>
       <TouchableOpacity hitSlop={hit(36)} onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
@@ -44,10 +47,12 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
       </TouchableOpacity>
       <Text accessibilityRole="header" style={[typography.title1, styles.header]}>{tr('settings.title')}</Text>
 
-      <View style={styles.card}>
-        <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('lang.label')}</Text>
-        <LanguageSwitch />
-      </View>
+      {OFFERED_LANGS.length > 1 && (
+        <View style={styles.card}>
+          <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('lang.label')}</Text>
+          <LanguageSwitch />
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('settings.farm')}</Text>
@@ -97,7 +102,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-    paddingTop: 54,
+   
     paddingHorizontal: spacing.lg,
   },
   header: {

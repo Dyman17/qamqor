@@ -161,6 +161,9 @@ export interface AlertItem {
   animalId: string | null;
   animalName: string | null;
   penName: string | null;
+  /** Base alerts: the base name and its last heartbeat. Optional: the server adds them later; an older server omits them. */
+  gatewayName?: string | null;
+  gatewayLastSeenAt?: string | null;
   message: string;
   lat: number | null;
   lng: number | null;

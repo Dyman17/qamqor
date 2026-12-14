@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useI18n } from '../i18n/provider';
 import { LanguageSwitch } from '../i18n/LanguageSwitch';
+import { OFFERED_LANGS } from '../i18n/flags';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useSession } from '../state/session';
@@ -44,7 +45,7 @@ export const LoginScreen: React.FC = () => {
             });
       signIn(res);
     } catch (e) {
-      setError(errorTx(e));
+      setError(errorTx(e, mode === 'register' ? 'email' : undefined));
     } finally {
       setBusy(false);
     }
@@ -56,9 +57,11 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.card}>
           <Text style={styles.logo}>QAMQOR</Text>
           <Text style={styles.subTitle}>{tr('login.subtitle')}</Text>
-          <View style={styles.field}>
-            <LanguageSwitch />
-          </View>
+          {OFFERED_LANGS.length > 1 && (
+            <View style={styles.field}>
+              <LanguageSwitch />
+            </View>
+          )}
 
           {mode === 'register' && (
             <>
@@ -122,7 +125,7 @@ export const LoginScreen: React.FC = () => {
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
   StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: colors.surface0,
     justifyContent: 'center',
     padding: spacing.xl,

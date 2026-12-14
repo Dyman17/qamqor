@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headlineWarning } from './hw.ts';
+import { alertDetail, headlineWarning } from './hw.ts';
 import { computeHeadline } from './positionsHeadline.ts';
 import { createFmt, createT } from '../i18n/translate.ts';
 import { ru } from '../i18n/ru.ts';
@@ -59,4 +59,40 @@ test('alert titles and base labels: every known type has a title in both languag
   assert.equal(backhaulLabel(tRu, null), '—');
   assert.equal(gatewayLinkLabel(tRu, 'NEVER_SEEN'), 'Ещё не выходила на связь');
   assert.equal(gatewayLinkLabel(tKk, 'WEIRD'), tKk('gw.link.unknown'));
+});
+
+// ---- the line under an alert title ---------------------------------------------------------------------------------
+
+const baseAlert = {
+  id: '1', type: 'GATEWAY_OFFLINE', severity: 'CRITICAL', status: 'ACTIVE', animalId: null, animalName: null, penName: null,
+  message: 'Потеряна база «Север»: состояние её ошейников неизвестно.', lat: null, lng: null, createdAt: old, isRead: false, isDemo: false,
+} as const;
+
+test('alertDetail: animal and pen come first', () => {
+  const a = { ...baseAlert, type: 'GEOFENCE_BREACH', animalName: 'Бурёнка', penName: 'Север' } as const;
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'Бурёнка · Север');
+  assert.equal(alertDetail(tKk, fKk, 'kk', a), 'Бурёнка · Север');
+});
+
+test('alertDetail: a base alert with the base name is worded from the fields, in both languages', () => {
+  const a = { ...baseAlert, gatewayName: 'Север', gatewayLastSeenAt: '2026-12-14T11:00:00Z' } as const;
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» не на связи · Последний сигнал: 14 дек., 16:00');
+  const kkText = alertDetail(tKk, fKk, 'kk', a);
+  assert.ok(kkText.includes('Север') && kkText.includes('16:00'), kkText);
+  assert.ok(!/[а-яА-Я]{3,}.*база/i.test(kkText));
+});
+
+test('alertDetail: no last-seen time means no last-seen part', () => {
+  const a = { ...baseAlert, gatewayName: 'Север', gatewayLastSeenAt: null } as const;
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» не на связи');
+});
+
+test('alertDetail without animal, pen and base name: ru shows the server message, kk never shows raw Russian', () => {
+  assert.equal(alertDetail(tRu, fRu, 'ru', baseAlert), baseAlert.message);
+  assert.equal(alertDetail(tKk, fKk, 'kk', baseAlert), '');
+});
+
+test('alertDetail: a restored base is worded too', () => {
+  const a = { ...baseAlert, type: 'GATEWAY_RESTORED', gatewayName: 'Север' } as const;
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» снова на связи');
 });

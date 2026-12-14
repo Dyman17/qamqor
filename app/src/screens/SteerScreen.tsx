@@ -26,6 +26,7 @@ import {
   summarizeRuns,
   toggleId,
 } from './steerLogic';
+import { useTopPad } from '../state/useTopPad';
 
 type Step = 1 | 2 | 3 | 'result';
 type PenFilter = 'all' | 'none' | string;
@@ -58,6 +59,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const { t: tr } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
+  const topPad = useTopPad();
   const { canEditBoundaries } = useSession();
 
   const animals = useLoad(() => api.getAnimals());
@@ -196,7 +198,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   // --- gates: no right, loading, error, nothing to move ---
   if (!canEditBoundaries) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         {header(tr('steer.title'))}
         <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.noRight')}</Text>
       </View>
@@ -204,7 +206,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   }
   if (loadingAny || loadError) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         {header(tr('steer.title'))}
         <StateBox loading={loadingAny} error={loadError} onRetry={reloadAll} />
       </View>
@@ -212,7 +214,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   }
   if (step !== 'result' && (herd.length === 0 || penList.length === 0)) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         {header(tr('steer.title'))}
         <StateBox
           empty={penList.length === 0 ? tr('steer.emptyNoPens') : tr('steer.emptyNoAnimals')}
@@ -228,7 +230,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     const undoOfflineNames = namesOf(undo?.skippedOffline ?? [], herd);
     const canUndo = !!undo && !undo.finished && undo.pending.length > 0;
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         <ScrollView contentContainerStyle={styles.body}>
           <View style={styles.resultHead}>
             <CheckCircle color={colors.ok} size={fs(32)} weight="fill" />
@@ -313,7 +315,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   // --- step 1: who ---
   if (step === 1) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         {header(tr('steer.who'), tr('steer.stepOf', { n: 1 }))}
         <View style={{ marginBottom: spacing.sm }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -375,7 +377,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   // --- step 2: where ---
   if (step === 2) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: topPad }]}>
         {header(tr('steer.where'), tr('steer.stepOf', { n: 2 }))}
         <ScrollView contentContainerStyle={styles.body}>
           {penList.map((p) => {
@@ -409,7 +411,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
 
   // --- step 3: review ---
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       {header(tr('steer.review'), tr('steer.stepOf', { n: 3 }))}
       <ScrollView contentContainerStyle={styles.body}>
         {toMove.length > 0 ? (
@@ -450,7 +452,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingTop: 54, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
     header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
     backButton: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
     body: { gap: spacing.md, paddingBottom: spacing.lg },
