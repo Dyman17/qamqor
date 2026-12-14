@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize } from './uia.mjs';
-import { decodePng, colourStats, diffShare, countColour, countNeutralDark, blobs, countWhiteInCircle } from './png.mjs';
+import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle } from './png.mjs';
 import { fitProjection, boundsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
@@ -45,12 +45,12 @@ async function waitUntil(pred, { timeout = 30000, every = 1500, what = 'conditio
   err.nodes = last;
   throw err;
 }
-const waitFor = (matchers, o = {}) => waitUntil((n) => find(n, matchers), { what: JSON.stringify([].concat(matchers).map(String)), ...o }).then((r) => r.value);
+const waitFor = (matchers, o = {}) => waitUntil((n) => find(n, matchers), { what: describeMatchers(matchers), ...o }).then((r) => r.value);
 /** An app defect, not a test problem: a control whose centre is under the soft keyboard cannot be tapped by a user either. */
 async function assertNotCovered(n, what = 'node') {
   const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }).catch(() => ''));
   if (!shown) return;
-  const f = imeFrame(await adb.shell('dumpsys window windows', { timeout: 30000 }).catch(() => ''));
+  const f = imeFrame(await adb.shell('dumpsys window', { timeout: 60000 }).catch(() => ''));
   if (!f) return; // the keyboard window frame is not readable on this image: no verdict
   if (n.bounds.cy > f.top && n.bounds.cy < f.bottom) throw new Error(`covered by the keyboard: ${what} centre y=${n.bounds.cy} is inside the keyboard (top y=${f.top}); the user cannot reach it`);
 }
@@ -70,7 +70,7 @@ const onLogin = (n) => find(n, EMAIL_F) && !find(n, tab('Map')) && !find(n, tab(
 const onMain = (n) => !!find(n, tab('Map')) || !!find(n, tab('Herd'));
 
 // ---- step runner: failures keep the screenshot and the hierarchy; dependent steps become "not run"
-async function step(id, title, fn, { needs = [], soft = false } = {}) {
+async function step(id, title, fn, { needs = [], soft = false, after = null } = {}) {
   const bad = needs.filter((d) => done.get(d) !== 'pass');
   if (bad.length) { report.add(id, title, 'not run', `needs ${bad.join(', ')} (${bad.map((d) => done.get(d) ?? 'unknown').join(', ')})`, { soft }); done.set(id, 'not run'); return; }
   if (Date.now() > DEADLINE) { report.add(id, title, 'not run', 'time budget of the scenario used up', { soft }); done.set(id, 'not run'); return; }
@@ -92,6 +92,7 @@ async function step(id, title, fn, { needs = [], soft = false } = {}) {
     else { report.add(id, title, 'fail', e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'fail'); }
     console.log(`FAILED ${id}: ${e.message}`);
   }
+  if (after) await after();
   console.log('::endgroup::');
 }
 const expect = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -111,18 +112,21 @@ async function openSettings() {
   await sleep(1000);
   await tapNode([{ id: /^(settings-button|map-settings)$/ }, { desc: 'Настройки', clickable: true }, { desc: 'Настройки' }]);
 }
-async function scrollTo(matchers, tries = 6) {
+const describeMatchers = (m) => JSON.stringify([].concat(m), (_k, v) => (v instanceof RegExp ? String(v) : v));
+const screenSig = (nodes) => nodes.filter((n) => n.text || n.desc).map((n) => `${n.text}|${n.desc}|${n.bounds.t}`).join(';');
+async function scrollTo(matchers, tries = 8) {
   for (let i = 0; i < tries; i++) {
     const nodes = await ui();
     const n = find(nodes, matchers);
     if (n) return n;
     const s = screenSize(nodes) || { w: 540, h: 1170 };
-    await adb.swipe(Math.round(s.w / 2), Math.round(s.h * 0.75), Math.round(s.w / 2), Math.round(s.h * 0.3));
-    await sleep(700);
+    await adb.swipe(Math.round(s.w / 2), Math.round(s.h * 0.78), Math.round(s.w / 2), Math.round(s.h * 0.25), 600);
+    await sleep(900);
+    // a swipe that moved nothing (a different scroll container, a gesture the emulator drops): PAGE_DOWN scrolls the focused scroll view
+    if (screenSig(await ui()) === screenSig(nodes)) { await adb.key(93); await sleep(700); }
   }
-  throw new Error(`not found while scrolling: ${JSON.stringify([].concat(matchers).map(String))}`);
+  throw new Error(`not found while scrolling (${tries} tries): ${describeMatchers(matchers)}`);
 }
-
 // ---- map helpers
 const SETTLE = Number(process.env.MAP_SETTLE_MS || 8000);
 const MAP = {
@@ -221,28 +225,24 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
   report.add(id, title, out.markers && out.border ? 'pass' : 'fail', facts.join('; '), { soft, evidence: m.file });
   return out;
 }
-/** cluster: disc blobs in the primary colour, and white pixels (the digits) inside the middle of each */
-async function assertClusterNumber(m, id, title) {
-  if (!m.img) { report.add(id, title, 'not run', 'no screenshot decoded', { soft: true }); return; }
-  const k = (await density()) / 160;
-  const discs = blobs(m.img, m.rect, COL.primary, 24, 2, Math.round(400 * k * k));
-  const rows = discs.slice(0, 6).map((d) => ({ d, white: countWhiteInCircle(m.img, d.cx, d.cy, Math.min(d.r - d.l, d.b - d.t) * 0.32) }));
-  const withNumber = rows.filter((r) => r.white >= Math.round(20 * k));
-  report.add(id, title, discs.length && withNumber.length === rows.length ? 'pass' : 'fail',
-    discs.length ? `${rows.length} cluster discs, ${withNumber.length} with white digit pixels inside (${rows.map((r) => r.white).join(', ')})` : 'no cluster disc found in the map area', { soft: true, evidence: m.file });
-}
-/** names under the markers: ink pixels (text with a white halo) in a box below each marker. Says whether TEXT is drawn at all. */
+/**
+ * names under the markers. Text is several SMALL separate groups of ink pixels (the letters); a marker outline or the paddock border is one
+ * long group. So: at least 4 small ink groups (each at most 60 dp^2) in the strip under a marker. Judge the screenshot too.
+ */
 async function assertNamesDrawn(m, id, title) {
   const pr = await projector();
   if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft: true }); return; }
   const k = pr.k;
   let seen = 0;
   const all = mock.getAnimals();
+  const counts = [];
   for (const a of all) {
     const p = pr.px(a.lng, a.lat);
-    if (countColour(m.img, { l: p.x - 40 * k, t: p.y + 6 * k, r: p.x + 40 * k, b: p.y + 28 * k }, COL.ink, 40) >= 25) seen++;
+    const groups = blobsBy(m.img, { l: p.x - 40 * k, t: p.y + 12 * k, r: p.x + 40 * k, b: p.y + 30 * k }, (i) => Math.abs(m.img.px[i] - COL.ink[0]) <= 40 && Math.abs(m.img.px[i + 1] - COL.ink[1]) <= 40 && Math.abs(m.img.px[i + 2] - COL.ink[2]) <= 40, 1, 3, 60 * k * k);
+    counts.push(groups.length);
+    if (groups.length >= 4) seen++;
   }
-  report.add(id, title, seen >= Math.ceil(all.length * 0.6) ? 'pass' : 'fail', `names (ink text pixels under the marker) found for ${seen}/${all.length} animals`, { soft: true, evidence: m.file });
+  report.add(id, title, seen >= Math.ceil(all.length * 0.6) ? 'pass' : 'fail', `small ink groups (letters) under the markers: ${counts.join(', ')}; names found for ${seen}/${all.length} animals`, { soft: true, evidence: m.file });
 }
 // ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
 let baseWin = null;
@@ -310,6 +310,9 @@ await step('env', 'Emulator reachable, device facts recorded', async () => {
   await adb.shell('settings put system accelerometer_rotation 0').catch(() => {});
   await adb.shell('settings put system user_rotation 0').catch(() => {});
   await adb.shell('logcat -G 16M').catch(() => {});
+  // the pixel_5 hardware profile brings a punch-hole cutout (a 136 px inset at a low density): every screenshot gets an unreal empty band. Switch the emulated cutout off.
+  const cutout = await adb.shell('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation com.android.internal.display.cutout.emulation.none').then((o) => o.trim(), (e) => `failed: ${e.message}`);
+  report.note(`display cutout overlay: ${cutout || 'enabled (none)'}`);
   report.note(`device: API ${sdk}, ${abi}, ${density} dpi, profile ${PROFILE}`);
   expect(abi.startsWith('x86_64'), `expected x86_64, got ${abi}`);
   return { detail: `API ${sdk}, ${abi}, ${density} dpi` };
@@ -378,6 +381,15 @@ await step('login-screen', 'Login screen has email, password and submit', async 
   return { shot: 'login-screen' };
 }, { needs: ['cold-start'] });
 
+/** leaves the soft keyboard and an open collar form, whatever the step did: the next steps start from a clean screen */
+async function closeCollarForm() {
+  try {
+    if (keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }))) { await adb.key(4); await sleep(1000); }
+    const cancel = find(await ui(), [{ id: 'collar-add' }]);
+    const code = find(await ui(), [{ id: 'collar-code' }]);
+    if (cancel && code) { await adb.tap(cancel.bounds.cx, cancel.bounds.cy); await sleep(800); }
+  } catch { /* best effort */ }
+}
 const clearFocused = () => adb.shell('input keyevent 123 ' + '67 '.repeat(48)); // MOVE_END, then DEL x48
 await step('type-credentials', 'Credentials typed with the soft keyboard open (a field or button under the keyboard is an app defect)', async () => {
   await tapNode(EMAIL_F);
@@ -659,7 +671,13 @@ await step('map-cluster', 'Map: 50 animals (clustering screenshot, visual eviden
     await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
     await gotoMap();
     const m = await mapShot('map-50-animals');
-    await assertClusterNumber(m, 'map-cluster-number', 'Clusters of 50 animals show a number (white digit pixels inside every cluster disc)');
+    await assertDrawn(m, 'map-50-drawn', '50 animals (clustering is off): marker colours are on the map in numbers, not a few discs', { mode: 'any' });
+    const pr50 = await projector();
+    if (pr50 && m.img) {
+      const area = { l: pr50.rect.l, t: pr50.rect.t + 140 * pr50.k, r: pr50.rect.r - 70 * pr50.k, b: pr50.rect.b }; // the map between the top bar and the sheet (the tab bar is the same dark green)
+      const discs = blobs(m.img, area, COL.primary, 24, 2, Math.round(900 * pr50.k * pr50.k)).length;
+      report.add('map-50-no-discs', '50 animals: no big dark-green disc (a cluster without a number must not appear)', discs === 0 ? 'pass' : 'fail', `${discs} large primary-colour discs in the map area`, { soft: true, evidence: m.file });
+    }
     return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. Whether markers cluster is judged on the screenshot, not asserted`, evidence: m.file };
   } finally { await ctl('default'); }
 }, { needs: ['restart-signed-in'] });
@@ -782,13 +800,13 @@ await step('map-base-labels-control', 'Control: the base map at its starting cam
     const m = await mapShot('map-aktau-control');
     const k = (await density()) / 160;
     const area = { l: m.rect.l, t: m.rect.t + 140 * k, r: m.rect.r - 70 * k, b: m.rect.b - 160 * k };
-    const dark = m.img ? countNeutralDark(m.img, area) : null;
+    // base-map labels are dark NEUTRAL text: many small separate groups of dark grey pixels (roads and fills are light, our own overlays are excluded by the area)
+    const groups = m.img ? blobsBy(m.img, area, (i) => isDarkNeutral(m.img, i, 130, 16), 1, 6, 90 * k * k).length : null;
     const lc = await adb.shell('logcat -d -v threadtime', { timeout: 60000 }).catch(() => '');
     const glyphErr = (lc.match(/Failed to load glyph range/g) || []).length;
-    const glyphReq = (lc.match(/glyph/gi) || []).length;
-    report.add('map-base-labels', 'The provider\'s own labels (text) appear on the base map: separates a broken text pipeline of the emulator from ours', dark == null ? 'not run' : dark >= Math.round(300 * k * k) ? 'pass' : 'fail',
-      `${dark} dark neutral (text-like) pixels in the map area; glyph errors in logcat: ${glyphErr}; lines mentioning glyphs: ${glyphReq}. If this fails ONLINE, text cannot be drawn on this emulator at all (software GL / glyphs), which is not an app defect`, { soft: true, evidence: m.file });
-    return { detail: `neutral dark px ${dark}; ${statText(m)}`, evidence: m.file };
+    report.add('map-base-labels', 'The provider\'s own labels (text) appear on the base map: separates a broken text pipeline of the renderer from ours', groups == null ? 'not run' : groups >= 12 ? 'pass' : 'fail',
+      `${groups} small dark-grey letter-like groups in the map area; glyph errors in logcat: ${glyphErr}. If this fails ONLINE while the screenshot shows no label at all, text is not drawn by this renderer, which is not an app defect (see the renderer note in the report)`, { soft: true, evidence: m.file });
+    return { detail: `letter-like groups ${groups}; ${statText(m)}`, evidence: m.file };
   } finally { await ctl('default'); }
 }, { needs: ['restart-signed-in'], soft: true });
 
@@ -812,12 +830,8 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   await assertNotCovered(submit, 'collar-submit');
   const field = await waitFor([{ id: 'collar-code' }, { cls: /EditText$/ }], { timeout: 20000 });
   await assertNotCovered(field, 'collar-code');
-  await adb.key(4);
-  await sleep(1000);
-  const cancel = find(await ui(), [{ id: 'collar-add' }]);
-  if (cancel) await adb.tap(cancel.bounds.cx, cancel.bounds.cy);
   return { detail: `keyboard ${shown}; field y=${field.bounds.cy}, submit y=${submit.bounds.cy}`, evidence: ev };
-}, { needs: ['restart-signed-in'], soft: true });
+}, { needs: ['restart-signed-in'], soft: true, after: closeCollarForm });
 
 await step('sign-out', 'Sign out reaches the login screen', async () => {
   await openSettings();

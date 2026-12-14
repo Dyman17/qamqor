@@ -73,22 +73,21 @@ export function parseMeminfo(text) {
 }
 
 /**
- * Top and bottom edge (px) of the soft keyboard window from `dumpsys window windows`. null = no InputMethod window or no frame found.
- * Reads the block of the window whose header mentions InputMethod and takes its first frame (frame=[l,t][r,b], mFrame=..., or Rect(l, t - r, b)).
+ * Top and bottom edge (px) of the VISIBLE soft keyboard from `dumpsys window`: the InsetsSource of type ime that is visible. (The frame of
+ * the InputMethod WINDOW is not it: that window is larger than the keyboard and starts near the top of the screen.)
+ * Reads lines like `InsetsSource id=... type=ime frame=[0,1517][1080,2400] visible=true`; null when no visible ime source is found.
  */
 export function imeFrame(text) {
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*Window #\d+ .*InputMethod/.test(lines[i])) continue;
-    for (let j = i; j < Math.min(lines.length, i + 40); j++) {
-      if (j > i && /^\s*Window #\d+ /.test(lines[j])) break;
-      let m = /\b(?:m?[Ff]rame)=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(lines[j]);
-      if (m) return { top: +m[2], bottom: +m[4] };
-      m = /\b(?:m?[Ff]rame)=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)/.exec(lines[j]);
-      if (m) return { top: +m[2], bottom: +m[4] };
-    }
+  let best = null;
+  for (const l of text.split(/\r?\n/)) {
+    if (!/\b(?:m?[Tt]ype)=(?:ime|ITYPE_IME)\b/.test(l) && !/\bimeSource\b/i.test(l)) continue;
+    if (/\bvisible=false\b/.test(l) || /\bmVisible=false\b/.test(l)) continue;
+    const m = /\b(?:m?[Ff]rame)=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(l);
+    if (!m || +m[4] <= +m[2]) continue; // empty frame = nothing shown
+    const f = { top: +m[2], bottom: +m[4] };
+    if (!best || f.top < best.top) best = f;
   }
-  return null;
+  return best;
 }
 
 /** "MM-DD HH:MM:SS" -> seconds of the year-less clock (enough to compare lines of one run) */

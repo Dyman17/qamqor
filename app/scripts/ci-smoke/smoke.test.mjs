@@ -201,16 +201,17 @@ test('mock: herd50 dataset switch through the control endpoint', () => {
   assert.equal(route('GET', '/animals', h, '')[1].length, 5);
 });
 
-test('ime: the keyboard window frame is read from dumpsys window', () => {
+test('ime: the VISIBLE keyboard is the ime InsetsSource, not the larger InputMethod window', () => {
   const t = [
     '  Window #3 Window{1a2b3c u0 InputMethod}:',
-    '    mDisplayId=0 rootTaskId=1 mSession=Session{x}',
-    '    Frames: parent=[0,0][1280,800] display=[0,0][1280,800] frame=[0,480][1280,800] last=[0,480][1280,800]',
-    '  Window #4 Window{4d5e6f u0 kz.qamqor.app/kz.qamqor.app.MainActivity}:',
-    '    Frames: parent=[0,0][1280,800] frame=[0,0][1280,800]',
+    '    Frames: parent=[0,0][1080,2400] frame=[0,136][1080,2400] last=[0,136][1080,2400]',
+    '  InsetsSource id=a1b2 type=ime frame=[0,1517][1080,2400] visible=true flags=',
+    '  InsetsSource id=c3 type=navigationBars frame=[0,2274][1080,2400] visible=true flags=',
   ].join('\n');
-  assert.deepEqual(imeFrame(t), { top: 480, bottom: 800 });
-  assert.equal(imeFrame('  Window #4 Window{4d5e6f u0 kz.qamqor.app/MainActivity}:\n    frame=[0,0][1,1]'), null);
+  assert.deepEqual(imeFrame(t), { top: 1517, bottom: 2400 });
+  assert.equal(imeFrame('  InsetsSource id=a type=ime frame=[0,0][0,0] visible=false'), null);
+  assert.equal(imeFrame('  InsetsSource id=a type=ime frame=[0,1517][1080,2400] visible=false'), null);
+  assert.equal(imeFrame('  Window #3 Window{1a2b3c u0 InputMethod}:\n    Frames: frame=[0,136][1080,2400]'), null); // the window alone is no verdict
 });
 test('logcat: only the two MapLibre network errors inside a cut window are allowed', () => {
   const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;

@@ -100,10 +100,18 @@ export function countNeutralDark(img, rect, maxLevel = 120, spread = 14) {
  * Used to find the discs of clusters and to look inside them for the digits.
  */
 export function blobs(img, rect, rgb, tol = 24, step = 2, minArea = 300) {
+  return blobsBy(img, rect, (i) => near(img, i, rgb, tol), step, minArea);
+}
+export const isDarkNeutral = (img, i, maxLevel = 120, spread = 14) => {
+  const mx = Math.max(img.px[i], img.px[i + 1], img.px[i + 2]), mn = Math.min(img.px[i], img.px[i + 1], img.px[i + 2]);
+  return mx <= maxLevel && mx - mn <= spread;
+};
+/** Connected pixel groups for which pred(pixelIndex) holds (4-connected on a grid of `step` px), big enough, biggest first. */
+export function blobsBy(img, rect, pred, step = 2, minArea = 300, maxArea = Infinity) {
   const l = Math.max(0, Math.round(rect.l)), t = Math.max(0, Math.round(rect.t)), r = Math.min(img.width, Math.round(rect.r)), b = Math.min(img.height, Math.round(rect.b));
   const gw = Math.ceil((r - l) / step), gh = Math.ceil((b - t) / step);
-  const mask = new Uint8Array(gw * gh);
-  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) if (near(img, ((t + gy * step) * img.width + (l + gx * step)) * img.bpp, rgb, tol)) mask[gy * gw + gx] = 1;
+  const mask = new Uint8Array(Math.max(0, gw * gh));
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) if (pred(((t + gy * step) * img.width + (l + gx * step)) * img.bpp)) mask[gy * gw + gx] = 1;
   const out = [];
   const stack = [];
   for (let s0 = 0; s0 < mask.length; s0++) {
@@ -121,7 +129,7 @@ export function blobs(img, rect, rgb, tol = 24, step = 2, minArea = 300) {
       }
     }
     const area = n * step * step;
-    if (area >= minArea) out.push({ cx: l + (sx / n) * step, cy: t + (sy / n) * step, area, l: l + x0 * step, t: t + y0 * step, r: l + (x1 + 1) * step, b: t + (y1 + 1) * step });
+    if (area >= minArea && area <= maxArea) out.push({ cx: l + (sx / n) * step, cy: t + (sy / n) * step, area, l: l + x0 * step, t: t + y0 * step, r: l + (x1 + 1) * step, b: t + (y1 + 1) * step });
   }
   return out.sort((a, b2) => b2.area - a.area);
 }
