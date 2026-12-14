@@ -5,14 +5,15 @@
  *   s = clamp(0.9, w / 375, 1);  w >= 768 (tablet layout) -> s = 1
  *   compact = w < 337.5          (single binary switch, no interpolation)
  *   fs(n) = max(11, n * s)       text floor 11
- *   slop(n) = max(0, (44 - n * s) / 2)   hitSlop per side so the touch zone is >= 44
+ *   slop(n) = max(0, (48 - n * s) / 2)   hitSlop per side so the touch zone is >= 48
  */
 export const REF_WIDTH = 375;
 export const MIN_SCALE = 0.9;
 export const TABLET_WIDTH = 768;
 export const COMPACT_WIDTH = 337.5;
 export const MIN_FONT = 11;
-export const MIN_TOUCH = 44;
+/** real dp: the minimum touch target (brief A3: 48, not 44) */
+export const MIN_TOUCH = 48;
 
 export type Rounder = (n: number) => number;
 

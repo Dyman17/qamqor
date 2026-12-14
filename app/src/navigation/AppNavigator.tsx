@@ -25,17 +25,21 @@ import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
 import { demoBannerShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
+import { AdaptiveBar } from './AdaptiveBar';
+import { useLayout } from './useLayout';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const { colors, sizes, typography, spacing, sz } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { t: tr } = useI18n();
+  const layout = useLayout();
+  const rail = layout.navKind === 'rail';
   const [active, setActive] = useState(0);
 
-  // real badge: number of active alerts, refreshed every minute
+  // real badge: number of active alerts, refreshed every minute. The only poller: the bar and the rail just display it.
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -51,27 +55,15 @@ function MainTabs() {
     };
   }, []);
 
+  // One navigator for every window size: only these options change, so crossing 600 keeps the tab, the stack and the screens mounted.
   return (
     <Tab.Navigator
+      tabBar={(props) => <AdaptiveBar {...props} layout={layout} bottomInset={insets.bottom} />}
       screenOptions={{
         headerShown: false,
-        tabBarStyle: {
-          backgroundColor: colors.surface3,
-          borderTopWidth: 0,
-          // an explicit height replaces the library's own safe-area math: add the bottom inset back, and room for the label (it was clipped)
-          height: sizes.nav + sz(8) + insets.bottom,
-          paddingBottom: spacing.sm + insets.bottom,
-          paddingTop: spacing.sm,
-          // left/right insets belong to the stack screen that holds the tabs (contentStyle): the bar must not add them a second time
-          paddingHorizontal: 0,
-        },
-        tabBarLabelStyle: {
-          fontSize: typography.nav.fontSize,
-          lineHeight: typography.nav.lineHeight,
-          fontWeight: typography.nav.fontWeight,
-        },
-        tabBarActiveTintColor: colors.onPrimary,
-        tabBarInactiveTintColor: colors.navText,
+        tabBarPosition: rail ? 'left' : 'bottom',
+        // bar: it owns the bottom inset. rail: the work area owns it (the rail pads itself)
+        sceneStyle: { backgroundColor: colors.surface0, paddingBottom: rail ? insets.bottom : 0 },
       }}
     >
       <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: tr('nav.map'), tabBarIcon: ({ color, size, focused }) => <MapTrifold color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
@@ -83,7 +75,6 @@ function MainTabs() {
           tabBarLabel: tr('nav.alerts'),
           tabBarIcon: ({ color, size, focused }) => <Bell color={color} size={size} weight={focused ? 'fill' : 'regular'} />,
           tabBarBadge: active > 0 ? active : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.signalMap, color: colors.ink },
         }}
       />
       <Tab.Screen name="Collars" component={CollarsScreen} options={{ tabBarLabel: tr('nav.collars'), tabBarIcon: ({ color, size, focused }) => <Broadcast color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />

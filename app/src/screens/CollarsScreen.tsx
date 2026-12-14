@@ -12,6 +12,7 @@ import { StateBox, connLabel, DemoBadge } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
 import type { Gateway } from '../types';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
@@ -180,7 +181,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-   
+    ...columnStyle('list'),
     paddingHorizontal: spacing.lg,
   },
   headerRow: {

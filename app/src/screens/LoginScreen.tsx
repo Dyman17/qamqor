@@ -10,6 +10,7 @@ import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useSession } from '../state/session';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 export const LoginScreen: React.FC = () => {
   const t = useTheme();
@@ -124,7 +125,7 @@ export const LoginScreen: React.FC = () => {
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
   StyleSheet.create({
   container: {
     flexGrow: 1,
@@ -133,6 +134,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     padding: spacing.xl,
   },
   card: {
+    ...columnStyle('form'),
     backgroundColor: colors.surface1,
     borderRadius: radius.lg,
     padding: spacing.xl,
@@ -170,6 +172,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     borderColor: colors.borderSubtle,
   },
   btnLogin: {
+    ...mainButtonStyle(scale.w),
     backgroundColor: colors.primary,
     minHeight: sizes.btn,
     borderRadius: radius.btn,

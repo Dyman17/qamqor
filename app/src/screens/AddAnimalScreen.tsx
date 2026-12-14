@@ -10,6 +10,7 @@ import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { Animal } from '../types';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 const SPECIES = ['CATTLE', 'HORSE', 'CAMEL', 'SHEEP', 'GOAT'] as const satisfies readonly Animal['species'][];
 
@@ -100,9 +101,9 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, scale }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('form'), paddingHorizontal: spacing.lg },
     label: { ...typography.caption, color: colors.ink2, marginBottom: spacing.xs, marginTop: spacing.md },
     input: {
       backgroundColor: colors.surface2,
@@ -119,6 +120,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
     chipText: { ...typography.caption, color: colors.ink2 },
     chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
     btn: {
+      ...mainButtonStyle(scale.w),
       backgroundColor: colors.primary,
       minHeight: sizes.btn,
       borderRadius: radius.btn,

@@ -57,13 +57,17 @@ test('lh goes through the injected rounder', () => {
   assert.equal(sc.lh(26), 23); // 23.4
 });
 
-test('slop: touch zone is at least 44', () => {
+test('slop: touch zone is at least 48 real dp at every width', () => {
   const sc = makeScaleWith(320, id);
-  near(sc.slop(48), 0.4);
-  near(sc.slop(36), 5.8);
+  near(sc.slop(48), 2.4); // a 48 design px control shrinks to 43.2 at 320: the slop brings it back to 48
+  near(sc.slop(36), 7.8);
   assert.equal(sc.slop(56), 0);
   assert.equal(makeScaleWith(375, id).slop(48), 0);
-  assert.deepEqual(makeScaleWith(375, id).hit(36), { top: 4, bottom: 4, left: 4, right: 4 });
+  assert.deepEqual(makeScaleWith(375, id).hit(36), { top: 6, bottom: 6, left: 6, right: 6 });
+  for (const w of [320, 337, 375, 600, 768, 1280]) {
+    const s = makeScaleWith(w, id);
+    for (const n of [24, 36, 44, 48]) assert.ok(n * s.s + 2 * s.slop(n) >= 48 - 1e-9, `w=${w} n=${n}`);
+  }
 });
 
 test('hairline is the literal 1', () => {

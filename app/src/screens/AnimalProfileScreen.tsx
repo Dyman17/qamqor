@@ -12,6 +12,7 @@ import type { Tx } from '../i18n/types';
 import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
 import { bindPanelState } from './bindPanel';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
@@ -227,7 +228,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-   
+    ...columnStyle('list'),
     paddingHorizontal: spacing.lg,
   },
   backButton: {

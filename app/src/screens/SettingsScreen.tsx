@@ -12,6 +12,7 @@ import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { ModeSection } from './ModeSection';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const t = useTheme();
@@ -97,12 +98,12 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
   StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.surface0,
-   
+    ...columnStyle('form'),
     paddingHorizontal: spacing.lg,
   },
   header: {
@@ -129,8 +130,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     alignItems: 'center',
     paddingTop: spacing.sm,
   },
-  btnSecondary: { backgroundColor: colors.surface2, minHeight: sizes.btn, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
+  btnSecondary: { ...mainButtonStyle(scale.w), backgroundColor: colors.surface2, minHeight: sizes.btn, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
   btnLogout: {
+    ...mainButtonStyle(scale.w),
     backgroundColor: colors.signal,
     minHeight: sizes.btn,
     justifyContent: 'center',

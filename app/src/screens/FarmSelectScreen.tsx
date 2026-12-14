@@ -4,6 +4,7 @@ import { useTheme, Theme } from '../theme/scale';
 import { useSession } from '../state/session';
 import { useI18n } from '../i18n/provider';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 export const FarmSelectScreen: React.FC = () => {
   const t = useTheme();
@@ -36,7 +37,7 @@ export const FarmSelectScreen: React.FC = () => {
 
 const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('form'), paddingHorizontal: spacing.lg },
     row: {
       minHeight: sizes.touch,
       flexDirection: 'row',

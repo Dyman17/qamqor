@@ -64,12 +64,15 @@ export function makeTheme(w: number): Theme {
     sp.lg = scale.sz(12);
     sp.md = scale.sz(8);
   }
+  // the touch size is a real 48 dp, never shrunk with the phone scale
+  const sizes = scaleRecord(sizesBase, scale.sz);
+  sizes.touch = sizesBase.touch;
   return {
     scale,
     colors,
     spacing: sp,
     radius: scaleRecord(radiusBase, scale.sz),
-    sizes: scaleRecord(sizesBase, scale.sz),
+    sizes,
     typography: typo,
     sz: scale.sz,
     fs: scale.fs,

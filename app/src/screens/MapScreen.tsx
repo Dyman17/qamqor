@@ -14,6 +14,7 @@ import { responseDetails } from '../services/simText';
 import { Animal, CollarResponseDto } from '../types';
 import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle } from '../navigation/layout';
 
 const PAD = 36;
 // default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
@@ -443,7 +444,6 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     ...typography.caption,
     color: colors.mapLine,
   },
-  penLegend: { position: 'absolute', top: 100, left: spacing.lg, right: spacing.lg, color: colors.mapLine },
   hint: { position: 'absolute', bottom: spacing.sm, left: spacing.lg, right: spacing.lg, color: colors.mapLine, textAlign: 'center' },
   chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.surface2 },
   chipActive: { backgroundColor: colors.primary },
@@ -474,6 +474,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     marginTop: sz(2),
   },
   sheet: {
+    // wide windows: the summary sheet is a 480 dp column in the middle, never a stretched bar
+    ...columnStyle('form'),
     backgroundColor: colors.surface1,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

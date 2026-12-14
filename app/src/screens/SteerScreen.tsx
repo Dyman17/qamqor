@@ -27,6 +27,7 @@ import {
   toggleId,
 } from './steerLogic';
 import { useTopPad } from '../state/useTopPad';
+import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
 type Step = 1 | 2 | 3 | 'result';
 type PenFilter = 'all' | 'none' | string;
@@ -452,7 +453,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz }: Theme) =>
   StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, paddingHorizontal: spacing.lg },
+    container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('list'), paddingHorizontal: spacing.lg },
     header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
     backButton: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
     body: { gap: spacing.md, paddingBottom: spacing.lg },
