@@ -13,15 +13,32 @@ import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
 import { bindPanelState } from './bindPanel';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { focusNode } from '../state/focusNode';
+import { useLayout } from '../navigation/useLayout';
+import { useHerdSelection } from '../state/herdSelection';
+import { enteringTwoPane } from '../navigation/herdPane';
 
-export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
+export interface AnimalDetailProps {
+  animalId: string;
+  navigation: any;
+  /** the stack screen has a Back button; the right pane of the herd does not */
+  showBack: boolean;
+  /** after an action that changed the animal or its collar: the host refreshes its own list too */
+  onChanged?: () => void;
+  /** true when the user just picked this animal in the list: focus goes to the heading (not on a plain layout change) */
+  focusHeading?: boolean;
+  onFocused?: () => void;
+}
+
+/** The animal's detail: shared by the stack screen (one pane) and the right pane of the herd (two panes). Its data, errors and
+ *  loading are its own, keyed by account + farm + animal id. */
+export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation, showBack, onChanged, focusHeading, onFocused }) => {
   const t = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, spacing, typography, hit, fs } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const topPad = useTopPad();
   const { canEditBoundaries } = useSession();
-  const animalId: string = route?.params?.animalId;
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +53,14 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   const collars = useLoad(() => api.getCollars(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
 
-  const a = animal.data?.id === animalId ? animal.data : null; // never the detail of another animal
+  const headingRef = useRef<Text>(null);
+  const a = animal.data?.id === animalId ? animal.data : null;
+  // a new selection moves focus to the detail heading once the animal is shown
+  useEffect(() => {
+    if (!a || !focusHeading) return;
+    focusNode(headingRef.current);
+    onFocused?.();
+  }, [a?.id, focusHeading]); // never the detail of another animal
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
@@ -69,17 +93,20 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
       else await api.assignCollar(a!.collarId!, null);
       animal.reload();
       collars.reload();
+      onChanged?.();
       return tx(deviceId ? 'profile.bound' : 'profile.unbound');
     }, 'collarBound');
 
   return (
     <ScrollView style={[styles.container, { paddingTop: topPad }]}>
-      <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-          <Text style={styles.backText}>{tr('profile.back')}</Text>
-        </View>
-      </TouchableOpacity>
+      {showBack && (
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
+            <Text style={styles.backText}>{tr('profile.back')}</Text>
+          </View>
+        </TouchableOpacity>
+      )}
 
       <StateBox loading={animal.loading && !a} error={animal.error} onRetry={animal.reload} />
 
@@ -89,7 +116,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
             <View style={styles.headerRow}>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <Text style={[typography.title1, { flexShrink: 1 }]}>{a.name}</Text>
+                  <Text ref={headingRef} accessibilityRole="header" {...({ tabIndex: -1 } as object)} style={[typography.title1, { flexShrink: 1 }]}>{a.name}</Text>
                   {a.isDemo && <DemoBadge />}
                 </View>
                 <Text style={[typography.caption, { color: colors.ink2 }]}>
@@ -230,6 +257,22 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
       <View style={{ height: spacing.x10 }} />
     </ScrollView>
   );
+};
+
+/** The stack screen (one pane). Opened from the herd list it carries `from: 'herd'`: when the window grows to two panes it becomes
+ *  the right pane of the herd (same animal) and the stack closes. */
+export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
+  const animalId: string = route?.params?.animalId;
+  const fromHerd = route?.params?.from === 'herd';
+  const layout = useLayout();
+  const { select } = useHerdSelection();
+  const two = layout.panes !== null;
+  useEffect(() => {
+    if (!enteringTwoPane(two, fromHerd, navigation.isFocused?.() ?? true)) return;
+    select(animalId, false);
+    navigation.navigate('Main', { screen: 'Herd' });
+  }, [two, fromHerd, animalId]);
+  return <AnimalDetail animalId={animalId} navigation={navigation} showBack />;
 };
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>

@@ -10,8 +10,9 @@ export function steerBack(step: 1 | 2 | 3 | 'result', busy: boolean): SteerBack 
   return 'leave';
 }
 
-export type HerdBack = 'stopSelecting' | 'leave';
-export const herdBack = (selecting: boolean): HerdBack => (selecting ? 'stopSelecting' : 'leave');
+export type HerdBack = 'stopSelecting' | 'closeDetail' | 'leave';
+/** multi-selection first, then the open detail pane, then leave */
+export const herdBack = (selecting: boolean, paneOpen = false): HerdBack => (selecting ? 'stopSelecting' : paneOpen ? 'closeDetail' : 'leave');
 
 export type MapBack = 'clearSelection' | 'collapseSheet' | 'leave';
 export const mapBack = (selectedId: string | null, sheetExpanded: boolean): MapBack => (selectedId ? 'clearSelection' : sheetExpanded ? 'collapseSheet' : 'leave');

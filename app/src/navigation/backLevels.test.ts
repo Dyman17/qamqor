@@ -13,6 +13,8 @@ test('steering: back goes one step, leaves from step 1 and the result, does noth
 test('herd: back ends the multi-selection first', () => {
   assert.equal(herdBack(true), 'stopSelecting');
   assert.equal(herdBack(false), 'leave');
+  assert.equal(herdBack(false, true), 'closeDetail', 'two panes: back closes the detail first');
+  assert.equal(herdBack(true, true), 'stopSelecting');
 });
 test('map: selection first, then an expanded sheet, then leave', () => {
   assert.equal(mapBack('a1', true), 'clearSelection');

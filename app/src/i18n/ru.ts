@@ -130,6 +130,8 @@ export const ru = {
 
   // --- herd
   'herd.title': 'Стадо ({n})',
+  'herd.detail.empty': 'Выберите животное в списке, чтобы увидеть его карточку.',
+  'herd.detail.gone': 'Это животное больше недоступно: его нет в списке. Выберите другое.',
   'herd.select': 'Выбрать',
   'herd.add': '+ Животное',
   'herd.search.placeholder': 'Кличка или бирка...',

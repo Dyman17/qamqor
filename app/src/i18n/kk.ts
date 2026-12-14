@@ -133,6 +133,8 @@ export const kk: KkDict = {
 
   // --- herd
   'herd.title': 'Табын ({n})', // В glossary
+  'herd.detail.empty': 'Карточкасын көру үшін тізімнен жануарды таңдаңыз.', // Н draft
+  'herd.detail.gone': 'Бұл жануар енді қолжетімсіз: тізімде жоқ. Басқасын таңдаңыз.', // Н draft
   'herd.select': 'Таңдау', // С draft
   'herd.add': '+ Жануар', // С glossary
   'herd.search.placeholder': 'Лақап аты немесе бирка...', // С site

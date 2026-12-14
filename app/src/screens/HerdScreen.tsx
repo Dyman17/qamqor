@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
@@ -16,6 +16,11 @@ import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
 import { countKind, countNote, countText } from '../state/countState';
 import { herdBack } from '../navigation/backLevels';
+import { ListDetail } from '../navigation/ListDetail';
+import { useLayout } from '../navigation/useLayout';
+import { useHerdSelection } from '../state/herdSelection';
+import { animalGone, detailKind, leavingTwoPane, rowTap } from '../navigation/herdPane';
+import { AnimalDetail } from './AnimalProfileScreen';
 import { useHardwareBack } from '../state/useHardwareBack';
 
 export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -26,7 +31,10 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const topPad = useTopPad();
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
   const [search, setSearch] = useState('');
-  const { canEditBoundaries } = useSession();
+  const { canEditBoundaries, user, farmId } = useSession();
+  const layout = useLayout();
+  const two = layout.panes !== null;
+  const sel = useHerdSelection();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const animals = useLoad(() => api.getAnimals(), navigation);
@@ -53,10 +61,30 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setSelected([]);
   };
   useHardwareBack(navigation, () => {
-    if (herdBack(selecting) === 'leave') return false;
-    stopSelecting();
+    const d = herdBack(selecting, two && !!sel.id);
+    if (d === 'leave') return false;
+    if (d === 'stopSelecting') stopSelecting();
+    else sel.close();
     return true;
   });
+
+  // 840 -> 839 with an animal open: it becomes the stack screen (back returns here, to the list)
+  const prevTwo = useRef(two);
+  useEffect(() => {
+    const was = prevTwo.current;
+    prevTwo.current = two;
+    if (leavingTwoPane(was, two, sel.id, navigation.isFocused?.() ?? true, selecting)) navigation.navigate('Profile', { animalId: sel.id, from: 'herd' });
+  }, [two]);
+
+  // the selected animal is no longer in the (successfully loaded) list: the detail closes with a message
+  useEffect(() => {
+    if (animalGone(sel.id, animals.data)) sel.markGone();
+  }, [sel.id, animals.data]);
+  // the herd selection (multi) belongs to this account + farm too
+  useEffect(() => {
+    setSelecting(false);
+    setSelected([]);
+  }, [user?.id, farmId]);
   const steer = () => {
     if (picked.length === 0) return;
     navigation.navigate('Steer', { animalIds: picked });
@@ -68,7 +96,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setFilter('all');
   };
 
-  return (
+  const list = (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={typography.title1}>{tr('herd.title', { n: countText(herdKind, all.length) })}{herdNote ? ` · ${tr(herdNote)}` : ''}</Text>
@@ -142,10 +170,16 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         onRefresh={animals.reload}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={styles.row}
+            style={[styles.row, two && !selecting && sel.id === item.id && styles.rowSelected]}
             accessibilityRole={selecting ? 'checkbox' : 'button'}
-            accessibilityState={selecting ? { checked: selected.includes(item.id) } : undefined}
-            onPress={() => (selecting ? setSelected((s) => toggleId(s, item.id)) : navigation.navigate('Profile', { animalId: item.id }))}
+            accessibilityState={selecting ? { checked: selected.includes(item.id) } : two ? { selected: sel.id === item.id } : undefined}
+            {...(two && !selecting ? ({ 'aria-selected': sel.id === item.id } as object) : {})}
+            onPress={() => {
+              const act = rowTap(two, selecting);
+              if (act === 'toggle') setSelected((s) => toggleId(s, item.id));
+              else if (act === 'select') sel.select(item.id);
+              else navigation.navigate('Profile', { animalId: item.id, from: 'herd' });
+            }}
             onLongPress={canEditBoundaries && !selecting ? () => { setSelecting(true); setSelected([item.id]); } : undefined}
           >
             {selecting && (selected.includes(item.id)
@@ -177,7 +211,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </TouchableOpacity>
         )}
       />
-      {selecting && (
+      {selecting && !two && (
         <View style={styles.selectBar}>
           <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('herd.selected', { n: picked.length })}</Text>
           <TouchableOpacity
@@ -194,6 +228,33 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       )}
     </View>
   );
+
+  const kind = detailKind(selecting, sel.id, sel.gone);
+  const detail =
+    kind === 'selection' ? (
+      <View style={[styles.detailBox, { paddingTop: topPad }]}>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('herd.selected', { n: picked.length })}</Text>
+        <View style={{ gap: spacing.xs }}>
+          {picked.map((id) => (
+            <Text key={id} style={typography.body} numberOfLines={1}>{all.find((a) => a.id === id)?.name ?? id}</Text>
+          ))}
+        </View>
+        <TouchableOpacity style={[styles.steerBtn, picked.length === 0 && styles.steerBtnOff, mainButtonStyle(layout.w)]} disabled={picked.length === 0} onPress={steer} accessibilityRole="button" accessibilityState={{ disabled: picked.length === 0 }}>
+          <Text style={[styles.actionButtonText, { fontSize: typography.bodyL.fontSize, textAlign: 'center' }, picked.length === 0 && { color: colors.disabledText }]}>{tr('herd.steer')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.actionButton, styles.actionButtonAlt, mainButtonStyle(layout.w)]} onPress={stopSelecting} accessibilityRole="button">
+          <Text style={[styles.actionButtonText, { color: colors.primary, textAlign: 'center' }]}>{tr('common.cancel')}</Text>
+        </TouchableOpacity>
+      </View>
+    ) : kind === 'animal' && sel.id ? (
+      <AnimalDetail key={`${user?.id ?? ''}|${farmId ?? ''}|${sel.id}`} animalId={sel.id} navigation={navigation} showBack={false} onChanged={() => void animals.reload()} focusHeading={sel.focusId === sel.id} onFocused={sel.focusDone} />
+    ) : (
+      <View style={[styles.detailBox, { paddingTop: topPad }]}>
+        <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink2 }]}>{tr(kind === 'gone' ? 'herd.detail.gone' : 'herd.detail.empty')}</Text>
+      </View>
+    );
+
+  return <ListDetail panes={layout.panes} list={list} detail={detail} />;
 };
 
 const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
@@ -204,6 +265,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     ...columnStyle('list'),
     paddingHorizontal: spacing.lg,
   },
+  detailBox: { flex: 1, paddingHorizontal: spacing.lg, gap: spacing.md },
+  rowSelected: { borderColor: colors.primary, borderWidth: 2 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
   actionButton: { backgroundColor: colors.primary, minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md },
   actionButtonAlt: { backgroundColor: colors.surface1 },

@@ -25,6 +25,7 @@ import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
 import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
+import { HerdSelectionProvider } from '../state/herdSelection';
 import { AdaptiveBar } from './AdaptiveBar';
 import { useLayout } from './useLayout';
 
@@ -99,6 +100,7 @@ export function AppNavigator() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
     {noticeShown(banner, saveIssue) && <ModeBanner kind={banner} save={saveIssue} onRetry={refreshMode} />}
+    <HerdSelectionProvider>
     <NavigationContainer>
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator
@@ -127,6 +129,7 @@ export function AppNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    </HerdSelectionProvider>
     </View>
   );
 }
