@@ -116,9 +116,13 @@ jobs:
           - profile: phone
             lcd: '540x1170'
             density: '220'
+            device: 'Nexus 5' # no display cutout
+            gpu: swiftshader_indirect
           - profile: tablet
             lcd: '1280x800'
             density: '160'
+            device: pixel_tablet
+            gpu: swangle_indirect # another GL path on purpose: tells a renderer fault in map text from ours
     env:
       # API 35 google_apis x86_64 (not in the runner image, installed below). 36 is a one-line change.
       IMAGE: system-images;android-35;google_apis;x86_64
@@ -170,7 +174,7 @@ jobs:
           set -euo pipefail
           emulator -no-window -version | head -n 3 || true
           emulator -accel-check || true
-          echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_5 --force
+          echo no | avdmanager create avd -n smoke -k "$IMAGE" -d "${{ matrix.device }}" --force
           CFG="$ANDROID_AVD_HOME/smoke.avd/config.ini"
           W="${{ matrix.lcd }}"; W="${W%x*}"; H="${{ matrix.lcd }}"; H="${H#*x}"
           # no skin (it would fix the size), soft keyboard on, modest RAM
@@ -179,6 +183,8 @@ jobs:
           cat "$CFG"
 
       - name: Boot the emulator
+        env:
+          EMU_GPU: ${{ matrix.gpu }}
         run: bash app/scripts/ci-smoke/boot-emulator.sh smoke "$RUNNER_TEMP/emulator.log"
 
       - name: Run the scenario
