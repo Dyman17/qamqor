@@ -83,7 +83,14 @@ export interface TelemetryStreamEvent {
   distanceToBorderMeters: number | null;
   sound: boolean;
   vibrate: boolean;
+  /** Time of the last contact with the collar (the ping time). NOT the time of the position: see `positionAt`. */
   lastSeenAt: string;
+  /**
+   * Additive. Time of the position this event carries: the ping time of a fix that became the animal's newest position, the time of
+   * the operator's move for a GPS_MANUAL point. null = the event carries NO new position (a pulse-only ping, a low-accuracy packet that
+   * repeats the last known point, a GPS_MANUAL collar without a point); absent = an older server (clients then order by lastSeenAt).
+   */
+  positionAt?: string | null;
   serverTime: string;
   rssi: number | null;
   /** Control mode of the collar (AUTO when unknown). */
@@ -734,16 +741,41 @@ export class TelemetryService {
     // every DEVICE_WRITE_MIN_MS (a 1 s ping loop must not rewrite the row every second).
     const lastBeat = device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).getTime() : 0;
     const wasOffline = device.status === DeviceStatus.OFFLINE;
-    // A changed config acknowledgement is written at once (the throttle must not hide it).
-    const cfgAckChanged = dto.cfgVersion !== undefined && (rerun || device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
-    if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS || cfgAckChanged)) {
+    // Config acknowledgement and the (bootId, seq) high-water mark, ONE atomic conditional write (never the throttled one below).
+    // Only a packet authenticated by a base of the device's OWN farm may acknowledge a config (a Wi-Fi ping knows just the 8-digit
+    // code, and could otherwise fake the confirmation of a fence removal); other packets may carry cfgVersion but it changes nothing.
+    // The ack is taken only when the packet is NEWER than the last accepted one by (bootId, seq) and the version is not above the
+    // one issued; a newer packet may report a LOWER version (a re-provisioned collar that lost its config). lastSeq / lastBootId
+    // only move forward. Re-run of the same packet (a taken-over claim) may repeat its own write (lte).
+    let cfgAckChanged = false;
+    if (touchDevice && extended && gateway && hasSeq && device.farmId && device.farmId === gateway.farmId) {
+      const boot = BigInt(dto.bootId as number);
+      const seq = dto.seq as number;
+      const newer = {
+        OR: [
+          { lastBootId: null },
+          { lastBootId: { lt: boot } },
+          { lastBootId: boot, OR: [{ lastSeq: null }, { lastSeq: rerun ? { lte: seq } : { lt: seq } }] },
+        ],
+      };
+      let acked = false;
+      if (dto.cfgVersion !== undefined) {
+        const r = await this.prisma.device.updateMany({
+          where: { id: device.id, AND: [newer, { cfgVersion: { gte: BigInt(dto.cfgVersion) } }] },
+          data: { lastSeq: seq, lastBootId: boot, cfgAckVersion: BigInt(dto.cfgVersion), cfgAckAt: now },
+        });
+        acked = r.count === 1;
+      }
+      if (!acked) await this.prisma.device.updateMany({ where: { id: device.id, AND: [newer] }, data: { lastSeq: seq, lastBootId: boot } });
+      cfgAckChanged = acked && (rerun || device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
+    }
+    if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS)) {
       const linkData: Record<string, unknown> = {};
       if (extended) {
         if (gateway) {
           Object.assign(linkData, {
             lastTransport: transport, lastGatewayId: gateway.id,
             ...(dto.rssi !== undefined && { lastRssi: dto.rssi }), ...(dto.snr !== undefined && { lastSnr: dto.snr }),
-            ...(hasSeq && { lastSeq: dto.seq, lastBootId: BigInt(dto.bootId as number) }),
           });
         }
         if (dto.batteryMv !== undefined) linkData.lastBatteryMv = dto.batteryMv;
@@ -751,7 +783,6 @@ export class TelemetryService {
         if (dto.temperatureC !== undefined) linkData.lastTemperatureC = dto.temperatureC;
         if (dto.autonomous === true) linkData.autonomousSince = device.autonomousSince ?? now;
         if (dto.autonomous === false) linkData.autonomousSince = null;
-        if (dto.cfgVersion !== undefined) Object.assign(linkData, { cfgAckVersion: BigInt(dto.cfgVersion), cfgAckAt: now });
       }
       await this.prisma.device.update({
         where: { id: device.id },
@@ -953,6 +984,10 @@ export class TelemetryService {
       // GPS_MANUAL: the streamed position is the operator's point, not the collar's GPS.
       const evLat = manualGps ? manualLat : typeof dto.latitude === 'number' && isFinite(dto.latitude) ? dto.latitude : null;
       const evLng = manualGps ? manualLng : typeof dto.longitude === 'number' && isFinite(dto.longitude) ? dto.longitude : null;
+      const iso = (v: any): string | null => (v ? new Date(v).toISOString() : null);
+      const streamPositionAt: string | null = manualGps
+        ? (hasManual ? iso(device.manualPositionAt) ?? iso(device.controlModeSince) : null)
+        : evalFix && !lowAccuracy && (positionMoved || (!animal && !historical)) ? pingTime.toISOString() : null;
       this.telemetryEvents$.next({
         farmId: device.farmId ?? null,
         deviceId: device.deviceId,
@@ -971,6 +1006,7 @@ export class TelemetryService {
         sound,
         vibrate,
         lastSeenAt: pingTime.toISOString(),
+        positionAt: streamPositionAt,
         serverTime: now.toISOString(),
         rssi: dto.signal ?? dto.rssi ?? null,
         controlMode,

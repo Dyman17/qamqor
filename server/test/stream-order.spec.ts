@@ -120,4 +120,42 @@ describe('live stream never goes backwards', () => {
     await lora({ seq: 50, timestamp: iso(-900) });
     expect(events).toHaveLength(1);
   });
+
+  describe('positionAt: the time of the position an event carries', () => {
+    it('a fresh GPS fix: its ping time; a queued one that became the newest position: its own time', async () => {
+      const at = iso(-1000);
+      await lora({ timestamp: at });
+      expect(events[0].positionAt).toBe(at);
+      const later = iso(5000);
+      await lora({ backfill: true, timestamp: later, latitude: 43.6503 });
+      expect(events[1].positionAt).toBe(later);
+    });
+
+    it('a low-accuracy packet and a pulse-only ping carry no new position (null) though their lastSeenAt is newer', async () => {
+      const fix = iso(-5000);
+      await lora({ timestamp: fix });
+      await lora({ accuracy: 999, timestamp: iso(-3000) });
+      await wifi({ latitude: undefined, longitude: undefined, accuracy: undefined, heartRate: 70, timestamp: iso(-1000) });
+      expect(events).toHaveLength(3);
+      expect(events[1]).toMatchObject({ positionAt: null, lastSeenAt: expect.any(String) });
+      expect(events[2].positionAt).toBeNull();
+      // the stored position did not move either
+      const a: any = await prisma.animal.findUnique({ where: { id: animal.id } });
+      expect(new Date(a.lastSeenAt).toISOString()).toBe(fix);
+    });
+
+    it('GPS_MANUAL: the time of the operator\'s move (manualPositionAt, else controlModeSince); no point = null', async () => {
+      const moved = new Date(Date.now() - 50_000);
+      await prisma.device.update({ where: { code: '11111111' }, data: { controlMode: 'GPS_MANUAL', controlActivityAt: new Date(), manualLatitude: 43.6501, manualLongitude: 51.158, manualPositionAt: moved } });
+      await lora({ seq: 60, timestamp: iso(-1000) });
+      expect(events[0].positionAt).toBe(moved.toISOString());
+      const since = new Date(Date.now() - 90_000);
+      await prisma.device.update({ where: { code: '11111111' }, data: { manualPositionAt: null, controlModeSince: since } });
+      await lora({ seq: 61, timestamp: iso(-800) });
+      expect(events[1].positionAt).toBe(since.toISOString());
+      await prisma.device.update({ where: { code: '11111111' }, data: { manualLatitude: null, manualLongitude: null } });
+      await lora({ seq: 62, timestamp: iso(-600) });
+      expect(events[2].positionAt).toBeNull();
+    });
+  });
 });

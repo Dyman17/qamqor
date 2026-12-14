@@ -128,96 +128,96 @@ export class CollarConfigService {
     };
   }
 
-  /**
-   * Plan + the persisted version. The version is a per-device uint32 that only grows: it is bumped (compare and
-   * set on the previous value, so concurrent callers never hand out the same number twice) when the blob content
-   * changed or when the validity is under half of CFG_VALIDITY_SEC. Mutates `device` with the new values.
-   */
-  async resolve(device: any, nowMs: number = Date.now()): Promise<ResolvedConfig> {
-    const plan = this.plan(device, nowMs);
-    if (!plan.hasFence) return this.resolveNoFence(plan, device, nowMs);
-    const nowSec = Math.floor(nowMs / 1000);
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const curV = num(device.cfgVersion);
-      const curUntil = num(device.cfgValidUntil);
-      const due = curV === null || device.cfgBlobHash !== plan.blobHash || curUntil === null || curUntil - nowSec < CFG_RENEW_BELOW_SEC;
-      if (!due) break;
-      const nextV = (curV ?? 0) + 1;
-      if (nextV > MAX_CFG_VERSION) {
-        return { ...plan, hasFence: false, reason: 'VERSION_EXHAUSTED', vertices: null, fence: null, blobHash: null, version: curV ?? 0, validUntil: curUntil, blob: null, cleared: false };
-      }
-      const nextUntil = nowSec + CFG_VALIDITY_SEC;
-      const r = await this.prisma.device.updateMany({
-        where: { id: device.id, cfgVersion: curV === null ? null : BigInt(curV) },
-        data: { cfgVersion: BigInt(nextV), cfgBlobHash: plan.blobHash, cfgValidUntil: BigInt(nextUntil), cfgVersionAt: new Date(nowMs) },
-      });
-      if (r.count === 1) {
-        device.cfgVersion = BigInt(nextV);
-        device.cfgBlobHash = plan.blobHash;
-        device.cfgValidUntil = BigInt(nextUntil);
-        device.cfgVersionAt = new Date(nowMs);
-        break;
-      }
-      // Lost the race: take the winner's state and decide again.
-      const fresh: any = await this.prisma.device.findUnique({ where: { id: device.id } });
-      if (!fresh) break;
-      device.cfgVersion = fresh.cfgVersion; device.cfgBlobHash = fresh.cfgBlobHash; device.cfgValidUntil = fresh.cfgValidUntil; device.cfgVersionAt = fresh.cfgVersionAt;
+  /** The version / hash / validity of a device row as one value. */
+  private static cfgOf(d: any) {
+    return { version: num(d.cfgVersion), until: num(d.cfgValidUntil), hash: d.cfgBlobHash as string | null | undefined };
+  }
+
+  /** The renewal rule: a version is due when there is none, the blob content changed, or less than half of the validity is left. */
+  private static due(d: any, plan: CollarConfigPlan, nowSec: number): boolean {
+    const c = CollarConfigService.cfgOf(d);
+    return c.version === null || d.cfgBlobHash !== plan.blobHash || c.until === null || c.until - nowSec < CFG_RENEW_BELOW_SEC;
+  }
+
+  /** What an unchanged row says (no write): the fence blob, a clear, or "no fence". */
+  private finish(plan: CollarConfigPlan, d: any, exhausted = false): ResolvedConfig {
+    const version = num(d.cfgVersion) ?? 0;
+    const validUntil = num(d.cfgValidUntil);
+    if (!plan.hasFence) {
+      return { ...plan, ...(exhausted && { reason: 'VERSION_EXHAUSTED' }), version, validUntil, blob: null, cleared: !exhausted && isClearedRow(d) };
     }
-    const version = num(device.cfgVersion) ?? 0;
-    const validUntil = num(device.cfgValidUntil);
-    if (version <= 0 || validUntil === null || device.cfgBlobHash !== plan.blobHash) {
-      // Could not settle a consistent version (database trouble): fail closed, no fence.
+    if (exhausted) {
+      return { ...plan, hasFence: false, reason: 'VERSION_EXHAUSTED', vertices: null, fence: null, blobHash: null, version, validUntil, blob: null, cleared: false };
+    }
+    if (version <= 0 || validUntil === null || d.cfgBlobHash !== plan.blobHash) {
+      // Could not settle a consistent version: fail closed, no fence.
       return { ...plan, hasFence: false, reason: 'VERSION_UNAVAILABLE', vertices: null, fence: null, blobHash: null, version, validUntil, blob: null, cleared: false };
     }
-    const blob = buildQlc1({
-      configVersion: version, vertices: plan.vertices as E7Point[], boundaryMarginM: plan.boundaryMarginM,
-      validUntil, policyFlags: plan.policyFlags,
-    });
+    const blob = buildQlc1({ configVersion: version, vertices: plan.vertices as E7Point[], boundaryMarginM: plan.boundaryMarginM, validUntil, policyFlags: plan.policyFlags });
     return { ...plan, version, validUntil, blob, cleared: false };
   }
 
   /**
-   * No fence in the plan. If the collar was ever given a config and the reason is intentional or permanent (no animal, no
-   * fence, a broken or unsimplifiable boundary: the old polygon is no longer the owner's fence), ONE new version is issued
-   * that means "drop the fence" (cfgBlobHash CFG_CLEARED_HASH, no validity). Compare and set on the previous version, so
-   * concurrent callers issue it once. Never for an unclaimed device, never renewed, never past the version limit.
+   * Plan + the persisted version. The version is a per-device uint32 that only grows: it is bumped when the blob content
+   * changed or when the validity is under half of CFG_VALIDITY_SEC (and, with no fence, ONE "clear" version once). Mutates
+   * `device` with the new values.
+   *
+   * The common case (nothing to issue) is a pure read of the caller's snapshot. Issuing a version is different: the snapshot may
+   * be old (a delayed renewal of fence A against a clear that was issued meanwhile, a delayed clear against a re-assignment, which
+   * does not touch cfgVersion), so the decision is taken again inside a transaction on the AUTHORITATIVE device + animal + active
+   * fence + control mode, under a row lock, and only what that fresh plan says is written (see `issue`).
    */
-  private async resolveNoFence(plan: CollarConfigPlan, device: any, nowMs: number): Promise<ResolvedConfig> {
-    const plain = (): ResolvedConfig => ({
-      ...plan, version: num(device.cfgVersion) ?? 0, validUntil: num(device.cfgValidUntil), blob: null, cleared: isClearedRow(device),
-    });
-    if (plan.reason === 'NOT_CLAIMED') return plain();
-    let cur = plan;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const curV = num(device.cfgVersion) ?? 0;
-      if (curV <= 0 || isClearedRow(device)) break;
-      const nextV = curV + 1;
-      if (nextV > MAX_CFG_VERSION) return { ...cur, reason: 'VERSION_EXHAUSTED', version: curV, validUntil: num(device.cfgValidUntil), blob: null, cleared: false };
-      const r = await this.prisma.device.updateMany({
-        where: { id: device.id, cfgVersion: BigInt(curV) },
-        data: { cfgVersion: BigInt(nextV), cfgBlobHash: CFG_CLEARED_HASH, cfgValidUntil: null, cfgVersionAt: new Date(nowMs) },
-      });
-      if (r.count === 1) {
-        device.cfgVersion = BigInt(nextV);
-        device.cfgBlobHash = CFG_CLEARED_HASH;
-        device.cfgValidUntil = null;
-        device.cfgVersionAt = new Date(nowMs);
-        break;
-      }
-      // Lost the race: take the winner's state, and look at the fence again (it may have been assigned meanwhile).
-      const fresh: any = await this.prisma.device.findUnique({ where: { id: device.id }, include: { animal: { include: { activeGeofence: true } } } });
-      if (!fresh) break;
-      copyCfg(device, fresh);
-      const replan = this.plan(fresh, nowMs);
-      if (replan.hasFence) {
-        const out = await this.resolve(fresh, nowMs);
-        copyCfg(device, fresh);
-        return out;
-      }
-      if (replan.reason === 'NOT_CLAIMED') return plain();
-      cur = replan;
+  async resolve(device: any, nowMs: number = Date.now()): Promise<ResolvedConfig> {
+    const nowSec = Math.floor(nowMs / 1000);
+    const plan = this.plan(device, nowMs);
+    if (plan.hasFence ? !CollarConfigService.due(device, plan, nowSec) : plan.reason === 'NOT_CLAIMED' || (num(device.cfgVersion) ?? 0) <= 0 || isClearedRow(device)) {
+      return this.finish(plan, device);
     }
-    return { ...cur, version: num(device.cfgVersion) ?? 0, validUntil: num(device.cfgValidUntil), blob: null, cleared: isClearedRow(device) };
+    return this.issue(device, nowMs);
+  }
+
+  /**
+   * The write path. In ONE short transaction (no network, no long work inside):
+   *   1. lock the device row (SELECT ... FOR UPDATE): everything that changes a device (other issuers, cmdSeq allocation, collar
+   *      assignment, control mode) takes the same lock, so the decision below cannot be overtaken;
+   *   2. lock the animal row of the device (assigning / removing a fence, or moving the collar to another animal, updates it);
+   *   3. re-read device + animal + activeGeofence, recompute the plan, decide and write what THAT plan says.
+   * Lock order is always device then animal (the order animals.service and geofence.service already use; neither takes the
+   * geofence row while holding an animal lock from here). The geofence row is read but not locked: its geometry changes bump
+   * the blob hash, so the next contact issues a new version, and locking it here could deadlock with updateGeofence, which
+   * takes geofence then animal.
+   */
+  private async issue(device: any, nowMs: number): Promise<ResolvedConfig> {
+    const nowSec = Math.floor(nowMs / 1000);
+    const out = await this.prisma.$transaction(async (tx: any) => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
+      const head: any = await tx.device.findUnique({ where: { id: device.id }, select: { animalId: true } });
+      if (!head) return null;
+      if (head.animalId) await tx.$queryRaw`SELECT id FROM animals WHERE id = ${head.animalId} FOR UPDATE`;
+      const fresh: any = await tx.device.findUnique({ where: { id: device.id }, include: { animal: { include: { activeGeofence: true } } } });
+      if (!fresh) return null;
+      const plan = this.plan(fresh, nowMs);
+      const curV = num(fresh.cfgVersion);
+      let write: Record<string, unknown> | null = null;
+      let exhausted = false;
+      if (plan.hasFence) {
+        if (CollarConfigService.due(fresh, plan, nowSec)) {
+          const nextV = (curV ?? 0) + 1;
+          if (nextV > MAX_CFG_VERSION) exhausted = true;
+          else write = { cfgVersion: BigInt(nextV), cfgBlobHash: plan.blobHash, cfgValidUntil: BigInt(nowSec + CFG_VALIDITY_SEC), cfgVersionAt: new Date(nowMs) };
+        }
+      } else if (plan.reason !== 'NOT_CLAIMED' && (curV ?? 0) > 0 && !isClearedRow(fresh)) {
+        // Intentional / permanent absence of a fence after a config was given: ONE clear version, never renewed.
+        const nextV = (curV as number) + 1;
+        if (nextV > MAX_CFG_VERSION) exhausted = true;
+        else write = { cfgVersion: BigInt(nextV), cfgBlobHash: CFG_CLEARED_HASH, cfgValidUntil: null, cfgVersionAt: new Date(nowMs) };
+      }
+      if (write) await tx.device.update({ where: { id: device.id }, data: write });
+      return { plan, row: write ? { ...fresh, ...write } : fresh, exhausted };
+    });
+    if (!out) return this.finish(this.plan(device, nowMs), device);
+    copyCfg(device, out.row);
+    return this.finish(out.plan, out.row, out.exhausted);
   }
 
   /** The `cfg` object of an extended telemetry response. `stale` only when the collar reported its version. */

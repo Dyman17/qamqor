@@ -141,13 +141,17 @@ export class SignalsService {
     });
     const have = new Set(stored.map((r) => `${r.level}:${new Date(r.at).getTime()}`));
     const fresh = args.events.filter((e) => !have.has(`${e.level}:${e.at.getTime()}`));
-    if (!fresh.length) return 0;
-    await this.prisma.signalEvent.createMany({
-      data: fresh.map((e) => ({ farmId: args.farmId, animalId: args.animal.id, deviceId: args.deviceId, level: e.level, at: e.at })),
-    });
+    // The limit is evaluated for the days of ALL the packet's events, not only the freshly inserted ones: a retry whose first run
+    // stored the rows but died before the alert finds nothing fresh and must still raise SIGNAL_LIMIT_REACHED (the alert is
+    // deduplicated per animal, level and day, so repeating the check never raises it twice; the return value counts only new rows).
+    if (fresh.length) {
+      await this.prisma.signalEvent.createMany({
+        data: fresh.map((e) => ({ farmId: args.farmId, animalId: args.animal.id, deviceId: args.deviceId, level: e.level, at: e.at })),
+      });
+    }
     const rows = await this.prisma.signalLimit.findMany({ where: { farmId: args.farmId } });
     for (const level of ['SOUND', 'VIBRATION'] as const) {
-      const mine = fresh.filter((e) => e.level === level);
+      const mine = args.events.filter((e) => e.level === level);
       if (!mine.length) continue;
       const limit = effectiveLimit(rows.find((r) => r.level === level));
       if (limit === null) continue;

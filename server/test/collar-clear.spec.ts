@@ -174,19 +174,28 @@ describe('collar config clear: a removed fence is cleared on the collar (branch 
   });
 
   it('the intentional reasons clear; VERSION_EXHAUSTED, a database error and an unclaimed device never do', async () => {
-    for (const [label, a, reason] of [
-      ['NO_ANIMAL', null, 'NO_ANIMAL'],
-      ['NO_FENCE', { id: 'a', activeGeofence: null }, 'NO_FENCE'],
-      ['INVALID_BOUNDARY', { id: 'a', activeGeofence: { id: 'g', polygonJson: { type: 'Polygon', coordinates: [] } } }, 'INVALID_BOUNDARY'],
+    // The decision is taken on the AUTHORITATIVE rows (re-read under the lock), so each case is persisted: a snapshot is not trusted.
+    const bow = { type: 'Polygon', coordinates: [[[51.15, 43.645], [51.16, 43.655], [51.16, 43.645], [51.15, 43.655], [51.15, 43.645]]] };
+    let n = 0;
+    const withAnimal = async (label: string, polygon: any | undefined) => {
+      const gf = polygon === undefined ? null : await prisma.geofence.create({ data: { farmId: farm.id, name: label, polygonJson: polygon } });
+      const an = await prisma.animal.create({ data: { farmId: farm.id, name: label, tagNumber: `T${++n}`, species: 'CATTLE', activeGeofenceId: gf?.id ?? null } });
+      return prisma.device.create({ data: { deviceId: `QAM-${label}`, secretHash: label, farmId: farm.id, animalId: an.id, cfgVersion: 5n, cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } });
+    };
+    for (const [label, polygon, reason] of [
+      ['NO_ANIMAL', 'none', 'NO_ANIMAL'],
+      ['NO_FENCE', undefined, 'NO_FENCE'],
+      ['INVALID_BOUNDARY', { type: 'Polygon', coordinates: [] }, 'INVALID_BOUNDARY'],
     ] as const) {
-      const d = await prisma.device.create({ data: { deviceId: `QAM-${label}`, secretHash: label, farmId: farm.id, cfgVersion: 5n, cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } });
-      const r = await collar.resolve({ ...d, animal: a });
+      const d = polygon === 'none'
+        ? await prisma.device.create({ data: { deviceId: `QAM-${label}`, secretHash: label, farmId: farm.id, cfgVersion: 5n, cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } })
+        : await withAnimal(label, polygon);
+      const r = await collar.resolve({ ...d, animal: null }); // a stale snapshot says "no animal": the rows decide
       expect(r).toMatchObject({ hasFence: false, reason, cleared: true, version: 6, validUntil: null, blob: null });
     }
     // an unsimplifiable polygon (self-intersecting bow tie) is no longer the owner's fence
-    const bow = { type: 'Polygon', coordinates: [[[51.15, 43.645], [51.16, 43.655], [51.16, 43.645], [51.15, 43.655], [51.15, 43.645]]] };
-    const d2 = await prisma.device.create({ data: { deviceId: 'QAM-bow', secretHash: 'bow', farmId: farm.id, cfgVersion: 5n, cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } });
-    expect(await collar.resolve({ ...d2, animal: { id: 'a', activeGeofence: { id: 'g', polygonJson: bow } } })).toMatchObject({ hasFence: false, cleared: true, version: 6 });
+    const d2 = await withAnimal('bow', bow);
+    expect(await collar.resolve({ ...d2, animal: null })).toMatchObject({ hasFence: false, cleared: true, version: 6 });
 
     const ex = await prisma.device.create({ data: { deviceId: 'QAM-ex', secretHash: 'ex', farmId: farm.id, cfgVersion: BigInt(MAX_CFG_VERSION), cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } });
     const re = await collar.resolve({ ...ex, animal: null });
@@ -197,7 +206,7 @@ describe('collar config clear: a removed fence is cleared on the collar (branch 
     expect(await collar.resolve({ ...un, farmId: null, animal: null })).toMatchObject({ hasFence: false, reason: 'NOT_CLAIMED', cleared: false, version: 5 });
     expect(Number(prisma.tables.device.find((x) => x.deviceId === 'QAM-un').cfgVersion)).toBe(5);
 
-    const spy = jest.spyOn(prisma.device, 'updateMany').mockRejectedValueOnce(new Error('db down'));
+    const spy = jest.spyOn(prisma.device, 'update').mockRejectedValueOnce(new Error('db down'));
     const dbd = await prisma.device.create({ data: { deviceId: 'QAM-db', secretHash: 'db', farmId: farm.id, cfgVersion: 5n, cfgBlobHash: 'abc', cfgValidUntil: 99999999999n } });
     await expect(collar.resolve({ ...dbd, animal: null })).rejects.toThrow('db down');
     spy.mockRestore();

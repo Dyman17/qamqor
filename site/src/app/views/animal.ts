@@ -9,7 +9,7 @@ import { alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
-import { acceptLiveEvent, laterLastSeenAt } from '../live-order';
+import { commitLivePosition, decideLiveEvent } from '../live-order';
 
 /** Create or edit an animal in a modal form (POST /animals, PATCH /animals/:id). */
 export async function openAnimalForm(ctx: AppCtx, animal: AnimalDto | undefined, onSaved: () => void): Promise<void> {
@@ -429,13 +429,15 @@ export const mount: AppView['mount'] = (el, ctx) => {
       eventSource = openStream({ animalId: id }, (evt) => {
         try {
           const msg = JSON.parse(evt.data);
-          // An old queued / replayed sample must not move the animal backwards (operator GPS_MANUAL moves are exempt).
-          if (msg.type === 'telemetry' && acceptLiveEvent(a.lastSeenAt, msg)) {
-            if (msg.heartRate != null) {
+          // Positions are ordered by their own time (positionAt), the pulse by lastHeartRateAt, operator moves among themselves; a
+          // low-accuracy or pulse-only packet never moves the animal. Older servers (no positionAt) keep the lastSeenAt rule.
+          const d = msg.type === 'telemetry' ? decideLiveEvent(a, msg) : null;
+          if (d && (d.position || d.pulse || d.meta)) {
+            if (d.pulse && msg.heartRate != null) {
               a.lastHeartRate = msg.heartRate;
               a.lastHeartRateAt = msg.lastHeartRateAt || msg.serverTime;
             }
-            if (msg.pulseThreat) {
+            if (d.pulse && msg.pulseThreat) {
               a.pulseThreat = msg.pulseThreat;
               if (msg.pulseThreat.level === 'CRITICAL') {
                 const now = Date.now();
@@ -446,26 +448,32 @@ export const mount: AppView['mount'] = (el, ctx) => {
                 }
               }
             }
-            if (msg.latitude != null) a.lat = msg.latitude;
-            if (msg.longitude != null) a.lng = msg.longitude;
-            if (msg.accuracyM != null) a.accuracyM = msg.accuracyM;
-            if (msg.lastSeenAt) a.lastSeenAt = laterLastSeenAt(a.lastSeenAt, msg.lastSeenAt);
-            if (msg.positionSource) a.positionSource = msg.positionSource;
-            if (msg.controlMode) a.controlMode = msg.controlMode;
-            if (msg.controlModeSince !== undefined) a.controlModeSince = msg.controlModeSince;
-            if (msg.controlModeExpiresAt !== undefined) a.controlModeExpiresAt = msg.controlModeExpiresAt;
-            if (msg.inFence === false) {
-              a.status = 'danger';
-              breachRevision++;
+            if (d.position) {
+              if (msg.latitude != null) a.lat = msg.latitude;
+              if (msg.longitude != null) a.lng = msg.longitude;
+              if (msg.accuracyM != null) a.accuracyM = msg.accuracyM;
+              commitLivePosition(a, msg);
             }
-            updateModeUi(a.controlMode ?? currentMode);
+            if (d.meta) {
+              if (msg.positionSource) a.positionSource = msg.positionSource;
+              if (msg.controlMode) a.controlMode = msg.controlMode;
+              if (msg.controlModeSince !== undefined) a.controlModeSince = msg.controlModeSince;
+              if (msg.controlModeExpiresAt !== undefined) a.controlModeExpiresAt = msg.controlModeExpiresAt;
+            }
+            if (d.position || d.meta) {
+              if (msg.inFence === false) {
+                a.status = 'danger';
+                breachRevision++;
+              }
+              updateModeUi(a.controlMode ?? currentMode);
 
-            const returnedInside = msg.inFence === true && lastZone?.inFence !== true;
-            if (msg.zone != null || msg.inFence != null) lastZone = { at: Date.now(), zone: msg.zone, inFence: msg.inFence };
-            applyUpdate(a, msg.zone, msg.inFence);
-            // SSE carries fence state without active warnings. It may worsen status, while a return inside
-            // prompts an early poll so the server can confirm the new status.
-            if (returnedInside) void refreshProfile(true);
+              const returnedInside = msg.inFence === true && lastZone?.inFence !== true;
+              if (msg.zone != null || msg.inFence != null) lastZone = { at: Date.now(), zone: msg.zone, inFence: msg.inFence };
+              applyUpdate(a, msg.zone, msg.inFence);
+              // SSE carries fence state without active warnings. It may worsen status, while a return inside
+              // prompts an early poll so the server can confirm the new status.
+              if (returnedInside) void refreshProfile(true);
+            }
           }
         } catch {}
       });

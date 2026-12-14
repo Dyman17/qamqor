@@ -141,6 +141,7 @@ export class CollarControlService {
       sound: false, // signals leave only in the collar's telemetry reply
       vibrate: false,
       lastSeenAt: now.toISOString(),
+      positionAt: now.toISOString(), // the time of the operator's move
       serverTime: now.toISOString(),
       rssi: device.signal ?? null,
       controlMode: 'GPS_MANUAL',

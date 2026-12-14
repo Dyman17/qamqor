@@ -15,7 +15,7 @@ import { getSim, onSim } from '../demo';
 import { mountDemoPanel } from './demo-panel';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
-import { acceptLiveEvent, laterLastSeenAt } from '../live-order';
+import { commitLivePosition, decideLiveEvent } from '../live-order';
 import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
 
 const CLUSTER_MIN = 30;
@@ -792,20 +792,28 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         const msg = JSON.parse(evt.data);
         if (msg.type === 'telemetry' && (msg.animalId || msg.deviceId)) {
           const target = animals.find((x) => (msg.animalId && x.id === msg.animalId) || (msg.deviceId && x.collarId === msg.deviceId));
-          // An old queued / replayed sample must not move the live marker backwards (operator GPS_MANUAL moves are exempt).
-          if (target && acceptLiveEvent(target.lastSeenAt, msg)) {
-            if (msg.latitude != null && msg.longitude != null && !pendingDrag.has(target.id) && !(dragging && selected === target.id)) {
-              target.lat = msg.latitude;
-              target.lng = msg.longitude;
+          // Positions are ordered by their own time (positionAt), the pulse by lastHeartRateAt: a low-accuracy or pulse-only packet
+          // never moves the marker, an old queued / replayed sample cannot move it backwards, operator moves order among themselves.
+          const d = target ? decideLiveEvent(target, msg) : null;
+          if (target && d && (d.position || d.pulse || d.meta)) {
+            if (d.position) {
+              if (msg.latitude != null && msg.longitude != null && !pendingDrag.has(target.id) && !(dragging && selected === target.id)) {
+                target.lat = msg.latitude;
+                target.lng = msg.longitude;
+              }
+              if (msg.accuracyM != null) target.accuracyM = msg.accuracyM;
             }
-            if (msg.accuracyM != null) target.accuracyM = msg.accuracyM;
-            if (msg.heartRate != null) target.lastHeartRate = msg.heartRate;
-            if (msg.pulseThreat) target.pulseThreat = msg.pulseThreat;
-            if (msg.lastSeenAt) target.lastSeenAt = laterLastSeenAt(target.lastSeenAt, msg.lastSeenAt);
-            if (msg.controlMode) target.controlMode = msg.controlMode;
-            if (msg.positionSource) target.positionSource = msg.positionSource;
+            if (d.pulse) {
+              if (msg.heartRate != null) { target.lastHeartRate = msg.heartRate; if (msg.lastHeartRateAt) target.lastHeartRateAt = msg.lastHeartRateAt; }
+              if (msg.pulseThreat) target.pulseThreat = msg.pulseThreat;
+            }
+            if (d.position) commitLivePosition(target, msg);
+            if (d.meta) {
+              if (msg.controlMode) target.controlMode = msg.controlMode;
+              if (msg.positionSource) target.positionSource = msg.positionSource;
+            }
 
-            if (msg.pulseThreat?.level === 'CRITICAL') {
+            if (d.pulse && msg.pulseThreat?.level === 'CRITICAL') {
               notifyCriticalPulse(target.name, msg.heartRate ?? 0, msg.pulseThreat);
             }
 

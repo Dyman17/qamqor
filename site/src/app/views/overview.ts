@@ -8,7 +8,7 @@ import { computeHeadline } from '../headline';
 import { alertEvent, headlineText, alertVisual, isGatewayAlert } from '../hw';
 import { STATUS_ICON, errText, offlineGuard, speciesName, statusPill, statusWord } from '../common';
 import { openStream, type StreamHandle } from '../stream';
-import { isOperatorPosition, laterLastSeenAt } from '../live-order';
+import { commitLivePosition, decideLiveEvent } from '../live-order';
 import { createMiniMap, type MiniMap } from '../overview-map';
 import { demoTag } from '../demo';
 import { openAnimalForm } from './animal';
@@ -32,6 +32,8 @@ interface Telemetry {
   longitude: number | null;
   inFence: boolean | null;
   lastSeenAt: string;
+  /** time of the position the event carries (null = none; absent = older server) */
+  positionAt?: string | null;
   positionSource?: string | null;
   controlMode?: string | null;
 }
@@ -156,9 +158,11 @@ export const mount: AppView['mount'] = (el, ctx) => {
     let msg: Telemetry | { type: 'keepalive' };
     try { msg = JSON.parse(evt.data); } catch { return; }
     if (msg?.type !== 'telemetry' || !msg.deviceId || !Number.isFinite(Date.parse(msg.lastSeenAt))) return;
-    if (inFlight) {
+    if (inFlight && msg.positionAt !== null) {
+      // While a snapshot loads, keep the newest POSITION per collar (an event without a position changes nothing here).
       const before = pendingTelemetry.get(msg.deviceId);
-      if (!before || Date.parse(msg.lastSeenAt) >= Date.parse(before.lastSeenAt)) pendingTelemetry.set(msg.deviceId, msg);
+      const key = (e: Telemetry) => Date.parse(e.positionAt ?? e.lastSeenAt);
+      if (!before || !(key(msg) < key(before))) pendingTelemetry.set(msg.deviceId, msg);
     }
     if (mode !== 'dash' || !applyTelemetry(msg)) return;
     lastDataAt = Date.now();
@@ -171,9 +175,15 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function applyTelemetry(msg: Telemetry): boolean {
     const a = animals.find((x) => x.collarId === msg.deviceId && (!msg.animalId || x.id === msg.animalId));
-    if (!a || (a.lastSeenAt && Date.parse(msg.lastSeenAt) <= Date.parse(a.lastSeenAt) && !isOperatorPosition(msg))) return false;
+    if (!a) return false;
+    // The overview shows positions only: an event that carries none (pulse only, low accuracy) or an older one changes nothing. Older
+    // servers (no positionAt) keep the strict lastSeenAt rule (an equal time is a repeat).
+    const d = decideLiveEvent(a, msg);
+    if (!d.position) return false;
+    if (msg.positionAt === undefined && a.lastSeenAt && Date.parse(msg.lastSeenAt) <= Date.parse(a.lastSeenAt) && msg.positionSource !== 'MANUAL' && msg.controlMode !== 'GPS_MANUAL') return false;
     if (msg.latitude != null && msg.longitude != null) { a.lat = msg.latitude; a.lng = msg.longitude; }
-    a.lastSeenAt = laterLastSeenAt(a.lastSeenAt, msg.lastSeenAt) ?? msg.lastSeenAt;
+    commitLivePosition(a, msg);
+    if (msg.positionSource) a.positionSource = msg.positionSource as AnimalDto['positionSource'];
     // The stream carries fence state and a heartbeat, but not active warnings (GPS lost, signal limit).
     // So it may only make a status worse; any improvement waits for the next snapshot (at most REFRESH_MS),
     // otherwise an animal with an active warning would briefly show as "ok".

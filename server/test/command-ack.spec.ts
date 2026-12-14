@@ -58,4 +58,30 @@ describe('radio command ack needs a hand-over', () => {
     expect(live.status).toBe('SENT');
     expect(await commands.markSent({ ...live, status: 'PENDING' }, new Date())).toBe(true); // already SENT by a parallel request
   });
+
+  it('the cadence follows the highest-seq EXECUTED SET_POLL_SECONDS: a late ack of expired command 1 does not override command 2', async () => {
+    await make(600); await make(300);
+    await commands.markSent(row(1), new Date());
+    row(1).status = 'EXPIRED';
+    await commands.markSent(row(2), new Date());
+    await commands.applyAck(device, 2, new Date());
+    expect(device.pollSecOverride).toBe(300);
+    await commands.applyAck(device, 1, new Date());
+    expect(device.pollSecOverride).toBe(300);
+    expect(prisma.tables.device[0].pollSecOverride).toBe(300);
+  });
+
+  it('markSent: a SENT snapshot of a command cancelled / expired meanwhile is not handed out; a PENDING one past its expiry is not sent', async () => {
+    await make();
+    await commands.markSent(row(), new Date());
+    const snapshot = { ...row() };
+    expect(await commands.markSent({ ...snapshot }, new Date())).toBe(true);
+    row().status = 'CANCELLED';
+    expect(await commands.markSent({ ...snapshot }, new Date())).toBe(false);
+    await make();
+    const pending = { ...row(2) };
+    row(2).expiresAt = new Date(Date.now() - 1000);
+    expect(await commands.markSent(pending, new Date())).toBe(false);
+    expect(row(2).status).toBe('PENDING');
+  });
 });

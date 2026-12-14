@@ -132,58 +132,65 @@ export class DeviceCommandsService {
    * Callers must await this BEFORE the response that carries the command leaves the server.
    */
   async markSent(row: any, now: Date): Promise<boolean> {
-    if (row.status !== 'PENDING') return row.status === 'SENT';
-    const r = await this.prisma.deviceCommand.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'SENT', sentAt: now } });
-    if (r.count === 1) { row.status = 'SENT'; row.sentAt = now; return true; }
+    const live = [{ expiresAt: null }, { expiresAt: { gt: now } }];
+    if (row.status === 'PENDING') {
+      // The expiry is part of the same atomic statement: a command whose TTL passed since it was read is not handed out.
+      const r = await this.prisma.deviceCommand.updateMany({ where: { id: row.id, status: 'PENDING', OR: live }, data: { status: 'SENT', sentAt: now } });
+      if (r.count === 1) { row.status = 'SENT'; row.sentAt = now; return true; }
+    } else if (row.status !== 'SENT') {
+      return false;
+    } else {
+      // A SENT snapshot may be handed out again only while the command is STILL SENT and not expired: checked atomically (a
+      // no-op write that matches only such a row), not trusted from the snapshot.
+      const r = await this.prisma.deviceCommand.updateMany({ where: { id: row.id, status: 'SENT', OR: live }, data: { status: 'SENT' } });
+      return r.count === 1;
+    }
     // Lost the race: a parallel request has handed it out already (SENT), or it was cancelled / expired meanwhile.
-    const cur: any = await this.prisma.deviceCommand.findUnique({ where: { id: row.id }, select: { status: true, sentAt: true } });
-    if (cur?.status === 'SENT') { row.status = 'SENT'; row.sentAt = cur.sentAt; return true; }
+    const cur: any = await this.prisma.deviceCommand.findUnique({ where: { id: row.id }, select: { status: true, sentAt: true, expiresAt: true } });
+    if (cur?.status === 'SENT' && (!cur.expiresAt || new Date(cur.expiresAt).getTime() > now.getTime())) { row.status = 'SENT'; row.sentAt = cur.sentAt; return true; }
     return false;
   }
 
   /**
    * ackCmd of a gateway-authenticated packet of this device. Idempotent: an already EXECUTED command is untouched.
    * A command that expired after it was handed out is still taken (the collar demonstrably ran it); one that was never
-   * handed out (QUEUED, or EXPIRED / CANCELLED without sentAt) is not: the collar cannot have received it from this server. SET_POLL_SECONDS applies its argument to the collar's cadence when it executes.
+   * handed out (QUEUED, or EXPIRED / CANCELLED without sentAt) is not: the collar cannot have received it from this server.
+   * SET_POLL_SECONDS: the collar's cadence (pollSecOverride) always equals the argument of the HIGHEST-seq EXECUTED SET_POLL_SECONDS,
+   * whatever the order the acks arrive in (a late ack of command 1 after command 2 ran changes nothing). Acks of one device are
+   * serialised by the device row lock in a transaction; the cadence is recomputed from the executed commands (also self-healing:
+   * a first run that died between "EXECUTED" and the override leaves it unchanged, the next ack of that command repairs it).
    */
   async applyAck(device: any, ackCmd: number, now: Date): Promise<{ changed: boolean; row: any | null }> {
-    const row: any = await this.prisma.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
-    if (!row) return { changed: false, row: null };
-    if (row.status === 'EXECUTED') {
-      // Idempotent, but also self-healing: a first run that died between "EXECUTED" and the poll override left the collar's cadence
-      // unchanged. The override is applied now unless a LATER SET_POLL_SECONDS has been executed since.
-      await this.reapplyPoll(device, row);
-      return { changed: false, row };
-    }
-    if (row.status === 'CANCELLED') return { changed: false, row };
-    if (row.status === 'PENDING' || (row.status === 'EXPIRED' && !row.sentAt)) return { changed: false, row };
-    const r = await this.prisma.deviceCommand.updateMany({
-      where: { id: row.id, status: row.status },
-      data: { status: 'EXECUTED', ackedAt: now, executedAt: now },
+    const res = await this.prisma.$transaction(async (tx: any) => {
+      await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
+      const row: any = await tx.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
+      if (!row) return { changed: false, row: null, poll: undefined as number | null | undefined };
+      let changed = false;
+      if (row.status === 'CANCELLED' || row.status === 'PENDING' || (row.status === 'EXPIRED' && !row.sentAt)) return { changed: false, row, poll: undefined };
+      if (row.status !== 'EXECUTED') {
+        const r = await tx.deviceCommand.updateMany({ where: { id: row.id, status: row.status }, data: { status: 'EXECUTED', ackedAt: now, executedAt: now } });
+        if (r.count !== 1) return { changed: false, row, poll: undefined };
+        row.status = 'EXECUTED';
+        row.ackedAt = now;
+        changed = true;
+      }
+      let poll: number | null | undefined;
+      if (row.command === LORA_COMMAND_SET_POLL) {
+        const top: any = await tx.deviceCommand.findFirst({
+          where: { deviceId: device.deviceId, command: LORA_COMMAND_SET_POLL, status: 'EXECUTED', seq: { not: null } },
+          orderBy: { seq: 'desc' },
+        });
+        const seconds = (top?.payload as any)?.seconds;
+        if (typeof seconds === 'number') {
+          const cur: any = await tx.device.findUnique({ where: { id: device.id }, select: { pollSecOverride: true } });
+          if (cur && cur.pollSecOverride !== seconds) await tx.device.update({ where: { id: device.id }, data: { pollSecOverride: seconds } });
+          poll = seconds;
+        }
+      }
+      return { changed, row, poll };
     });
-    if (r.count !== 1) return { changed: false, row };
-    row.status = 'EXECUTED';
-    row.ackedAt = now;
-    const seconds = (row.payload as any)?.seconds;
-    if (row.command === LORA_COMMAND_SET_POLL && typeof seconds === 'number') {
-      await this.prisma.device.update({ where: { id: device.id }, data: { pollSecOverride: seconds } });
-      device.pollSecOverride = seconds;
-    }
-    return { changed: true, row };
-  }
-
-  private async reapplyPoll(device: any, row: any): Promise<void> {
-    const seconds = (row.payload as any)?.seconds;
-    if (row.command !== LORA_COMMAND_SET_POLL || typeof seconds !== 'number') return;
-    const current = await this.prisma.device.findUnique({ where: { id: device.id }, select: { pollSecOverride: true } });
-    if (!current || current.pollSecOverride === seconds) return;
-    const later = await this.prisma.deviceCommand.findFirst({
-      where: { deviceId: device.deviceId, command: LORA_COMMAND_SET_POLL, status: 'EXECUTED', seq: { gt: row.seq } },
-      select: { id: true },
-    });
-    if (later) return;
-    await this.prisma.device.update({ where: { id: device.id }, data: { pollSecOverride: seconds } });
-    device.pollSecOverride = seconds;
+    if (typeof res.poll === 'number') device.pollSecOverride = res.poll;
+    return { changed: res.changed, row: res.row };
   }
 
   /** What the base needs to put into its ACK: only the outstanding commands, with their wire numbers. */

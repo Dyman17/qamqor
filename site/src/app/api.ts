@@ -37,6 +37,8 @@ export interface AnimalDto {
   controlModeSince?: string | null;
   controlModeExpiresAt?: string | null;
   positionSource?: PositionSource;
+  /** Client-side live ordering stamps (set by the stream, see live-order.ts); never sent by the server. */
+  positionAt?: string | null; operatorAt?: string | null;
   /** link the collar last reported over; absent on an old server */
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   /** last interval issued to the collar, seconds; null = unknown */
