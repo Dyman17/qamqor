@@ -126,7 +126,7 @@ export interface DeviceTelemetryResponseDto {
    * `version` is the per-device monotonic uint32 config version (also `configVersion` then); `stale` only when the
    * request carried `cfgVersion`.
    */
-  cfg?: { version: number; hasFence: boolean; stale?: boolean };
+  cfg?: { version: number; hasFence: boolean; cleared?: boolean; stale?: boolean };
 }
 
 // ==========================================

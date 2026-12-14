@@ -96,7 +96,7 @@ export interface Collar {
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
   /** hardware v1: absent on an old server */
-  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null };
+  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null };
   autonomousSignals?: boolean;
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;

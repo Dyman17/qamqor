@@ -12,6 +12,8 @@ import { E7Point, SimplifyResult, DEFAULT_MAX_DEVIATION_M, ringToE7, simplifyCon
 export const CFG_VALIDITY_SEC = 14 * 24 * 3600;
 export const CFG_RENEW_BELOW_SEC = CFG_VALIDITY_SEC / 2;
 export const MAX_CFG_VERSION = 0xffffffff;
+/** Stored in Device.cfgBlobHash by a "cleared" config: the collar must drop its fence (radio CONFIG_CLEAR). Not a hash. */
+export const CFG_CLEARED_HASH = 'CLEARED';
 
 export type ControlModeName = 'AUTO' | 'GPS_MANUAL' | 'MANUAL';
 
@@ -43,9 +45,15 @@ export interface ResolvedConfig extends CollarConfigPlan {
   version: number;
   validUntil: number | null;
   blob: Buffer | null;
+  /** The persisted config is a clear: the farmer removed the fence and the collar must drop its copy. */
+  cleared: boolean;
 }
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+const isClearedRow = (d: any): boolean => d.cfgBlobHash === CFG_CLEARED_HASH && (num(d.cfgVersion) ?? 0) > 0;
+const copyCfg = (to: any, from: any) => {
+  to.cfgVersion = from.cfgVersion; to.cfgBlobHash = from.cfgBlobHash; to.cfgValidUntil = from.cfgValidUntil; to.cfgVersionAt = from.cfgVersionAt;
+};
 
 @Injectable()
 export class CollarConfigService {
@@ -127,9 +135,7 @@ export class CollarConfigService {
    */
   async resolve(device: any, nowMs: number = Date.now()): Promise<ResolvedConfig> {
     const plan = this.plan(device, nowMs);
-    if (!plan.hasFence) {
-      return { ...plan, version: num(device.cfgVersion) ?? 0, validUntil: num(device.cfgValidUntil), blob: null };
-    }
+    if (!plan.hasFence) return this.resolveNoFence(plan, device, nowMs);
     const nowSec = Math.floor(nowMs / 1000);
     for (let attempt = 0; attempt < 4; attempt++) {
       const curV = num(device.cfgVersion);
@@ -138,7 +144,7 @@ export class CollarConfigService {
       if (!due) break;
       const nextV = (curV ?? 0) + 1;
       if (nextV > MAX_CFG_VERSION) {
-        return { ...plan, hasFence: false, reason: 'VERSION_EXHAUSTED', vertices: null, fence: null, blobHash: null, version: curV ?? 0, validUntil: curUntil, blob: null };
+        return { ...plan, hasFence: false, reason: 'VERSION_EXHAUSTED', vertices: null, fence: null, blobHash: null, version: curV ?? 0, validUntil: curUntil, blob: null, cleared: false };
       }
       const nextUntil = nowSec + CFG_VALIDITY_SEC;
       const r = await this.prisma.device.updateMany({
@@ -161,13 +167,57 @@ export class CollarConfigService {
     const validUntil = num(device.cfgValidUntil);
     if (version <= 0 || validUntil === null || device.cfgBlobHash !== plan.blobHash) {
       // Could not settle a consistent version (database trouble): fail closed, no fence.
-      return { ...plan, hasFence: false, reason: 'VERSION_UNAVAILABLE', vertices: null, fence: null, blobHash: null, version, validUntil, blob: null };
+      return { ...plan, hasFence: false, reason: 'VERSION_UNAVAILABLE', vertices: null, fence: null, blobHash: null, version, validUntil, blob: null, cleared: false };
     }
     const blob = buildQlc1({
       configVersion: version, vertices: plan.vertices as E7Point[], boundaryMarginM: plan.boundaryMarginM,
       validUntil, policyFlags: plan.policyFlags,
     });
-    return { ...plan, version, validUntil, blob };
+    return { ...plan, version, validUntil, blob, cleared: false };
+  }
+
+  /**
+   * No fence in the plan. If the collar was ever given a config and the reason is intentional or permanent (no animal, no
+   * fence, a broken or unsimplifiable boundary: the old polygon is no longer the owner's fence), ONE new version is issued
+   * that means "drop the fence" (cfgBlobHash CFG_CLEARED_HASH, no validity). Compare and set on the previous version, so
+   * concurrent callers issue it once. Never for an unclaimed device, never renewed, never past the version limit.
+   */
+  private async resolveNoFence(plan: CollarConfigPlan, device: any, nowMs: number): Promise<ResolvedConfig> {
+    const plain = (): ResolvedConfig => ({
+      ...plan, version: num(device.cfgVersion) ?? 0, validUntil: num(device.cfgValidUntil), blob: null, cleared: isClearedRow(device),
+    });
+    if (plan.reason === 'NOT_CLAIMED') return plain();
+    let cur = plan;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const curV = num(device.cfgVersion) ?? 0;
+      if (curV <= 0 || isClearedRow(device)) break;
+      const nextV = curV + 1;
+      if (nextV > MAX_CFG_VERSION) return { ...cur, reason: 'VERSION_EXHAUSTED', version: curV, validUntil: num(device.cfgValidUntil), blob: null, cleared: false };
+      const r = await this.prisma.device.updateMany({
+        where: { id: device.id, cfgVersion: BigInt(curV) },
+        data: { cfgVersion: BigInt(nextV), cfgBlobHash: CFG_CLEARED_HASH, cfgValidUntil: null, cfgVersionAt: new Date(nowMs) },
+      });
+      if (r.count === 1) {
+        device.cfgVersion = BigInt(nextV);
+        device.cfgBlobHash = CFG_CLEARED_HASH;
+        device.cfgValidUntil = null;
+        device.cfgVersionAt = new Date(nowMs);
+        break;
+      }
+      // Lost the race: take the winner's state, and look at the fence again (it may have been assigned meanwhile).
+      const fresh: any = await this.prisma.device.findUnique({ where: { id: device.id }, include: { animal: { include: { activeGeofence: true } } } });
+      if (!fresh) break;
+      copyCfg(device, fresh);
+      const replan = this.plan(fresh, nowMs);
+      if (replan.hasFence) {
+        const out = await this.resolve(fresh, nowMs);
+        copyCfg(device, fresh);
+        return out;
+      }
+      if (replan.reason === 'NOT_CLAIMED') return plain();
+      cur = replan;
+    }
+    return { ...cur, version: num(device.cfgVersion) ?? 0, validUntil: num(device.cfgValidUntil), blob: null, cleared: isClearedRow(device) };
   }
 
   /** The `cfg` object of an extended telemetry response. `stale` only when the collar reported its version. */
@@ -176,6 +226,7 @@ export class CollarConfigService {
     return {
       version: r.version,
       hasFence: r.hasFence,
+      ...(r.cleared && { cleared: true }),
       ...(reportedVersion !== undefined && { stale: reportedVersion !== r.version }),
     };
   }
@@ -199,6 +250,7 @@ export class CollarConfigService {
       configVersion: r.version,
       revision: r.hasFence ? r.revision : null,
       hasFence: r.hasFence,
+      cleared: r.cleared,
       reason: r.reason,
       species: r.species,
       fence: r.fence,
@@ -226,6 +278,8 @@ export interface GeofenceResponse {
   /** Geofence.revision (for people), null without a fence. */
   revision: number | null;
   hasFence: boolean;
+  /** Additive: true when configVersion is a clear (the farmer removed the fence; the collar must drop its copy). */
+  cleared: boolean;
   /** Why hasFence is false. */
   reason: string | null;
   species: string | null;

@@ -49,9 +49,14 @@ class ZoneFilter {
   explicit ZoneFilter(const FilterConfig& c = FilterConfig()) : cfg_(c) { reset(); }
   void reset();
   ZoneDecision update(const Fix& fix, uint32_t nowMs, const Geofence& fence);
+  // Same, plus the fence generation (CollarLink::configGeneration()). Whenever it differs from the one seen on the
+  // previous call, ALL history (confirmed zone, streaks, jump reference) is dropped first: a confirmed streak
+  // earned on an old fence can never produce a signal on a removed or newly installed fence. Use this overload.
+  ZoneDecision update(const Fix& fix, uint32_t nowMs, const Geofence& fence, uint32_t configGeneration);
  private:
   void accept(const Fix& f, uint32_t nowMs, const Geofence& fence, ZoneDecision* out);
   FilterConfig cfg_;
+  uint32_t gen_ = 0; bool genKnown_ = false;
   bool haveLast_;
   Fix last_;
   bool haveQuar_;

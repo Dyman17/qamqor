@@ -19,7 +19,7 @@ export interface HeartbeatResponse {
   /** The oldest outstanding radio command of each collar (QUEUED -> SENT by this very answer). */
   pending: Array<{ code: string; cmdSeq: number; commandId: string; type: string; argument?: number; expiresAt: string }>;
   /** Collars whose config version differs from the one they acknowledged: the base should fetch GET /device/geofence. */
-  cfgChanged: Array<{ code: string; cfgVersion: number }>;
+  cfgChanged: Array<{ code: string; cfgVersion: number; clear?: true }>;
   /** What the server would tell each collar of the farm now (LoRa rules), for the base's ACK cache. */
   nextIntervals: Array<{ code: string; sec: number }>;
 }
@@ -127,7 +127,7 @@ export class GatewayLinkService {
       const d = own.get(code);
       const r = await this.collar.resolve(d, nowMs);
       const acked = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
-      if (r.hasFence && acked !== r.version) cfgChanged.push({ code, cfgVersion: r.version });
+      if ((r.hasFence || r.cleared) && acked !== r.version) cfgChanged.push({ code, cfgVersion: r.version, ...(r.cleared && { clear: true as const }) });
       const liveNow = this.live.isLive(gw.farmId, lingerSec) && (this.live.liveSince(gw.farmId) === null || this.live.now() - (this.live.liveSince(gw.farmId) as number) < ti.loraLiveMax * 1000);
       nextIntervals.push({
         code,

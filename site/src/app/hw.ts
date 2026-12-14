@@ -50,11 +50,14 @@ export function linkOf(deviceId: string, explicit: Transport | null | undefined,
 export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.${x}` as 'a.co.tr.LORA') : t('a.co.tr.unknown'));
 
 // ---- fence in the collar ----
-export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' };
+export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null }, collarOnline: boolean, now = Date.now()): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null }, collarOnline: boolean, now = Date.now()): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
+  // The fence was removed after the collar had one: "not confirmed yet" and "confirmed" are different facts (an older server sends no `removal`).
+  if (s.state === 'NO_FENCE' && s.removal === 'PENDING') return { tone: 'warn', key: 'removalPending' };
+  if (s.state === 'NO_FENCE' && s.removal === 'CONFIRMED') return { tone: 'ok', key: 'removalDone' };
   if (s.state === 'NO_FENCE') return { tone: 'none', key: 'noFence' };
   if (s.state === 'NOT_PREPARED') return { tone: 'none', key: 'notPrepared' };
   if (s.state !== 'PENDING') return { tone: 'none', key: 'unknown' };

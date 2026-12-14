@@ -171,7 +171,7 @@ describe('hardware emulator (phase 4) against the real server code over loopback
 
 describe('hardware emulator base: a 503 (PACKET_IN_PROGRESS) keeps the packet queued', () => {
   const nativeRequire = process.getBuiltinModule('module').createRequire(__filename);
-  const emu = nativeRequire('../../esp/emulator/hardware-emulator.mjs') as { Base: any };
+  const emu = nativeRequire('../../esp/emulator/hardware-emulator.mjs') as { Base: any; Collar: any };
 
   it('a live packet answered 503 + Retry-After is queued, not dropped; the next heartbeat re-sends it (as backfill) until the server takes it', async () => {
     let now = 1_000_000;
@@ -202,5 +202,34 @@ describe('hardware emulator base: a 503 (PACKET_IN_PROGRESS) keeps the packet qu
     expect(base.queue).toHaveLength(0);
     expect(sent.map((b) => [b.seq, !!b.backfill])).toEqual([[5, false], [5, true], [5, true]]);
     expect(base.stats.backfilled).toBe(1);
+  });
+  it('CONFIG_CLEAR: the base forwards a cleared version, the collar drops its fence and reports the cleared version', async () => {
+    let now = 1_000_000;
+    const clock = { now: () => now, advance: async (ms: number) => { now += ms; } };
+    let cfg: any = { version: 2, hasFence: false, cleared: true };
+    const sent: any[] = [];
+    const fetchImpl = async (url: string, init: any) => {
+      if (String(url).endsWith('/gateway/heartbeat')) {
+        return { status: 200, headers: { get: () => null }, json: async () => ({ serverTime: new Date(now).toISOString(), pending: [], nextIntervals: [], cfgChanged: [{ code: '11111111', cfgVersion: 2, clear: true }] }) };
+      }
+      sent.push(JSON.parse(init.body));
+      return { status: 200, headers: { get: () => null }, json: async () => ({ success: true, nextInterval: 300, cfg, sound: false, vibrate: false }) };
+    };
+    const base = new emu.Base({ baseUrl: 'http://127.0.0.1:1', key: 'qgw_x', fetchImpl, clock, onRateLimited: async () => {} });
+    const radio = { ul: () => true, dl: () => true, fragment: (b: Buffer) => b };
+    const collar = new emu.Collar({ code: '11111111', radio, base, clock, rnd: () => 0.5 });
+    collar.cfgVersion = 1; collar.cfgBytes = Buffer.from([1, 0, 0, 0]);
+    await base.heartbeat();
+    const r = await collar.ping({ lat: 43.65, lng: 51.157 });
+    expect(r.ack).toMatchObject({ cfgStale: true, cfgClear: true, cfgVersion: 2 });
+    expect(r.synced).toBe(true);
+    expect(collar.cfgBytes).toBeNull();
+    expect(collar.cfgVersion).toBe(2);
+    await clock.advance(300_000);
+    await collar.ping({ lat: 43.65, lng: 51.157 });
+    expect(sent[sent.length - 1].cfgVersion).toBe(2); // the ack: reported through cfgVersion
+    // an older clear (version not above the collar's) changes nothing
+    expect(collar.clearConfig(2)).toBe(false);
+    cfg = { version: 2, hasFence: false, cleared: true, stale: false };
   });
 });

@@ -1079,7 +1079,7 @@ export class TelemetryService {
     if (cfg && dto.cfgVersion !== undefined) {
       if (cfg.stale === false) {
         if (ctx.cfgAckChanged) await this.alertsService.resolveConfigStale(device.deviceId);
-      } else if (cfg.stale && cfg.hasFence && device.cfgVersionAt) {
+      } else if (cfg.stale && (cfg.hasFence || cfg.cleared) && device.cfgVersionAt) {
         const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
         if (age > (2 * ctx.nextInterval + 600) * 1000) await this.alertsService.triggerConfigStale(who);
       }

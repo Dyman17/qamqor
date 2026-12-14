@@ -28,11 +28,11 @@ export class GatewayConfigController {
         orderBy: { createdAt: 'asc' },
       }),
     ]);
-    const out: Array<{ code: string; cfgVersion: number; hasFence: boolean }> = [];
+    const out: Array<{ code: string; cfgVersion: number; hasFence: boolean; cleared?: true }> = [];
     for (const d of devices) {
       if (!d.code) continue;
       const r = await this.collar.resolve(d);
-      out.push({ code: d.code, cfgVersion: r.version, hasFence: r.hasFence });
+      out.push({ code: d.code, cfgVersion: r.version, hasFence: r.hasFence, ...(r.cleared && { cleared: true as const }) });
     }
     return { apiLevel: GATEWAY_API_LEVEL, gatewayId: gw.id, minIntervalSec: gateway?.minIntervalSec ?? 60, devices: out };
   }

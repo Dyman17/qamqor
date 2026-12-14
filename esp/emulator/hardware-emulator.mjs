@@ -124,7 +124,7 @@ export class Base {
     const c = this.cache.get(code) ?? {};
     const cmd = c.command && !(c.command.expiresAt && Date.parse(c.command.expiresAt) < this.clock.now() - 0) ? c.command : null;
     const serverCfg = c.cfgVersion ?? null;
-    return { nextInterval: c.nextInterval ?? 300, cmd, cfgStale: serverCfg !== null && serverCfg !== (pkt.cfgVersion ?? 0), fromSeq: c.seq ?? null };
+    return { nextInterval: c.nextInterval ?? 300, cmd, cfgStale: serverCfg !== null && serverCfg !== (pkt.cfgVersion ?? 0), cfgClear: c.clear === true, cfgVersion: serverCfg, fromSeq: c.seq ?? null };
   }
 
   /** An uplink packet arrived over the radio. Returns the ACK the collar gets in its receive window. */
@@ -169,7 +169,7 @@ export class Base {
     if (backfill) this.stats.backfilled++; else this.stats.forwarded++;
     if (!backfill) {
       const prev = this.cache.get(entry.pkt.code) ?? {};
-      this.cache.set(entry.pkt.code, { ...prev, nextInterval: r.json.nextInterval, command: r.json.command ?? undefined, cfgVersion: r.json.cfg?.version ?? prev.cfgVersion, seq: entry.pkt.seq, reply: r.json });
+      this.cache.set(entry.pkt.code, { ...prev, nextInterval: r.json.nextInterval, command: r.json.command ?? undefined, cfgVersion: r.json.cfg?.version ?? prev.cfgVersion, clear: r.json.cfg ? r.json.cfg.cleared === true : prev.clear, seq: entry.pkt.seq, reply: r.json });
     }
     return r;
   }
@@ -212,7 +212,7 @@ export class Base {
     for (const n of r.json.nextIntervals) this.cache.set(n.code, { ...(this.cache.get(n.code) ?? {}), nextInterval: n.sec });
     for (const ch of r.json.cfgChanged) {
       const c = this.cache.get(ch.code) ?? {};
-      this.cache.set(ch.code, { ...c, cfgVersion: ch.cfgVersion });
+      this.cache.set(ch.code, { ...c, cfgVersion: ch.cfgVersion, clear: ch.clear === true }); // clear: the fence was removed (radio CONFIG_CLEAR 0x15)
     }
     return r;
   }
@@ -274,11 +274,23 @@ export class Collar {
     } else this.pendingAck = null; // the base moved on: the ack has arrived
     this.nextDueAt = this.clock.now() + this.nextIntervalSec * 1000;
     let synced = false;
-    if (ack.cfgStale) synced = await this.syncConfig();
+    if (ack.cfgStale) {
+      if (ack.cfgClear) synced = this.clearConfig(ack.cfgVersion); // base -> collar CONFIG_CLEAR: drop the fence, ack that version
+      else synced = await this.syncConfig();
+    }
     return { sent: true, delivered: true, acked: true, pkt, ack, executed, synced };
   }
 
   onNoAck() { this.missed++; this.nextDueAt = this.clock.now() + 60_000 * Math.min(this.missed, 5); } // retry later, never faster than 60 s
+
+  /** CONFIG_CLEAR (configVersion): like an install, only a strictly higher version counts; the next packet reports it as the ack. */
+  clearConfig(version) {
+    if (!(version > this.cfgVersion)) return false;
+    this.cfgBytes = null;
+    this.cfgVersion = version;
+    this.clears = (this.clears ?? 0) + 1;
+    return true;
+  }
 
   /** CFG_REQ rounds (1.7): ask for the missing fragments, collect them, verify size + CRC32, switch atomically. */
   async syncConfig(maxRounds = 12) {

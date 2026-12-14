@@ -94,6 +94,9 @@ class Governor {
   void configure(const GovernorConfig& c);          // sanitised: never above hard constants
   GovernorConfig config() const { return cfg_; }
   void observe(uint32_t nowMs, bool fixOk, Zone confirmed);   // feeds episode GREEN timer
+  // Call when CollarLink::configGeneration() changes (fence installed, replaced or cleared): the GREEN run seen so
+  // far belonged to the old fence and must not count toward the episode re-arm (60 s of GREEN) on the new one.
+  void onFenceChanged() { greenActive_ = false; }
   GovDecision decide(const GovInputs& in, const SignalRequest& req);
   bool counterFault() const { return fault_; }
   // Authorised provisioning / reprovisioning ONLY: empties the ring, clears the fault, writes the record.

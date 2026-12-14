@@ -96,7 +96,7 @@ ZoneDecision ZoneFilter::update(const Fix& f, uint32_t nowMs, const Geofence& fe
     worseCount_ = 0; betterCount_ = 0; streak_ = 0; nonEscapeRun_ = 0;   // "N consecutive": a rejected fix breaks every run
     return out;
   };
-  if (!fence.valid()) return reject(FixVerdict::NO_FENCE);
+  if (!fence.valid()) { reset(); out.confirmed = Zone::UNKNOWN; out.confirmations = 0; return reject(FixVerdict::NO_FENCE); }   // no fence: nothing earned on an earlier one may survive
   if (!f.valid || f.predicted) return reject(FixVerdict::REJ_INVALID);
   if (f.sats < cfg_.minSats) return reject(FixVerdict::REJ_SATS);
   if (!(f.hdop <= cfg_.maxHdop)) return reject(FixVerdict::REJ_HDOP);
@@ -120,6 +120,11 @@ ZoneDecision ZoneFilter::update(const Fix& f, uint32_t nowMs, const Geofence& fe
   }
   accept(f, nowMs, fence, &out);
   return out;
+}
+
+ZoneDecision ZoneFilter::update(const Fix& f, uint32_t nowMs, const Geofence& fence, uint32_t configGeneration) {
+  if (!genKnown_ || gen_ != configGeneration) { reset(); gen_ = configGeneration; genKnown_ = true; }
+  return update(f, nowMs, fence);
 }
 
 }  // namespace qc

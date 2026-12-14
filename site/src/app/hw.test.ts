@@ -10,7 +10,7 @@ export async function resolve(spec, ctx, next) {
   if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String;', shortCircuit: true };
   return next(spec, ctx);
 }`));
-const { headlineText, linkOf } = await import('./hw.ts');
+const { headlineText, linkOf, syncView } = await import('./hw.ts');
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 const old = new Date(NOW - 30 * 60000).toISOString();
@@ -30,4 +30,14 @@ test('linkOf: the explicit transport wins over what a base has heard', () => {
   assert.equal(linkOf('QAM-1', 'CELL', null).transport, 'CELL');
   assert.equal(linkOf('QAM-1', null, [gw]).transport, 'LORA'); // old server: guess from the base
   assert.equal(linkOf('QAM-2', null, [gw]).transport, null);
+});
+
+test('syncView: a removed fence is "removal pending" until the collar confirms, then "removal done"; old servers are unchanged', () => {
+  const base = { appliedAt: null, appliedVersion: null };
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: 'PENDING' }, true, NOW), { tone: 'warn', key: 'removalPending' });
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: 'PENDING' }, false, NOW), { tone: 'warn', key: 'removalPending' }); // offline: still not confirmed
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: 'CONFIRMED' }, true, NOW), { tone: 'ok', key: 'removalDone' });
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: null }, true, NOW), { tone: 'none', key: 'noFence' });
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE' }, true, NOW), { tone: 'none', key: 'noFence' });
+  assert.deepEqual(syncView({ ...base, state: 'SYNCED' }, true, NOW), { tone: 'ok', key: 'synced' });
 });

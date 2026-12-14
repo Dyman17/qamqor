@@ -5,7 +5,7 @@ namespace qc {
 uint8_t directionOf(uint8_t t) {
   switch (t) {
     case 0x01: case 0x02: case 0x13: case 0x14: case 0x21: return 0;
-    case 0x10: case 0x11: case 0x12: case 0x20: return 1;
+    case 0x10: case 0x11: case 0x12: case 0x15: case 0x20: return 1;
     default: return 0xFF;
   }
 }
@@ -65,6 +65,11 @@ bool decodePayload(uint8_t type, const uint8_t* b, size_t len, Payload* p) {
       q.progress.configVersion = getU32(b); q.progress.mask = b[4]; q.progress.state = b[5];
       if ((q.progress.mask & 0xF8u) || q.progress.state > PROG_RECEIVING) return false;
       break;
+    case 0x15:
+      if (len != 4) return false;
+      q.clear.configVersion = getU32(b);
+      if (q.clear.configVersion == 0) return false;     // version 0 is invalid
+      break;
     case 0x20:
       if (len != 11) return false;
       q.cmd.cmdSeq = getU32(b); q.cmd.command = b[4]; q.cmd.argument = getU16(b + 5); q.cmd.expiresAt = getU32(b + 7);
@@ -96,6 +101,7 @@ size_t encodePayload(const Payload& p, uint8_t* o, size_t cap) {
     case 0x12: n = 4; putU32(t, p.commit.configVersion); break;
     case 0x13: n = 5; putU32(t, p.cfgAck.configVersion); t[4] = p.cfgAck.status; break;
     case 0x14: n = 6; putU32(t, p.progress.configVersion); t[4] = p.progress.mask; t[5] = p.progress.state; break;
+    case 0x15: n = 4; putU32(t, p.clear.configVersion); break;
     case 0x20: n = 11; putU32(t, p.cmd.cmdSeq); t[4] = p.cmd.command; putU16(t + 5, p.cmd.argument); putU32(t + 7, p.cmd.expiresAt); break;
     case 0x21: n = 8; putU32(t, p.status.configVersion); putU32(t + 4, p.status.lastCmdSeq); break;
     default: return 0;

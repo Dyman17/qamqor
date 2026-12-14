@@ -54,8 +54,15 @@ class CollarLink {
                      AirtimeBudget* budget, uint8_t* out, size_t cap, Uplink* kind);
 
   // state accessors
+  // hasConfig() = a FENCE is installed. isCleared() = CONFIG_CLEAR was applied (no fence, version persisted).
+  // The two are mutually exclusive; a fence installed later (higher version) replaces the cleared state.
   bool hasConfig() const { return hasCfg_; }
-  uint32_t appliedConfigVersion() const { return hasCfg_ ? cfg_.version : 0; }
+  bool isCleared() const { return cleared_; }
+  // Highest applied version, fence OR clear (0 = none). Reported in STATUS, CMD_ACK and IDLE progress.
+  uint32_t appliedConfigVersion() const { return hasCfg_ ? cfg_.version : cleared_ ? clearedVer_ : 0; }
+  // Increments every time the RAM geometry changes (fence installed/replaced, cleared, or dropped after a failed
+  // clear write). Pass it to ZoneFilter::update(..., generation) and call Governor::onFenceChanged() when it moves.
+  uint32_t configGeneration() const { return cfgGen_; }
   const Geofence& fence() const { return geo_; }
   uint8_t policyFlags() const { return hasCfg_ ? cfg_.policyFlags : 0; }
   bool protectionAvailable(bool timeValid, uint32_t utcSec) const { return hasCfg_ && blobProtectionAvailable(cfg_, timeValid, utcSec); }
@@ -72,12 +79,15 @@ class CollarLink {
   bool persistReplay(const ReplayWindow& w);
   bool persistCmd();
   bool persistConfig(const uint8_t* blob, size_t len);
+  bool persistCleared(uint32_t v);   // one atomic CONFIG_ACTIVE replace + read-back compare
+  void dropFence();                   // RAM: no geometry
   bool nextTx(Header* h);
   bool reserveBootForTx();     // txSeq exhausted: persist counter+1, read back, then restart txSeq at 0
   RxResult apply(const Payload& p, uint32_t nowMs, bool timeValid, uint32_t utc);
   RxResult onBegin(const ConfigBegin& b, uint32_t nowMs);
   RxResult onFragment(const ConfigFragment& f, uint32_t nowMs);
   RxResult onCommit(const ConfigCommit& c);
+  RxResult onClear(const ConfigClear& c);
   RxResult onCommand(const Command& c, bool timeValid, uint32_t utc);
   void setCfgAck(uint32_t v, uint8_t st) { pendCfgAck_ = true; pendCfgVer_ = v; pendCfgStatus_ = st; }
   bool loadConfig();
@@ -95,6 +105,7 @@ class CollarLink {
   bool pendCmdAck_ = false; uint32_t pendCmdSeq_ = 0; uint8_t pendCmdStatus_ = 0, pendCmdTries_ = 0;
   // config
   bool hasCfg_ = false; ConfigBlob cfg_; Geofence geo_;
+  bool cleared_ = false; uint32_t clearedVer_ = 0; uint32_t cfgGen_ = 0;
   Xfer xfer_ = Xfer::IDLE;
   uint32_t xferV_ = 0, xferCrc_ = 0, xferLastMs_ = 0; uint16_t xferTotal_ = 0; uint8_t xferCount_ = 0, mask_ = 0;
   uint8_t buf_[kMaxBlob];
@@ -102,8 +113,9 @@ class CollarLink {
 };
 
 // ---- base-side decision rule (proposal procedure step 1) ----
-enum class BaseKind : uint8_t { NONE, BEGIN, FRAGMENT, COMMIT, DONE, FAILED, REJECTED };
+enum class BaseKind : uint8_t { NONE, BEGIN, FRAGMENT, COMMIT, DONE, FAILED, REJECTED, CLEAR };
 struct BaseTransfer {
+  bool clear = false;   // pending version is a CONFIG_CLEAR (no blob): the base sends CLEAR(version) after every collar uplink
   uint32_t version = 0; uint16_t totalBytes = 0; uint8_t fragmentCount = 0; uint32_t blobCrc = 0;
   uint8_t downlinks = 0; bool done = false, failed = false;
   bool rejected = false; uint8_t rejectStatus = 0;   // collar answered CONFIG_ACK with a CFG_REJ_* status: stop, NOT success

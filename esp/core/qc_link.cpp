@@ -13,6 +13,10 @@ size_t sealRecord(const uint8_t* p, size_t n, uint8_t* out) { memcpy(out, p, n);
 bool openRecord(const uint8_t* in, size_t len, size_t want) {
   return len == want + 4 && getU32(in + want) == crc32(in, want);
 }
+// CONFIG_ACTIVE "cleared" record = "CLR1" || version u32 || crc32 (12 bytes). An old fence record is blob || crc32
+// and is at least 4 + kBlobFixed + 8 * kMinVertices = 40 bytes, so the two can never be confused.
+const uint8_t kClearMagic[4] = {'C', 'L', 'R', '1'};
+constexpr size_t kClearRecLen = 12;
 constexpr uint8_t kNoCmdStatus = 0xFF;   // CMD_STATE written by provision(): no command seen yet
 }  // namespace
 
@@ -44,7 +48,7 @@ bool CollarLink::provision(Store* store, bool newKeyInstalled) {
 
 bool CollarLink::init(Store* store, uint32_t collarId, uint32_t baseId, uint32_t) {
   store_ = store; collarId_ = collarId; baseId_ = baseId; off_ = RadioOff::NONE;
-  boot_ = 0; txBoot_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); xfer_ = Xfer::IDLE; mask_ = 0;
+  boot_ = 0; txBoot_ = 0; seqNext_ = 0; replay_.reset(); hasCfg_ = false; geo_.clear(); cleared_ = false; clearedVer_ = 0; cfgGen_ = 0; xfer_ = Xfer::IDLE; mask_ = 0;
   haveCmd_ = false; lastCmdSeq_ = 0; poll_ = kDefaultPollSeconds; pendCfgAck_ = false; pendCmdAck_ = false;
   if (!store) { off_ = RadioOff::STORE; return false; }
   uint8_t b[64]; size_t n = 0;
@@ -85,6 +89,11 @@ bool CollarLink::loadConfig() {
   const StoreRead r = store_->read(StoreRecord::CONFIG_ACTIVE, b, sizeof b, &n);
   if (r == StoreRead::ERROR) { off_ = RadioOff::STORE; return false; }
   if (r == StoreRead::NOT_FOUND) return true;
+  if (n == kClearRecLen && openRecord(b, n, 8) && memcmp(b, kClearMagic, 4) == 0) {
+    const uint32_t v = getU32(b + 4);
+    if (v != 0) { cleared_ = true; clearedVer_ = v; }   // version 0 is invalid: treated as corrupt (no fence, not cleared)
+    return true;
+  }
   // corrupt/unknown config => NO-FENCE (protection unavailable); radio stays on
   if (n < 4 + kBlobFixed || !openRecord(b, n, n - 4)) return true;
   ConfigBlob blob;
@@ -109,6 +118,18 @@ bool CollarLink::persistConfig(const uint8_t* blob, size_t len) {
   sealRecord(blob, len, s);
   return store_->write(StoreRecord::CONFIG_ACTIVE, s, len + 4);
 }
+
+bool CollarLink::persistCleared(uint32_t v) {
+  uint8_t p[8], s[kClearRecLen + 4];
+  memcpy(p, kClearMagic, 4); putU32(p + 4, v);
+  const size_t n = sealRecord(p, sizeof p, s);
+  if (!store_->write(StoreRecord::CONFIG_ACTIVE, s, n)) return false;
+  uint8_t b[kMaxBlob + 8]; size_t got = 0;
+  // read back: a write that reported success but did not persist must not be acknowledged
+  return store_->read(StoreRecord::CONFIG_ACTIVE, b, sizeof b, &got) == StoreRead::OK && got == n && memcmp(b, s, n) == 0;
+}
+
+void CollarLink::dropFence() { hasCfg_ = false; cfg_ = ConfigBlob(); geo_.clear(); cfgGen_++; }
 
 void CollarLink::tick(uint32_t nowMs) {
   if (xfer_ == Xfer::RECEIVING && elapsedMs(nowMs, xferLastMs_) >= kXferTimeoutMs) { xfer_ = Xfer::IDLE; mask_ = 0; }
@@ -141,6 +162,7 @@ RxResult CollarLink::apply(const Payload& p, uint32_t nowMs, bool timeValid, uin
     case 0x10: return onBegin(p.begin, nowMs);
     case 0x11: return onFragment(p.frag, nowMs);
     case 0x12: return onCommit(p.commit);
+    case 0x15: return onClear(p.clear);
     case 0x20: return onCommand(p.cmd, timeValid, utc);
     default: return RxResult::IGNORED;
   }
@@ -148,8 +170,10 @@ RxResult CollarLink::apply(const Payload& p, uint32_t nowMs, bool timeValid, uin
 
 RxResult CollarLink::onBegin(const ConfigBegin& b, uint32_t nowMs) {
   const uint32_t v = b.configVersion;
-  if (hasCfg_ && v < cfg_.version) { setCfgAck(v, CFG_REJ_VERSION); return RxResult::APPLIED; }
-  if (hasCfg_ && v == cfg_.version) { setCfgAck(v, CFG_APPLIED); return RxResult::APPLIED; }
+  const uint32_t av = appliedConfigVersion();
+  if ((hasCfg_ || cleared_) && v < av) { setCfgAck(v, CFG_REJ_VERSION); return RxResult::APPLIED; }
+  // equal to a cleared version: the fence was NOT installed, so never APPLIED (REJECTED_VERSION)
+  if ((hasCfg_ || cleared_) && v == av) { setCfgAck(v, cleared_ ? CFG_REJ_VERSION : CFG_APPLIED); return RxResult::APPLIED; }
   if (xfer_ == Xfer::RECEIVING && v < xferV_) return RxResult::IGNORED;   // stale BEGIN for an older partial
   if (!lengthsConsistent(b.totalBytes, b.fragmentCount)) {
     if (xfer_ == Xfer::RECEIVING && v == xferV_) { xfer_ = Xfer::IDLE; mask_ = 0; }
@@ -196,8 +220,27 @@ RxResult CollarLink::onCommit(const ConfigCommit& c) {
   Geofence g;
   if (!g.load(blob.v, blob.vertexCount)) { xfer_ = Xfer::IDLE; mask_ = 0; setCfgAck(v, CFG_REJ_GEOMETRY); return RxResult::APPLIED; }
   if (!persistConfig(buf_, xferTotal_)) { fail(RadioOff::STORE); return RxResult::STORE_FAULT; }  // old config stays active in RAM
-  cfg_ = blob; geo_ = g; hasCfg_ = true;
+  cfg_ = blob; geo_ = g; hasCfg_ = true; cleared_ = false; clearedVer_ = 0; cfgGen_++;   // the fence record replaced a cleared one
   xfer_ = Xfer::IDLE; mask_ = 0; memset(buf_, 0, sizeof buf_);
+  setCfgAck(v, CFG_APPLIED);
+  return RxResult::APPLIED;
+}
+
+// CONFIG_CLEAR(v): v > highest applied (fence or clear) => persist "cleared at v" (ONE atomic CONFIG_ACTIVE replace,
+// read back) and only then drop the geometry from RAM and ack APPLIED. v == cleared version => idempotent APPLIED, no
+// flash write. v <= applied fence version, or < cleared version => REJECTED_VERSION, no state change.
+// Persistence failure: never APPLIED. The animal must not be signalled on a fence known to be removed, so the RAM
+// geometry is dropped anyway (silent) and the store fault switches the radio off like every other store fault; flash
+// still holds the old fence, so after a reboot the base (no ack seen) retries the clear with a fresh txSeq.
+// Partial transfer: discarded when v >= its version (the clear supersedes it); kept when v < its version (the newer
+// fence is still installable and replaces the cleared state at COMMIT).
+RxResult CollarLink::onClear(const ConfigClear& c) {
+  const uint32_t v = c.configVersion;
+  if (cleared_ && v == clearedVer_) { setCfgAck(v, CFG_APPLIED); return RxResult::APPLIED; }
+  if ((hasCfg_ || cleared_) && v <= appliedConfigVersion()) { setCfgAck(v, CFG_REJ_VERSION); return RxResult::APPLIED; }
+  if (!persistCleared(v)) { dropFence(); fail(RadioOff::STORE); return RxResult::STORE_FAULT; }
+  dropFence(); cleared_ = true; clearedVer_ = v;
+  if (xfer_ == Xfer::RECEIVING && v >= xferV_) { xfer_ = Xfer::IDLE; mask_ = 0; memset(buf_, 0, sizeof buf_); }
   setCfgAck(v, CFG_APPLIED);
   return RxResult::APPLIED;
 }
@@ -300,6 +343,7 @@ BaseAction baseNextAction(BaseTransfer& t, const UplinkObs& o) {
     t.done = true; a.kind = BaseKind::DONE; return a;
   }
   if (t.downlinks >= kBaseMaxDownlinks) { t.failed = true; a.kind = BaseKind::FAILED; return a; }
+  if (t.clear) { a.kind = BaseKind::CLEAR; t.downlinks++; return a; }   // after ANY collar uplink, until ACK(v,*) / STATUS v
   if (o.kind == UplinkObs::PROGRESS && o.configVersion == t.version && o.state == PROG_RECEIVING) {
     const uint8_t full = (uint8_t)((1u << t.fragmentCount) - 1u);
     for (uint8_t i = 0; i < t.fragmentCount; i++)

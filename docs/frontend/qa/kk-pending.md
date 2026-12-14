@@ -335,14 +335,14 @@ Status: draft
 | `a.al.t.GATEWAY_OFFLINE` | База не на связи | Base offline | Станция байланыста емес (С) | Оповещения | от 320 px | draft, ждёт носителя |
 | `a.al.t.GATEWAY_RESTORED` | Связь с базой восстановлена | Base back online | Станциямен байланыс қалпына келді (С) | Оповещения | от 320 px | draft, ждёт носителя |
 | `a.al.t.COLLAR_AUTONOMOUS` | Ошейник работает автономно | Collar is running on its own | Қарғыбау дербес жұмыс істеп тұр (С) | Оповещения | от 320 px | draft, ждёт носителя |
-| `a.al.t.CONFIG_STALE` | Ошейник не получил новый загон | Collar has not received the new fence | Қарғыбау жаңа қораны алған жоқ (С) | Оповещения | от 320 px | draft, ждёт носителя |
+| `a.al.t.CONFIG_STALE` | Ошейник не подтвердил изменение загона | Collar has not confirmed the fence change | Қарғыбау қора өзгерісін растаған жоқ (С) | Оповещения | от 320 px | draft, ждёт носителя |
 | `a.al.t.BATTERY_LOW` | Низкий заряд ошейника | Collar battery is low | Қарғыбаудың заряды аз (С) | Оповещения | от 320 px | draft, ждёт носителя |
 | `a.al.toGateways` | К базам | To bases | Станцияларға (С) | Оповещения | от 320 px | draft, ждёт носителя |
 | `a.ov.ev.unknown` | новое событие | new event | жаңа оқиға (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
 | `a.ov.ev.GATEWAY_OFFLINE` | база не на связи | base is offline | станция байланыста емес (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
 | `a.ov.ev.GATEWAY_RESTORED` | связь с базой восстановлена | base is back online | станциямен байланыс қалпына келді (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
 | `a.ov.ev.COLLAR_AUTONOMOUS` | ошейник работает автономно | collar is running on its own | қарғыбау дербес жұмыс істеп тұр (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
-| `a.ov.ev.CONFIG_STALE` | ошейник не получил новый загон | collar has not received the new fence | қарғыбау жаңа қораны алған жоқ (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
+| `a.ov.ev.CONFIG_STALE` | ошейник не подтвердил изменение загона | collar has not confirmed the fence change | қарғыбау қора өзгерісін растаған жоқ (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
 | `a.ov.ev.BATTERY_LOW` | низкий заряд ошейника | collar battery is low | қарғыбаудың заряды аз (С) | Обзор, список оповещений | от 320 px | draft, ждёт носителя |
 | `a.ov.hl.unknown` | Положение животных неизвестно или устарело. | Animal positions are unknown or outdated. | Малдың орны белгісіз немесе ескірген. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
 | `a.ov.hl.gw` | База не на связи. | A base is offline. | Станция байланыста емес. (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
@@ -410,3 +410,7 @@ Status: draft
 | `a.co.autoConfirmText` | Ошейник сам будет подавать звук и вибрацию у границы, даже когда нет связи с сервером. Включайте только после проверки на оборудовании и согласования с ветеринаром. Продолжить? | The collar will sound and vibrate near the boundary on its own, even without a link to the server. Turn it on only after hardware testing and with a vet's approval. Continue? | Қарғыбау шекара маңында, тіпті сервермен байланыссыз да, дыбыс пен дірілді өзі береді. Құрылғыда тексергеннен кейін және ветеринармен келісіп қана қосыңыз. Жалғастыру керек пе? (Н) | Ошейник, диалог | от 320 px | draft, ждёт носителя |
 | `a.co.autoConfirmOk` | Подтверждаю, включить | Confirm, turn on | Растаймын, қосу (С) | Ошейник, диалог | от 320 px | draft, ждёт носителя |
 | `a.ov.allOk` (изменён) | Все животные на месте, данные свежие | All animals are in place, data is fresh | Барлық мал өз орнында, деректер жаңа (С) | Обзор, заголовок | от 320 px | draft, ждёт носителя |
+| `a.co.sync.removalPending` | Загон снят, ошейник ещё не подтвердил | Fence removed, the collar has not confirmed yet | Қора алынды, қарғыбау әлі растаған жоқ (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.removalPendingH` | Ошейник может ещё хранить прежнюю границу, пока не подтвердит снятие. Подтверждение придёт при следующем выходе на связь. | The collar may still hold the previous boundary until it confirms the removal. The confirmation comes the next time it connects. | Қарғыбау алынғанын растағанша ескі шекараны сақтап тұруы мүмкін. Растау келесі байланысқа шыққанда келеді. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.removalDone` | Загона в ошейнике нет | No fence in the collar | Қарғыбауда қора жоқ (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |
+| `a.co.sync.removalDoneH` | Ошейник подтвердил, что убрал границу. | The collar confirmed that it dropped the boundary. | Қарғыбау шекараны алып тастағанын растады. (С) | Ошейник, статус загона | от 320 px | draft, ждёт носителя |

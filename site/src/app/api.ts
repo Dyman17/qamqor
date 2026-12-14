@@ -64,7 +64,7 @@ export interface CollarDto {
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;
 }
-export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null }
+export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null }
 export interface GatewayDto {
   id: string; name: string; keyPrefix: string; status: 'ACTIVE' | 'REVOKED'; lat: number | null; lng: number | null; minIntervalSec: number;
   revokedAt: string | null; keyRotatedAt: string | null; createdAt: string;

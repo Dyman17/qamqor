@@ -12,7 +12,7 @@ const ALERT_TITLES: Record<AlertType, string> = {
   GATEWAY_OFFLINE: 'База не на связи',
   GATEWAY_RESTORED: 'Связь с базой восстановлена',
   COLLAR_AUTONOMOUS: 'Ошейник работает автономно',
-  CONFIG_STALE: 'Ошейник не получил новый загон',
+  CONFIG_STALE: 'Ошейник не подтвердил изменение загона',
   BATTERY_LOW: 'Низкий заряд ошейника',
 };
 export const KNOWN_ALERT_TYPES = Object.keys(ALERT_TITLES) as AlertType[];

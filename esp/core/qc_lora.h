@@ -17,7 +17,7 @@ constexpr size_t kMaxBlob = kBlobFixed + 8 * kMaxVertices;  // 524
 
 enum class MsgType : uint8_t {
   TELEMETRY = 0x01, CMD_ACK = 0x02, CONFIG_BEGIN = 0x10, CONFIG_FRAGMENT = 0x11, CONFIG_COMMIT = 0x12,
-  CONFIG_ACK = 0x13, CONFIG_PROGRESS = 0x14, COMMAND = 0x20, STATUS = 0x21
+  CONFIG_ACK = 0x13, CONFIG_PROGRESS = 0x14, CONFIG_CLEAR = 0x15, COMMAND = 0x20, STATUS = 0x21
 };
 // 0 collar->base, 1 base->collar, 0xFF unknown type
 uint8_t directionOf(uint8_t type);
@@ -38,6 +38,8 @@ struct CmdAck { uint32_t cmdSeq, appliedConfigVersion; uint8_t status; };
 struct ConfigBegin { uint32_t configVersion, blobCrc; uint16_t totalBytes; uint8_t fragmentCount; };
 struct ConfigFragment { uint32_t configVersion; uint8_t index, count; uint8_t len; uint8_t data[kFragData]; };
 struct ConfigCommit { uint32_t configVersion; };
+// PROPOSED EXTENSION (2026-12-14, not approved by the owner, not verified on hardware): "this collar has no fence as of version v".
+struct ConfigClear { uint32_t configVersion; };
 struct ConfigAck { uint32_t configVersion; uint8_t status; };
 struct ConfigProgress { uint32_t configVersion; uint8_t mask, state; };
 struct Command { uint32_t cmdSeq, expiresAt; uint16_t argument; uint8_t command; };
@@ -47,7 +49,7 @@ struct Payload {
   Payload() { memset(this, 0, sizeof(*this)); }
   uint8_t type = 0;
   Telemetry tel; CmdAck cmdAck; ConfigBegin begin; ConfigFragment frag; ConfigCommit commit;
-  ConfigAck cfgAck; ConfigProgress progress; Command cmd; Status status;
+  ConfigAck cfgAck; ConfigProgress progress; ConfigClear clear; Command cmd; Status status;
 };
 // Strict decode of the plaintext of a frame of `type`; false on any malformed/out-of-range content.
 bool decodePayload(uint8_t type, const uint8_t* in, size_t len, Payload* p);

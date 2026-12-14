@@ -36,6 +36,7 @@ export const COLLAR_SELECT = {
   lastIssuedIntervalSec: true,
   lastTransport: true,
   cfgVersion: true,
+  cfgBlobHash: true,
   cfgAckVersion: true,
   cfgAckAt: true,
   animal: { select: { id: true, name: true, activeGeofenceId: true } },
@@ -96,13 +97,25 @@ export interface GeofenceSyncDto {
   /** Version the collar last reported as applied, null = never reported. */
   appliedVersion: number | null;
   appliedAt: string | null;
+  /**
+   * Additive. Only without a fence: PENDING = the fence was removed, the collar has not confirmed it yet (it may still hold the old
+   * one); CONFIRMED = the collar confirmed the removal (no fence on it); null = nothing to remove (never had a config, or a fence is set).
+   */
+  removal: 'PENDING' | 'CONFIRMED' | null;
 }
 
 export function geofenceSyncOf(d: any): GeofenceSyncDto {
   const version = d.cfgVersion === null || d.cfgVersion === undefined ? null : Number(d.cfgVersion);
   const applied = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
-  const state = !d.animal?.activeGeofenceId ? 'NO_FENCE' : version === null ? 'NOT_PREPARED' : applied === version ? 'SYNCED' : 'PENDING';
-  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null };
+  const hasFence = !!d.animal?.activeGeofenceId;
+  const cleared = d.cfgBlobHash === 'CLEARED' && (version ?? 0) > 0; // CFG_CLEARED_HASH (kept literal: this file does not import the config service)
+  // A cleared config is never "the fence": a new fence over it waits for its own version (the old ack must not count as delivered).
+  const state = !hasFence ? 'NO_FENCE' : version === null ? 'NOT_PREPARED' : applied === version && !cleared ? 'SYNCED' : 'PENDING';
+  // Without a fence: a config was built (version > 0), so the collar may still hold a polygon until it confirms the clear version.
+  // A Wi-Fi collar never stores a polygon (the server decides for it), so unless it once confirmed a config there is nothing to remove.
+  const nothingStored = version === null || version <= 0 || (d.lastTransport === 'WIFI' && applied === null);
+  const removal = hasFence || nothingStored ? null : cleared && applied === version ? 'CONFIRMED' : 'PENDING';
+  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal };
 }
 
 export function positionSourceOf(controlMode: string | null | undefined): PositionSource {

@@ -450,7 +450,7 @@ export class AlertsService {
       deviceId: data.deviceId,
       type: AlertType.CONFIG_STALE,
       severity: AlertSeverity.WARNING,
-      message: `Ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''} на связи, но не принял новый загон: границы на ошейнике устарели.`,
+      message: `Ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''} на связи, но не подтвердил изменение загона: границы на ошейнике устарели.`,
       dedupeKey: `${AlertType.CONFIG_STALE}:${data.deviceId}`,
       isDemo: data.isDemo,
     });
