@@ -76,6 +76,12 @@ export interface DeviceTelemetryRequestDto {
   events?: TelemetryEventDto[];
   /** cmdSeq (uint32) of the radio command the collar executed. Gateway only; EXECUTED only through this. */
   ackCmd?: number;
+  /** lora-safety: CMD_ACK status of `ackCmd`: 0 applied (default), 1 invalid argument, 2 unknown command, 3 expired / untrusted time. Needs `ackCmd`. */
+  ackCmdStatus?: 0 | 1 | 2 | 3;
+  /** lora-safety: the config version the collar was offered (also a clear), with `ackCfgStatus` (only as a pair). 1..4294967295. */
+  ackCfg?: number;
+  /** lora-safety: CONFIG_ACK status: 0 applied, 1 CRC, 2 length, 3 geometry, 4 version. */
+  ackCfgStatus?: 0 | 1 | 2 | 3 | 4;
 }
 
 export interface TelemetryEventDto {

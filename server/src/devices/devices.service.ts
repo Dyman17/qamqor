@@ -18,6 +18,7 @@ import { loadAppConfig } from '../config/config';
 export function controlModeTtlMs(env: Record<string, string | undefined> = process.env): number {
   return loadAppConfig(env).controlModeTtlMin * 60_000;
 }
+import { CfgRejection, loadRejections } from '../collar-config/config-rejection';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
 
 /** Explicit projection: secrets and hashes are never selected. */
@@ -102,9 +103,15 @@ export interface GeofenceSyncDto {
    * one); CONFIRMED = the collar confirmed the removal (no fence on it); null = nothing to remove (never had a config, or a fence is set).
    */
   removal: 'PENDING' | 'CONFIRMED' | null;
+  /**
+   * Additive (lora-safety). The collar REFUSED the version the server issues now (CONFIG_ACK status 1..4) and has not confirmed it since:
+   * its previous fence (or, for a removal, the old one) may still be active. `reason`: CRC | LENGTH | GEOMETRY | VERSION. null = no
+   * refusal of the current version (a newer version or a confirmation clears it).
+   */
+  rejection: CfgRejection | null;
 }
 
-export function geofenceSyncOf(d: any): GeofenceSyncDto {
+export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null): GeofenceSyncDto {
   const version = d.cfgVersion === null || d.cfgVersion === undefined ? null : Number(d.cfgVersion);
   const applied = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
   const hasFence = !!d.animal?.activeGeofenceId;
@@ -115,14 +122,14 @@ export function geofenceSyncOf(d: any): GeofenceSyncDto {
   // A Wi-Fi collar never stores a polygon (the server decides for it), so unless it once confirmed a config there is nothing to remove.
   const nothingStored = version === null || version <= 0 || (d.lastTransport === 'WIFI' && applied === null);
   const removal = hasFence || nothingStored ? null : cleared && applied === version ? 'CONFIRMED' : 'PENDING';
-  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal };
+  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection };
 }
 
 export function positionSourceOf(controlMode: string | null | undefined): PositionSource {
   return controlMode === 'GPS_MANUAL' ? 'MANUAL' : 'GPS';
 }
 
-export function toCollarDto(d: any): CollarDto {
+export function toCollarDto(d: any, rejection: CfgRejection | null = null): CollarDto {
   const last: Date | null = d.lastHeartbeatAt ?? null;
   return {
     deviceId: d.deviceId,
@@ -139,7 +146,7 @@ export function toCollarDto(d: any): CollarDto {
     positionSource: positionSourceOf(d.controlMode),
     controlModeSince: d.controlMode && d.controlMode !== 'AUTO' && d.controlModeSince ? new Date(d.controlModeSince).toISOString() : null,
     controlModeExpiresAt: controlModeExpiresAt(d, controlModeTtlMs())?.toISOString() ?? null,
-    geofenceSync: geofenceSyncOf(d),
+    geofenceSync: geofenceSyncOf(d, rejection),
     autonomousSignals: d.autonomousSignals === true,
     ...linkFieldsOf(d),
   };
@@ -165,7 +172,8 @@ export class DevicesService {
       select: COLLAR_SELECT,
       orderBy: { deviceId: 'asc' },
     });
-    return rows.map(toCollarDto);
+    const rejected = await loadRejections(this.prisma, rows);
+    return rows.map((r: any) => toCollarDto(r, rejected.get(r.deviceId) ?? null));
   }
 
   async getDeviceById(userId: string, farmId: string, deviceId: string) {
@@ -174,7 +182,7 @@ export class DevicesService {
       select: COLLAR_SELECT,
     });
     if (!device) throw new NotFoundException(`Устройство "${deviceId}" не найдено`);
-    return toCollarDto(device);
+    return toCollarDto(device, (await loadRejections(this.prisma, [device])).get(device.deviceId) ?? null);
   }
 
   async registerDevice(userId: string, farmId: string, dto: RegisterDeviceDto) {
@@ -250,7 +258,7 @@ export class DevicesService {
       },
       select: COLLAR_SELECT,
     });
-    return toCollarDto(updated);
+    return toCollarDto(updated, (await loadRejections(this.prisma, [updated])).get((updated as any).deviceId) ?? null);
   }
 
   /** Explicit opt-in to autonomous signals (default off). The config version follows by itself (policyFlags change the blob). */
@@ -261,7 +269,7 @@ export class DevicesService {
       data: { autonomousSignals: enabled },
       select: COLLAR_SELECT,
     });
-    return toCollarDto(updated);
+    return toCollarDto(updated, (await loadRejections(this.prisma, [updated])).get((updated as any).deviceId) ?? null);
   }
 
   async deleteDevice(userId: string, farmId: string, deviceId: string) {

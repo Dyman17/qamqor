@@ -5,6 +5,7 @@ import { GeofenceService } from '../geofences/geofence.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { computePulseThreat } from '../animals/pulse-analysis';
 import { COLLAR_SELECT, toCollarDto } from '../devices/devices.service';
+import { loadRejections } from '../collar-config/config-rejection';
 import { TelemetryService, TelemetryStreamEvent, ZoneName } from './telemetry.service';
 import { leaveGpsManual } from '../devices/control-mode';
 
@@ -70,7 +71,7 @@ export class CollarControlService {
       // real fix so the next real ping is not mistaken for a stale one.
       await leaveGpsManual(this.prisma, device.deviceId, device.animal.id);
     }
-    return toCollarDto(updated);
+    return toCollarDto(updated, (await loadRejections(this.prisma, [updated])).get((updated as any).deviceId) ?? null);
   }
 
   /**

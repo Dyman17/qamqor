@@ -66,7 +66,10 @@ export interface CollarDto {
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;
 }
-export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null }
+/** The collar refused the config version the server issues now (CONFIG_ACK status 1-4); an older server sends none. */
+export type CfgRejectReason = 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION';
+export interface CfgRejectionDto { version: number; reason: CfgRejectReason; at: string }
+export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }
 export interface GatewayDto {
   id: string; name: string; keyPrefix: string; status: 'ACTIVE' | 'REVOKED'; lat: number | null; lng: number | null; minIntervalSec: number;
   revokedAt: string | null; keyRotatedAt: string | null; createdAt: string;
@@ -75,8 +78,10 @@ export interface GatewayDto {
   collarsHeard: { deviceId: string; code: string; animalName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string }[];
   unknownHeard: { code: string; lastHeardAt: string }[];
 }
-export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED';
-export interface CommandDto { commandId: string; type?: string; state: CommandState; transport?: string; seq?: number; argument?: unknown; createdAt?: string; sentAt?: string | null; ackedAt?: string | null; expiresAt?: string | null }
+export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'REJECTED';
+/** Why the collar refused a command (state REJECTED, terminal, not applied). */
+export type CommandRejectReason = 'INVALID_ARGUMENT' | 'UNKNOWN_COMMAND' | 'EXPIRED';
+export interface CommandDto { commandId: string; type?: string; state: CommandState; transport?: string; seq?: number; argument?: unknown; createdAt?: string; sentAt?: string | null; ackedAt?: string | null; expiresAt?: string | null; rejectReason?: CommandRejectReason }
 export interface PenDto { id: string; farmId: string; name: string; color: string; polygon: { type: 'Polygon'; coordinates: number[][][] }; animalsCount: number; areaHa: number; isDemo?: boolean }
 export type AlertType = 'GEOFENCE_BREACH' | 'GEOFENCE_RETURN' | 'DEVICE_OFFLINE' | 'DEVICE_RESTORED' | 'SIGNAL_LIMIT_REACHED' | 'GPS_LOST'
   | 'GATEWAY_OFFLINE' | 'GATEWAY_RESTORED' | 'COLLAR_AUTONOMOUS' | 'CONFIG_STALE' | 'BATTERY_LOW';

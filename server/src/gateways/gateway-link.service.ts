@@ -1,13 +1,14 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import { CollarConfigService } from '../collar-config/collar-config.service';
 import { DeviceCommandsService } from '../devices/device-commands.service';
+import { CFG_REJECT_RETRYABLE, CFG_REJECT_RETRY_MS, ConfigRejectionService, loadRejections } from '../collar-config/config-rejection';
 import { LiveViewersService } from '../telemetry/live-viewers.service';
 import { gatewayOfflineAfterSec, loraNextInterval, transportIntervals } from '../devices/intervals';
 import { GatewayPrincipal } from './gateway-auth';
-import { HeartbeatDto } from './dto/gateway.dto';
+import { AckEntryDto, HeartbeatDto } from './dto/gateway.dto';
 import { HEARD_MAX, HEARD_TTL_SEC, UNKNOWN_HEARD_MAX, unknownHeardTtlSec } from './gateways.service';
 
 /** How many finished outages of a base are kept (newest last). */
@@ -42,9 +43,58 @@ export class GatewayLinkService {
 
   private env = (k: string): string | undefined => this.config.get<string>(k);
 
+  /**
+   * When a CRC / LENGTH-rejected version was last offered to a base again (key: device, version and the rejection time). In memory on
+   * purpose: nothing durable is free for it (no migration), and losing it only means one extra, harmless retry after a restart.
+   */
+  private readonly retryOffered = new Map<string, number>();
+
+  /**
+   * The answers of the collars (refusals included), applied BEFORE the commands and cfgChanged are chosen, so the answer to this very
+   * heartbeat does not repeat what was just settled. Only collars of the base's own farm; any other code is dropped silently.
+   *  - a command answer: DeviceCommandsService.applyAck (status 0 applied, 1..3 REJECTED), same rules as in telemetry;
+   *  - a confirmed config version (cfgVersion, or ackCfg with status 0): there is no sample (bootId, seq) in a standalone answer, so
+   *    the ordering rule is "only forward, never above what was issued": the confirmed version may be raised by it, never lowered
+   *    (a collar that really lost its config is noticed by the next live telemetry packet, which has a sample id);
+   *  - a refusal of a config (status 1..4): ConfigRejectionService (only the current issued, unconfirmed version counts).
+   */
+  private async applyAcks(entries: AckEntryDto[], own: Map<string, any>, now: Date): Promise<void> {
+    const rejections = new ConfigRejectionService(this.prisma, this.alerts);
+    for (const e of entries) {
+      const d = own.get(e.code);
+      if (!d) continue;
+      if (e.ackCmd !== undefined) await this.commands.applyAck(d, e.ackCmd, now, e.ackCmdStatus ?? 0);
+      const confirmed = e.cfgVersion ?? (e.ackCfgStatus === 0 ? e.ackCfg : undefined);
+      if (confirmed !== undefined) {
+        const r = await this.prisma.device.updateMany({
+          where: { id: d.id, cfgVersion: { gte: BigInt(confirmed) }, OR: [{ cfgAckVersion: null }, { cfgAckVersion: { lt: BigInt(confirmed) } }] },
+          data: { cfgAckVersion: BigInt(confirmed), cfgAckAt: now },
+        });
+        if (r.count === 1) {
+          const fresh: any = await this.prisma.device.findUnique({ where: { id: d.id }, select: { cfgVersion: true } });
+          if (fresh && Number(fresh.cfgVersion) === confirmed) await this.alerts.resolveConfigStale(d.deviceId);
+        }
+      }
+      if (e.ackCfg !== undefined && e.ackCfgStatus !== undefined && e.ackCfgStatus !== 0) {
+        await rejections.record(d, { version: e.ackCfg, status: e.ackCfgStatus, reportedVersion: e.cfgVersion });
+      }
+      // The snapshot of the farm's devices was read before: refresh what the answer below depends on.
+      const fresh: any = await this.prisma.device.findUnique({
+        where: { id: d.id },
+        select: { cfgVersion: true, cfgBlobHash: true, cfgValidUntil: true, cfgVersionAt: true, cfgAckVersion: true, cfgAckAt: true, pollSecOverride: true },
+      });
+      if (fresh) Object.assign(d, fresh);
+    }
+  }
+
   async heartbeat(gw: GatewayPrincipal, dto: HeartbeatDto, now: Date = new Date()): Promise<HeartbeatResponse> {
     const ti = transportIntervals(this.env);
     const nowMs = now.getTime();
+    const acks = dto.acks ?? [];
+    // One entry reports ONE operation. Checked before anything is written.
+    if (acks.some((e) => (e.ackCmd !== undefined || e.ackCmdStatus !== undefined) && (e.ackCfg !== undefined || e.ackCfgStatus !== undefined))) {
+      throw new BadRequestException('acks: an entry reports one operation, a command (ackCmd) or a config (ackCfg), not both');
+    }
     const row: any = await this.prisma.gateway.findUnique({ where: { id: gw.id } });
 
     // The farm's collars: only these can be "heard" or addressed. A reported code of any other farm is dropped
@@ -105,6 +155,9 @@ export class GatewayLinkService {
     });
     if (back.count === 1) await this.alerts.resolveGatewayOffline({ farmId: gw.farmId, gatewayId: gw.id, gatewayName: gw.name });
 
+    // ---- answers of the collars: before the commands and cfgChanged are chosen ----
+    await this.applyAcks(acks, own, now);
+
     // ---- commands ----
     const codes = [...own.keys()];
     const ids = codes.map((c) => own.get(c).deviceId as string);
@@ -123,11 +176,14 @@ export class GatewayLinkService {
     const cfgChanged: HeartbeatResponse['cfgChanged'] = [];
     const nextIntervals: HeartbeatResponse['nextIntervals'] = [];
     const lingerSec = this.liveLinger();
+    const rejected = await loadRejections(this.prisma, [...own.values()]);
     for (const code of codes) {
       const d = own.get(code);
       const r = await this.collar.resolve(d, nowMs);
       const acked = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
-      if ((r.hasFence || r.cleared) && acked !== r.version) cfgChanged.push({ code, cfgVersion: r.version, ...(r.cleared && { clear: true as const }) });
+      if ((r.hasFence || r.cleared) && acked !== r.version && !this.heldBack(d.deviceId, rejected.get(d.deviceId), r.version, nowMs)) {
+        cfgChanged.push({ code, cfgVersion: r.version, ...(r.cleared && { clear: true as const }) });
+      }
       const liveNow = this.live.isLive(gw.farmId, lingerSec) && (this.live.liveSince(gw.farmId) === null || this.live.now() - (this.live.liveSince(gw.farmId) as number) < ti.loraLiveMax * 1000);
       nextIntervals.push({
         code,
@@ -136,6 +192,22 @@ export class GatewayLinkService {
     }
 
     return { serverTime: now.toISOString(), heartbeatIntervalSec: ti.heartbeat, pending, cfgChanged, nextIntervals };
+  }
+
+  /**
+   * A version the collar refused is not offered to the base again on every heartbeat. CRC / LENGTH (a damaged transfer) may be retried
+   * once the cooldown since the refusal, or since the last retry offer, has passed; GEOMETRY / VERSION are decisions of the collar
+   * and wait for a new version. A rejection of an older version does not matter (a newer one was issued since).
+   */
+  private heldBack(deviceId: string, rej: { version: number; reason: any; at: string } | null | undefined, issued: number, nowMs: number): boolean {
+    if (!rej || rej.version !== issued) return false;
+    if (!CFG_REJECT_RETRYABLE.has(rej.reason)) return true;
+    const key = `${deviceId}:${rej.version}:${rej.at}`;
+    const since = Math.max(new Date(rej.at).getTime(), this.retryOffered.get(key) ?? 0);
+    if (nowMs - since < CFG_REJECT_RETRY_MS) return true;
+    if (this.retryOffered.size > 1000) this.retryOffered.clear();
+    this.retryOffered.set(key, nowMs);
+    return false;
   }
 
   private liveLinger(): number {

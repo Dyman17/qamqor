@@ -18,13 +18,14 @@ import {
   Min,
 } from 'class-validator';
 import { DeviceTelemetryRequestDto, TelemetryEventDto } from '@qamqor/contracts';
+import { AckFieldsDto } from './ack-fields.dto';
 
 const hasCoords = (o: any) =>
   (o.latitude !== undefined && o.latitude !== null) ||
   (o.longitude !== undefined && o.longitude !== null) ||
   (o.accuracy !== undefined && o.accuracy !== null);
 
-export class DeviceTelemetryDto implements DeviceTelemetryRequestDto {
+export class DeviceTelemetryDto extends AckFieldsDto implements DeviceTelemetryRequestDto {
   /** 8-digit device code; identifies the collar (the guard also accepts the X-Device-Code header). */
   @IsOptional()
   @IsString()
@@ -190,12 +191,7 @@ export class DeviceTelemetryDto implements DeviceTelemetryRequestDto {
   @Type(() => TelemetryEventInput)
   events?: TelemetryEventInput[];
 
-  /** cmdSeq of the radio command the collar executed. Gateway only; the only way a LoRa command becomes EXECUTED. */
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(4294967295)
-  ackCmd?: number;
+  // ackCmd, ackCmdStatus, ackCfg, ackCfgStatus: see AckFieldsDto (gateway only).
 }
 
 /** One entry of `events`; declared separately so that the whitelist (F1) also covers nested fields. */

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, IsInt, ValidateNested } from 'class-validator';
+import { AckFieldsDto } from '../../telemetry/dto/ack-fields.dto';
+import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, IsInt, ValidateIf, ValidateNested } from 'class-validator';
 
 export class CreateGatewayDto {
   @IsString()
@@ -33,6 +34,7 @@ export class UpdateGatewayDto {
 
 export const HEARTBEAT_MAX_HEARD = 50;
 export const HEARTBEAT_MAX_UNKNOWN = 50;
+export const HEARTBEAT_MAX_ACKS = 100;
 
 export class HeardCollarDto {
   @IsString() @Matches(/^[0-9]{8}$/, { message: 'code: ровно 8 цифр' })
@@ -47,6 +49,26 @@ export class HeardCollarDto {
   /** Seconds since the base last heard this collar. */
   @IsOptional() @IsInt() @Min(0) @Max(86400)
   ageSec?: number;
+}
+
+/**
+ * One collar answer the base could not attach to a telemetry packet (a standalone CMD_ACK / CONFIG_ACK / STATUS). One entry reports ONE
+ * operation: a command (`ackCmd`, `ackCmdStatus`) or a config (`ackCfg` + `ackCfgStatus`), never both (checked by the service, 400).
+ * `cfgVersion` = the version the collar says it runs (CMD_ACK.appliedConfigVersion / STATUS.configVersion). `bootId` / `txSeq` identify the
+ * radio frame for the base's own diagnostics: they are validated, never used for ordering and never stored as a sample id.
+ */
+export class AckEntryDto extends AckFieldsDto {
+  @IsString() @Matches(/^[0-9]{8}$/, { message: 'code: ровно 8 цифр' })
+  code!: string;
+
+  @ValidateIf((o) => o.cfgVersion !== undefined) @IsInt() @Min(0) @Max(4294967295)
+  cfgVersion?: number;
+
+  @ValidateIf((o) => o.bootId !== undefined) @IsInt() @Min(0) @Max(4294967295)
+  bootId?: number;
+
+  @ValidateIf((o) => o.txSeq !== undefined) @IsInt() @Min(0) @Max(65535)
+  txSeq?: number;
 }
 
 export class HeartbeatDto {
@@ -75,4 +97,8 @@ export class HeartbeatDto {
   /** Codes the base heard but cannot authenticate / does not know. Codes only. */
   @IsOptional() @IsArray() @ArrayMaxSize(HEARTBEAT_MAX_UNKNOWN) @IsString({ each: true }) @Matches(/^[0-9]{8}$/, { each: true, message: 'unknownHeard: коды по 8 цифр' })
   unknownHeard?: string[];
+
+  /** lora-safety: answers of collars (refusals included), processed BEFORE the pending commands and cfgChanged are chosen. */
+  @IsOptional() @IsArray() @ArrayMaxSize(HEARTBEAT_MAX_ACKS) @ValidateNested({ each: true }) @Type(() => AckEntryDto)
+  acks?: AckEntryDto[];
 }

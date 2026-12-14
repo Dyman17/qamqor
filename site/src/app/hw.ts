@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { ApiError, type CommandState, type GatewayDto } from './api';
+import { ApiError, type CfgRejectionDto, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
 import { errText } from './common';
 import type { Headline } from './headline';
 
@@ -50,11 +50,13 @@ export function linkOf(deviceId: string, explicit: Transport | null | undefined,
 export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.${x}` as 'a.co.tr.LORA') : t('a.co.tr.unknown'));
 
 // ---- fence in the collar ----
-export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' };
+export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected'; reason?: CfgRejectionDto['reason'] };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null }, collarOnline: boolean, now = Date.now()): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null }, collarOnline: boolean, now = Date.now()): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
+  // The collar REFUSED the current version: a fact, shown whether or not it is online. For a removal it says the old boundary may stay.
+  if (s.rejection) return { tone: 'warn', key: s.state === 'NO_FENCE' ? 'removalRejected' : 'rejected', reason: s.rejection.reason };
   // The fence was removed after the collar had one: "not confirmed yet" and "confirmed" are different facts (an older server sends no `removal`).
   if (s.state === 'NO_FENCE' && s.removal === 'PENDING') return { tone: 'warn', key: 'removalPending' };
   if (s.state === 'NO_FENCE' && s.removal === 'CONFIRMED') return { tone: 'ok', key: 'removalDone' };
@@ -71,8 +73,14 @@ export function syncView(s: { state: string; appliedAt: string | null; appliedVe
 export const POLL_MIN = 60;
 export const POLL_MAX = 3600;
 /** "Executed" is only ever said for EXECUTED (the collar acknowledged it). An unknown future state is shown as "unknown", never as success. */
-export const commandWord = (s: CommandState | string): string => (['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED'].includes(s) ? t(`a.cmd.${s}` as 'a.cmd.QUEUED') : t('a.cmd.unknown'));
-export const commandDone = (s: string): boolean => s === 'EXECUTED' || s === 'EXPIRED';
+export const KNOWN_COMMAND_STATES = ['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED', 'REJECTED'];
+export const commandWord = (s: CommandState | string): string => (KNOWN_COMMAND_STATES.includes(s) ? t(`a.cmd.${s}` as 'a.cmd.QUEUED') : t('a.cmd.unknown'));
+/** Terminal states: nothing more will change. REJECTED = the collar refused it (not applied). */
+export const commandDone = (s: string): boolean => s === 'EXECUTED' || s === 'EXPIRED' || s === 'REJECTED';
+/** The collar's reason for a REJECTED command; empty for an unknown (future) reason. */
+export const commandRejectReason = (r: CommandRejectReason | string | undefined): string => (r === 'INVALID_ARGUMENT' || r === 'UNKNOWN_COMMAND' || r === 'EXPIRED' ? t(`a.cmd.reason.${r}` as 'a.cmd.reason.EXPIRED') : '');
+/** The collar's reason for refusing a config; empty for an unknown (future) reason. */
+export const configRejectReason = (r: string | undefined): string => (r === 'CRC' || r === 'LENGTH' || r === 'GEOMETRY' || r === 'VERSION' ? t(`a.co.rej.${r}` as 'a.co.rej.CRC') : '');
 
 // ---- the honest herd headline (decision: headline.ts; words: here) ----
 /** `parts` are the "Out of zone: 2" fragments; `fmt` formats an ISO time in the farm's zone. */

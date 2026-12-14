@@ -7,7 +7,10 @@ export const MAX_CMD_SEQ = 0xffffffff;
 /** TTL of a radio command: max(300 s, 3 x the interval last issued to the collar). */
 export const LORA_COMMAND_MIN_TTL_SEC = 300;
 
-export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'CANCELLED';
+export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'CANCELLED' | 'REJECTED';
+/** CMD_ACK status 1..3 (esp/core/qc_lora.h CmdAckStatus) as the public reason of a REJECTED command. */
+export type CommandRejectReason = 'INVALID_ARGUMENT' | 'UNKNOWN_COMMAND' | 'EXPIRED';
+export const COMMAND_REJECT_REASONS: Record<number, CommandRejectReason> = { 1: 'INVALID_ARGUMENT', 2: 'UNKNOWN_COMMAND', 3: 'EXPIRED' };
 
 /** Public state of a stored command (DB status PENDING = QUEUED). */
 export function commandState(row: { status?: string | null }): CommandState {
@@ -15,6 +18,7 @@ export function commandState(row: { status?: string | null }): CommandState {
     case 'SENT': return 'SENT';
     case 'EXECUTED': return 'EXECUTED';
     case 'EXPIRED': return 'EXPIRED';
+    case 'REJECTED': return 'REJECTED';
     case 'CANCELLED': return 'CANCELLED';
     default: return 'QUEUED';
   }
@@ -34,11 +38,14 @@ export interface CommandView {
   sentAt: string | null;
   ackedAt: string | null;
   expiresAt: string | null;
+  /** Additive, only for state REJECTED: why the collar refused it (the command is terminal and was not applied). */
+  rejectReason?: CommandRejectReason;
 }
 
 export function toCommandView(row: any): CommandView {
   const lora = row.seq !== null && row.seq !== undefined;
   const seconds = (row.payload as any)?.seconds;
+  const rejectReason = row.status === 'REJECTED' ? COMMAND_REJECT_REASONS[Number((row.payload as any)?.rejectCode)] : undefined;
   return {
     commandId: row.id,
     type: row.command,
@@ -50,12 +57,13 @@ export function toCommandView(row: any): CommandView {
     sentAt: iso(lora ? row.sentAt : row.deliveredAt),
     ackedAt: iso(row.ackedAt),
     expiresAt: iso(row.expiresAt),
+    ...(rejectReason && { rejectReason }),
   };
 }
 
 /**
- * Radio (LoRa) commands: per-device monotonic cmdSeq, QUEUED -> SENT -> EXECUTED / EXPIRED. EXECUTED is reached only
- * through a matching `ackCmd` of a gateway-authenticated packet of that device (applyAck). Wi-Fi commands are NOT
+ * Radio (LoRa) commands: per-device monotonic cmdSeq, QUEUED -> SENT -> EXECUTED / REJECTED / EXPIRED. EXECUTED / REJECTED are reached only
+ * through a matching `ackCmd` (+ `ackCmdStatus`) of a gateway-authenticated packet of that device (applyAck). Wi-Fi commands are NOT
  * handled here: their delivery loop in TelemetryService is unchanged.
  */
 @Injectable()
@@ -160,13 +168,27 @@ export class DeviceCommandsService {
    * serialised by the device row lock in a transaction; the cadence is recomputed from the executed commands (also self-healing:
    * a first run that died between "EXECUTED" and the override leaves it unchanged, the next ack of that command repairs it).
    */
-  async applyAck(device: any, ackCmd: number, now: Date): Promise<{ changed: boolean; row: any | null }> {
+  async applyAck(device: any, ackCmd: number, now: Date, status = 0): Promise<{ changed: boolean; row: any | null }> {
     const res = await this.prisma.$transaction(async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM devices WHERE id = ${device.id} FOR UPDATE`;
       const row: any = await tx.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
       if (!row) return { changed: false, row: null, poll: undefined as number | null | undefined };
       let changed = false;
       if (row.status === 'CANCELLED' || row.status === 'PENDING' || (row.status === 'EXPIRED' && !row.sentAt)) return { changed: false, row, poll: undefined };
+      if (row.status === 'REJECTED') return { changed: false, row, poll: undefined }; // terminal: a later ack never turns it into EXECUTED
+      if (status !== 0) {
+        // The collar refused it (CMD_ACK status 1..3): terminal REJECTED, acknowledged but NOT executed (executedAt stays null), the
+        // code is kept in the payload. The cadence is never touched: pollSecOverride follows EXECUTED commands only. An already
+        // EXECUTED command stays (a late refusal of a copy must not undo what the collar demonstrably did).
+        if (row.status === 'EXECUTED') return { changed: false, row, poll: undefined };
+        const payload = { ...((row.payload as any) ?? {}), rejectCode: status };
+        const r = await tx.deviceCommand.updateMany({ where: { id: row.id, status: row.status }, data: { status: 'REJECTED', ackedAt: now, payload } });
+        if (r.count !== 1) return { changed: false, row, poll: undefined };
+        row.status = 'REJECTED';
+        row.ackedAt = now;
+        row.payload = payload;
+        return { changed: true, row, poll: undefined };
+      }
       if (row.status !== 'EXECUTED') {
         const r = await tx.deviceCommand.updateMany({ where: { id: row.id, status: row.status }, data: { status: 'EXECUTED', ackedAt: now, executedAt: now } });
         if (r.count !== 1) return { changed: false, row, poll: undefined };

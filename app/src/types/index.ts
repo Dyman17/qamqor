@@ -7,6 +7,13 @@ export type CollarControlMode = 'AUTO' | 'GPS_MANUAL' | 'MANUAL';
 export type PositionSource = 'GPS' | 'MANUAL';
 export type ConnState = 'ONLINE' | 'OFFLINE' | 'UNASSIGNED';
 
+/** The collar refused the config version the server issues now (CONFIG_ACK status 1-4); older servers send none. No screen uses it yet. */
+export type CfgRejectReason = 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION';
+export interface CfgRejection { version: number; reason: CfgRejectReason; at: string }
+/** State of a radio command (GET /devices/:id/commands/:id); REJECTED = the collar refused it, terminal, not applied. No screen uses it yet. */
+export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'REJECTED';
+export type CommandRejectReason = 'INVALID_ARGUMENT' | 'UNKNOWN_COMMAND' | 'EXPIRED';
+
 export interface UserDto {
   id: string;
   email: string;
@@ -96,7 +103,7 @@ export interface Collar {
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
   /** hardware v1: absent on an old server */
-  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null };
+  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejection | null };
   autonomousSignals?: boolean;
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;

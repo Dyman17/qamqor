@@ -4,7 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { ApiError, commandApi, del, get, listGateways, patch, post, type AnimalDto, type CollarDto, type CommandDto, type GatewayDto } from '../api';
-import { commandDone, commandWord, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel } from '../hw';
+import { KNOWN_COMMAND_STATES, commandDone, commandRejectReason, commandWord, configRejectReason, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel } from '../hw';
 import { ssDel, ssGet, ssSet } from '../../storage';
 import { loadHerd } from '../paging';
 import { absTime, collarBadge, confirmDialog, statusBadge, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
@@ -116,6 +116,7 @@ function fenceBlock(c: CollarDto): Safe {
   const kind = v.tone === 'ok' ? 'online' : v.tone === 'warn' ? 'warning' : v.tone === 'off' ? 'offline' : 'none';
   return html`<section class="panel-block" aria-labelledby="fs-h"><h2 class="title-2" id="fs-h">${t('a.co.fenceTitle')}</h2>
     <p>${statusBadge(kind, word)}</p><p class="caption muted">${hint}</p>
+    ${v.reason && configRejectReason(v.reason) ? html`<p class="caption muted">${t('a.co.rej.reason', { reason: configRejectReason(v.reason) })}${s.rejection ? html` · ${timeEl(s.rejection.at)}` : ''}</p>` : ''}
     ${s.configVersion !== null ? html`<p class="caption muted num">${t('a.co.fenceVer', { server: s.configVersion, collar: s.appliedVersion ?? '—' })}${s.appliedAt ? html` · ${timeEl(s.appliedAt)}` : ''}</p>` : ''}</section>`;
 }
 
@@ -145,10 +146,11 @@ function bindPoll(el: HTMLElement, c: CollarDto, owner: boolean): () => void {
   const err = $('#poll-err', el)!;
   let timer = 0;
   let stopped = false;
-  const show = (cmd: Pick<CommandDto, 'state' | 'ackedAt'>, seconds?: number) => {
+  const show = (cmd: Pick<CommandDto, 'state' | 'ackedAt' | 'rejectReason'>, seconds?: number) => {
     const done = cmd.state === 'EXECUTED' && cmd.ackedAt ? t('a.co.cmdExecutedAt', { time: absTime(cmd.ackedAt) }) : commandWord(cmd.state);
-    state.innerHTML = html`${statusBadge(cmd.state === 'EXECUTED' ? 'online' : cmd.state === 'EXPIRED' ? 'danger' : 'warning', done)}${seconds ? html` <span class="caption muted">${t('a.co.pollSecs', { n: seconds })}</span>` : ''}
-      <span class="caption muted"> ${t(`a.cmd.${['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED'].includes(cmd.state) ? cmd.state : 'unknown'}H` as 'a.cmd.QUEUEDH')}</span>`.s;
+    const why = cmd.state === 'REJECTED' ? commandRejectReason(cmd.rejectReason) : '';
+    state.innerHTML = html`${statusBadge(cmd.state === 'EXECUTED' ? 'online' : cmd.state === 'EXPIRED' || cmd.state === 'REJECTED' ? 'danger' : 'warning', done)}${seconds && cmd.state !== 'REJECTED' ? html` <span class="caption muted">${t('a.co.pollSecs', { n: seconds })}</span>` : ''}
+      <span class="caption muted"> ${t(`a.cmd.${KNOWN_COMMAND_STATES.includes(cmd.state) ? cmd.state : 'unknown'}H` as 'a.cmd.QUEUEDH')}</span>${why ? html` <span class="caption muted">${t('a.cmd.reasonLine', { reason: why })}</span>` : ''}`.s;
   };
   const track = (commandId: string, seconds: number, until: number) => {
     window.clearTimeout(timer);

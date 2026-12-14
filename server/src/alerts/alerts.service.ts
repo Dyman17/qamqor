@@ -456,9 +456,36 @@ export class AlertsService {
     });
   }
 
+  /**
+   * lora-safety: the collar REFUSED the current config version (CONFIG_ACK status 1..4). Raised at once, deduped per version AND
+   * reason (a new version, or another reason, alerts again). The version and reason are part of the key: they are what
+   * `geofenceSync.rejection` is derived from (config-rejection.ts), so keep the format.
+   */
+  async triggerConfigRejected(
+    data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; isDemo?: boolean; version: number; reason: 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION'; cleared: boolean },
+    db: any = this.prisma,
+  ) {
+    const who = `Ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''}`;
+    const what = data.cleared
+      ? 'Ошейник отклонил снятие загона. Старая граница может оставаться активной.'
+      : 'Ошейник отклонил новый загон. Возможно, действует прежняя граница.';
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.CONFIG_STALE,
+      severity: AlertSeverity.WARNING,
+      message: `${what} ${who}, версия ${data.version}, причина: ${data.reason}.`,
+      dedupeKey: `${AlertType.CONFIG_STALE}:${data.deviceId}:${data.version}:${data.reason}`,
+      isDemo: data.isDemo,
+    }, db);
+  }
+
+  /** Closes the plain CONFIG_STALE alert of the collar and the ones raised for a refusal (`CONFIG_STALE:<device>:<version>:<reason>`). */
   async resolveConfigStale(deviceId: string) {
+    const key = `${AlertType.CONFIG_STALE}:${deviceId}`;
     await this.prisma.alert.updateMany({
-      where: { dedupeKey: `${AlertType.CONFIG_STALE}:${deviceId}`, status: { in: OPEN_STATUSES } },
+      where: { OR: [{ dedupeKey: key }, { dedupeKey: { startsWith: `${key}:` } }], status: { in: OPEN_STATUSES } },
       data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
     });
   }

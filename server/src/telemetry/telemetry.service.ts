@@ -25,6 +25,7 @@ import { LiveViewersService, MAX_STREAMS_PER_USER, tooManyStreams } from './live
 import { DEFAULT_SIGNAL_COOLDOWN_SEC } from '../signals/signals.service';
 import { AUTO_RESET_DATA, isControlModeExpired, leaveGpsManual } from '../devices/control-mode';
 import { CollarConfigService } from '../collar-config/collar-config.service';
+import { ConfigRejectionService, loadRejections } from '../collar-config/config-rejection';
 import { GatewayPrincipal, gatewayForbiddenDevice } from '../gateways/gateway-auth';
 import { gatewayOnlyViolation } from '../devices/device-auth.guard';
 import { DeviceCommandsService } from '../devices/device-commands.service';
@@ -147,7 +148,7 @@ export const SEQ_CLAIM_TTL_MS = 30_000;
 /** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
 const EXTENDED_FIELDS = [
   'transport', 'rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'batteryMv', 'activity', 'motionState',
-  'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd',
+  'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus',
 ] as const;
 
 const isUniqueViolation = (e: any) => e?.code === 'P2002';
@@ -175,6 +176,10 @@ export class TelemetryService {
     private readonly collarConfig: CollarConfigService = new CollarConfigService(prisma, configService),
     private readonly commands: DeviceCommandsService = new DeviceCommandsService(prisma),
   ) {}
+
+  private get rejections(): ConfigRejectionService {
+    return new ConfigRejectionService(this.prisma, this.alertsService);
+  }
 
   /**
    * Stream of real-time telemetry events of ONE farm (unclaimed devices are never included).
@@ -367,6 +372,9 @@ export class TelemetryService {
         throw new BadRequestException('property batteryMv should not exist');
       }
     }
+    // lora-safety: "applied" CONFIG_ACK for version V (ackCfgStatus 0) is the report that the collar runs V; a packet that did not send
+    // cfgVersion as well is read as cfgVersion = V (same confirmation rules, same CONFIG_STALE closing). A refusal never sets it.
+    if (gateway && dto.ackCfgStatus === 0 && dto.ackCfg !== undefined && dto.cfgVersion === undefined) dto.cfgVersion = dto.ackCfg;
     const transport: 'WIFI' | 'LORA' | 'CELL' = dto.transport ?? (gateway ? 'LORA' : 'WIFI');
     const backfill = dto.backfill === true;
     const hasSeq = !!gateway && dto.seq !== undefined && dto.bootId !== undefined;
@@ -759,15 +767,22 @@ export class TelemetryService {
         ],
       };
       let acked = false;
+      let advanced = false;
       if (dto.cfgVersion !== undefined) {
         const r = await this.prisma.device.updateMany({
           where: { id: device.id, AND: [newer, { cfgVersion: { gte: BigInt(dto.cfgVersion) } }] },
           data: { lastSeq: seq, lastBootId: boot, cfgAckVersion: BigInt(dto.cfgVersion), cfgAckAt: now },
         });
         acked = r.count === 1;
+        advanced = acked;
       }
-      if (!acked) await this.prisma.device.updateMany({ where: { id: device.id, AND: [newer] }, data: { lastSeq: seq, lastBootId: boot } });
+      if (!acked) advanced = (await this.prisma.device.updateMany({ where: { id: device.id, AND: [newer] }, data: { lastSeq: seq, lastBootId: boot } })).count === 1;
       cfgAckChanged = acked && (rerun || device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
+      // lora-safety: a refusal (CONFIG_ACK status 1..4) of the version the server issues now. Only from a packet that is NEWER than the
+      // last accepted one (an old / duplicate packet cannot re-raise it). The confirmed version (cfgAckVersion) is not touched.
+      if (advanced && dto.ackCfg !== undefined && dto.ackCfgStatus !== undefined && dto.ackCfgStatus !== 0) {
+        await this.rejections.record(device, { version: dto.ackCfg, status: dto.ackCfgStatus, reportedVersion: dto.cfgVersion });
+      }
     }
     if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS)) {
       const linkData: Record<string, unknown> = {};
@@ -1073,7 +1088,7 @@ export class TelemetryService {
     ctx: { seqDuplicate: boolean; historical: boolean; now: Date },
   ): Promise<DeviceTelemetryResponseDto['command']> {
     const { seqDuplicate, historical, now } = ctx;
-    if (dto.ackCmd !== undefined && !seqDuplicate) await this.commands.applyAck(device, dto.ackCmd, now);
+    if (dto.ackCmd !== undefined && !seqDuplicate) await this.commands.applyAck(device, dto.ackCmd, now, dto.ackCmdStatus ?? 0);
     await this.commands.expireDue(now, device.deviceId);
     await this.commands.expireLegacyOnLora(device.deviceId);
     if (historical || seqDuplicate) return undefined; // a queued packet's answer never reaches a collar
@@ -1117,7 +1132,10 @@ export class TelemetryService {
         if (ctx.cfgAckChanged) await this.alertsService.resolveConfigStale(device.deviceId);
       } else if (cfg.stale && (cfg.hasFence || cfg.cleared) && device.cfgVersionAt) {
         const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
-        if (age > (2 * ctx.nextInterval + 600) * 1000) await this.alertsService.triggerConfigStale(who);
+        // A version the collar refused already has its own alert (at once, with the reason): no second, generic one on top of it.
+        if (age > (2 * ctx.nextInterval + 600) * 1000 && !(await loadRejections(this.prisma, [device])).get(device.deviceId)) {
+          await this.alertsService.triggerConfigStale(who);
+        }
       }
     }
     // BATTERY_LOW only while COLLAR_BATTERY_ENABLED is on (the field is a 400 otherwise, so it is unset).

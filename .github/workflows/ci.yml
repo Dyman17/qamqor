@@ -97,3 +97,4 @@ jobs:
         with:
           node-version: 22
       - run: node esp/core/tests/run.mjs
+      - run: node --test esp/emulator/*.test.mjs

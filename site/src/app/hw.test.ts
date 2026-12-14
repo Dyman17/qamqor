@@ -10,7 +10,7 @@ export async function resolve(spec, ctx, next) {
   if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String;', shortCircuit: true };
   return next(spec, ctx);
 }`));
-const { headlineText, linkOf, syncView } = await import('./hw.ts');
+const { headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 const old = new Date(NOW - 30 * 60000).toISOString();
@@ -40,4 +40,28 @@ test('syncView: a removed fence is "removal pending" until the collar confirms, 
   assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: null }, true, NOW), { tone: 'none', key: 'noFence' });
   assert.deepEqual(syncView({ ...base, state: 'NO_FENCE' }, true, NOW), { tone: 'none', key: 'noFence' });
   assert.deepEqual(syncView({ ...base, state: 'SYNCED' }, true, NOW), { tone: 'ok', key: 'synced' });
+});
+
+test('syncView: a refused fence is "rejected" with its reason (online or not); a refused removal is "removalRejected"; SYNCED and old servers are unchanged', () => {
+  const base = { appliedAt: null, appliedVersion: null };
+  const rejection = { version: 3, reason: 'GEOMETRY' as const, at: old };
+  assert.deepEqual(syncView({ ...base, state: 'PENDING', rejection }, true, NOW), { tone: 'warn', key: 'rejected', reason: 'GEOMETRY' });
+  assert.deepEqual(syncView({ ...base, state: 'PENDING', rejection }, false, NOW), { tone: 'warn', key: 'rejected', reason: 'GEOMETRY' });
+  assert.deepEqual(syncView({ ...base, state: 'NO_FENCE', removal: 'PENDING', rejection: { ...rejection, reason: 'VERSION' } }, true, NOW), { tone: 'warn', key: 'removalRejected', reason: 'VERSION' });
+  assert.deepEqual(syncView({ ...base, state: 'SYNCED', rejection }, true, NOW), { tone: 'ok', key: 'synced' });
+  assert.deepEqual(syncView({ ...base, state: 'PENDING', rejection: null }, true, NOW), { tone: 'warn', key: 'neverApplied' });
+  assert.deepEqual(syncView({ ...base, state: 'PENDING' }, true, NOW), { tone: 'warn', key: 'neverApplied' });
+});
+
+test('commands: REJECTED is a terminal state with its own word, never "executed"; unknown states stay unknown', () => {
+  assert.equal(commandWord('REJECTED'), 'a.cmd.REJECTED');
+  assert.equal(commandWord('EXECUTED'), 'a.cmd.EXECUTED');
+  assert.equal(commandWord('SOMETHING_NEW'), 'a.cmd.unknown');
+  assert.equal(commandDone('REJECTED'), true);
+  assert.equal(commandDone('SENT'), false);
+  assert.equal(commandRejectReason('INVALID_ARGUMENT'), 'a.cmd.reason.INVALID_ARGUMENT');
+  assert.equal(commandRejectReason('FUTURE'), '');
+  assert.equal(commandRejectReason(undefined), '');
+  assert.equal(configRejectReason('CRC'), 'a.co.rej.CRC');
+  assert.equal(configRejectReason('FUTURE'), '');
 });
