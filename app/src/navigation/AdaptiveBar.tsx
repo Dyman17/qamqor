@@ -28,6 +28,8 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
     const focused = state.index === index;
     const label = typeof options.tabBarLabel === 'string' ? options.tabBarLabel : (options.title ?? route.name);
     const badge = typeof options.tabBarBadge === 'number' ? options.tabBarBadge : null;
+    // '?' = the count could not be read: not zero, and it says so in words too
+    const unknown = options.tabBarBadge === '?';
     const color = focused ? colors.onPrimary : colors.navText;
 
     const onPress = () => {
@@ -49,7 +51,7 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
         aria-selected={focused}
-        accessibilityLabel={tabAnnouncement(label, badge)}
+        accessibilityLabel={unknown ? `${label}, ${t('nav.badgeUnknown')}` : tabAnnouncement(label, badge)}
         testID={`tab-${route.name}`}
         onPress={onPress}
         onLongPress={onLongPress}
@@ -69,7 +71,7 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
       >
         <View>
           {options.tabBarIcon?.({ focused, color, size: RAIL.icon })}
-          {badge ? (
+          {badge || unknown ? (
             <View
               style={{
                 position: 'absolute',
@@ -85,7 +87,7 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
                 justifyContent: 'center',
               }}
             >
-              <Text style={{ color: colors.ink, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{badgeText(badge)}</Text>
+              <Text style={{ color: colors.ink, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{unknown ? '?' : badgeText(badge as number)}</Text>
             </View>
           ) : null}
         </View>

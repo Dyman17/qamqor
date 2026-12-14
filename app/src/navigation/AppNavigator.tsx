@@ -41,23 +41,30 @@ function MainTabs() {
   const { t: tr } = useI18n();
   const layout = useLayout();
   const rail = layout.navKind === 'rail';
-  const [active, setActive] = useState(0);
+  const { user: sUser, farmId: sFarm } = useSession();
+  const badgeKey = `${sUser?.id ?? ''}/${sFarm ?? ''}`;
+  // the count belongs to one account + farm; null = never read for this one (not zero), failed = the last read failed
+  const [badge, setBadge] = useState<{ key: string; count: number | null; failed: boolean }>({ key: badgeKey, count: null, failed: false });
+  const active = badge.key === badgeKey ? badge.count : null;
+  const activeFailed = badge.key === badgeKey && badge.failed;
 
   // real badge: number of active alerts, refreshed every minute. The only poller: the bar and the rail just display it.
   useEffect(() => {
     let alive = true;
+    setBadge({ key: badgeKey, count: null, failed: false });
     const load = () =>
       api
         .getAlertStats()
-        .then((s) => alive && setActive(s.activeTotal))
-        .catch(() => {});
+        .then((s) => alive && setBadge({ key: badgeKey, count: s.activeTotal, failed: false }))
+        // the last known count stays, flagged; with none known the badge shows "?" instead of looking like zero
+        .catch(() => alive && setBadge((b) => (b.key === badgeKey ? { ...b, failed: true } : { key: badgeKey, count: null, failed: true })));
     load();
     const id = setInterval(load, 60000);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, []);
+  }, [badgeKey]);
 
   // One navigator for every window size: only these options change, so crossing 600 keeps the tab, the stack and the screens mounted.
   return (
@@ -78,7 +85,7 @@ function MainTabs() {
         options={{
           tabBarLabel: tr('nav.alerts'),
           tabBarIcon: ({ color, size, focused }) => <Bell color={color} size={size} weight={focused ? 'fill' : 'regular'} />,
-          tabBarBadge: active > 0 ? active : undefined,
+          tabBarBadge: active !== null && active > 0 ? active : active === null && activeFailed ? '?' : undefined,
         }}
       />
       <Tab.Screen name="Collars" component={CollarsScreen} options={{ tabBarLabel: tr('nav.collars'), tabBarIcon: ({ color, size, focused }) => <Broadcast color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />

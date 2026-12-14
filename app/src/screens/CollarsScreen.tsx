@@ -35,7 +35,8 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const sel = useCollarSelection();
   const collars = useLoad(() => api.getCollars(), navigation);
   // read-only status of the bases; null on an old server (no /gateways) or on a failed read: the section is simply absent
-  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
+  // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
+  const gateways = useLoad(() => api.getGateways(), navigation);
   const [adding, setAdding] = useState(false);
   // the typed code lives in the screen, above the layout switch: crossing 839 <-> 840 keeps it, with its leading zero (a string, never a number)
   const [code, setCode] = useState('');
@@ -154,12 +155,13 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
         data={items}
         keyExtractor={(item) => item.deviceId}
         extraData={two ? sel.id : null}
-        ListHeaderComponent={gateways.data ? <GatewaySection list={gateways.data} isOwner={isOwner} chosen={two ? sel.id : null} onOpen={(g) => openDevice(gatewayKey(g.id))} /> : null}
+        ListHeaderComponent={gateways.data || gateways.error ? <GatewaySection list={gateways.data ?? []} isOwner={isOwner} chosen={two && !adding ? sel.id : null} failed={!!gateways.error} onOpen={(g) => openDevice(gatewayKey(g.id))} /> : null}
         refreshing={collars.loading && !!collars.data}
         onRefresh={collars.reload}
         renderItem={({ item }) => {
           const key = collarKey(item.deviceId);
-          const chosen = two && sel.id === key;
+          // with the registration form in the pane no row may look selected
+          const chosen = two && !adding && sel.id === key;
           return (
             <View style={[styles.row, chosen && styles.rowChosen]}>
               <TouchableOpacity
@@ -223,15 +225,16 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   return <ListDetail panes={layout.panes} list={list} detail={detail} />;
 };
 
-const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean; chosen: string | null; onOpen: (g: Gateway) => void }> = ({ list, isOwner, chosen, onOpen }) => {
+const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean; chosen: string | null; failed?: boolean; onOpen: (g: Gateway) => void }> = ({ list, isOwner, chosen, failed, onOpen }) => {
   const t = useTheme();
   const { t: tr, fmt } = useI18n();
   const { colors, spacing, typography, radius } = t;
   const live = list.filter((g) => g.status !== 'REVOKED');
-  if (!live.length) return null;
+  if (!live.length && !failed) return null;
   return (
     <View style={{ marginBottom: spacing.lg, gap: spacing.sm }} accessibilityLabel={tr('gw.a11y')}>
-      <Text style={typography.bodyL}>{tr('gw.title', { n: live.length })}</Text>
+      {failed && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal }]}>{tr('gw.readFailed')}</Text>}
+      {live.length > 0 && <Text style={typography.bodyL}>{tr('gw.title', { n: live.length })}</Text>}
       {live.map((g) => (
         <TouchableOpacity
           key={g.id}

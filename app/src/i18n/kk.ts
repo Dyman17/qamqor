@@ -45,6 +45,7 @@ export const kk: KkDict = {
   'nav.herd': 'Табын', // В glossary
   'nav.alerts': 'Ескертулер', // С glossary
   'nav.collars': 'Қарғыбаулар', // Н site
+  'nav.badgeUnknown': 'белсенділер саны белгісіз', // Н draft
   'demo.banner.AUTO': 'Демо: автоматты симуляция. Деректер нақты емес.', // С draft
   'demo.banner.MANUAL': 'Демо: пилоттық режим. Деректер нақты емес.', // С draft
   'notice.save.restartLogin': 'Кіруді осы құрылғыда сақтау мүмкін болмады. Қазір бәрі жұмыс істейді, бірақ қайта қосқаннан кейін қайта кіру керек.', // Н draft
@@ -155,6 +156,9 @@ export const kk: KkDict = {
   'map.farmButton': '{name}: ферманы ауыстыру', // С draft
   'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
+  'map.emptyFarm': 'Фермада әзірге жануарлар мен қоралар жоқ. Олар пайда болғанда, осында көрінеді.', // Н draft
+  'map.pill.stale': 'ескірген', // Н draft
+  'gw.readFailed': 'Базалардың күйін оқу мүмкін болмады: байланыс туралы мәліметтер толық болмауы мүмкін.', // Н draft
   'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
   'map.hint.drag': 'Жануарды сүйреңіз', // С draft
   'map.tooSmall': 'Картаға жануар қою үшін орын тым аз. Панельді жиыңыз немесе терезені үлкейтіңіз.', // Н draft
@@ -171,14 +175,14 @@ export const kk: KkDict = {
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
   'map.ctl.showHerd': 'Табынды көрсету', // Н draft
   'map.sel.seen': 'Соңғы сигнал: {ago}', // Н draft
-  'map.sel.stale': 'Орын ескіруі мүмкін: жаға көптен бері байланысқа шықпады.', // Н draft
-  'map.sel.unconfirmed': 'Орын жағамен расталмаған.', // Н draft
+  'map.sel.stale': 'Орын ескіруі мүмкін: қарғыбау көптен бері байланысқа шықпады.', // Н draft
+  'map.sel.unconfirmed': 'Орын қарғыбаумен расталмаған.', // Н draft
   'map.sel.noPosition': 'Бұл жануардың картада орны жоқ.', // Н draft
   'map.sel.hereOn': 'Осында қою', // Н draft
   'map.sel.hereOff': 'Қоюды болдырмау', // Н draft
   'map.sel.close': 'Таңдауды алып тастау', // Н draft
   'map.hint.placeNative': 'Қою үшін картаға тиіңіз: {name}', // Н draft
-  'map.hint.selectedNative': 'Таңдалды: {name}. Картаны ұзақ басу немесе «Осында қою» жануарды қояды.', // Н draft
+  'map.hint.selectedNative': 'Таңдалды: {name}. «Осында қою» батырмасын басып, картаға тиіңіз.', // Н draft
   'map.skipped': 'Координаталары қате болғандықтан картада көрсетілмеді: {n}', // Н draft
   'map.a11y.animal': '{name}, {status}', // Н draft
   'map.a11y.stale': '{name}, {status}, орын ескіруі мүмкін', // Н draft
@@ -261,7 +265,7 @@ export const kk: KkDict = {
   'alerts.f.status': 'Күйі', // Н draft
   'alerts.f.base': 'База', // Н draft
   'alerts.f.baseSeen': 'Базаның соңғы сигналы', // Н draft
-  'alerts.f.baseNone': 'Бұл оқиғада база туралы мәлімет жоқ. Оның күйін «Жағалар» қойындысынан қараңыз.', // Н draft
+  'alerts.f.baseNone': 'Бұл оқиғада база туралы мәлімет жоқ. Оның күйін «Қарғыбаулар» қойындысынан қараңыз.', // Н draft
   'alerts.f.none': 'дерек жоқ', // Н draft
   'alerts.status.ACTIVE': 'Белсенді', // Н draft
   'alerts.status.ACKNOWLEDGED': 'Қабылданды', // Н draft
@@ -292,16 +296,16 @@ export const kk: KkDict = {
   'collars.addSubmit': 'Қарғыбау қосу', // С site
   'collars.added': '{code} қарғыбауы сәтті қосылды', // С site
   'collars.empty': 'Қарғыбаулар әзірге жоқ', // С site
-  'collars.detail.empty': 'Тізімнен жаға немесе базаны таңдаңыз', // Н draft
+  'collars.detail.empty': 'Тізімнен қарғыбау немесе базаны таңдаңыз', // Н draft
   'collars.detail.gone': 'Бұл құрылғы енді қолжетімсіз', // Н draft
-  'collars.form.title': 'Жаңа жаға', // Н draft
+  'collars.form.title': 'Жаңа қарғыбау', // Н draft
   'collars.code.count': '8 цифрдың {n} енгізілді', // Н draft
   'collars.f.code': 'Код', // Н draft
   'collars.f.connection': 'Байланыс', // Н draft
-  'collars.f.lastPacket': 'Жағадан соңғы пакет', // Н draft
+  'collars.f.lastPacket': 'Қарғыбаудан соңғы пакет', // Н draft
   'collars.f.lastPosition': 'Жануардың соңғы орны', // Н draft
   'collars.f.lastPositionNone': 'орны жоқ', // Н draft
-  'collars.f.lastPositionUnbound': 'жаға жануарға тіркелмеген', // Н draft
+  'collars.f.lastPositionUnbound': 'қарғыбау жануарға тіркелмеген', // Н draft
   'collars.f.voltage': 'Кернеу', // Н draft
   'collars.f.voltageNone': 'дерек жоқ', // Н draft
   'collars.f.mv': '{n} мВ', // Н draft
@@ -317,10 +321,10 @@ export const kk: KkDict = {
   'collars.sync.unknown': 'дерек жоқ', // Н draft
   'collars.sync.noFence': 'жануардың шекарасы жоқ', // Н draft
   'collars.sync.notPrepared': 'шекара әлі дайындалмаған', // Н draft
-  'collars.sync.pending': 'жағаның растауын күтуде', // Н draft
-  'collars.sync.synced': 'жаға шекараны растады', // Н draft
+  'collars.sync.pending': 'қарғыбаудың растауын күтуде', // Н draft
+  'collars.sync.synced': 'қарғыбау шекараны растады', // Н draft
   'collars.sync.removalPending': 'шекараны жою әлі расталмаған', // Н draft
-  'collars.sync.rejected': 'жаға конфигурацияны қабылдамады', // Н draft
+  'collars.sync.rejected': 'қарғыбау конфигурацияны қабылдамады', // Н draft
   'collars.tr.WIFI': 'Wi-Fi', // Н draft
   'collars.tr.LORA': 'LoRa, база арқылы', // Н draft
   'collars.tr.CELL': 'Ұялы желі', // Н draft
@@ -335,7 +339,7 @@ export const kk: KkDict = {
   'gw.f.firmware': 'Микробағдарлама', // Н draft
   'gw.f.place': 'База орны', // Н draft
   'gw.f.placeNone': 'берілмеген', // Н draft
-  'gw.f.heard': 'Естіген жаға', // Н draft
+  'gw.f.heard': 'Естіген қарғыбаулар', // Н draft
   'gw.f.heardNone': 'ешқайсысы', // Н draft
   'gw.f.heardRow': '{code}{animal}, {when}', // Н draft
   'gw.title': 'Станциялар ({n})', // С site

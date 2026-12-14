@@ -58,7 +58,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
-  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
+  // a failed read is NOT "no bases": getGateways itself answers null for an old server without the route
+  const gateways = useLoad(() => api.getGateways(), navigation);
   const layout = useLayout();
   const rail = layout.navKind === 'rail';
   const [sheetH, setSheetH] = useState(0);
@@ -184,6 +185,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const farmLabel = farm?.farmName ?? tr('map.farmDefault');
   const empty = !!pens.data && !!animals.data && mapFences.every((f) => f.ring.length === 0) && mapAnimals.every((a) => a.lat == null || a.lng == null);
+  // nothing at all on the farm: said plainly, not as "no data"
+  const emptyFarm = !!pens.data && !!animals.data && pens.data.length === 0 && animals.data.length === 0;
   const controlsBottom = sheetH + spacing.sm + t.sizes.touch + spacing.sm; // above the map's attribution button
   const surface = (
     <SurfaceBoundary
@@ -238,8 +241,9 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <Text style={styles.farmName} numberOfLines={1}>{farmLabel}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.connPill} onPress={() => navigation.navigate('Herd')}>
-          <View style={styles.sdot} />
-          <Text style={styles.connText} accessibilityLabel={cNote ? `${pillText}, ${tr(cNote)}` : undefined}>{pillText}</Text>
+          {/* green only for a count that is known and fresh: a dash or an outdated count gets a hollow dot, and outdated also says so in words */}
+          <View style={kind === 'known' ? styles.sdot : styles.sdotHollow} />
+          <Text style={styles.connText} accessibilityLabel={cNote ? `${pillText}, ${tr(cNote)}` : undefined}>{pillText}{kind === 'outdated' ? ` · ${tr('map.pill.stale')}` : ''}</Text>
         </TouchableOpacity>
         {/* with the rail, Settings is its bottom cell: one entry, not two */}
         {!rail && (
@@ -257,8 +261,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           error={animals.error || pens.error}
           onRetry={() => { animals.reload(); pens.reload(); }}
         />
-        {!animals.loading && !animals.error && empty && !pilot && (
-          <Text style={[typography.caption, styles.emptyNote, { top: insetTop + spacing.lg }]}>{tr('map.empty')}</Text>
+        {!animals.loading && !animals.error && !pens.error && empty && (!pilot || emptyFarm) && (
+          <Text style={[typography.caption, styles.emptyNote, { top: insetTop + spacing.lg }]}>{tr(emptyFarm ? 'map.emptyFarm' : 'map.empty')}</Text>
         )}
         {pilot && !usable && (
           <Text accessibilityLiveRegion="polite" style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>{tr('map.tooSmall')}</Text>
@@ -338,7 +342,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </View>
           </View>
         )}
-        {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} />}
+        {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
         {skipped.animals + skipped.fences > 0 && (
           <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('map.skipped', { n: skipped.animals + skipped.fences })}</Text>
         )}
@@ -436,6 +440,13 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     height: sz(8),
     borderRadius: sz(4),
     backgroundColor: colors.okDot,
+  },
+  sdotHollow: {
+    width: sz(8),
+    height: sz(8),
+    borderRadius: sz(4),
+    borderWidth: 2,
+    borderColor: colors.ink3,
   },
   connText: {
     ...typography.caption,

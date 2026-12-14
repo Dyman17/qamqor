@@ -39,7 +39,8 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [selected, setSelected] = useState<string[]>([]);
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
-  const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
+  // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
+  const gateways = useLoad(() => api.getGateways(), navigation);
 
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('pen.none'));
   const all = animals.data ?? [];
@@ -117,7 +118,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         </View>
       </View>
 
-      {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} />}
+      {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
 
       <View style={styles.searchBar}>
         <TextInput
@@ -138,6 +139,9 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               style={[styles.filterChip, filter === st && styles.filterChipActive]}
              
               onPress={() => setFilter(st)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === st }}
+              {...({ 'aria-pressed': filter === st } as object)}
             >
               <Text style={[styles.chipText, filter === st && styles.chipTextActive]}>
                 {st === 'all' ? tr('herd.chip.all') : statusLabel(tr, st)}
