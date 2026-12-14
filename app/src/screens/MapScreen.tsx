@@ -321,10 +321,11 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         accessibilityRole="button"
         accessibilityLabel={tr(sheet === 'expanded' ? 'map.sheet.collapse' : 'map.sheet.expand')}
         accessibilityState={{ expanded: sheet === 'expanded' }}
+        aria-expanded={sheet === 'expanded'}
         onPress={() => setSheetRaw(nextSheetState(sheet, layout.lowHeight))}
-        style={[styles.sheetHeader, sheet === 'collapsed' && { minHeight: layout.sheet.collapsedRow }]}
+        style={[styles.sheetHeader, sheet === 'collapsed' && { height: layout.sheet.collapsedRow, paddingTop: 0 }]}
       >
-        <View style={styles.sheetHandle} importantForAccessibility="no" accessibilityElementsHidden />
+        {sheet !== 'collapsed' && <View style={styles.sheetHandle} importantForAccessibility="no" accessibilityElementsHidden />}
         <View style={styles.sheetHeaderRow}>
           <Text style={[typography.caption, { color: colors.ink, flex: 1 }]} numberOfLines={1}>
             {sheet === 'collapsed' ? `${counts.danger} ${tr('map.tile.out')} · ${counts.noPen} ${tr('map.tile.noPen')} · ${counts.offline} ${tr('map.tile.offline')}` : tr('map.sheet.title')}
