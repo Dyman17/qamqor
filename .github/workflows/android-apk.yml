@@ -2,16 +2,26 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish qamqor.apk to the "android-latest" release. Default (off) = verify only: build, report, upload as a workflow artifact.'
+        type: boolean
+        default: false
   push:
     branches: [master]
     paths: ['app/**', '.github/workflows/android-apk.yml']
 
+# Publishing needs contents: write. A verify-only run never calls gh release.
 permissions:
   contents: write
 
 concurrency:
   group: android-apk
   cancel-in-progress: true
+
+env:
+  # Pushes to master publish as before; manual runs publish only if asked to.
+  PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
 
 jobs:
   build:
@@ -37,7 +47,80 @@ jobs:
       - name: Build release APK (signed with debug key, for sideloading)
         working-directory: app/android
         run: ./gradlew assembleRelease --no-daemon
+
+      - name: Inspect APK (targetSdk, ABIs, signing certificate, 16 KB alignment)
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          BT_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools"
+          BT="$BT_ROOT/$(ls "$BT_ROOT" | sort -V | tail -n 1)"
+          echo "build-tools: $BT"
+          {
+            echo "## APK report"
+            echo
+            echo "- commit: \`${GITHUB_SHA::7}\`, event: \`${GITHUB_EVENT_NAME}\`, publish: \`${PUBLISH}\`"
+            echo "- size: $(stat -c %s "$APK") bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::targetSdk / minSdk / package"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|compileSdkVersion)" || true
+          echo "::endgroup::"
+          TARGET=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p")
+          echo "targetSdk=$TARGET"
+          echo "- targetSdk: \`$TARGET\`" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::ABIs (native library folders)"
+          unzip -Z1 "$APK" | (grep '^lib/' || true) | cut -d/ -f2 | sort -u | tee abis.txt
+          echo "::endgroup::"
+          echo "- ABIs: \`$(paste -sd, abis.txt)\`" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::Signing certificate"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee certs.txt
+          echo "::endgroup::"
+          DIGEST=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt | head -n 1)
+          echo "- signing certificate SHA-256: \`$DIGEST\` (this build is signed with the Expo/Gradle debug key unless a release keystore is configured)" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::group::16 KB alignment"
+          FAIL=0
+          # 1. Uncompressed .so must be stored at 16 KB offsets inside the zip (zipalign >= 35).
+          if "$BT/zipalign" -c -P 16 -v 4 "$APK" > zipalign.txt 2>&1; then
+            echo "zipalign -P 16: OK"
+            ZA=OK
+          else
+            tail -n 20 zipalign.txt
+            echo "zipalign -P 16: FAILED"
+            ZA=FAILED; FAIL=1
+          fi
+          # 2. ELF LOAD segments of every .so must have p_align >= 0x4000.
+          mkdir -p so-check && unzip -q -o "$APK" 'lib/*.so' -d so-check || true
+          BAD=0; TOTAL=0
+          while IFS= read -r so; do
+            TOTAL=$((TOTAL+1))
+            ok=1
+            while IFS= read -r al; do
+              [ $((al)) -ge 16384 ] || ok=0
+            done < <(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}')
+            if [ "$ok" -eq 0 ]; then
+              echo "NOT 16 KB aligned: ${so#so-check/}"; BAD=$((BAD+1))
+            fi
+          done < <(find so-check -name '*.so' | sort)
+          echo "ELF check: $TOTAL libraries, $BAD not 16 KB aligned"
+          [ "$BAD" -eq 0 ] || FAIL=1
+          echo "::endgroup::"
+          echo "- 16 KB: zipalign \`$ZA\`; ELF LOAD alignment \`$((TOTAL-BAD))/$TOTAL\` libraries OK" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$FAIL" -ne 0 ]; then echo "::error::APK is not 16 KB page-size compatible"; exit 1; fi
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qamqor-apk-${{ github.sha }}
+          path: app/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish to GitHub Release "android-latest"
+        if: ${{ env.PUBLISH == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
