@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseHierarchy, find, findAll, screenSize, matches } from './uia.mjs';
+import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen } from './uia.mjs';
 import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
-import { blobs, countWhiteInCircle, countColour } from './png.mjs';
+import { blobs, countWhiteInCircle, countColour, nameInk } from './png.mjs';
 import { Report } from './report.mjs';
 import { route, EMAIL, PASSWORD } from './mock-api.mjs';
 
@@ -238,4 +238,47 @@ test('png: blobs and white pixels find a disc with a digit', async () => {
   assert.ok(Math.abs(b[0].cx - 40) < 3 && Math.abs(b[0].cy - 40) < 3);
   assert.ok(countWhiteInCircle(img, 40, 40, 20) > 100);
   assert.ok(countColour(img, { l: 0, t: 0, r: W, b: H }, [0x0d, 0x4a, 0x2b], 10) > 2000);
+});
+
+// ---- words broken across lines: the real dump of the tablet run 49404169549 (Settings; "Қазақша" and "Русский" were 32 px wide, 72 px tall)
+test('brokenWords: FAILS on the real dump of the run with the 32-px-wide labels (this is the check that would have caught it)', () => {
+  const broken = brokenWords(parseHierarchy(fx('settings-tablet-broken-labels.xml')));
+  assert.deepEqual(broken.map((b) => [b.text, b.w, b.h]), [['Қазақша', 32, 72], ['Русский', 32, 72]]);
+});
+test('brokenWords: the same dump with those two labels at their one-line size is clean, and so are all other labels of that screen', () => {
+  const fixed = fx('settings-tablet-broken-labels.xml')
+    .replace('bounds="[516,188][548,260]"', 'bounds="[500,200][568,224]"').replace('bounds="[731,188][763,260]"', 'bounds="[720,200][783,224]"');
+  const nodes = parseHierarchy(fixed);
+  assert.equal(nodes.filter((n) => n.text === 'Қазақша')[0].bounds.w, 68);
+  assert.deepEqual(brokenWords(nodes), []);
+});
+test('brokenWords: the other known cases are caught, short words, phrases and stretched labels are not', () => {
+  const node = (text, w, h) => ({ text, id: '', desc: '', cls: 'android.widget.TextView', pkg: '', clickable: false, enabled: true, focused: false, selected: false, password: false, bounds: { l: 0, t: 0, r: w, b: h, w, h, cx: 0, cy: 0 } });
+  // phone-like density (about 2.6x): "Ошейники" in three pieces, "Карта" in two (sizes follow the screenshots: narrow and 2-3 lines tall)
+  assert.equal(brokenWords([node('Ошейники', 60, 190), node('Карта', 52, 124), node('Стадо', 40, 130)]).length, 3);
+  assert.deepEqual(brokenWords([node('Ошейники', 160, 62), node('Карта', 98, 62), node('Стадо', 96, 62)]), []);
+  assert.deepEqual(brokenWords([node('Да', 10, 80), node('Нет', 12, 80), node('Оповещения о выходе', 20, 120), node('Настройки', 448, 34)]), []);
+  assert.deepEqual(brokenWords([node('', 5, 80)]), []);
+});
+test('isSettingsScreen: true on the real tablet dump where the sign-out button is out of the dump (the home-resume wait failed on that), false on the login screen', () => {
+  const settings = parseHierarchy(fx('settings-tablet-broken-labels.xml'));
+  assert.equal(find(settings, [{ text: 'Выйти из аккаунта' }, { desc: 'Выйти из аккаунта' }]), null);
+  assert.equal(isSettingsScreen(settings), true);
+  assert.equal(isSettingsScreen(parseHierarchy(fx('login.xml'))), false);
+});
+
+// ---- map names: the real screenshots of run 49404169549 (marker centres read off the pictures)
+const shotFx = (n) => decodePng(fs.readFileSync(new URL(`./fixtures/${n}`, import.meta.url)));
+const NAMES = ['Бота', 'Қарашолақ', 'Жұлдыз', 'Сарыала', 'Ақбота'];
+test('nameInk: tablet (swangle_indirect) draws the names of four animals; Ақбота, whose label is hidden by a neighbour, has none', () => {
+  const img = shotFx('map-tablet-names-swangle.png');
+  const c = [{ x: 888, y: 120 }, { x: 593, y: 414 }, { x: 685, y: 401 }, { x: 634, y: 465 }, { x: 611, y: 452 }];
+  assert.deepEqual(NAMES.map((_, i) => nameInk(img, c, i, 1).drawn), [true, true, true, true, false]);
+  assert.ok(nameInk(img, c, 0, 1).dark >= 15, 'even the short name Бота has ink');
+});
+test('nameInk: phone (swiftshader_indirect: blue blocks instead of text) has no name for any animal, including the problem ones', () => {
+  const img = shotFx('map-phone-names-missing-swiftshader.png');
+  const k = 220 / 160;
+  const c = [{ x: 493, y: 165 }, { x: 136, y: 521 }, { x: 247, y: 506 }, { x: 185, y: 583 }, { x: 158, y: 568 }];
+  assert.deepEqual(NAMES.map((_, i) => nameInk(img, c, i, k).drawn), [false, false, false, false, false]);
 });

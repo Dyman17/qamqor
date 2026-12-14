@@ -81,3 +81,26 @@ export function summarize(nodes, max = 120) {
     .map((n) => `${n.cls.split('.').pop()} id=${JSON.stringify(n.id)} text=${JSON.stringify(n.text)} desc=${JSON.stringify(n.desc)} [${n.bounds.l},${n.bounds.t},${n.bounds.r},${n.bounds.b}]`)
     .join('\n');
 }
+
+/**
+ * Short single-word labels that were laid out across several lines ("Ош/ейн/ики"): a word of 4+ letters in a text node that is
+ * narrower than its own height allows for one line. One line of an n-letter word is at least about 0.4 * n * height wide
+ * (glyph advance ~0.5 em, line ~1.2 em); a word broken letter by letter is about 0.06..0.15 * n * height. The limit 0.2 sits
+ * between them. Density independent (only the node's own width and height are compared). Words inside a wider box
+ * (a stretched label) cannot be broken and are never flagged. Returns [{ text, w, h, bounds }].
+ */
+export function brokenWords(nodes) {
+  const out = [];
+  for (const n of nodes) {
+    if (!isVisible(n) || !n.text || /\s/.test(n.text)) continue;
+    const letters = Array.from(n.text).length;
+    if (letters < 4) continue;
+    if (n.bounds.w < 0.2 * letters * n.bounds.h) out.push({ text: n.text, w: n.bounds.w, h: n.bounds.h, bounds: n.bounds });
+  }
+  return out;
+}
+
+export const describeBroken = (list) => list.map((b) => `${JSON.stringify(b.text)} ${b.w}x${b.h} at [${b.bounds.l},${b.bounds.t}]`).join('; ');
+
+/** The Settings screen itself (its title and its first section heading, both at the top): not one element that may be below the fold. */
+export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: 'Язык' }]);

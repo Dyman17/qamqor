@@ -117,12 +117,12 @@ jobs:
             lcd: '540x1170'
             density: '220'
             device: 'Nexus 5' # no display cutout
-            gpu: swiftshader_indirect
+            gpu: swangle_indirect # the same GL path on both profiles: swiftshader_indirect drew map text as blue blocks (run 49404169549)
           - profile: tablet
             lcd: '1280x800'
             density: '160'
             device: pixel_tablet
-            gpu: swangle_indirect # another GL path on purpose: tells a renderer fault in map text from ours
+            gpu: swangle_indirect
     env:
       # API 35 google_apis x86_64 (not in the runner image, installed below). 36 is a one-line change.
       IMAGE: system-images;android-35;google_apis;x86_64

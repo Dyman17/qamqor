@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, sleep } from './adb.mjs';
-import { parseHierarchy, find, findAll, screenSize, summarize } from './uia.mjs';
-import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle } from './png.mjs';
+import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
+import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk } from './png.mjs';
 import { fitProjection, boundsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
@@ -54,6 +54,11 @@ async function assertNotCovered(n, what = 'node') {
   if (!f) return; // the keyboard window frame is not readable on this image: no verdict
   if (n.bounds.cy > f.top && n.bounds.cy < f.bottom) throw new Error(`covered by the keyboard: ${what} centre y=${n.bounds.cy} is inside the keyboard (top y=${f.top}); the user cannot reach it`);
 }
+/** An app defect: a short label broken across lines ("Ош/ейн/ики"). Looks at what is on screen now; `nodes` may be given from a dump already taken. */
+async function assertWordsWhole(where, nodes = null) {
+  const bad = brokenWords(nodes ?? (await ui()));
+  if (bad.length) throw new Error(`label(s) broken across lines on ${where}: ${describeBroken(bad)}`);
+}
 const tapNode = async (matchers, o) => { const n = await waitFor(matchers, o); await assertNotCovered(n, JSON.stringify([].concat(matchers)[0])); await adb.tap(n.bounds.cx, n.bounds.cy); return n; };
 
 // ---- matchers (testID first, labels as fallback; the UI is Russian)
@@ -64,6 +69,7 @@ const EMAIL_F = [{ id: /^(login-)?email(-input)?$/ }, { desc: /^Email$/i, cls: /
 const PASS_F = [{ id: /^(login-)?password(-input)?$/ }, { desc: /^Пароль$/, cls: /EditText$/ }, { cls: /EditText$/, password: true }];
 const SUBMIT = [{ id: /^(login-)?submit$/ }, { text: 'Войти' }, { desc: 'Войти' }];
 const LOGOUT = [{ id: /^(settings-)?(logout|sign-?out)$/ }, { text: 'Выйти из аккаунта' }, { desc: 'Выйти из аккаунта' }];
+// the Settings screen itself: its title and its first section heading are at the top and never scroll away
 const ANIMAL1 = { name: 'Ақбота', tag: /KZ-SM-001/ };
 // the email field is the sign of the login screen (the submit button may be below the fold, e.g. in landscape)
 const onLogin = (n) => find(n, EMAIL_F) && !find(n, tab('Map')) && !find(n, tab('Herd'));
@@ -226,23 +232,22 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
   return out;
 }
 /**
- * names under the markers. Text is several SMALL separate groups of ink pixels (the letters); a marker outline or the paddock border is one
- * long group. So: at least 4 small ink groups (each at most 60 dp^2) in the strip under a marker. Judge the screenshot too.
+ * names under the markers: dark text ink in the strip under each marker (png.mjs nameInk, measured on a real run). A name cut by label collision
+ * is legitimate (the map hides the label of a marker that overlaps another), so the verdict is: every PROBLEM animal (status not ok) has its
+ * name, and at least 60% of all animals have one. Blocking on the tablet profile (swangle_indirect draws the text, evidence: smoke run 49404169549);
+ * the phone profile stays non-blocking until it has been seen to draw text on the same renderer.
  */
 async function assertNamesDrawn(m, id, title) {
   const pr = await projector();
-  if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft: true }); return; }
-  const k = pr.k;
-  let seen = 0;
+  const soft = PROFILE !== 'tablet';
+  if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft }); return; }
   const all = mock.getAnimals();
-  const counts = [];
-  for (const a of all) {
-    const p = pr.px(a.lng, a.lat);
-    const groups = blobsBy(m.img, { l: p.x - 40 * k, t: p.y + 12 * k, r: p.x + 40 * k, b: p.y + 30 * k }, (i) => Math.abs(m.img.px[i] - COL.ink[0]) <= 40 && Math.abs(m.img.px[i + 1] - COL.ink[1]) <= 40 && Math.abs(m.img.px[i + 2] - COL.ink[2]) <= 40, 1, 3, 60 * k * k);
-    counts.push(groups.length);
-    if (groups.length >= 4) seen++;
-  }
-  report.add(id, title, seen >= Math.ceil(all.length * 0.6) ? 'pass' : 'fail', `small ink groups (letters) under the markers: ${counts.join(', ')}; names found for ${seen}/${all.length} animals`, { soft: true, evidence: m.file });
+  const centres = all.map((a) => pr.px(a.lng, a.lat));
+  const res = all.map((a, i) => ({ a, ...nameInk(m.img, centres, i, pr.k) }));
+  const seen = res.filter((r) => r.drawn).length;
+  const missingProblem = res.filter((r) => r.a.status !== 'ok' && !r.drawn).map((r) => r.a.name);
+  const ok = missingProblem.length === 0 && seen >= Math.ceil(all.length * 0.6);
+  report.add(id, title, ok ? 'pass' : 'fail', `name ink (dark px / columns) per animal: ${res.map((r) => `${r.a.name} ${r.dark}/${r.cols}${r.drawn ? '' : ' none'}`).join(', ')}; names found for ${seen}/${all.length}${missingProblem.length ? `; MISSING for problem animals: ${missingProblem.join(', ')}` : ''}`, { soft, evidence: m.file });
 }
 // ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
 let baseWin = null;
@@ -378,6 +383,7 @@ await step('login-screen', 'Login screen has email, password and submit', async 
   expect(find(n, EMAIL_F), 'no email field');
   expect(find(n, PASS_F), 'no password field');
   if (!find(n, SUBMIT)) await scrollTo(SUBMIT).catch(() => { throw new Error('no submit button (not found even after scrolling)'); });
+  await assertWordsWhole('the login screen');
   return { shot: 'login-screen' };
 }, { needs: ['cold-start'] });
 
@@ -588,6 +594,7 @@ await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   const n = await ui();
   const names = ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].filter((a) => find(n, [{ text: a }, { any: a }]));
   expect(names.length >= 3, `only ${names.length} of 5 animals visible: ${names.join(', ')}`);
+  await assertWordsWhole('the Herd screen (tab labels, filters)', n);
   return { detail: `visible: ${names.join(', ')}`, shot: 'herd' };
 }, { needs: ['login'] });
 
@@ -604,18 +611,23 @@ await step('open-animal', 'An animal opens its profile', async () => {
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   if (!find(await ui(), tab('Alerts'))) { await adb.key(4); await sleep(1500); }
   await tapNode(tab('Alerts'));
-  await waitUntil((n) => find(n, [{ any: /Бота|Жұлдыз|QA-ALERT/ }]), { timeout: 40000, what: 'an alert row (animal name or message)' });
+  const a = await waitUntil((n) => find(n, [{ any: /Бота|Жұлдыз|QA-ALERT/ }]), { timeout: 40000, what: 'an alert row (animal name or message)' });
+  await assertWordsWhole('the Alerts screen', a.nodes);
   return { shot: 'alerts' };
 }, { needs: ['login'] });
 
 await step('nav-collars', 'Collars tab shows mock collars', async () => {
   await tapNode(tab('Collars'));
-  await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
+  const c = await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
+  await assertWordsWhole('the Collars screen', c.nodes);
   return { shot: 'collars' };
 }, { needs: ['login'] });
 
 await step('nav-settings', 'Settings opens with the sign-out button', async () => {
   await openSettings();
+  // the language buttons and the section headings are at the top: check them before scrolling to the sign-out button
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen (title and language section)' });
+  await assertWordsWhole('the Settings screen (language buttons, mode buttons)');
   await scrollTo(LOGOUT);
   return { shot: 'settings' };
 }, { needs: ['login'] });
@@ -635,7 +647,8 @@ await step('home-resume', 'HOME then resume keeps the screen', async () => {
   expect(!(await foreground()), 'app still in the foreground after HOME');
   const ev = await shot('home');
   await adb.shell(`am start -n ${component}`);
-  await waitUntil((n) => find(n, LOGOUT), { timeout: 30000, what: 'settings screen after resume' });
+  // the SCREEN, not one element below the fold: after a resume the list is at its top again, and taller labels push the sign-out button out of the dump
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'settings screen after resume (title and language section)' });
   return { detail: `home shot ${ev}`, shot: 'resumed' };
 }, { needs: ['nav-settings'] });
 

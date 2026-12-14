@@ -144,3 +144,24 @@ export function countWhiteInCircle(img, cx, cy, radius) {
   }
   return n;
 }
+
+/**
+ * Dark text ink in the strip where a marker's name is drawn (12..30 dp under the marker centre, 40 dp each side). Pixels near ANY
+ * marker (14 dp radius: their black outlines) are left out, so a neighbour's marker is not mistaken for this name. Measured on the
+ * smoke run 49404169549: a drawn name (swangle_indirect tablet) gives 29..94 dark px over 16..40 columns; a missing name (phone,
+ * swiftshader_indirect, blue blocks instead of text) gives 0, with one stray 44 px over only 4 columns. `centres`: [{x, y}] of all markers.
+ */
+export function nameInk(img, centres, index, k) {
+  const c = centres[index];
+  let dark = 0;
+  const cols = new Set();
+  for (let y = Math.round(c.y + 12 * k); y < c.y + 30 * k; y++) {
+    for (let x = Math.round(c.x - 40 * k); x < c.x + 40 * k; x++) {
+      if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+      if (centres.some((m) => Math.hypot(x - m.x, y - m.y) < 14 * k)) continue;
+      const i = (y * img.width + x) * img.bpp;
+      if (img.px[i] < 110 && img.px[i + 1] < 110 && img.px[i + 2] < 110) { dark++; cols.add(x); }
+    }
+  }
+  return { dark, cols: cols.size, drawn: dark >= 15 * k * k && cols.size >= 10 * k };
+}
