@@ -18,4 +18,7 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const ArrowUUpLeft: Icon;
   export const ArrowsLeftRight: Icon;
   export const WarningCircle: Icon;
+  export const Plus: Icon;
+  export const Minus: Icon;
+  export const Crosshair: Icon;
 }

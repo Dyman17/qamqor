@@ -25,9 +25,10 @@ export const BASE_TIMEOUT_MS = 20000;
  *  Nothing about the farm is in the URL: no token, name or id. */
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-export const FALLBACK_STYLE = {
+/** the plain style used when the real one cannot load; the colour is a theme token passed in, not a literal here */
+export const fallbackStyle = (background: string) => ({
   version: 8 as const,
   glyphs: GLYPHS_URL, // labels still try the fonts; a failure only loses the names, not the shapes
   sources: {},
-  layers: [{ id: 'plain-background', type: 'background' as const, paint: { 'background-color': '#E9EEE9' } }],
-};
+  layers: [{ id: 'plain-background', type: 'background' as const, paint: { 'background-color': background } }],
+});

@@ -57,7 +57,7 @@ export interface MapSurfaceProps {
   fixedView: boolean;
   onSelectAnimal: (id: string | null) => void;
   /** a validated, finite, in-range coordinate for an animal; MapScreen still checks placeAllowed */
-  onPlace: (animalId: string, lat: number, lng: number) => void;
+  onPlace: (animalId: string, lat: number, lng: number) => void | Promise<unknown>;
   onBaseState: (s: BaseMapState) => void;
   /** false while the drawing area is too small to place anything (SVG surface) */
   onUsable: (usable: boolean) => void;
