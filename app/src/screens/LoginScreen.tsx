@@ -122,8 +122,8 @@ export const LoginScreen: React.FC = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={{ marginTop: t.spacing.lg, alignItems: 'center' }}
-            hitSlop={t.hit(36)}
+            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48 }}
+           
             onPress={() => {
               setError(null);
               setMode(mode === 'login' ? 'register' : 'login');

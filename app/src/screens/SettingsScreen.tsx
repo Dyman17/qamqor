@@ -40,7 +40,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
   return (
     <ScrollView style={[styles.container, { paddingTop: topPad }]}>
-      <TouchableOpacity hitSlop={hit(36)} onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md }}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
           <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>

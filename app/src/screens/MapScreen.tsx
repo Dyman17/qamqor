@@ -15,6 +15,7 @@ import { Animal, CollarResponseDto } from '../types';
 import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
+import { useLayout } from '../navigation/useLayout';
 
 const PAD = 36;
 // default view when the farm has no pen and no positions: Aktau (assumption from the contract), ~600 x 400 m
@@ -56,6 +57,9 @@ interface MarkerProps {
 }
 
 // A marker that follows the finger while dragged (PanResponder); a short touch is a tap.
+/** a marker's tappable box: a real 48 dp (was 44) */
+const MARKER_TOUCH = 48;
+
 const DraggableMarker: React.FC<MarkerProps> = (props) => {
   const { x, y, label, fill, selected, draggable, styles, selectedColor } = props;
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
@@ -97,7 +101,7 @@ const DraggableMarker: React.FC<MarkerProps> = (props) => {
       accessible
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel}
-      style={[styles.marker, { left: px - 22, top: py - 22 }, drag ? { zIndex: 5 } : null]}
+      style={[styles.marker, { left: px - MARKER_TOUCH / 2, top: py - MARKER_TOUCH / 2 }, drag ? { zIndex: 5 } : null]}
     >
       <View
         style={[
@@ -122,7 +126,13 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
   const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
+  const layout = useLayout();
+  const rail = layout.navKind === 'rail';
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [sheetH, setSheetH] = useState(0);
+  // the map fills the whole area and the sheet lies over it: the part where things are placed is what the top bar and the sheet leave free
+  const insetTop = topPad + t.sizes.fab + spacing.sm;
+  const visibleH = Math.max(0, box.h - insetTop - sheetH);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
   const [note, setNote] = useState<{ text?: Tx; sent?: Pick<CollarResponseDto, 'zone' | 'sound' | 'vibrate'>; error?: boolean } | null>(null);
@@ -170,8 +180,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     const kx = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
     const spanX = Math.max((maxLng - minLng) * kx, 1e-5);
     const spanY = Math.max(maxLat - minLat, 1e-5);
-    const k = Math.min((box.w - 2 * PAD) / spanX, (box.h - 2 * PAD) / spanY);
-    const proj: Proj = { minLng, maxLat, kx, k, offX: (box.w - spanX * k) / 2, offY: (box.h - spanY * k) / 2 };
+    const k = Math.max(1e-9, Math.min((box.w - 2 * PAD) / spanX, (visibleH - 2 * PAD) / spanY));
+    const proj: Proj = { minLng, maxLat, kx, k, offX: (box.w - spanX * k) / 2, offY: insetTop + (visibleH - spanY * k) / 2 };
 
     return {
       proj,
@@ -179,7 +189,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       animals: located.map((a) => ({ a, ...project(proj, a.lat as number, a.lng as number) })),
       empty: penPts.length === 0 && located.length === 0,
     };
-  }, [pens.data, animals.data, list, box.w, box.h, pilot]);
+  }, [pens.data, animals.data, list, box.w, box.h, visibleH, insetTop, pilot]);
 
   const onLayout = (e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
 
@@ -218,23 +228,26 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       <View style={[styles.topbar, { top: topPad }]}>
         <TouchableOpacity
           style={styles.farmButton}
-          hitSlop={hit(36)}
+         
           disabled={memberships.length < 2}
           onPress={changeFarm}
           accessibilityLabel={memberships.length < 2 ? farmLabel : tr('map.farmButton', { name: farmLabel })}
         >
           <Text style={styles.farmName} numberOfLines={1}>{farmLabel}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.connPill} hitSlop={hit(36)} onPress={() => navigation.navigate('Herd')}>
+        <TouchableOpacity style={styles.connPill} onPress={() => navigation.navigate('Herd')}>
           <View style={styles.sdot} />
           <Text style={styles.connText}>{online}/{list.length}</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.gearButton} hitSlop={hit(48)} accessibilityLabel={tr('settings.title')} onPress={() => navigation.navigate('Settings')}>
-          <Gear color={colors.ink} size={fs(20)} weight="regular" />
-        </TouchableOpacity>
+        {/* with the rail, Settings is its bottom cell: one entry, not two */}
+        {!rail && (
+          <TouchableOpacity style={styles.gearButton} accessibilityLabel={tr('settings.title')} onPress={() => navigation.navigate('Settings')}>
+            <Gear color={colors.ink} size={fs(20)} weight="regular" />
+          </TouchableOpacity>
+        )}
       </View>
 
-      <View style={styles.mapCanvas} onLayout={onLayout}>
+      <View style={[styles.mapCanvas, { paddingTop: insetTop, paddingBottom: sheetH }]} onLayout={onLayout}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onCanvasPress} accessibilityLabel={tr('nav.map')} />
         <Svg width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
           {(scene?.pens ?? []).map((p) => (
@@ -290,13 +303,15 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <Text style={[typography.caption, { color: colors.mapLine }]}>{tr('map.empty')}</Text>
         )}
         {pilot && (
-          <Text style={[typography.caption, styles.hint]}>
+          <Text style={[typography.caption, styles.hint, { bottom: sheetH + spacing.sm }]}>
             {selected ? tr('map.hint.selected', { name: selected.name }) : tr('map.hint.drag')}
           </Text>
         )}
       </View>
 
-      <View style={styles.sheet}>
+      <View pointerEvents="box-none" style={styles.sheetDock}>
+      <View style={[styles.sheet, { maxHeight: layout.sheet.maxHeight }]} onLayout={(e) => setSheetH(e.nativeEvent.layout.height)}>
+      <ScrollView bounces={false} showsVerticalScrollIndicator={layout.lowHeight} contentContainerStyle={styles.sheetContent}>
         <View style={styles.sheetHandle} />
         {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} />}
         {pilot && (
@@ -309,7 +324,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                     <TouchableOpacity
                       key={a.id}
                       style={[styles.chip, a.id === selectedId && styles.chipActive]}
-                      hitSlop={hit(36)}
+                     
                       onPress={() => setSelectedId(a.id === selectedId ? null : a.id)}
                       accessibilityRole="button"
                     >
@@ -320,11 +335,11 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </>
             )}
             <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-              <TouchableOpacity style={styles.btnSmall} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
+              <TouchableOpacity style={styles.btnSmall} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
                 <Text style={styles.btnSmallText}>{tr('herd.add')}</Text>
               </TouchableOpacity>
               {selected && (
-                <TouchableOpacity style={[styles.btnSmall, styles.btnSmallSecondary]} hitSlop={hit(36)} onPress={() => navigation.navigate('Profile', { animalId: selected.id })} accessibilityRole="button">
+                <TouchableOpacity style={[styles.btnSmall, styles.btnSmallSecondary]} onPress={() => navigation.navigate('Profile', { animalId: selected.id })} accessibilityRole="button">
                   <Text style={[styles.btnSmallText, { color: colors.ink }]}>{tr('common.profile')}</Text>
                 </TouchableOpacity>
               )}
@@ -346,6 +361,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <Text style={styles.tileLabel}>{tr('map.tile.offline')}</Text>
           </TouchableOpacity>
         </View>
+      </ScrollView>
+      </View>
       </View>
     </View>
   );
@@ -368,8 +385,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   farmButton: {
     backgroundColor: colors.surfaceGlass,
+    minHeight: sizes.touch,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -382,8 +400,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surfaceGlass,
+    minHeight: sizes.touch,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -411,7 +429,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     justifyContent: 'center',
   },
   mapCanvas: {
-    flex: 1,
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: colors.markerCasing,
     justifyContent: 'center',
     alignItems: 'center',
@@ -445,7 +463,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     color: colors.mapLine,
   },
   hint: { position: 'absolute', bottom: spacing.sm, left: spacing.lg, right: spacing.lg, color: colors.mapLine, textAlign: 'center' },
-  chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.surface2 },
+  chip: { minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface2 },
   chipActive: { backgroundColor: colors.primary },
   chipText: { ...typography.caption, color: colors.ink },
   chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
@@ -454,8 +472,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   btnSmallText: { ...typography.caption, color: colors.onPrimary, fontWeight: '600' },
   marker: {
     position: 'absolute',
-    width: 44,
-    height: 44,
+    width: MARKER_TOUCH,
+    height: MARKER_TOUCH,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -479,11 +497,12 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     backgroundColor: colors.surface1,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
-    padding: spacing.lg,
     borderTopWidth: 1,
     borderColor: colors.borderSubtle,
-    gap: spacing.md,
+    overflow: 'hidden',
   },
+  sheetDock: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  sheetContent: { padding: spacing.lg, gap: spacing.md },
   sheetHandle: {
     width: sz(36),
     height: sz(4),

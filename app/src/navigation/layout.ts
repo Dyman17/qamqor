@@ -61,9 +61,14 @@ export interface Layout {
 
 const nonNeg = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 
+/** THE usable width: window width minus the left and right insets. The theme (scale, compact, tablet type) and the layout
+ *  (bar or rail) both read it, so they never disagree. The rail is NOT subtracted: it is part of the layout, not of the window. */
+export const usableWidth = (width: number, insets?: Partial<Pick<Insets, 'left' | 'right'>>): number =>
+  nonNeg(width - nonNeg(insets?.left ?? 0) - nonNeg(insets?.right ?? 0));
+
 export function computeLayout(input: { width: number; height: number; insets?: Partial<Insets> }): Layout {
   const i = input.insets ?? {};
-  const w = nonNeg(input.width - nonNeg(i.left ?? 0) - nonNeg(i.right ?? 0));
+  const w = usableWidth(input.width, i);
   const h = nonNeg(input.height - nonNeg(i.top ?? 0) - nonNeg(i.bottom ?? 0));
   const rail = w >= RAIL_FROM;
   const lowHeight = h < LOW_HEIGHT;
@@ -116,6 +121,9 @@ export const columnStyle = (kind: keyof typeof COLUMN) => ({ width: '100%' as co
 export const TOUCH_MIN = 48;
 export const BAR_CELL = { minWidth: TOUCH_MIN, minHeight: 56 } as const;
 export const RAIL_CELL = { minWidth: RAIL.cellWidth, minHeight: RAIL.cellHeight } as const;
+
+/** what a screen reader says for a tab with a badge: the exact count (the circle may show 99+, the announcement never does) */
+export const tabAnnouncement = (label: string, count: number | null): string => (count && count > 0 ? `${label}, ${count}` : label);
 
 /** badge text: the real count, capped for the small circle */
 export const badgeText = (n: number): string => (n > 99 ? '99+' : String(n));

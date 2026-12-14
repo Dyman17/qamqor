@@ -65,14 +65,14 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           {canEditBoundaries && all.length > 0 && (
             <TouchableOpacity
               style={[styles.actionButton, styles.actionButtonAlt]}
-              hitSlop={hit(36)}
+             
               onPress={() => (selecting ? stopSelecting() : setSelecting(true))}
               accessibilityRole="button"
             >
               <Text style={[styles.actionButtonText, { color: colors.primary }]}>{tr(selecting ? 'common.cancel' : 'herd.select')}</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.actionButton} hitSlop={hit(36)} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
+          <TouchableOpacity style={styles.actionButton} onPress={() => navigation.navigate('AddAnimal')} accessibilityRole="button">
             <Text style={styles.actionButtonText}>{tr('herd.add')}</Text>
           </TouchableOpacity>
         </View>
@@ -97,7 +97,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <TouchableOpacity
               key={st}
               style={[styles.filterChip, filter === st && styles.filterChipActive]}
-              hitSlop={hit(36)}
+             
               onPress={() => setFilter(st)}
             >
               <Text style={[styles.chipText, filter === st && styles.chipTextActive]}>
@@ -172,7 +172,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <TouchableOpacity
             style={[styles.steerBtn, picked.length === 0 && styles.steerBtnOff]}
             disabled={picked.length === 0}
-            hitSlop={hit(44)}
+           
             onPress={steer}
             accessibilityRole="button"
             accessibilityState={{ disabled: picked.length === 0 }}
@@ -194,7 +194,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     paddingHorizontal: spacing.lg,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  actionButton: { backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md },
+  actionButton: { backgroundColor: colors.primary, minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md },
   actionButtonAlt: { backgroundColor: colors.surface1 },
   selectBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md, paddingBottom: spacing.lg },
   steerBtn: { minHeight: sizes.btnSm, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.btn, backgroundColor: colors.primary },
@@ -214,6 +214,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   searchInput: {
     ...typography.body,
     color: colors.ink,
+    minHeight: sizes.touch, // the whole field is the tap target, not only the text line
   },
   filterRow: {
     flexDirection: 'row',
@@ -221,8 +222,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     marginBottom: spacing.md,
   },
   filterChip: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     backgroundColor: colors.surface1,
   },

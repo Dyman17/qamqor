@@ -65,7 +65,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
 
   return (
     <ScrollView style={[styles.container, { paddingTop: topPad }]}>
-      <TouchableOpacity style={styles.backButton} hitSlop={hit(36)} onPress={() => navigation.goBack()}>
+      <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
           <Text style={styles.backText}>{tr('profile.back')}</Text>
@@ -124,7 +124,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
             {canEditBoundaries && (
               <TouchableOpacity
                 style={styles.btnMap}
-                hitSlop={hit(44)}
+               
                 disabled={busy}
                 accessibilityRole="button"
                 onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })}
@@ -134,7 +134,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
             )}
 
             {a.collarId && (
-              <TouchableOpacity style={styles.btnMap} hitSlop={hit(44)} disabled={busy} onPress={() => assign(null)}>
+              <TouchableOpacity style={styles.btnMap} disabled={busy} onPress={() => assign(null)}>
                 <Text style={styles.btnMapText}>{tr('profile.unbind')}</Text>
               </TouchableOpacity>
             )}
@@ -158,7 +158,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                       <Text style={[styles.triggerTitle, { flex: 1 }]}>{c.deviceId}</Text>
                       <TouchableOpacity
                         style={[styles.triggerActionBtn, bindPanel.disabled && { opacity: 0.5 }]}
-                        hitSlop={hit(36)}
+                       
                         disabled={busy || bindPanel.disabled}
                         onPress={() => assign(c.deviceId)}
                       >
@@ -185,7 +185,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                   <View style={styles.triggerInfo}>
                     <Text style={styles.triggerTitle}>{tr('profile.speaker')}</Text>
                   </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('SPEAKER')}>
+                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('SPEAKER')}>
                     <Text style={styles.triggerActionText}>{tr('profile.testSpeaker')}</Text>
                   </TouchableOpacity>
                 </View>
@@ -193,7 +193,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                   <View style={styles.triggerInfo}>
                     <Text style={styles.triggerTitle}>{tr('profile.buzzer')}</Text>
                   </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('BUZZER')}>
+                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('BUZZER')}>
                     <Text style={styles.triggerActionText}>{tr('profile.testBuzzer')}</Text>
                   </TouchableOpacity>
                 </View>
@@ -201,7 +201,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                   <View style={styles.triggerInfo}>
                     <Text style={styles.triggerTitle}>{tr('profile.motor')}</Text>
                   </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} hitSlop={hit(36)} disabled={busy} onPress={() => sendTest('VIBRATION')}>
+                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('VIBRATION')}>
                     <Text style={styles.triggerActionText}>{tr('profile.testVibro')}</Text>
                   </TouchableOpacity>
                 </View>
@@ -233,6 +233,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   backButton: {
     marginBottom: spacing.md,
+    minHeight: sizes.touch,
+    justifyContent: 'center',
   },
   backText: {
     ...typography.body,
@@ -285,7 +287,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   btnMap: {
     backgroundColor: colors.surface2,
-    minHeight: sz(44),
+    minHeight: sizes.touch,
     borderRadius: radius.btn,
     alignItems: 'center',
     justifyContent: 'center',

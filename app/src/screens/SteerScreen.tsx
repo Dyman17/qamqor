@@ -174,7 +174,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
       style={[styles.btn, secondary ? styles.btnSecondary : styles.btnPrimary, disabled && styles.btnDisabled]}
       onPress={onPress}
       disabled={disabled}
-      hitSlop={hit(44)}
+     
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
     >
@@ -186,7 +186,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
 
   const header = (title: string, indicator?: string) => (
     <View style={styles.header}>
-      <TouchableOpacity style={styles.backButton} hitSlop={hit(44)} onPress={back} disabled={busy} accessibilityRole="button" accessibilityLabel={tr('common.back')}>
+      <TouchableOpacity style={styles.backButton} onPress={back} disabled={busy} accessibilityRole="button" accessibilityLabel={tr('common.back')}>
         <ArrowLeft color={colors.primary} size={fs(22)} weight="regular" />
       </TouchableOpacity>
       <View style={{ flex: 1 }}>
@@ -324,7 +324,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
               <TouchableOpacity
                 key={key}
                 style={[styles.chip, penFilter === key && styles.chipActive]}
-                hitSlop={hit(36)}
+               
                 onPress={() => setPenFilter(key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: penFilter === key }}
@@ -335,10 +335,10 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
           </ScrollView>
         </View>
         <View style={styles.toolRow}>
-          <TouchableOpacity style={styles.toolBtn} hitSlop={hit(44)} onPress={() => setSelected((s) => addIds(s, visible.map((a) => a.id)))} accessibilityRole="button">
+          <TouchableOpacity style={styles.toolBtn} onPress={() => setSelected((s) => addIds(s, visible.map((a) => a.id)))} accessibilityRole="button">
             <Text style={styles.toolBtnText}>{penFilter === 'all' ? tr('steer.selectHerd') : tr('steer.selectShown')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolBtn} hitSlop={hit(44)} onPress={() => setSelected([])} disabled={selected.length === 0} accessibilityRole="button">
+          <TouchableOpacity style={styles.toolBtn} onPress={() => setSelected([])} disabled={selected.length === 0} accessibilityRole="button">
             <Text style={[styles.toolBtnText, selected.length === 0 && { color: colors.disabledText }]}>{tr('steer.clear')}</Text>
           </TouchableOpacity>
         </View>
@@ -451,7 +451,7 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, sz, scale }: Theme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('list'), paddingHorizontal: spacing.lg },
     header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
@@ -480,7 +480,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz }: Theme)
     },
     rowOn: { borderColor: colors.primary, borderWidth: 2 },
     swatch: { width: sz(16), height: sz(16), borderRadius: sz(8), borderWidth: 1, borderColor: colors.line },
-    btn: { minHeight: sizes.btnSm, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
+    btn: { ...mainButtonStyle(scale.w), minHeight: sizes.btnSm, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
     btnPrimary: { backgroundColor: colors.primary },
     btnSecondary: { backgroundColor: colors.surface1, borderWidth: 1, borderColor: colors.line },
     btnDisabled: { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },

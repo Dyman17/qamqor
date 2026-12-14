@@ -60,7 +60,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: items.length })}</Text>
         {isOwner && (
-          <TouchableOpacity style={styles.btnAdd} hitSlop={hit(36)} onPress={() => setAdding(!adding)} accessibilityRole="button">
+          <TouchableOpacity style={styles.btnAdd} onPress={() => setAdding(!adding)} accessibilityRole="button">
             <Text style={styles.btnAddText}>{adding ? tr('common.cancel') : tr('collars.add')}</Text>
           </TouchableOpacity>
         )}
@@ -124,7 +124,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             {item.animalId && (
               <TouchableOpacity
                 style={styles.btnAction}
-                hitSlop={hit(36)}
+               
                 onPress={() => navigation.navigate('Profile', { animalId: item.animalId })}
               >
                 <Text style={styles.btnActionText}>{tr('common.profile')}</Text>
@@ -176,7 +176,7 @@ const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean }> = ({ list,
   );
 };
 
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline }: Theme) =>
+const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
   StyleSheet.create({
   container: {
     flex: 1,
@@ -192,8 +192,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   btnAdd: {
     backgroundColor: colors.primary,
+    minHeight: sizes.touch,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     borderRadius: radius.md,
   },
   btnAddText: {
@@ -232,9 +233,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
     fontWeight: '700',
     color: colors.ink,
   },
-  addBox: { backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
+  addBox: { ...columnStyle('form'), alignSelf: 'flex-start', backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
   codeInput: { backgroundColor: colors.surface0, borderRadius: radius.md, minHeight: sizes.touch, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle, ...typography.bodyL, color: colors.ink, letterSpacing: sz(3) },
-  btnSubmit: { backgroundColor: colors.primary, minHeight: sizes.btn, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center' },
+  btnSubmit: { ...mainButtonStyle(scale.w), backgroundColor: colors.primary, minHeight: sizes.btn, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center' },
   btnSubmitText: { ...typography.bodyL, color: colors.onPrimary },
   subText: {
     ...typography.caption,
@@ -243,8 +244,9 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   btnAction: {
     backgroundColor: colors.surface2,
+    minHeight: sizes.touch,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
     borderRadius: radius.sm,
   },
   btnActionText: {

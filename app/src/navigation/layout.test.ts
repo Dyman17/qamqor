@@ -137,3 +137,43 @@ test('main buttons: 320 max from 600, untouched on phones; columns never stretch
   assert.deepEqual(mainButtonStyle(600), { width: '100%', maxWidth: 320, alignSelf: 'center' });
   assert.deepEqual(columnStyle('form'), { width: '100%', maxWidth: 480, alignSelf: 'center' });
 });
+
+import { usableWidth } from './layout.ts';
+import { makeScaleWith } from '../theme/scaleCore.ts';
+
+test('M10: the theme and the layout read the same usable width (360-32, 800-40, 620-32)', () => {
+  const id = (n: number) => n;
+  // 360 wide window with 16+16 insets: 328 -> compact phone, bar
+  const a = usableWidth(360, { left: 16, right: 16 });
+  assert.equal(a, 328);
+  assert.equal(makeScaleWith(a, id).compact, true);
+  assert.equal(computeLayout({ width: 360, height: 800, insets: { left: 16, right: 16 } }).w, a);
+  // 800 with 20+20: 760 -> not a tablet type scale (< 768), but the rail (>= 600)
+  const b = usableWidth(800, { left: 20, right: 20 });
+  assert.equal(b, 760);
+  assert.equal(makeScaleWith(b, id).tablet, false);
+  assert.equal(computeLayout({ width: 800, height: 1000, insets: { left: 20, right: 20 } }).navKind, 'rail');
+  // 620 with 16+16: 588 -> bar, not the rail
+  const c = usableWidth(620, { left: 16, right: 16 });
+  assert.equal(c, 588);
+  assert.equal(computeLayout({ width: 620, height: 900, insets: { left: 16, right: 16 } }).navKind, 'bar');
+  // the raw window width would have said otherwise on every one of them
+  assert.equal(makeScaleWith(360, id).compact, false);
+  assert.equal(makeScaleWith(800, id).tablet, true);
+  // the rail is not subtracted
+  assert.equal(usableWidth(800, {}), 800);
+});
+
+test('M10: usableWidth ignores nonsense', () => {
+  assert.equal(usableWidth(100, { left: 300 }), 0);
+  assert.equal(usableWidth(NaN), 0);
+  assert.equal(usableWidth(500, { left: -5, right: NaN }), 500);
+});
+
+import { tabAnnouncement } from './layout.ts';
+test('the tab announcement carries the exact count, also above 99', () => {
+  assert.equal(tabAnnouncement('Оповещения', 8), 'Оповещения, 8');
+  assert.equal(tabAnnouncement('Оповещения', 123), 'Оповещения, 123');
+  assert.equal(tabAnnouncement('Карта', null), 'Карта');
+  assert.equal(tabAnnouncement('Карта', 0), 'Карта');
+});

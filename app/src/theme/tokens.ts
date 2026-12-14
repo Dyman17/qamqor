@@ -85,12 +85,12 @@ export const radius = {
   pill: 9999,
 };
 
-/** Fixed control sizes in design px (brief 4). Visible size; the 44 touch zone comes from hitSlop. */
+/** Fixed control sizes in design px (brief 4). The theme (scale.tsx) lifts touch, fab, btnSm and btnCompact to a real 48 dp; there is no hitSlop. */
 export const sizes = {
   touch: 48,
   btn: 56,
   btnSm: 52,
-  btnCompact: 36,
+  btnCompact: 48, // was 36; the real touch minimum is 48 dp (brief A3)
   fab: 48,
   nav: 68,
   peek: 204,

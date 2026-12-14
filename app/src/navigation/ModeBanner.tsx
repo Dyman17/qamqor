@@ -44,7 +44,7 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
       {(kind === 'FAILED' || kind === 'UNVERIFIED') && (
         <TouchableOpacity
           accessibilityRole="button"
-          hitSlop={hit(36)}
+         
           onPress={onRetry}
           style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md }}
         >

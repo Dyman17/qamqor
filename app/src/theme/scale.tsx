@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useMemo } from 'react';
 import { PixelRatio, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usableWidth } from '../navigation/layout';
 import { makeScaleWith, Scale } from './scaleCore';
 import {
   colors,
@@ -32,7 +34,7 @@ export interface Theme {
   sz: Scale['sz'];
   fs: Scale['fs'];
   lh: Scale['lh'];
-  /** hitSlop for a control of design size n */
+  /** DO NOT use for tappable controls: it reaches into neighbours. Give the control a real minimum size (sizes.touch) instead. */
   hit: Scale['hit'];
   hairline: 1;
   /** compact (limit) mode: w < 337.5 */
@@ -66,7 +68,8 @@ export function makeTheme(w: number): Theme {
   }
   // the touch size is a real 48 dp, never shrunk with the phone scale
   const sizes = scaleRecord(sizesBase, scale.sz);
-  sizes.touch = sizesBase.touch;
+  // every control that can be tapped is at least 48 real dp in both directions (no hitSlop reaching into neighbours)
+  for (const k of ['touch', 'fab', 'btnSm', 'btnCompact'] as const) sizes[k] = Math.max(48, sizes[k]);
   return {
     scale,
     colors,
@@ -85,10 +88,13 @@ export function makeTheme(w: number): Theme {
 
 const ThemeContext = createContext<Theme | null>(null);
 
-/** Provides the theme for the current WINDOW width; recomputes on rotation / split-screen. */
+/** Provides the theme for the USABLE width (window minus left/right insets, the same number the layout uses); recomputes on
+ *  rotation / split-screen. */
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { width } = useWindowDimensions();
-  const theme = useMemo(() => makeTheme(Math.round(width * 100) / 100), [width]);
+  const { left, right } = useSafeAreaInsets();
+  const usable = usableWidth(width, { left, right });
+  const theme = useMemo(() => makeTheme(Math.round(usable * 100) / 100), [usable]);
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 };
 

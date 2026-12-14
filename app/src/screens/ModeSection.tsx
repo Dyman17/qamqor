@@ -199,7 +199,7 @@ export const ModeSection: React.FC = () => {
     <TouchableOpacity
       key={key}
       style={[styles.chip, active && styles.chipActive, disabled && { opacity: 0.5 }]}
-      hitSlop={hit(36)}
+     
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -211,7 +211,7 @@ export const ModeSection: React.FC = () => {
   const btn = (label: string, onPress: () => void, secondary?: boolean) => (
     <TouchableOpacity
       style={[styles.btn, secondary && styles.btnSecondary]}
-      hitSlop={hit(36)}
+     
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -359,7 +359,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
     },
     label: { ...typography.caption, color: colors.ink2 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
-    chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.surface2 },
+    chip: { minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface2 },
     chipActive: { backgroundColor: colors.primary },
     chipText: { ...typography.caption, color: colors.ink },
     chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
