@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -19,12 +20,15 @@ export function controlModeTtlMs(env: Record<string, string | undefined> = proce
   return loadAppConfig(env).controlModeTtlMin * 60_000;
 }
 import { CfgRejection, loadRejections } from '../collar-config/config-rejection';
+import { isValidBatteryMv } from '../telemetry/battery-range';
+import { CollarConfigService } from '../collar-config/collar-config.service';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
 
 /** Explicit projection: secrets and hashes are never selected. */
 export const COLLAR_SELECT = {
   deviceId: true,
   code: true,
+  farmId: true,
   status: true,
   signal: true,
   firmwareVersion: true,
@@ -38,11 +42,15 @@ export const COLLAR_SELECT = {
   pollSecOverride: true,
   lastTransport: true,
   lastBatteryMv: true,
+  batteryMeasuredAt: true,
+  batterySource: true,
   cfgVersion: true,
   cfgBlobHash: true,
   cfgAckVersion: true,
   cfgAckAt: true,
-  animal: { select: { id: true, name: true, activeGeofenceId: true } },
+  cfgValidUntil: true,
+  // The fence itself: the confirmation compares what the collar acknowledged with what would be issued NOW (read only, never written here).
+  animal: { select: { id: true, name: true, species: true, activeGeofenceId: true, activeGeofence: { select: { id: true, revision: true, polygonJson: true } } } },
 } as const;
 
 export type { ConnState } from './connectivity';
@@ -77,6 +85,28 @@ export interface CollarDto {
   expectedIntervalSec: number | null;
   /** Additive. Last cell voltage the collar reported, millivolts. Null = never reported (never computed from a percentage). */
   batteryMv: number | null;
+  /**
+   * Additive. The last measured cell voltage with the time of the SAMPLE (not of the heartbeat) and the link it came over. null = no
+   * measurement (never reported, flag COLLAR_BATTERY_ENABLED off, or a value outside 2500..4500). `percent` is always null: no calibrated
+   * discharge curve exists, a charge level is never computed from the voltage.
+   */
+  battery: CollarBatteryDto | null;
+}
+
+export interface CollarBatteryDto {
+  mv: number;
+  measuredAt: string;
+  source: TransportKind;
+  percent: null;
+}
+
+function batteryOf(d: any): CollarBatteryDto | null {
+  if (process.env.COLLAR_BATTERY_ENABLED !== 'true') return null;
+  const mv = d.lastBatteryMv;
+  const at = d.batteryMeasuredAt ? new Date(d.batteryMeasuredAt) : null;
+  const src = d.batterySource;
+  if (!isValidBatteryMv(mv) || !at || Number.isNaN(at.getTime()) || (src !== 'WIFI' && src !== 'LORA' && src !== 'CELL')) return null;
+  return { mv, measuredAt: at.toISOString(), source: src, percent: null };
 }
 
 export type TransportKind = 'WIFI' | 'LORA' | 'CELL';
@@ -122,21 +152,66 @@ export interface GeofenceSyncDto {
    * and the state becomes PENDING / SYNCED then). Always present; false for every other collar.
    */
   serverOnly: boolean;
+  /**
+   * Additive. Why `state` is PENDING while a version is known: NEW_VERSION (the collar acknowledged an older version than the issued one),
+   * CONFIG_CHANGED (the shape or policy assigned now differs from the one the issued version carries: a new version follows at the next
+   * contact, an ACK with the old number does not confirm it), NOT_BUILDABLE (the assigned boundary cannot be turned into a collar
+   * config), EXPIRED (the acknowledged config is past its validity). null when state is not PENDING for a fence.
+   */
+  pendingReason: 'NEW_VERSION' | 'CONFIG_CHANGED' | 'NOT_BUILDABLE' | 'EXPIRED' | null;
+  /** Additive. When the issued config stops being valid on the collar (ISO), null = unknown or a clear. */
+  validUntil: string | null;
 }
 
-export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null): GeofenceSyncDto {
+/** What the server would issue for the collar right now (CollarConfigService.plan); a lighter shape is enough for the comparison. */
+export interface IssuedPlanView {
+  hasFence: boolean;
+  blobHash: string | null;
+}
+
+/** The plan is pure (no database): one shared instance is enough for read-side comparisons. */
+const planner = new CollarConfigService(null as any, { get: (k: string, def?: string) => process.env[k] ?? def } as any);
+
+let planErrorLogged = false;
+
+/** undefined = no usable comparison (no polygon in the projection, or the planner threw): geofenceSyncOf then never answers SYNCED. */
+function planOf(d: any): IssuedPlanView | undefined {
+  if (!d?.animal?.activeGeofence?.polygonJson) return undefined;
+  try {
+    return planner.plan(d);
+  } catch (e) {
+    if (!planErrorLogged) {
+      planErrorLogged = true;
+      // Once, error class and message only: no ids, names or coordinates.
+      new Logger('DevicesService').warn(`geofenceSync: plan comparison failed (${(e as Error)?.name ?? 'Error'}: ${String((e as Error)?.message ?? '').slice(0, 120)}); answering PENDING`);
+    }
+    return undefined;
+  }
+}
+
+export function geofenceSyncOf(d: any, rejection: CfgRejection | null = null, plan?: IssuedPlanView, nowMs: number = Date.now()): GeofenceSyncDto {
   const version = d.cfgVersion === null || d.cfgVersion === undefined ? null : Number(d.cfgVersion);
   const applied = d.cfgAckVersion === null || d.cfgAckVersion === undefined ? null : Number(d.cfgAckVersion);
   const hasFence = !!d.animal?.activeGeofenceId;
   const cleared = d.cfgBlobHash === 'CLEARED' && (version ?? 0) > 0; // CFG_CLEARED_HASH (kept literal: this file does not import the config service)
   const serverOnly = hasFence && version !== null && applied === null && d.lastTransport !== 'LORA';
   // A cleared config is never "the fence": a new fence over it waits for its own version (the old ack must not count as delivered).
-  const state = !hasFence ? 'NO_FENCE' : version === null || serverOnly ? 'NOT_PREPARED' : applied === version && !cleared ? 'SYNCED' : 'PENDING';
+  const untilSec = d.cfgValidUntil === null || d.cfgValidUntil === undefined ? null : Number(d.cfgValidUntil);
+  // "Confirmed" = the collar acknowledged the version AND that version carries exactly what the server would issue now AND it is still valid.
+  // The version number alone proves nothing: a new shape becomes a new version only at the next contact of the collar.
+  let pendingReason: GeofenceSyncDto['pendingReason'] = null;
+  if (hasFence && version !== null && !serverOnly) {
+    if (applied !== version || cleared) pendingReason = 'NEW_VERSION';
+    else if (!plan || !plan.hasFence) pendingReason = 'NOT_BUILDABLE'; // no usable comparison is never a confirmation
+    else if (plan.blobHash !== (d.cfgBlobHash ?? null)) pendingReason = 'CONFIG_CHANGED';
+    else if (untilSec !== null && untilSec * 1000 <= nowMs) pendingReason = 'EXPIRED';
+  }
+  const state = !hasFence ? 'NO_FENCE' : version === null || serverOnly ? 'NOT_PREPARED' : pendingReason === null ? 'SYNCED' : 'PENDING';
   // Without a fence: a config was built (version > 0), so the collar may still hold a polygon until it confirms the clear version.
   // Only a collar behind a base stores a polygon (lastTransport stays null for a Wi-Fi one), so any other that never confirmed a config has nothing to remove.
   const nothingStored = version === null || version <= 0 || (d.lastTransport !== 'LORA' && applied === null);
   const removal = hasFence || nothingStored ? null : cleared && applied === version ? 'CONFIRMED' : 'PENDING';
-  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection, serverOnly };
+  return { state, configVersion: version, appliedVersion: applied, appliedAt: d.cfgAckAt ? new Date(d.cfgAckAt).toISOString() : null, removal, rejection, serverOnly, pendingReason, validUntil: !cleared && untilSec !== null ? new Date(untilSec * 1000).toISOString() : null };
 }
 
 export function positionSourceOf(controlMode: string | null | undefined): PositionSource {
@@ -160,10 +235,11 @@ export function toCollarDto(d: any, rejection: CfgRejection | null = null): Coll
     positionSource: positionSourceOf(d.controlMode),
     controlModeSince: d.controlMode && d.controlMode !== 'AUTO' && d.controlModeSince ? new Date(d.controlModeSince).toISOString() : null,
     controlModeExpiresAt: controlModeExpiresAt(d, controlModeTtlMs())?.toISOString() ?? null,
-    geofenceSync: geofenceSyncOf(d, rejection),
+    geofenceSync: geofenceSyncOf(d, rejection, planOf(d)),
     autonomousSignals: d.autonomousSignals === true,
     ...linkFieldsOf(d),
     batteryMv: typeof d.lastBatteryMv === 'number' && Number.isFinite(d.lastBatteryMv) ? d.lastBatteryMv : null,
+    battery: batteryOf(d),
   };
 }
 

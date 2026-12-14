@@ -192,6 +192,9 @@ model Device {
   lastSeq           Int?             // uint16
   lastBootId        BigInt?          // uint32
   lastBatteryMv     Int?
+  // Time of the sample lastBatteryMv came from and the link it came over (migration 0024). Written together with it, only from a newer sample.
+  batteryMeasuredAt DateTime?
+  batterySource     String?         // WIFI | LORA | CELL
   lastActivity      Int?
   lastTemperatureC  Float?
   autonomousSince   DateTime?
@@ -347,6 +350,10 @@ model Telemetry {
   // (compare-and-set on claimedAt); a younger one makes the base retry (503). Null for rows without a seq.
   claimedAt         DateTime?
   processedAt       DateTime?
+  // Origin of the position (migration 0023). All null for rows written before it: unknown, never guessed.
+  pointSource       String?          // GPS | MANUAL | DEMO
+  timeReliable      Boolean?
+  segmentId         String?          // opaque id of a continuous run of points
 
   @@unique([deviceId, bootId, seq], name: "telemetry_dedupe")
   @@index([gatewayId, timestamp(sort: Desc)])

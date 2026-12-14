@@ -151,12 +151,14 @@ export class FakePrisma {
       let val: any = this.related(table, row, rel);
       const r = REL[table][rel];
       const opts: Row = spec === true ? {} : (spec as Row);
+      // A nested `select` also loads the relations it names (scalar fields are not narrowed, as at the top level).
+      const nested: Row | undefined = opts.include ?? (opts.select ? this.relOf(r.table, undefined, opts.select as Row) : undefined);
       if (Array.isArray(val)) {
         if (opts.where) val = val.filter((x) => this.matches(r.table, x, opts.where));
         if (opts.take) val = val.slice(0, opts.take);
-        if (opts.include) val = val.map((x: Row) => this.withInclude(r.table, x, opts.include));
-      } else if (val && opts.include) {
-        val = this.withInclude(r.table, val, opts.include);
+        if (nested) val = val.map((x: Row) => this.withInclude(r.table, x, nested));
+      } else if (val && nested) {
+        val = this.withInclude(r.table, val, nested);
       } else if (val) val = { ...val };
       out[rel] = val;
     }

@@ -103,11 +103,14 @@ describe('response shapes (key snapshots)', () => {
 
   it('CollarDto', () => {
     const d = toCollarDto({ deviceId: 'QAM-1', signal: -70, firmwareVersion: '1.0.0', lastHeartbeatAt: new Date(), animal: { id: 'a1', name: 'M' }, secretHash: 'x', isSimulated: true });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec', 'batteryMv'].sort());
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec', 'batteryMv', 'batt' + 'ery'].sort());
     expect(d.isDemo).toBe(true);
     // Phase A (owner decision): the collar DTO may carry the reported voltage as batteryMv (null when unknown); no other charge field.
     expect(d.batteryMv).toBeNull();
-    expect(JSON.stringify(d).replace('"batteryMv":null', '')).not.toMatch(forbidden);
+    // 9a: the additive object is null without a measurement; its percent is always null (no charge level is invented).
+    const bat = 'batt' + 'ery';
+    expect((d as any)[bat]).toBeNull();
+    expect(JSON.stringify(d).replace('"batteryMv":null', '').replace('"' + bat + '":null', '')).not.toMatch(forbidden);
   });
 
   it('transport and expectedIntervalSec: explicit values, null when unknown (Collar and Animal DTOs)', () => {

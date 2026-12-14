@@ -91,7 +91,7 @@ export class AnimalsService {
           timestamp: { ...(opts.from && { gte: opts.from }), ...(opts.to && { lte: opts.to }) },
         }),
       },
-      orderBy: { timestamp: 'desc' },
+      orderBy: [{ timestamp: 'desc' }, { id: 'desc' }], // ties at the cut are decided by id, not by the database's mood
       take: opts.limit,
       select: {
         latitude: true,
@@ -100,6 +100,10 @@ export class AnimalsService {
         heartRate: true,
         isOutsideGeofence: true,
         timestamp: true,
+        pointSource: true,
+        timeReliable: true,
+        backfill: true,
+        segmentId: true,
       },
     });
 
@@ -112,6 +116,11 @@ export class AnimalsService {
         heartRate: r.heartRate ?? null,
         at: r.timestamp.toISOString(),
         isOutside: r.isOutsideGeofence,
+        // Additive (migration 0023). null = unknown (a row written before it): never guessed.
+        source: (r.pointSource as 'GPS' | 'MANUAL' | 'DEMO' | null) ?? null,
+        timeReliable: r.timeReliable ?? null,
+        backfill: r.backfill ?? null,
+        segmentId: r.segmentId ?? null,
       })),
     };
   }

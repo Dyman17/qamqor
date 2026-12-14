@@ -21,6 +21,9 @@ import { smoothHeartRate, computePulseThreat, PulseThreatDto } from '../animals/
 import { Subject, Observable, Subscription, interval } from 'rxjs';
 import { concatMap, filter, map } from 'rxjs/operators';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
+import { isValidBatteryMv } from './battery-range';
+import { randomUUID } from 'crypto';
+import { PointSource, decideProvenance } from './point-provenance';
 import { LiveViewersService, MAX_STREAMS_PER_USER, tooManyStreams } from './live-viewers.service';
 import { DEFAULT_SIGNAL_COOLDOWN_SEC } from '../signals/signals.service';
 import { AUTO_RESET_DATA, isControlModeExpired, leaveGpsManual } from '../devices/control-mode';
@@ -163,6 +166,7 @@ export const COMMAND_REDELIVER_WINDOW_MS = 20_000;
 
 /** A backfill (queued) sample may be this old (hardware-v1). */
 export const BACKFILL_MAX_AGE_SEC = 86_400;
+export { BATTERY_MV_MIN, BATTERY_MV_MAX, isValidBatteryMv } from './battery-range';
 /**
  * (deviceId, bootId, seq) is unique FOR EVER: the protocol forbids a seq wrap within one boot (seq 0xFFFF is the last
  * packet of a boot, the next one needs a new bootId), so a repeated key is always a duplicate, however old the first copy.
@@ -658,6 +662,21 @@ export class TelemetryService {
       }
     }
 
+    // Origin of the stored position (migration 0023): the same fields on both write paths. Not a position (no fix) = not a point.
+    const provenanceSource: PointSource = device.isSimulated || animal?.isDemo ? 'DEMO' : manualGps ? 'MANUAL' : 'GPS';
+    const timeReliable = !timeUnknown && (dto.timestamp !== undefined || dto.ageSec !== undefined);
+    const provenance = async (): Promise<Record<string, unknown>> => {
+      if (!hasFix) return {};
+      const prev: any = await this.prisma.telemetry.findFirst({
+        // The nearest point NOT AFTER this one (equal time included: decideProvenance gives an equal time a segment of its own).
+        // Served by the index (deviceId, timestamp DESC) of telemetry: one index probe, rows without coordinates are skipped in it.
+        where: { deviceId: device.deviceId, latitude: { not: null }, timestamp: { lte: pingTime } },
+        orderBy: { timestamp: 'desc' },
+        select: { timestamp: true, pointSource: true, timeReliable: true, segmentId: true },
+      });
+      return { ...decideProvenance({ source: provenanceSource, timeReliable, backfill, at: pingTime, prev: prev ? { ...prev, timestamp: new Date(prev.timestamp) } : null, newId: randomUUID }) };
+    };
+
     // Claim (deviceId, bootId, seq) BEFORE any side effect: the unique index decides which of two concurrent
     // copies of a packet is the first; the other one gets the quiet duplicate treatment.
     let claimedRowId: string | null = null;
@@ -668,7 +687,7 @@ export class TelemetryService {
           latitude: hasFix ? lat : null, longitude: hasFix ? lng : null, accuracy: hasFix ? acc : null,
           signal: dto.signal, heartRate: hr, satellites: dto.satellites ?? null,
           // Until the packet is completed this is the PRE-state of the animal (a re-run needs it); completion writes the zone result.
-          isOutsideGeofence: device.animal?.isOutsideGeofence ?? false, timestamp: pingTime, ...extras,
+          isOutsideGeofence: device.animal?.isOutsideGeofence ?? false, timestamp: pingTime, ...extras, ...(await provenance()),
         },
         now0,
       );
@@ -968,6 +987,21 @@ export class TelemetryService {
         await this.rejections.record(device, { version: dto.ackCfg, status: dto.ackCfgStatus, reportedVersion: dto.cfgVersion });
       }
     }
+    // Cell voltage (migration 0024): the pair (mv, time of the sample) is written by ONE conditional UPDATE and only from a measurement
+    // NEWER than the stored one, whatever the order the packets are processed in. A packet without a value writes nothing, an older or
+    // equal one changes nothing. Not part of the throttled device write below (the time is the sample's, never the heartbeat's).
+    let voltageNewer = false;
+    if (extended && dto.batteryMv !== undefined && !seqDuplicate && !duplicate && isValidBatteryMv(dto.batteryMv)) {
+      const prevAt = device.batteryMeasuredAt ? new Date(device.batteryMeasuredAt).getTime() : null;
+      // The snapshot only saves a write when it already holds something newer; the UPDATE below decides.
+      if (prevAt === null || prevAt < liveAt.getTime() || (rerun && prevAt <= liveAt.getTime())) {
+        const r = await this.prisma.device.updateMany({
+          where: { id: device.id, OR: [{ batteryMeasuredAt: null }, { batteryMeasuredAt: rerun ? { lte: liveAt } : { lt: liveAt } }] },
+          data: { lastBatteryMv: dto.batteryMv, batteryMeasuredAt: liveAt, batterySource: transport },
+        });
+        voltageNewer = r.count === 1;
+      }
+    }
     if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS)) {
       const linkData: Record<string, unknown> = {};
       if (extended) {
@@ -977,7 +1011,6 @@ export class TelemetryService {
             ...(dto.rssi !== undefined && { lastRssi: dto.rssi }), ...(dto.snr !== undefined && { lastSnr: dto.snr }),
           });
         }
-        if (dto.batteryMv !== undefined) linkData.lastBatteryMv = dto.batteryMv;
         if (dto.activity !== undefined) linkData.lastActivity = dto.activity;
         if (dto.temperatureC !== undefined) linkData.lastTemperatureC = dto.temperatureC;
         if (dto.autonomous === true) linkData.autonomousSince = device.autonomousSince ?? now;
@@ -1037,6 +1070,7 @@ export class TelemetryService {
           isOutsideGeofence: isOutside,
           timestamp: pingTime,
           ...extras,
+          ...(await provenance()),
         },
       });
     }
@@ -1261,7 +1295,7 @@ export class TelemetryService {
       // The age after which an unconfirmed config is "stale" counts in the cadence the collar is KNOWN to keep: for LoRa the confirmed one
       // (the HTTP nextInterval never reaches it over the radio, and is shortened while a map is open), otherwise the interval it was told.
       const staleBasisSec = transport === 'LORA' ? loraConfirmedCadenceSec(device, transportIntervals(intervalEnv)) : nextInterval;
-      await this.linkAlerts(device, dto, { cfg, historical, staleBasisSec, cfgAckChanged, nowMs, rerun });
+      await this.linkAlerts(device, dto, { cfg, historical, staleBasisSec, cfgAckChanged, nowMs, rerun, voltageNewer });
     }
 
     // Everything the packet causes has run: complete the claim. From now on a copy of it is a plain duplicate.
@@ -1337,7 +1371,7 @@ export class TelemetryService {
   private async linkAlerts(
     device: any,
     dto: DeviceTelemetryDto,
-    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; staleBasisSec: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean },
+    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; staleBasisSec: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean; voltageNewer: boolean },
   ): Promise<void> {
     const animal = device.animal;
     const who = { farmId: device.farmId as string, animalId: animal?.id ?? null, animalName: animal?.name ?? null, deviceId: device.deviceId as string, isDemo: !!animal?.isDemo };
@@ -1370,7 +1404,8 @@ export class TelemetryService {
       }
     }
     // BATTERY_LOW only while COLLAR_BATTERY_ENABLED is on (the field is a 400 otherwise, so it is unset).
-    if (dto.batteryMv !== undefined) {
+    // Only a measurement that became the stored one: an older packet after a newer one raises and closes nothing.
+    if (dto.batteryMv !== undefined && ctx.voltageNewer) {
       const low = this.num('BATTERY_LOW_MV', 3500);
       if (dto.batteryMv <= low) await this.alertsService.triggerBatteryLow({ ...who, batteryMv: dto.batteryMv });
       else if (dto.batteryMv >= low + 150 && (ctx.rerun || (typeof device.lastBatteryMv === 'number' && device.lastBatteryMv < low + 150))) {

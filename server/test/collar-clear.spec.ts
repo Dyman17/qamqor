@@ -259,7 +259,7 @@ describe('collar config clear: a removed fence is cleared on the collar (branch 
       expect(geofenceSyncOf({ cfgVersion: null, cfgBlobHash: null, animal: { id: 'a', activeGeofenceId: null } })).toMatchObject({ state: 'NO_FENCE', removal: null });
     });
     it('the normal cases are unchanged', () => {
-      expect(geofenceSyncOf({ cfgVersion: 3n, cfgBlobHash: 'abc', cfgAckVersion: 3n, animal: { id: 'a', activeGeofenceId: 'g' } })).toMatchObject({ state: 'SYNCED', removal: null });
+      expect(geofenceSyncOf({ cfgVersion: 3n, cfgBlobHash: 'abc', cfgAckVersion: 3n, animal: { id: 'a', activeGeofenceId: 'g' } }, null, { hasFence: true, blobHash: 'abc' })).toMatchObject({ state: 'SYNCED', removal: null });
       expect(geofenceSyncOf({ cfgVersion: 3n, cfgBlobHash: 'abc', cfgAckVersion: 2n, animal: { id: 'a', activeGeofenceId: 'g' } })).toMatchObject({ state: 'PENDING', removal: null });
     });
   });

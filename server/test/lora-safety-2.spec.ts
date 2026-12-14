@@ -61,7 +61,7 @@ describe('geofenceSync of a collar that never came through a base (item 6)', () 
   it('once a base has heard it, or it has acked a config, it is a normal PENDING / SYNCED collar', () => {
     expect(geofenceSyncOf({ cfgVersion: 1n, cfgBlobHash: 'h', lastTransport: 'LORA', animal: fenced })).toMatchObject({ state: 'PENDING', serverOnly: false });
     expect(geofenceSyncOf({ cfgVersion: 2n, cfgBlobHash: 'h', cfgAckVersion: 1n, lastTransport: null, animal: fenced })).toMatchObject({ state: 'PENDING', serverOnly: false });
-    expect(geofenceSyncOf({ cfgVersion: 2n, cfgBlobHash: 'h', cfgAckVersion: 2n, lastTransport: null, animal: fenced })).toMatchObject({ state: 'SYNCED', serverOnly: false });
+    expect(geofenceSyncOf({ cfgVersion: 2n, cfgBlobHash: 'h', cfgAckVersion: 2n, lastTransport: null, animal: fenced }, null, { hasFence: true, blobHash: 'h' })).toMatchObject({ state: 'SYNCED', serverOnly: false });
   });
   it('no fence and no config keep their states; the field is always present', () => {
     expect(geofenceSyncOf({ cfgVersion: null, animal: fenced })).toMatchObject({ state: 'NOT_PREPARED', serverOnly: false });

@@ -75,12 +75,12 @@ describe('old JSON ping: response is unchanged by hardware-v1', () => {
     });
   });
 
-  it('the stored row of an old ping has no new column', async () => {
+  it('the stored row of an old ping has no hardware-v1 column (only the 8b origin fields, migration 0023)', async () => {
     const { svc, prisma, device } = setup();
     device.lastHeartbeatAt = new Date(Date.now() - 60_000); // past the 10 s device-write throttle
     await svc.processDeviceTelemetry(device, ping(43.65));
     const data = prisma.telemetry.create.mock.calls[0][0].data;
-    expect(Object.keys(data).sort()).toEqual(['accuracy', 'animalId', 'deviceId', 'heartRate', 'isOutsideGeofence', 'latitude', 'longitude', 'satellites', 'signal', 'timestamp']);
+    expect(Object.keys(data).sort()).toEqual(['accuracy', 'animalId', 'backfill', 'deviceId', 'heartRate', 'isOutsideGeofence', 'latitude', 'longitude', 'pointSource', 'satellites', 'segmentId', 'signal', 'timeReliable', 'timestamp']);
     expect(Object.keys(prisma.device.update.mock.calls[0][0].data).sort()).toEqual(['lastHeartbeatAt', 'signal', 'status']);
   });
 });

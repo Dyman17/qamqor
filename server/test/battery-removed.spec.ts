@@ -43,7 +43,9 @@ describe('battery is removed everywhere', () => {
     ];
     // hardware-v1 (branch hardware-v1): the opt-in field batteryMv (COLLAR_BATTERY_ENABLED, off by default) is the
     // only allowed spelling (plus the BATTERY_LOW alert, raised only with that flag); anything else with "battery" is still an offender.
-    const allowed = /COLLAR_BATTERY_ENABLED|lastBatteryMv|batteryMv|BATTERY_LOW(_MV)?|(trigger|resolve)BatteryLow/g;
+    // 9a (migration 0024): the sample time and link of that voltage (batteryMeasuredAt, batterySource) and the DTO object `battery` {mv, measuredAt,
+    // source, percent: null}; `percent` stays null, a charge level is never invented (voltage-measurement.spec.ts and contract.spec.ts guard it).
+    const allowed = /COLLAR_BATTERY_ENABLED|lastBatteryMv|batteryMv|batteryMeasuredAt|batterySource|CollarBatteryDto|batteryOf|BATTERY_MV_(MIN|MAX)|isValidBatteryMv|battery-range|\bbattery(?=\??:)|BATTERY_LOW(_MV)?|(trigger|resolve)BatteryLow/g;
     const offenders = files.filter((f) => /battery/i.test(fs.readFileSync(f, 'utf8').replace(allowed, '')));
     expect(offenders).toEqual([]);
   });
