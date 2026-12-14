@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, LayoutChangeEvent, PanResponder, Pressable, ScrollView } from 'react-native';
 import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
 import { Gear } from 'phosphor-react-native/lib/module/icons/Gear';
@@ -18,6 +18,8 @@ import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { useLayout } from '../navigation/useLayout';
 import { buildProjection, project, unprojectSafe, type Area } from './mapGeometry';
+import { placeAllowed } from './placeGuard';
+import { countKind, countNote, countText } from '../state/countState';
 import { mapBack } from '../navigation/backLevels';
 import { useHardwareBack } from '../state/useHardwareBack';
 import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from '../navigation/mapSheet';
@@ -112,7 +114,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography, hit, fs, spacing } = t;
   const styles = useMemo(() => createStyles(t), [t]);
   const topPad = useTopPad();
-  const { farm, farmId, memberships, changeFarm, dataMode, isOwner } = useSession();
+  const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation);
   const pens = useLoad(() => api.getGeofences(), navigation);
   const gateways = useLoad(() => api.getGateways().catch(() => null), navigation);
@@ -130,15 +132,31 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [note, setNote] = useState<{ text?: Tx; sent?: Pick<CollarResponseDto, 'zone' | 'sound' | 'vibrate'>; error?: boolean } | null>(null);
 
   const list = animals.data ?? [];
+  // unknown is not zero: a dash until a successful response, "outdated" after a failed refresh
+  const kind = countKind(animals);
+  const cNote = countNote(kind);
+  const cnt = (n: number) => countText(kind, n);
   const counts = {
     danger: list.filter((a) => a.status === 'danger').length,
     noPen: list.filter((a) => !a.penId).length,
     offline: list.filter((a) => a.status === 'offline').length,
   };
   const online = list.length - counts.offline;
+  const pillText = kind === 'loading' || kind === 'unavailable' ? '—' : `${online}/${list.length}`;
   const pilot = dataMode === 'MANUAL' && isOwner;
   const unplaced = pilot ? list.filter((a) => a.isDemo && (a.lat == null || a.lng == null)) : [];
   const selected: Animal | undefined = list.find((a) => a.id === selectedId);
+  // what a drop / tap may rely on is read at the moment of the call, not from a closure of an earlier render
+  const liveRef = useRef<{ farmId: string | null; isOwner: boolean; dataMode: typeof dataMode; animals: Animal[] | null }>({ farmId, isOwner, dataMode, animals: animals.data });
+  liveRef.current = { farmId, isOwner, dataMode, animals: animals.data };
+  // an obsolete selection goes away when the herd, the farm, the mode or the account changes
+  useEffect(() => {
+    setSelectedId(null);
+    setOverride({});
+  }, [farmId, user?.id]);
+  useEffect(() => {
+    if (selectedId && (!pilot || (animals.data && !animals.data.some((a) => a.id === selectedId && a.isDemo)))) setSelectedId(null);
+  }, [selectedId, pilot, animals.data]);
   useHardwareBack(navigation, () => {
     const d = mapBack(selectedId, sheet === 'expanded');
     if (d === 'clearSelection') setSelectedId(null);
@@ -192,7 +210,11 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   // convert a screen point to lat/lng and send it as a demo telemetry ping
   const place = async (animalId: string, x: number, y: number) => {
-    if (!scene || !farmId) return;
+    const started = farmId;
+    if (!scene || !started || !placeAllowed(liveRef.current, animalId, started)) {
+      setSelectedId(null);
+      return;
+    }
     const pt = unprojectSafe(scene.proj, area, x, y);
     if (!pt) {
       setNote({ text: tx('map.place.invalid'), error: true });
@@ -202,7 +224,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     setOverride((o) => ({ ...o, [animalId]: { x, y } }));
     setNote(null);
     try {
-      const r = await api.simTelemetry(farmId, { animalId, lat, lng });
+      const r = await api.simTelemetry(started, { animalId, lat, lng });
+      if (liveRef.current.farmId !== started) return; // the farm changed while the request was on its way
       // keep the collar answer itself: the sentence is built at render, so a language switch re-words it
       setNote({ sent: { zone: r.zone, sound: r.sound, vibrate: r.vibrate } });
       await animals.reload();
@@ -239,7 +262,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         </TouchableOpacity>
         <TouchableOpacity style={styles.connPill} onPress={() => navigation.navigate('Herd')}>
           <View style={styles.sdot} />
-          <Text style={styles.connText}>{online}/{list.length}</Text>
+          <Text style={styles.connText} accessibilityLabel={cNote ? `${pillText}, ${tr(cNote)}` : undefined}>{pillText}</Text>
         </TouchableOpacity>
         {/* with the rail, Settings is its bottom cell: one entry, not two */}
         {!rail && (
@@ -328,7 +351,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         {sheet !== 'collapsed' && <View style={styles.sheetHandle} importantForAccessibility="no" accessibilityElementsHidden />}
         <View style={styles.sheetHeaderRow}>
           <Text style={[typography.caption, { color: colors.ink, flex: 1 }]} numberOfLines={1}>
-            {sheet === 'collapsed' ? `${counts.danger} ${tr('map.tile.out')} · ${counts.noPen} ${tr('map.tile.noPen')} · ${counts.offline} ${tr('map.tile.offline')}` : tr('map.sheet.title')}
+            {sheet === 'collapsed' ? `${cnt(counts.danger)} ${tr('map.tile.out')} · ${cnt(counts.noPen)} ${tr('map.tile.noPen')} · ${cnt(counts.offline)} ${tr('map.tile.offline')}${kind === 'outdated' ? ` · ${tr('count.outdated')}` : ''}` : tr('map.sheet.title')}
           </Text>
           {sheet === 'expanded' ? <CaretDown color={colors.ink} size={fs(20)} /> : <CaretUp color={colors.ink} size={fs(20)} />}
         </View>
@@ -369,17 +392,18 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             {note && <Text style={[typography.caption, { color: note.error ? colors.signal : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text>}
           </View>
         )}
+        {cNote && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.ink2 }]}>{tr(cNote)}</Text>}
         <View style={styles.summaryRow}>
           <TouchableOpacity style={[styles.sumTile, styles.sumTileDanger]} onPress={() => navigation.navigate('Herd')}>
-            <Text style={styles.tileNumber}>{counts.danger}</Text>
+            <Text style={[styles.tileNumber, kind !== 'known' && { opacity: 0.6 }]} accessibilityLabel={cNote ? `${cnt(counts.danger)} ${tr('map.tile.out')}, ${tr(cNote)}` : undefined}>{cnt(counts.danger)}</Text>
             <Text style={styles.tileLabel}>{tr('map.tile.out')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.sumTile} onPress={() => navigation.navigate('Herd')}>
-            <Text style={styles.tileNumber}>{counts.noPen}</Text>
+            <Text style={[styles.tileNumber, kind !== 'known' && { opacity: 0.6 }]} accessibilityLabel={cNote ? `${cnt(counts.noPen)} ${tr('map.tile.noPen')}, ${tr(cNote)}` : undefined}>{cnt(counts.noPen)}</Text>
             <Text style={styles.tileLabel}>{tr('map.tile.noPen')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.sumTile} onPress={() => navigation.navigate('Herd')}>
-            <Text style={styles.tileNumber}>{counts.offline}</Text>
+            <Text style={[styles.tileNumber, kind !== 'known' && { opacity: 0.6 }]} accessibilityLabel={cNote ? `${cnt(counts.offline)} ${tr('map.tile.offline')}, ${tr(cNote)}` : undefined}>{cnt(counts.offline)}</Text>
             <Text style={styles.tileLabel}>{tr('map.tile.offline')}</Text>
           </TouchableOpacity>
         </View>

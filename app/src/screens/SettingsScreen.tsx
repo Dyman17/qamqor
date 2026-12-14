@@ -69,16 +69,24 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
       <View style={styles.card}>
         <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('settings.access')}</Text>
-        <View style={styles.switchRow}>
+        {/* the whole row is one 48 dp target: the label and the switch are one control for touch and for a screen reader */}
+        <TouchableOpacity
+          style={styles.switchRow}
+          accessibilityRole="switch"
+          accessibilityLabel={tr('settings.workerEdit')}
+          accessibilityState={{ checked: !!farmData.data?.workerCanEditBoundaries, disabled: !isOwner || saving || !farmData.data }}
+          disabled={!isOwner || saving || !farmData.data}
+          onPress={() => toggle(!farmData.data?.workerCanEditBoundaries)}
+        >
           <Text style={[typography.body, { flex: 1 }]}>{tr('settings.workerEdit')}</Text>
-          <Switch
-            value={!!farmData.data?.workerCanEditBoundaries}
-            onValueChange={toggle}
-            disabled={!isOwner || saving || !farmData.data}
-            trackColor={{ false: colors.line, true: colors.primary }}
-            accessibilityLabel={tr('settings.workerEdit')}
-          />
-        </View>
+          <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Switch
+              value={!!farmData.data?.workerCanEditBoundaries}
+              disabled={!isOwner || saving || !farmData.data}
+              trackColor={{ false: colors.line, true: colors.primary }}
+            />
+          </View>
+        </TouchableOpacity>
         {!isOwner && <Text style={typography.caption}>{tr('settings.ownerOnly')}</Text>}
         {(error || farmData.error) && <Text style={[typography.caption, { color: colors.signal }]}>{error ? txt(error) : farmData.error}</Text>}
       </View>
@@ -128,6 +136,8 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: sizes.touch,
+    minWidth: sizes.touch,
     paddingTop: spacing.sm,
   },
   btnSecondary: { ...mainButtonStyle(scale.w), backgroundColor: colors.surface2, minHeight: sizes.btn, minWidth: sizes.touch, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },

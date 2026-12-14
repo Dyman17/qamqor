@@ -18,7 +18,7 @@ export function useLoad<T>(fn: () => Promise<T>, navigation?: any, key?: string 
   fnRef.current = fn;
   const [held, setHeld] = useState<{ scope: string; s: LoadState<T> }>({ scope, s: { data: null, failure: null, failed: false, loading: true } });
   const loaderRef = useRef<Loader<T> | null>(null);
-  if (!loaderRef.current) loaderRef.current = createLoader<T>(() => fnRef.current(), (s) => setHeld({ scope: scopeRef.current, s }));
+  if (!loaderRef.current) loaderRef.current = createLoader<T>(() => fnRef.current(), (s, sc) => setHeld({ scope: sc, s }), () => scopeRef.current);
   const loader = loaderRef.current;
 
   const reload = useCallback(() => loader.reload(), [loader]);

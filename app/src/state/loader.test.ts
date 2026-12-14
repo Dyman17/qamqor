@@ -146,3 +146,15 @@ test('scope: account, farm and entity id all change it', async () => {
   assert.equal(base, loadScope('u1', 'f1', 'a1'));
   assert.notEqual(loadScope('u1', null, null), loadScope(null, 'u1', null));
 });
+
+test('a completion is tagged with the scope captured when its request started, not the current one', async () => {
+  let scope = 'u1|f1|a1';
+  const tags: string[] = [];
+  let release: (v: string) => void = () => {};
+  const loader = createLoader<string>(() => new Promise<string>((r) => (release = r)), (_s, tag) => tags.push(tag), () => scope);
+  const p = loader.reload();
+  scope = 'u1|f1|a2'; // the screen re-rendered for another animal; the effect (reset) has not run yet
+  release('cow of a1');
+  await p;
+  assert.equal(tags[tags.length - 1], 'u1|f1|a1', 'the data stays labelled with the animal it was loaded for');
+});

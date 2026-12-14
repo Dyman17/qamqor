@@ -14,6 +14,7 @@ import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { countKind, countNote, countText } from '../state/countState';
 import { herdBack } from '../navigation/backLevels';
 import { useHardwareBack } from '../state/useHardwareBack';
 
@@ -34,6 +35,9 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('pen.none'));
   const all = animals.data ?? [];
+  // unknown is not zero: a dash until a successful response, "outdated" after a failed refresh
+  const herdKind = countKind(animals);
+  const herdNote = countNote(herdKind);
   const q = search.trim().toLowerCase();
   const searchMatches = q
     ? all.filter((a) => a.name.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q))
@@ -67,7 +71,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
-        <Text accessibilityRole="header" style={typography.title1}>{tr('herd.title', { n: all.length })}</Text>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('herd.title', { n: countText(herdKind, all.length) })}{herdNote ? ` · ${tr(herdNote)}` : ''}</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {canEditBoundaries && all.length > 0 && (
             <TouchableOpacity

@@ -22,14 +22,15 @@ export const loadScope = (userId: string | null, farmId: string | null, key?: st
 
 export const EMPTY_LOADING = Object.freeze({ data: null, failure: null, failed: false, loading: true }) as LoadState<never>;
 
-export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>) => void): Loader<T> {
+/** `scopeOf` names what a request is for; a state change is reported with the scope captured when its request STARTED. */
+export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>, scope: string) => void, scopeOf: () => string = () => ''): Loader<T> {
   let state: LoadState<T> = { data: null, failure: null, failed: false, loading: true };
   let seq = 0;
   let disposed = false;
-  const set = (patch: Partial<LoadState<T>>) => {
+  const set = (patch: Partial<LoadState<T>>, scope: string) => {
     if (disposed) return;
     state = { ...state, ...patch };
-    onState(state);
+    onState(state, scope);
   };
   return {
     state: () => state,
@@ -38,18 +39,19 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>)
     },
     reset() {
       seq++; // a request still in flight belongs to the old scope: its completion is ignored
-      set({ data: null, failure: null, failed: false, loading: true });
+      set({ data: null, failure: null, failed: false, loading: true }, scopeOf());
     },
     async reload() {
       const mine = ++seq;
-      set({ loading: true });
+      const scope = scopeOf();
+      set({ loading: true }, scope);
       try {
         const data = await fn();
         if (mine !== seq) return;
-        set({ data, failed: false, failure: null, loading: false });
+        set({ data, failed: false, failure: null, loading: false }, scope);
       } catch (e) {
         if (mine !== seq) return;
-        set({ failure: e, failed: true, loading: false });
+        set({ failure: e, failed: true, loading: false }, scope);
       }
     },
   };

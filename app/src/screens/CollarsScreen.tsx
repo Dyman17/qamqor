@@ -7,6 +7,7 @@ import { errorTx } from '../services/errors';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
+import { countKind, countNote, countText } from '../state/countState';
 import { useSession } from '../state/session';
 import { StateBox, connLabel, DemoBadge } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
@@ -54,11 +55,13 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   };
 
   const items = collars.data ?? [];
+  const collarKind = countKind(collars);
+  const collarNote = countNote(collarKind);
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
-        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: items.length })}</Text>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: countText(collarKind, items.length) })}{collarNote ? ` · ${tr(collarNote)}` : ''}</Text>
         {isOwner && (
           <TouchableOpacity style={styles.btnAdd} onPress={() => setAdding(!adding)} accessibilityRole="button">
             <Text style={styles.btnAddText}>{adding ? tr('common.cancel') : tr('collars.add')}</Text>
