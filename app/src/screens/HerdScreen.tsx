@@ -12,6 +12,7 @@ import { StateBox, statusLabel, DemoBadge, StatusMark } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
+import { SnapshotNotice } from './SnapshotNotice';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
 import { countKind, countNote, countText } from '../state/countState';
@@ -37,10 +38,10 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const sel = useHerdSelection();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const animals = useLoad(() => api.getAnimals(), navigation);
-  const pens = useLoad(() => api.getGeofences(), navigation);
+  const animals = useLoad(() => api.getAnimals(), navigation, undefined, { snapshot: 'animals' });
+  const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
-  const gateways = useLoad(() => api.getGateways(), navigation);
+  const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
 
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('pen.none'));
   const all = animals.data ?? [];
@@ -118,6 +119,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         </View>
       </View>
 
+      <SnapshotNotice snapshots={[animals.snapshot, pens.snapshot, gateways.snapshot]} saveFailed={animals.snapshotSaveFailed || pens.snapshotSaveFailed || gateways.snapshotSaveFailed} />
       {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
 
       <View style={styles.searchBar}>

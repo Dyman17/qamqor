@@ -289,3 +289,41 @@ test('a login answer from before a logout is refused (auth epoch)', async () => 
   await s.core.signIn(auth('a'), { epoch: s.core.view().epoch });
   assert.equal(s.core.view().user?.id, 'a');
 });
+
+test('sign-out wipes the offline snapshot; a wipe that is not durable is reported like a sign-out that did not persist', async () => {
+  for (const durable of [true, false]) {
+    let wipes = 0;
+    const secure = mem();
+    const store = createSessionStore({ secure, plain: mem(), delay: noDelay });
+    const core = createSessionCore({ store, api: fakeApi(), onReset: () => {}, onView: () => {}, wipeSnapshots: async () => { wipes++; return { durable }; } });
+    await core.signIn(auth('a'));
+    await core.signOut();
+    assert.equal(wipes, 1);
+    assert.equal(core.view().signOutIssue, !durable);
+    if (!durable) {
+      await core.retrySignOut();
+      assert.equal(wipes, 2, 'the retry wipes again');
+    }
+  }
+});
+
+test('a wipe that throws is a failed sign-out clean-up, not a crash', async () => {
+  const store = createSessionStore({ secure: mem(), plain: mem(), delay: noDelay });
+  const core = createSessionCore({ store, api: fakeApi(), onReset: () => {}, onView: () => {}, wipeSnapshots: () => Promise.reject(new Error('disk')) });
+  await core.signIn(auth('a'));
+  await core.signOut();
+  assert.equal(core.view().signOutIssue, true);
+  assert.equal(core.view().signingOut, false);
+});
+
+test('the session ended in another tab: the snapshot is wiped here too', async () => {
+  let wipes = 0;
+  const secure = mem();
+  const store = createSessionStore({ secure, plain: mem(), delay: noDelay });
+  const core = createSessionCore({ store, api: fakeApi(), onReset: () => {}, onView: () => {}, wipeSnapshots: async () => { wipes++; return { durable: true }; } });
+  await core.signIn(auth('a'));
+  secure.data.clear(); // the record is gone (signed out elsewhere)
+  await core.sync();
+  assert.equal(core.view().user, null);
+  assert.equal(wipes, 1);
+});

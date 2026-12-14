@@ -6,6 +6,23 @@ export interface LoadState<T> {
   failure: unknown;
   failed: boolean;
   loading: boolean;
+  /** present ONLY while `data` comes from the device snapshot of an earlier successful sync (not from the server now) */
+  snapshot?: { syncedAt: number };
+}
+
+/** Optional private offline snapshot of what the request returns. `begin()` is called when a request starts and returns what the
+ *  write needs to know about that moment (null = no snapshot for this request); `write` is called only for the newest request. */
+export interface LoaderSnapshot<T> {
+  begin(): unknown;
+  write(token: unknown, data: T): void;
+  read(): Promise<{ data: T; syncedAt: number } | null>;
+}
+
+/** A failure after which the device snapshot may be offered: no answer at all (no connection) or a server fault.
+ *  A refused request (401, 403, 404, 4xx) is a real answer: nothing from a snapshot stands in for it. */
+export function isOfflineFailure(e: unknown): boolean {
+  const status = typeof e === 'object' && e !== null ? (e as { status?: unknown }).status : undefined;
+  return typeof status !== 'number' || status >= 500;
 }
 
 export interface Loader<T> {
@@ -23,13 +40,16 @@ export const loadScope = (userId: string | null, farmId: string | null, key?: st
 export const EMPTY_LOADING = Object.freeze({ data: null, failure: null, failed: false, loading: true }) as LoadState<never>;
 
 /** `scopeOf` names what a request is for; a state change is reported with the scope captured when its request STARTED. */
-export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>, scope: string) => void, scopeOf: () => string = () => ''): Loader<T> {
+export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>, scope: string) => void, scopeOf: () => string = () => '', snap?: LoaderSnapshot<T>): Loader<T> {
   let state: LoadState<T> = { data: null, failure: null, failed: false, loading: true };
   let seq = 0;
   let disposed = false;
-  const set = (patch: Partial<LoadState<T>>, scope: string) => {
+  const set = (patch: Omit<Partial<LoadState<T>>, 'snapshot'> & { snapshot?: LoadState<T>['snapshot'] | null }, scope: string) => {
     if (disposed) return;
-    state = { ...state, ...patch };
+    const { snapshot, ...rest } = patch;
+    state = { ...state, ...rest };
+    if (snapshot === null) delete state.snapshot;
+    else if (snapshot) state.snapshot = snapshot;
     onState(state, scope);
   };
   return {
@@ -39,18 +59,45 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
     },
     reset() {
       seq++; // a request still in flight belongs to the old scope: its completion is ignored
-      set({ data: null, failure: null, failed: false, loading: true }, scopeOf());
+      set({ data: null, failure: null, failed: false, loading: true, snapshot: null }, scopeOf());
     },
     async reload() {
       const mine = ++seq;
       const scope = scopeOf();
+      let token: unknown = null;
+      try {
+        token = snap ? snap.begin() : null;
+      } catch {
+        token = null;
+      }
       set({ loading: true }, scope);
       try {
         const data = await fn();
         if (mine !== seq) return;
-        set({ data, failed: false, failure: null, loading: false }, scope);
+        set({ data, failed: false, failure: null, loading: false, snapshot: null }, scope);
+        if (snap && token !== null) {
+          try {
+            snap.write(token, data); // only the newest request of this scope gets here; a failed write is the store's to report
+          } catch {
+            /* a snapshot problem never turns a good load into a failed one */
+          }
+        }
       } catch (e) {
         if (mine !== seq) return;
+        // nothing live to show and no answer from the server: offer the device snapshot, marked as such
+        if (snap && state.data === null && isOfflineFailure(e)) {
+          let saved: { data: T; syncedAt: number } | null = null;
+          try {
+            saved = await snap.read();
+          } catch {
+            saved = null;
+          }
+          if (mine !== seq) return; // the scope changed or a newer request started while the snapshot was read
+          if (saved) {
+            set({ data: saved.data, failure: e, failed: true, loading: false, snapshot: { syncedAt: saved.syncedAt } }, scope);
+            return;
+          }
+        }
         set({ failure: e, failed: true, loading: false }, scope);
       }
     },

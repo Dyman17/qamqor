@@ -56,7 +56,14 @@ export interface SessionCore {
 
 const EMPTY: SessionView = { user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 };
 
-export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onReset: () => void; onView: (v: SessionView) => void }): SessionCore {
+export function createSessionCore(deps: {
+  store: SessionStore;
+  api: CoreApi;
+  onReset: () => void;
+  onView: (v: SessionView) => void;
+  /** deletes the private offline snapshot (records and key); `durable: false` = something may remain on the device. Never throws. */
+  wipeSnapshots?: () => Promise<{ durable: boolean }>;
+}): SessionCore {
   const { store, api, onReset } = deps;
   let v: SessionView = { ...EMPTY };
   let token: string | null = null;
@@ -88,6 +95,7 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
       if (!token) return;
       epoch++; // the session ended elsewhere: end it here without touching the storage
       onReset();
+      void deps.wipeSnapshots?.(); // its snapshots go with it
       token = null;
       wantedFarm = null;
       api.setAuthToken(null);
@@ -182,10 +190,13 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
   async function runClear(): Promise<void> {
     const myEpoch = epoch;
     set({ signingOut: true });
+    // the offline snapshot goes with the session: started first (it drops pending snapshot writes at once), reported with the rest
+    const wiping = deps.wipeSnapshots ? deps.wipeSnapshots().catch(() => ({ durable: false })) : Promise.resolve({ durable: true });
     const res = await store.clear();
+    const snaps = await wiping;
     // a sign-in (or another sign-out) that began while the wipe was running owns the state now: this late answer must not touch it
     if (myEpoch !== epoch) return;
-    set({ signOutIssue: !res.durable, signingOut: false });
+    set({ signOutIssue: !res.durable || !snaps.durable, signingOut: false });
   }
 
   async function signOut(): Promise<void> {

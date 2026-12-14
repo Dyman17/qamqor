@@ -16,6 +16,7 @@ import { tx } from '../i18n/translate';
 import { responseDetails } from '../services/simText';
 import { Animal, CollarResponseDto } from '../types';
 import { PositionsBanner } from './PositionsBanner';
+import { SnapshotNotice } from './SnapshotNotice';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { useLayout } from '../navigation/useLayout';
@@ -57,10 +58,10 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const styles = useMemo(() => createStyles(t), [t]);
   const topPad = useTopPad();
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
-  const animals = useLoad(() => api.getAnimals(), navigation);
-  const pens = useLoad(() => api.getGeofences(), navigation);
+  const animals = useLoad(() => api.getAnimals(), navigation, undefined, { snapshot: 'animals' });
+  const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases": getGateways itself answers null for an old server without the route
-  const gateways = useLoad(() => api.getGateways(), navigation);
+  const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
   const layout = useLayout();
   const rail = layout.navKind === 'rail';
   const [sheetH, setSheetH] = useState(0);
@@ -346,6 +347,7 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             </View>
           </View>
         )}
+        <SnapshotNotice snapshots={[animals.snapshot, pens.snapshot, gateways.snapshot]} saveFailed={animals.snapshotSaveFailed || pens.snapshotSaveFailed || gateways.snapshotSaveFailed} />
         {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
         {skipped.animals + skipped.fences > 0 && (
           <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('map.skipped', { n: skipped.animals + skipped.fences })}</Text>

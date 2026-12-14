@@ -44,6 +44,9 @@ class QamqorApiClient {
   setUnauthorizedHandler(fn: (() => void) | null) {
     this.core.setUnauthorizedHandler(fn);
   }
+  setFarmRevokedHandler(fn: (() => void) | null) {
+    this.core.setFarmRevokedHandler(fn);
+  }
   /** changes whenever the signed-in user changes; compare before applying a late auth-dependent answer */
   authGeneration() {
     return this.core.authGeneration();

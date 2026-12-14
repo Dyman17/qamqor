@@ -19,6 +19,7 @@ export class HttpCore {
   private farmId: string | null = null;
   private gen = 0;
   private onUnauthorized: (() => void) | null = null;
+  private onFarmRevoked: (() => void) | null = null;
 
   private baseUrl: string;
   private fetchFn: FetchFn;
@@ -36,6 +37,11 @@ export class HttpCore {
   }
   setUnauthorizedHandler(fn: (() => void) | null) {
     this.onUnauthorized = fn;
+  }
+  /** called when the server answers 403 FORBIDDEN_FARM (the user is no longer a member of the farm) to a request of the CURRENT user.
+   *  FORBIDDEN_ROLE (a button the role may not press) and any other or unknown 403 code do NOT call it. */
+  setFarmRevokedHandler(fn: (() => void) | null) {
+    this.onFarmRevoked = fn;
   }
   /** changes whenever the signed-in user changes; compare before applying a late auth-dependent answer */
   authGeneration(): number {
@@ -67,6 +73,9 @@ export class HttpCore {
       // an answer to a request of an earlier user must not sign out the current one
       if (response.status === 401 && sentWithToken && sentGen === this.gen) {
         this.onUnauthorized?.();
+      }
+      if (response.status === 403 && code === 'FORBIDDEN_FARM' && sentWithToken && sentGen === this.gen) {
+        this.onFarmRevoked?.();
       }
       throw new ApiError(response.status, code, message);
     }

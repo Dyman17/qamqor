@@ -7,6 +7,7 @@ import { bannerFor, CHECKING_NOTICE_DELAY_MS, confirmedMode, createFarmMode, typ
 import { createSessionStore, KEYS } from './sessionStore';
 import { createSessionCore, type SessionView } from './sessionCore';
 import { secureKv } from './secureKv';
+import { offline } from './offline';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
 interface Session {
@@ -73,7 +74,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
   const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 });
   const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
-  if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView });
+  if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView, wipeSnapshots: offline ? () => (offline as NonNullable<typeof offline>).clearAll() : undefined });
   const core = coreRef.current;
   const { user, memberships, farmId, restoring } = view;
 
@@ -135,6 +136,21 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     api.setUnauthorizedHandler(signOut);
     return () => api.setUnauthorizedHandler(null);
   }, [signOut]);
+
+  // the server says the user is no longer a member of the farm (403 FORBIDDEN_FARM): the private offline snapshot goes at once.
+  // FORBIDDEN_ROLE (an owner-only button) keeps it: the worker still works offline.
+  useEffect(() => {
+    const snaps = offline;
+    if (!snaps) return;
+    api.setFarmRevokedHandler(() => void snaps.clearAll());
+    return () => api.setFarmRevokedHandler(null);
+  }, []);
+
+  // remember the mode the server last confirmed, so an offline start knows which snapshot to open (never a guess, never REAL by default)
+  const confirmed = confirmedMode(modeState);
+  useEffect(() => {
+    if (offline && user && farmId && confirmed) void offline.writeMode({ userId: user.id, farmId }, confirmed);
+  }, [user?.id, farmId, confirmed]);
 
   const value = useMemo<Session>(() => {
     const farm = memberships.find((m) => m.farmId === farmId) || null;

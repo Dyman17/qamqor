@@ -59,3 +59,38 @@ test('the request is sent with the token of its time, and the generation moves o
   assert.notEqual(http.authGeneration(), g1);
   assert.equal(pending[0].auth, 'Bearer token-1');
 });
+
+test('403 FORBIDDEN_FARM of the current user calls the farm-revoked handler; FORBIDDEN_ROLE, an unknown 403 code and a non-JSON 403 do not', async () => {
+  for (const [body, expected] of [[{ code: 'FORBIDDEN_FARM' }, 1], [{ code: 'FORBIDDEN_ROLE' }, 0], [{ code: 'SOMETHING_NEW' }, 0], [{}, 0], ['not json', 0]] as const) {
+    const { fetchFn, pending } = deferredFetch();
+    const http = new HttpCore('http://x', fetchFn);
+    let revoked = 0;
+    let signedOut = 0;
+    http.setFarmRevokedHandler(() => revoked++);
+    http.setUnauthorizedHandler(() => signedOut++);
+    http.setAuthToken('token-1');
+    const p = http.requestFull('/animals').catch((e) => e);
+    pending[0].resolve(typeof body === 'string' ? new Response(body, { status: 403 }) : status(403, body));
+    const err = await p;
+    assert.equal(err.status, 403);
+    assert.equal(revoked, expected, JSON.stringify(body));
+    assert.equal(signedOut, 0, '403 is not a sign-out');
+  }
+});
+
+test('a late FORBIDDEN_FARM of an earlier user, and one without a token, do not call the handler', async () => {
+  const { fetchFn, pending } = deferredFetch();
+  const http = new HttpCore('http://x', fetchFn);
+  let revoked = 0;
+  http.setFarmRevokedHandler(() => revoked++);
+  http.setAuthToken('token-1');
+  const late = http.requestFull('/animals').catch((e) => e);
+  http.setAuthToken('token-2');
+  pending[0].resolve(status(403, { code: 'FORBIDDEN_FARM' }));
+  await late;
+  http.setAuthToken(null);
+  const anon = http.requestFull('/x').catch((e) => e);
+  pending[1].resolve(status(403, { code: 'FORBIDDEN_FARM' }));
+  await anon;
+  assert.equal(revoked, 0);
+});
