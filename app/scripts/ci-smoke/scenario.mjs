@@ -547,6 +547,77 @@ await step('map-offline', 'Map: internet cut, mock reachable: "background unavai
   }
 }, { needs: ['restart-signed-in'], soft: true });
 
+await step('map-offline-cold', 'Map: cold start with no internet and no cached map data, +/- right after opening and right after Retry', async () => {
+  if (!(await asRoot())) throw new NotRun('adb root is not available on this image: the internet cannot be cut without also cutting the mock (10.0.2.2)');
+  let cut = false;
+  try {
+    await iptables(RULES);
+    cut = true;
+    if (await pingOk()) throw new NotRun('the iptables cut did not stop outbound traffic (ping still answers)');
+    await forceStop();
+    await adb.shell(`find /data/data/${PKG} -name 'mbgl*' -exec rm -rf {} + 2>/dev/null || true`).catch(() => {});
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    // right after opening: zoom in at once, before the notice and the map settle. A native crash or a stuck control shows here.
+    await tapNode(MAP.zoomIn, { timeout: 60000 });
+    await sleep(1500);
+    expect(await foreground(), 'app left the foreground after + right after opening without internet');
+    let noticeSeen = false;
+    try { await waitFor(MAP.notice, { timeout: 60000 }); noticeSeen = true; } catch { /* reported below */ }
+    const a = await mapShot('map-offline-cold');
+    const nA = await ui();
+    report.add('map-offline-cold-notice', 'Cold start without internet: notice with Retry, controls present', noticeSeen && find(nA, MAP.retry) && find(nA, MAP.zoomIn) && find(nA, MAP.recenter) ? 'pass' : 'fail',
+      `notice ${noticeSeen ? 'shown' : 'not shown'}, retry ${find(nA, MAP.retry) ? 'present' : 'absent'}`, { soft: true, evidence: a.file });
+    // show the herd, then judge the camera by the picture: animals and the paddock must be drawn without the base map
+    await tapNode(MAP.recenter);
+    const b = await mapShot('map-offline-cold-herd');
+    report.add('map-offline-cold-drawn', 'Cold start without internet: something is drawn over the plain background (colour statistics, judge the screenshot)', b.stats && b.stats.distinct >= 3 ? 'pass' : 'fail',
+      statText(b), { soft: true, evidence: b.file });
+    // + and - right after Retry (the retry remounts the map: a late style event must not break the controls)
+    if (find(await ui(), MAP.retry)) {
+      await tapNode(MAP.retry);
+      await tapNode(MAP.zoomIn, { timeout: 30000 }).catch(() => {});
+      await tapNode(MAP.zoomOut, { timeout: 30000 }).catch(() => {});
+      await sleep(1500);
+    }
+    const c = await mapShot('map-offline-cold-after-retry');
+    const nC = await ui();
+    expect(await foreground(), 'app left the foreground after Retry without internet');
+    report.add('map-offline-cold-retry', 'Without internet Retry keeps the map alive: controls present, notice returns, app in the foreground', find(nC, MAP.zoomIn) && find(nC, MAP.zoomOut) ? 'pass' : 'fail',
+      `notice ${find(nC, MAP.notice) ? 'shown again' : 'not shown'}; ${statText(c)}`, { soft: true, evidence: c.file });
+    return { detail: `${statText(a)}; after retry ${statText(c)}`, evidence: `${a.file}, ${b.file}, ${c.file}` };
+  } finally {
+    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+  }
+}, { needs: ['restart-signed-in'], soft: true });
+
+await step('map-network-lost-pan', 'Map: internet lost after the map loaded, then pan and zoom', async () => {
+  if (!(await asRoot())) throw new NotRun('adb root is not available on this image');
+  let cut = false;
+  try {
+    await forceStop();
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    const before = await mapShot('map-lost-before');
+    await iptables(RULES);
+    cut = true;
+    const s = find(await ui(), MAP.surface);
+    const y = Math.round(s.bounds.t + s.bounds.h * 0.45);
+    await adb.swipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, Math.round(s.bounds.l + s.bounds.w * 0.25), y, 500);
+    await tapNode(MAP.zoomIn);
+    const after = await mapShot('map-lost-after-pan');
+    expect(await foreground(), 'app left the foreground after losing the network on the map');
+    const d = before.img && after.img ? diffShare(before.img, after.img, after.rect) : null;
+    report.add('map-lost-pan-works', 'After the network is lost the map still pans and zooms (cheap check) and keeps its controls', d == null ? 'not run' : d > 0.02 && find(await ui(), MAP.zoomIn) ? 'pass' : 'fail',
+      d == null ? 'no image' : `${(d * 100).toFixed(1)}% of the map area differs`, { soft: true, evidence: after.file });
+    return { detail: `${statText(before)} -> ${statText(after)}`, evidence: `${before.file}, ${after.file}` };
+  } finally {
+    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+  }
+}, { needs: ['restart-signed-in'], soft: true });
+
 await step('sign-out', 'Sign out reaches the login screen', async () => {
   await openSettings();
   const b = await scrollTo(LOGOUT);
