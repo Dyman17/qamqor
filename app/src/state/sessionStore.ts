@@ -22,6 +22,8 @@ export interface StoredSession {
 export const KEYS = {
   /** secure store: the token only */
   token: 'qamqor.session.token.v2',
+  /** secure store: random non-secret id of the session; the snapshot carries the same id */
+  bind: 'qamqor.session.bind.v2',
   /** plain storage: session without the token */
   snapshot: 'qamqor.session.snapshot.v2',
   /** old plain-storage copy holding the token; the only key used on web */
@@ -54,7 +56,7 @@ function utf8Bytes(s: string): number {
   return n;
 }
 
-type Snapshot = Omit<StoredSession, 'token'>;
+type Snapshot = Omit<StoredSession, 'token'> & { bind?: string };
 
 function isSnapshot(v: unknown): v is Snapshot {
   if (!v || typeof v !== 'object') return false;
@@ -90,6 +92,7 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
   const { secure, plain } = ports;
   let chain: Promise<unknown> = Promise.resolve();
   let writtenToken: string | null = null; // token known to be in the secure store
+  let writtenBind: string | null = null; // its binding id; null for a session stored before bindings existed
   let legacyChecked = false;
 
   // one operation at a time, in call order: a clear right after a save must win
@@ -119,11 +122,45 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
     return ok;
   }
 
-  const snapshotJson = (s: StoredSession) =>
-    JSON.stringify({ user: s.user, memberships: s.memberships, farmId: s.farmId } satisfies Snapshot);
+  const snapshotJson = (s: StoredSession, bind: string | null) =>
+    JSON.stringify({
+      user: s.user,
+      memberships: s.memberships,
+      farmId: s.farmId,
+      ...(bind ? { bind } : {}),
+    } satisfies Snapshot);
+
+  // the binding id is random and says nothing about the token; it only has to differ between logins
+  const newBind = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+  async function readBind(sec: KV): Promise<string | null> {
+    try {
+      return await sec.get(KEYS.bind);
+    } catch {
+      return null;
+    }
+  }
+
+  // A new login is written in an order where every interruption leaves the three values (snapshot id, token, keystore id)
+  // disagreeing, and load() then returns null instead of a mix of two users:
+  //   1. snapshot with the new id   (old token + old id: disagree)
+  //   2. token                      (new token + old id: disagree)
+  //   3. keystore id                (all agree)
+  async function writeLogin(sec: KV, s: StoredSession): Promise<boolean> {
+    if (utf8Bytes(s.token) > MAX_SECURE_BYTES) return false;
+    const bind = newBind();
+    if (!(await attempt(() => plain.set(KEYS.snapshot, snapshotJson(s, bind))))) return false;
+    writtenToken = null;
+    writtenBind = null;
+    if (!(await writeToken(s.token))) return false;
+    if (!(await attempt(() => sec.set(KEYS.bind, bind)))) return false;
+    writtenBind = bind;
+    return true;
+  }
 
   async function removeAll(): Promise<boolean> {
     writtenToken = null;
+    writtenBind = null;
     const tries: Promise<boolean>[] = [
       attempt(() => plain.remove(KEYS.snapshot)),
       attempt(() => plain.remove(KEYS.legacy)),
@@ -132,6 +169,7 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
       const s = secure;
       // one retry: a token left behind would bring the session back after logout
       tries.push(attempt(() => s.remove(KEYS.token)).then((ok) => ok || attempt(() => s.remove(KEYS.token))));
+      tries.push(attempt(() => s.remove(KEYS.bind)).then((ok) => ok || attempt(() => s.remove(KEYS.bind))));
     }
     return (await Promise.all(tries)).every(Boolean);
   }
@@ -163,8 +201,12 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
       } catch {
         snap = undefined;
       }
-      if (isSnapshot(snap)) {
+      const bind = await readBind(sec);
+      const snapBind = isSnapshot(snap) ? (snap.bind ?? null) : null;
+      // both ids absent = stored before bindings existed (accepted); otherwise they must be equal
+      if (isSnapshot(snap) && snapBind === bind) {
         writtenToken = token;
+        writtenBind = bind;
         return { token, user: snap.user, memberships: snap.memberships, farmId: snap.farmId };
       }
     }
@@ -179,7 +221,7 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
     if (old) {
       // the copy is deleted only after the token is verified in the keystore and the snapshot is written;
       // otherwise it stays and the next start tries again. The user stays signed in either way.
-      if ((await writeToken(old.token)) && (await attempt(() => plain.set(KEYS.snapshot, snapshotJson(old))))) {
+      if ((await writeToken(old.token)) && (await attempt(() => plain.set(KEYS.snapshot, snapshotJson(old, null))))) {
         await attempt(() => plain.remove(KEYS.legacy));
         legacyChecked = true;
       }
@@ -204,12 +246,15 @@ export function createSessionStore(ports: { secure: KV | null; plain: KV }): Ses
       run(async () => {
         try {
           if (!secure) return await attempt(() => plain.set(KEYS.legacy, JSON.stringify(s)));
-          if (!(await writeToken(s.token))) {
-            // an older token left in the keystore would restore the previous user on the next start
-            await removeAll();
-            return false;
+          if (writtenToken !== s.token) {
+            // another login: see writeLogin. Whatever fails, nothing of the previous user may stay restorable.
+            if (!(await writeLogin(secure, s))) {
+              await removeAll();
+              return false;
+            }
+          } else if (!(await attempt(() => plain.set(KEYS.snapshot, snapshotJson(s, writtenBind))))) {
+            return false; // same login, only the snapshot (farm choice) is older: still one consistent session
           }
-          if (!(await attempt(() => plain.set(KEYS.snapshot, snapshotJson(s))))) return false;
           if (!legacyChecked) legacyChecked = await attempt(() => plain.remove(KEYS.legacy));
           return true;
         } catch {

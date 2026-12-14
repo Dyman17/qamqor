@@ -39,7 +39,9 @@ test('native save: token goes to secure store, snapshot without token to plain s
   assert.equal(secure.data.get(KEYS.token), session.token);
   const snap = plain.data.get(KEYS.snapshot)!;
   assert.ok(!snap.includes(session.token));
-  assert.deepEqual(JSON.parse(snap), { user: session.user, memberships: session.memberships, farmId: 'f1' });
+  const parsed = JSON.parse(snap);
+  assert.equal(typeof parsed.bind, 'string'); // non-secret binding to the keystore token
+  assert.deepEqual({ ...parsed, bind: undefined }, { user: session.user, memberships: session.memberships, farmId: 'f1', bind: undefined });
   assert.equal(plain.data.has(KEYS.legacy), false);
   assert.deepEqual(await store.load(), session);
 });
@@ -222,4 +224,106 @@ test('a token that cannot be stored must not leave the previous session behind',
   const other = { ...session, token: 'y'.repeat(MAX_SECURE_BYTES + 1), user: { ...session.user, id: 'u2' } };
   assert.equal(await store.save(other), false);
   assert.equal(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), null);
+});
+
+// ---- mixed session after an interrupted save -------------------------------------------------
+
+const userA: StoredSession = session;
+const userB: StoredSession = {
+  token: 'jwt-token-of-user-b',
+  user: { id: 'u2', email: 'b@b.kz', fullName: 'B B', phone: null },
+  memberships: [{ farmId: 'f9', farmName: 'Другая', role: 'WORKER' }],
+  farmId: 'f9',
+};
+
+// both stores share one write counter; after `budget` writes (set or remove) the process "dies": every later call throws
+function dying(budget: number) {
+  const secure = mem();
+  const plain = mem();
+  let left = budget;
+  const guard = (kv: KV): KV => ({
+    get: (k) => kv.get(k),
+    async set(k, v) {
+      if (left-- <= 0) throw new Error('process died');
+      return kv.set(k, v);
+    },
+    async remove(k) {
+      if (left-- <= 0) throw new Error('process died');
+      return kv.remove(k);
+    },
+  });
+  return { secure, plain, ports: { secure: guard(secure.kv), plain: guard(plain.kv) } };
+}
+
+test('user switch: an interruption at any write never restores a mixed session', async () => {
+  for (let budget = 0; budget < 12; budget++) {
+    const d = dying(100);
+    assert.equal(await createSessionStore(d.ports).save(userA), true);
+    // fresh stores over the same data, the second one dies after `budget` writes
+    const d2 = dying(budget);
+    const secure = d.secure;
+    const plain = d.plain;
+    const ports = { secure: { ...d2.ports.secure, get: secure.kv.get, set: async (k: string, v: string) => { await d2.ports.secure.set(k, v); await secure.kv.set(k, v); }, remove: async (k: string) => { await d2.ports.secure.remove(k); await secure.kv.remove(k); } }, plain: { ...d2.ports.plain, get: plain.kv.get, set: async (k: string, v: string) => { await d2.ports.plain.set(k, v); await plain.kv.set(k, v); }, remove: async (k: string) => { await d2.ports.plain.remove(k); await plain.kv.remove(k); } } };
+    const store = createSessionStore(ports);
+    await store.load();
+    await store.save(userB);
+    const restored = await createSessionStore({ secure: secure.kv, plain: plain.kv }).load();
+    assert.ok(
+      restored === null || (restored.token === userA.token && restored.user.id === 'u1') || (restored.token === userB.token && restored.user.id === 'u2'),
+      `budget ${budget}: mixed session ${JSON.stringify(restored && { t: restored.token, u: restored.user.id })}`,
+    );
+    if (restored) assert.deepEqual(restored, restored.user.id === 'u1' ? userA : userB);
+  }
+});
+
+test('user switch: the snapshot write failing leaves null or the old user, never the new token with the old snapshot', async () => {
+  const secure = mem();
+  const plain = mem();
+  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
+  assert.equal(await store.save(userA), true);
+  plain.fail.set = true;
+  assert.equal(await store.save(userB), false);
+  plain.fail.set = false;
+  const restored = await createSessionStore({ secure: secure.kv, plain: plain.kv }).load();
+  assert.ok(restored === null || restored.user.id === 'u1');
+  if (restored) assert.equal(restored.token, userA.token);
+});
+
+test('a farm change for the same user keeps the session, also when the snapshot write fails', async () => {
+  const secure = mem();
+  const plain = mem();
+  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
+  assert.equal(await store.save(userA), true);
+  assert.equal(await store.save({ ...userA, farmId: 'f2' }), true);
+  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
+  plain.fail.set = true;
+  assert.equal(await store.save({ ...userA, farmId: 'f3' }), false);
+  plain.fail.set = false;
+  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
+  // after a restart (new store instance) a farm change also keeps the session
+  const again = createSessionStore({ secure: secure.kv, plain: plain.kv });
+  await again.load();
+  assert.equal(await again.save({ ...userA, farmId: 'f4' }), true);
+  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f4' });
+});
+
+test('a session stored in the older v2 format (no binding) still loads, and switching user from it is safe', async () => {
+  const secure = mem({ [KEYS.token]: userA.token });
+  const plain = mem({ [KEYS.snapshot]: JSON.stringify({ user: userA.user, memberships: userA.memberships, farmId: 'f1' }) });
+  const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
+  assert.deepEqual(await store.load(), userA);
+  assert.equal(await store.save({ ...userA, farmId: 'f2' }), true);
+  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), { ...userA, farmId: 'f2' });
+  assert.equal(await store.save(userB), true);
+  assert.deepEqual(await createSessionStore({ secure: secure.kv, plain: plain.kv }).load(), userB);
+});
+
+test('the plain snapshot never holds the token or a reversible form of it', async () => {
+  const secure = mem();
+  const plain = mem();
+  await createSessionStore({ secure: secure.kv, plain: plain.kv }).save(userA);
+  for (const v of plain.data.values()) {
+    assert.ok(!v.includes(userA.token));
+    assert.ok(!v.includes(Buffer.from(userA.token).toString('base64')));
+  }
 });
