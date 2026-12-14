@@ -27,6 +27,7 @@ import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from 
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 import { toMapAnimals, toMapFences } from '../map/convert';
+import { positionConfidence } from '../map/confidence';
 import { isLngLat } from '../map/geojson';
 import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 
@@ -92,7 +93,8 @@ export const MapScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const counts = {
     danger: list.filter((a) => a.status === 'danger').length,
     noPen: list.filter((a) => !a.penId).length,
-    offline: list.filter((a) => a.status === 'offline').length,
+    // "no connection" = the server says offline OR the collar has gone quiet beyond its window: the pill and the sheet say the same thing
+    offline: list.filter((a) => a.status === 'offline' || positionConfidence(a, now) === 'stale').length,
   };
   const online = list.length - counts.offline;
   const pillText = kind === 'loading' || kind === 'unavailable' ? '—' : `${online}/${list.length}`;
@@ -499,7 +501,7 @@ const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, 
   },
   controls: { position: 'absolute', right: spacing.lg, gap: spacing.sm, zIndex: 5 },
   ctl: { width: sizes.touch, height: sizes.touch, borderRadius: sizes.touch / 2, backgroundColor: colors.surfaceGlass, borderWidth: 1, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center' },
-  notice: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceGlass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, padding: spacing.sm },
+  notice: { position: 'absolute', left: spacing.lg, right: spacing.lg + sizes.touch + spacing.sm, /* the zoom column keeps its place */ zIndex: 6, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceGlass, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderSubtle, padding: spacing.sm },
   selBlock: { gap: spacing.xs, backgroundColor: colors.surface2, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
   emptyNote: { position: 'absolute', alignSelf: 'center', color: colors.ink2, textAlign: 'center' },
   hint: { position: 'absolute', bottom: spacing.sm, left: spacing.lg, right: spacing.lg, color: colors.mapLine, textAlign: 'center' },
