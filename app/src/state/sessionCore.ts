@@ -180,8 +180,11 @@ export function createSessionCore(deps: { store: SessionStore; api: CoreApi; onR
   // Limit, recorded here and not fixable from the app: on Android the SecureStore module ignores a failed commit of a write, so
   // a "durable" answer from it can be wrong. The overwrite + delete + the pending state are the most the app can do.
   async function runClear(): Promise<void> {
+    const myEpoch = epoch;
     set({ signingOut: true });
     const res = await store.clear();
+    // a sign-in (or another sign-out) that began while the wipe was running owns the state now: this late answer must not touch it
+    if (myEpoch !== epoch) return;
     set({ signOutIssue: !res.durable, signingOut: false });
   }
 
