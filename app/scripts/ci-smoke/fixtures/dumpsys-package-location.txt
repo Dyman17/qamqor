@@ -1,0 +1,6 @@
+  Package [kz.qamqor.app] (abc):
+    requested permissions:
+      android.permission.INTERNET
+      android.permission.ACCESS_FINE_LOCATION: restricted=false
+
+    install permissions:

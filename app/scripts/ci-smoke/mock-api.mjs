@@ -1,0 +1,118 @@
+// Mock Qamqor API for the Android smoke job. Node built-ins only. All data is invented test data.
+// Usage: node mock-api.mjs [--port 47831] [--log /path/requests.jsonl]
+// It listens on 127.0.0.1 only; the emulator reaches it as http://10.0.2.2:<port>/api/v1.
+import http from 'node:http';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf(name);
+  return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : dflt;
+};
+export const PORT = Number(process.env.MOCK_PORT || arg('--port', 47831));
+const logFile = () => process.env.MOCK_LOG || arg('--log', '');
+// Test-only credentials of this mock. They open nothing real.
+export const EMAIL = process.env.MOCK_EMAIL || 'qa@example.invalid';
+export const PASSWORD = process.env.MOCK_PASSWORD || 'smoke-test-pass';
+const TOKEN = 'mock-token-not-a-secret';
+
+const FARM_ID = 'farm-smoke';
+const user = { id: 'u-smoke', email: EMAIL, fullName: 'QA Smoke', phone: null };
+const memberships = [{ farmId: FARM_ID, farmName: 'Тестовая ферма (Мангистау)', role: 'OWNER' }];
+const farm = { id: FARM_ID, name: memberships[0].farmName, description: null, timezone: 'Asia/Aqtau', workerCanEditBoundaries: false, myRole: 'OWNER', dataMode: 'REAL' };
+
+// Mangystau steppe, invented points near 43.90 N, 51.60 E. One paddock, about 40 ha.
+const PEN_ID = 'pen-smoke-1';
+const pen = {
+  id: PEN_ID, farmId: FARM_ID, name: 'Загон Степной', color: '#3f9d5a',
+  polygon: { type: 'Polygon', coordinates: [[[51.595, 43.895], [51.605, 43.895], [51.605, 43.903], [51.595, 43.903], [51.595, 43.895]]] },
+  animalsCount: 4, areaHa: 40, isDemo: false,
+};
+const now = Date.now();
+const mk = (i, name, species, lat, lng, status, pen_, collar) => ({
+  id: `an-${i}`, farmId: FARM_ID, name, tag: `KZ-SM-00${i}`, species, gender: i % 2 ? 'FEMALE' : 'MALE', breed: null, birthDate: null, photoUrl: null,
+  penId: pen_, collarId: collar, lat, lng, accuracyM: 6, lastSeenAt: new Date(now - i * 120000).toISOString(), status,
+  isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
+});
+const animals = [
+  mk(1, 'Ақбота', 'CATTLE', 43.8990, 51.6000, 'ok', PEN_ID, 'dev-1'),
+  mk(2, 'Сарыала', 'CATTLE', 43.8985, 51.6012, 'ok', PEN_ID, 'dev-2'),
+  mk(3, 'Қарашолақ', 'SHEEP', 43.9005, 51.5990, 'warning', PEN_ID, 'dev-3'),
+  mk(4, 'Жұлдыз', 'CAMEL', 43.9010, 51.6040, 'ok', PEN_ID, 'dev-4'),
+  mk(5, 'Бота', 'CAMEL', 43.9120, 51.6150, 'danger', null, 'dev-5'),
+];
+const devices = animals.map((a, i) => ({
+  deviceId: `dev-${i + 1}`, status: i === 3 ? 'OFFLINE' : 'ONLINE', animalId: a.id, animalName: a.name, signalRssi: -70 - i, firmwareVersion: '1.0.0',
+  lastSeenAt: a.lastSeenAt, code: `4100000${i + 1}`, isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
+}));
+const alerts = [
+  { id: 'al-1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'an-5', animalName: 'Бота', penName: null, message: 'QA-ALERT-1', lat: 43.912, lng: 51.615, createdAt: new Date(now - 60000).toISOString(), isRead: false, isDemo: false },
+  { id: 'al-2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'an-4', animalName: 'Жұлдыз', penName: 'Загон Степной', message: 'QA-ALERT-2', lat: null, lng: null, createdAt: new Date(now - 600000).toISOString(), isRead: false, isDemo: false },
+  { id: 'al-3', type: 'DEVICE_RESTORED', severity: 'INFO', status: 'RESOLVED', animalId: 'an-1', animalName: 'Ақбота', penName: null, message: 'QA-ALERT-3', lat: null, lng: null, createdAt: new Date(now - 3600000).toISOString(), isRead: true, isDemo: false },
+];
+const simulation = { dataMode: 'REAL', running: false, speed: 1, herd: 0, until: null, demo: { animals: 0, alerts: 0 }, enabled: false };
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization,content-type,x-farm-id',
+  'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+  'Access-Control-Expose-Headers': 'X-Next-Cursor',
+};
+const send = (res, code, body, extra = {}) => {
+  res.writeHead(code, { 'Content-Type': 'application/json', ...cors, ...extra });
+  res.end(body === undefined ? '' : JSON.stringify(body));
+};
+const readBody = (req) => new Promise((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => r(s)); });
+const logLine = (o) => { const LOG = logFile(); if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { /* the log is best effort */ } } };
+
+export function route(method, p, headers, bodyText) {
+  const authed = headers.authorization === `Bearer ${TOKEN}`;
+  if (p === '/__health') return [200, { ok: true }];
+  if (method === 'POST' && p === '/auth/login') {
+    let b = {};
+    try { b = JSON.parse(bodyText || '{}'); } catch { /* bad JSON is a failed login */ }
+    if (b.email === EMAIL && b.password === PASSWORD) return [200, { token: TOKEN, user, memberships }];
+    return [401, { code: 'UNAUTHENTICATED', message: 'Invalid credentials' }];
+  }
+  if (method === 'POST' && p === '/auth/register') return [409, { code: 'CONFLICT', message: 'registration is disabled in the mock' }];
+  if (!authed) return [401, { code: 'UNAUTHENTICATED', message: 'No or wrong token' }];
+  let m;
+  if (p === '/auth/me') return [200, { user, memberships }];
+  if ((m = p.match(/^\/farms\/([\w-]+)$/))) return [m[1] === FARM_ID ? 200 : 404, m[1] === FARM_ID ? farm : { code: 'NOT_FOUND', message: 'nf' }];
+  if (/^\/farms\/[\w-]+\/simulation$/.test(p)) return [200, simulation];
+  if (method === 'GET' && p === '/animals') return [200, animals];
+  if (method === 'GET' && (m = p.match(/^\/animals\/([\w-]+)$/))) {
+    const a = animals.find((x) => x.id === m[1]);
+    return a ? [200, a] : [404, { code: 'NOT_FOUND', message: 'nf' }];
+  }
+  if (method === 'GET' && p === '/devices') return [200, devices];
+  if (method === 'GET' && p === '/geofences') return [200, [pen]];
+  if (method === 'GET' && p === '/alerts') return [200, alerts];
+  if (method === 'GET' && p === '/alerts/stats') return [200, { activeTotal: alerts.filter((a) => a.status === 'ACTIVE').length, activeBreaches: 1, offline: 1 }];
+  if (method === 'PATCH' && (m = p.match(/^\/alerts\/([\w-]+)\/status$/))) {
+    const a = alerts.find((x) => x.id === m[1]);
+    if (!a) return [404, { code: 'NOT_FOUND', message: 'nf' }];
+    try { a.status = JSON.parse(bodyText).status; } catch { return [400, { code: 'VALIDATION', message: 'bad body' }]; }
+    return [200, a];
+  }
+  if (method === 'POST' && /^\/devices\/[\w-]+\/test-signal$/.test(p)) return [200, { commandId: 'cmd-smoke-1' }];
+  if (p === '/gateways') return [404, { code: 'NOT_FOUND', message: 'nf' }];
+  return [404, { code: 'NOT_FOUND', message: 'no route ' + p }];
+}
+
+export function start() {
+  const server = http.createServer(async (req, res) => {
+    if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+    const u = new URL(req.url, 'http://x');
+    const p = u.pathname.replace(/^\/api\/v1/, '');
+    const text = req.method === 'GET' ? '' : await readBody(req);
+    let out;
+    try { out = route(req.method, p, req.headers, text); } catch (e) { out = [500, { code: 'MOCK', message: String(e) }]; }
+    logLine({ t: new Date().toISOString(), method: req.method, path: p, status: out[0] });
+    send(res, out[0], out[1]);
+  });
+  server.listen(PORT, '127.0.0.1', () => console.log(`mock api on http://127.0.0.1:${PORT}/api/v1`));
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) start();

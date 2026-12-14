@@ -1,0 +1,7 @@
+<!-- hand-written approximation of the Expo prebuild manifest (not a recorded one) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application android:name=".MainApplication" android:label="@string/app_name" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true">
+    <activity android:name=".MainActivity" android:exported="true"/>
+  </application>
+</manifest>

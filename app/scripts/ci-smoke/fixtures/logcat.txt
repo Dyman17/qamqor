@@ -1,0 +1,9 @@
+12-15 10:00:00.100  1000  1000 I ActivityManager: Start proc
+12-15 10:00:01.200  2000  2010 W ReactNativeJS: some warning
+12-15 10:00:02.300  2000  2010 E ReactNativeJS: TypeError: undefined is not a function
+12-15 10:00:03.400  2000  2020 E AndroidRuntime: FATAL EXCEPTION: main
+12-15 10:00:03.400  2000  2020 E AndroidRuntime: Process: kz.qamqor.app, PID: 2000
+12-15 10:00:03.400  2000  2020 E AndroidRuntime: java.lang.RuntimeException: boom
+12-15 10:00:04.000  3000  3000 E AndroidRuntime: FATAL EXCEPTION: main
+12-15 10:00:04.000  3000  3000 E AndroidRuntime: Process: com.other.app, PID: 3000
+12-15 10:00:05.000  1000  1000 E ActivityManager: ANR in kz.qamqor.app (kz.qamqor.app/.MainActivity)

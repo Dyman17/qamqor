@@ -1,0 +1,202 @@
+name: Android smoke
+
+# Runs the app on a real Android emulator (x86_64, KVM) against a mock API on the runner and returns screenshots and logs.
+# Nothing is published: artifacts only. The production API is never contacted (see "Smoke APK checks").
+# The push trigger exists because a workflow that is not on the default branch cannot be dispatched.
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-app-v2]
+    paths: ['.github/workflows/android-smoke.yml', 'app/scripts/ci-smoke/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # the emulator reaches the runner's loopback as 10.0.2.2
+  MOCK_URL: http://10.0.2.2:47831/api/v1
+  PROD_HOST: qamqor-api.onrender.com
+  # as the verify build of android-apk.yml: Kazakh draft offered
+  EXPO_PUBLIC_KK_DRAFT: 'true'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests of the smoke scripts
+        run: node --test scripts/ci-smoke/smoke.test.mjs
+
+      - run: npm ci
+
+      - name: Neutralize the production host in this checkout (job-local)
+        run: |
+          set -euo pipefail
+          # The app source carries the production URL as a fallback. EXPO_PUBLIC_API_URL wins at run time, but the literal would
+          # stay in the bundle. It is replaced here, in the CI checkout only; the APK scan below proves nothing is left.
+          node scripts/ci-smoke/neutralize-prod-host.mjs . "$PROD_HOST" | tee ../neutralized.json
+
+      - run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Allow cleartext HTTP to 10.0.2.2 in the prebuilt android folder only
+        run: node scripts/ci-smoke/patch-android.mjs android | tee ../patch.txt
+
+      - name: Build smoke APK (release, x86_64 only, API at the mock)
+        id: gradle
+        working-directory: app/android
+        env:
+          EXPO_PUBLIC_API_URL: ${{ env.MOCK_URL }}
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+
+      - name: Smoke APK checks (ABI, mock URL inlined, production host absent)
+        id: check
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          mkdir -p ../out
+          cp "$APK" ../out/app-release.apk
+          {
+            echo "## Smoke APK build"
+            echo
+            echo "- cleartext: $(cat ../patch.txt). app.json was not changed for cleartext."
+            echo "- production host replaced in the CI checkout: \`$(cat ../neutralized.json)\`"
+            echo "- size: $(stat -c %s "$APK") bytes"
+            echo
+          } > ../out/build-report.md
+          set +e
+          node scripts/ci-smoke/check-apk.mjs --apk "$APK" --work ../apk-unpacked --expect-url "$MOCK_URL" --host "$PROD_HOST" --report ../check.md
+          rc=$?
+          set -e
+          cat ../check.md >> ../out/build-report.md
+          exit $rc
+
+      - name: Step summary
+        if: ${{ !cancelled() }}
+        run: |
+          [ -f ../out/build-report.md ] && cat ../out/build-report.md >> "$GITHUB_STEP_SUMMARY" || echo "no build report (the build failed before the checks)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload smoke APK and build report
+        if: ${{ !cancelled() && steps.gradle.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-build
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # logical window: phone 393x851 dp portrait; tablet 1280x800 dp landscape (the AVD's native orientation)
+          - profile: phone
+            lcd: '540x1170'
+            density: '220'
+          - profile: tablet
+            lcd: '1280x800'
+            density: '160'
+    env:
+      # API 35 google_apis x86_64 (not in the runner image, installed below). 36 is a one-line change.
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-smoke-build
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install emulator and system image
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SM" || { echo "::error::sdkmanager not found at $SM"; ls "$SDK/cmdline-tools" || true; exit 1; }
+          (yes || true) | "$SM" --licenses > /dev/null || true
+          ok=0
+          for i in 1 2 3; do
+            if "$SM" "emulator" "platform-tools" "$IMAGE"; then ok=1; break; fi
+            echo "sdkmanager failed (attempt $i)"; sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "::error::sdkmanager could not install the emulator and the image"; exit 1; }
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+      - name: Create the AVD (${{ matrix.profile }}, ${{ matrix.lcd }} at ${{ matrix.density }} dpi)
+        run: |
+          set -euo pipefail
+          emulator -version | head -n 3
+          emulator -accel-check || true
+          echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_5 --force
+          CFG="$HOME/.android/avd/smoke.avd/config.ini"
+          W="${{ matrix.lcd }}"; W="${W%x*}"; H="${{ matrix.lcd }}"; H="${H#*x}"
+          # no skin (it would fix the size), soft keyboard on, modest RAM
+          node app/scripts/ci-smoke/avd-config.mjs "$CFG" "hw.lcd.width=$W" "hw.lcd.height=$H" "hw.lcd.density=${{ matrix.density }}" \
+            -skin.name -skin.path hw.keyboard=no hw.ramSize=3072 disk.dataPartition.size=6G
+          cat "$CFG"
+
+      - name: Boot the emulator
+        run: bash app/scripts/ci-smoke/boot-emulator.sh smoke "$RUNNER_TEMP/emulator.log"
+
+      - name: Run the scenario
+        id: scenario
+        timeout-minutes: 18
+        env:
+          SMOKE_DEADLINE_MIN: '14'
+        run: |
+          node app/scripts/ci-smoke/scenario.mjs --apk apk/app-release.apk --out "smoke-out/${{ matrix.profile }}" --profile "${{ matrix.profile }}"
+
+      - name: Step summary
+        if: ${{ !cancelled() }}
+        run: |
+          R="smoke-out/${{ matrix.profile }}/report-${{ matrix.profile }}.md"
+          if [ -f "$R" ]; then cat "$R" >> "$GITHUB_STEP_SUMMARY"; else echo "No report for ${{ matrix.profile }}: the job stopped before the scenario ran (boot or SDK step)." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Collect emulator log
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "smoke-out/${{ matrix.profile }}"
+          cp "$RUNNER_TEMP/emulator.log" "smoke-out/${{ matrix.profile }}/emulator.log" 2>/dev/null || true
+
+      - name: Upload screenshots, logs and report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ matrix.profile }}
+          path: smoke-out/${{ matrix.profile }}/
+          if-no-files-found: warn
+          retention-days: 7

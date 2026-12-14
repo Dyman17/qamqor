@@ -1,0 +1,10 @@
+Packages:
+  Package [kz.qamqor.app] (abc):
+    userId=10200
+    declared permissions:
+    requested permissions:
+      android.permission.INTERNET
+      android.permission.POST_NOTIFICATIONS
+      android.permission.VIBRATE
+    install permissions:
+      android.permission.INTERNET: granted=true
