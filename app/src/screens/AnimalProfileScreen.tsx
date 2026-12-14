@@ -7,7 +7,7 @@ import { api } from '../services/api';
 import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
-import { StateBox, STATUS_LABEL, CONN_LABEL, DemoBadge } from '../components';
+import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
 
 export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
@@ -80,7 +80,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
                 </Text>
               </View>
               <View style={styles.badgeDanger}>
-                <Text style={[styles.badgeText, a.status === 'ok' && { color: colors.ok }]}>{STATUS_LABEL[a.status]}</Text>
+                <Text style={[styles.badgeText, a.status === 'ok' && { color: colors.ok }]}>{statusLabel(tr, a.status)}</Text>
               </View>
             </View>
 
@@ -92,7 +92,7 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
               <View style={styles.gridItem}>
                 <Text style={styles.gridLabel}>Ошейник</Text>
                 <Text style={styles.gridVal}>
-                  {a.collarId ? `${a.collarId}${collar ? ` (${CONN_LABEL[collar.status]})` : ''}` : 'Не привязан'}
+                  {a.collarId ? `${a.collarId}${collar ? ` (${connLabel(tr, collar.status)})` : ''}` : 'Не привязан'}
                 </Text>
               </View>
               <View style={styles.gridItem}>

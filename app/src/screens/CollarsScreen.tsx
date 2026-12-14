@@ -6,7 +6,7 @@ import { api, COLLAR_CODE_RE } from '../services/api';
 import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
-import { StateBox, CONN_LABEL, DemoBadge } from '../components';
+import { StateBox, connLabel, DemoBadge } from '../components';
 import { backhaulLabel, GATEWAY_LINK_LABEL } from '../services/hw';
 import type { Gateway } from '../types';
 
@@ -108,7 +108,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
                 <Text style={[typography.bodyL, typography.tabular]}>{item.code ?? item.deviceId}</Text>
                 {item.isDemo && <DemoBadge />}
                 <View style={[styles.badge, item.status === 'ONLINE' ? styles.badgeOk : item.status === 'UNASSIGNED' ? styles.badgeFree : styles.badgeOff]}>
-                  <Text style={styles.badgeText}>{CONN_LABEL[item.status] ?? item.status}</Text>
+                  <Text style={styles.badgeText}>{connLabel(tr, item.status)}</Text>
                 </View>
               </View>
               <Text style={styles.subText}>

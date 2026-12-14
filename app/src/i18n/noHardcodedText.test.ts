@@ -13,7 +13,6 @@ const NOT_MIGRATED: string[] = [
   'screens/AlertsScreen.tsx',
   'screens/AnimalProfileScreen.tsx',
   'screens/CollarsScreen.tsx',
-  'screens/FarmSelectScreen.tsx',
   'screens/HerdScreen.tsx',
   'screens/MapScreen.tsx',
   'screens/ModeSection.tsx',
@@ -22,7 +21,6 @@ const NOT_MIGRATED: string[] = [
   'screens/steerLogic.ts',
   'services/alertStatus.ts',
   'services/hw.ts',
-  'components.tsx',
 ];
 
 const CYRILLIC = /[\u0400-\u052F]/;

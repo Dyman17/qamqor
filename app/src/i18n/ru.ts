@@ -65,4 +65,20 @@ export const ru = {
   'settings.ownerOnly': 'Менять может только владелец.',
   'settings.changeFarm': 'Сменить ферму',
   'settings.logout': 'Выйти из аккаунта',
+
+  // --- shared states and statuses
+  'demo.badge': 'Демо',
+  'status.ok': 'В зоне',
+  'status.danger': 'Вне зоны',
+  'status.warning': 'Внимание',
+  'status.offline': 'Нет связи',
+  'status.unknown': 'Состояние неизвестно',
+  'conn.ONLINE': 'Онлайн',
+  'conn.OFFLINE': 'Нет связи',
+  'conn.UNASSIGNED': 'Не привязан',
+  'conn.unknown': 'Состояние неизвестно',
+
+  // --- farm select
+  'farm.title': 'Выберите ферму',
+  'farm.empty': 'У вас нет доступа ни к одной ферме.',
 } as const satisfies Record<string, string | PluralForms>;

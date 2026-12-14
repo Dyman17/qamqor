@@ -68,4 +68,20 @@ export const kk: KkDict = {
   'settings.ownerOnly': 'Өзгертуді тек ферма иесі жасай алады.', // С draft
   'settings.changeFarm': 'Ферманы ауыстыру', // С draft
   'settings.logout': 'Аккаунттан шығу', // С draft
+
+  // --- shared states and statuses
+  'demo.badge': 'Демо', // В site
+  'status.ok': 'Аймақта', // В glossary
+  'status.danger': 'Аймақтан тыс', // В glossary
+  'status.warning': 'Назар аудару керек', // С glossary
+  'status.offline': 'Байланыс жоқ', // В glossary
+  'status.unknown': 'Күйі белгісіз', // С draft
+  'conn.ONLINE': 'Байланыста', // В site
+  'conn.OFFLINE': 'Байланыс жоқ', // В glossary
+  'conn.UNASSIGNED': 'Байланбаған', // С site
+  'conn.unknown': 'Күйі белгісіз', // С draft
+
+  // --- farm select
+  'farm.title': 'Фермаңызды таңдаңыз', // С draft
+  'farm.empty': 'Сізде бірде-бір фермаға қолжетімділік жоқ.', // С draft
 };

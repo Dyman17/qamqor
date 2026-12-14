@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useTheme } from './theme/scale';
+import { useI18n } from './i18n/provider';
+import type { TFn } from './i18n/types';
 
 /** Loading / error / empty states shared by list screens. */
 export const StateBox: React.FC<{
@@ -11,6 +13,7 @@ export const StateBox: React.FC<{
   emptyAction?: React.ReactNode;
 }> = ({ loading, error, empty, onRetry, emptyAction }) => {
   const { colors, spacing, typography, radius, sizes } = useTheme();
+  const { t } = useI18n();
   if (loading) {
     return (
       <View style={{ padding: spacing.xl, alignItems: 'center' }}>
@@ -34,7 +37,7 @@ export const StateBox: React.FC<{
               justifyContent: 'center',
             }}
           >
-            <Text style={[typography.bodyL, { color: colors.onPrimary }]}>Повторить</Text>
+            <Text style={[typography.bodyL, { color: colors.onPrimary }]}>{t('common.retry')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -53,22 +56,19 @@ export const StateBox: React.FC<{
 
 export const DemoBadge: React.FC = () => {
   const { colors, spacing, typography, radius } = useTheme();
+  const { t } = useI18n();
   return (
     <View style={{ backgroundColor: colors.warning, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill }}>
-      <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>Демо</Text>
+      <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700' }]}>{t('demo.badge')}</Text>
     </View>
   );
 };
 
-export const STATUS_LABEL: Record<string, string> = {
-  ok: 'В зоне',
-  danger: 'Вне зоны',
-  warning: 'Внимание',
-  offline: 'Нет связи',
-};
+const STATUS_KEYS = { ok: 'status.ok', danger: 'status.danger', warning: 'status.warning', offline: 'status.offline' } as const;
+const CONN_KEYS = { ONLINE: 'conn.ONLINE', OFFLINE: 'conn.OFFLINE', UNASSIGNED: 'conn.UNASSIGNED' } as const;
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
-export const CONN_LABEL: Record<string, string> = {
-  ONLINE: 'Онлайн',
-  OFFLINE: 'Нет связи',
-  UNASSIGNED: 'Не привязан',
-};
+/** Animal status label; a status this version does not know gets a neutral line, never the raw enum. */
+export const statusLabel = (t: TFn, s: string): string => t(has(STATUS_KEYS, s) ? STATUS_KEYS[s as keyof typeof STATUS_KEYS] : 'status.unknown');
+/** Collar connection label. */
+export const connLabel = (t: TFn, s: string): string => t(has(CONN_KEYS, s) ? CONN_KEYS[s as keyof typeof CONN_KEYS] : 'conn.unknown');

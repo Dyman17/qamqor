@@ -8,7 +8,7 @@ import { useSession } from '../state/session';
 import { CheckSquare } from 'phosphor-react-native/lib/module/icons/CheckSquare';
 import { Square } from 'phosphor-react-native/lib/module/icons/Square';
 import { toggleId, pruneSelection } from './steerLogic';
-import { StateBox, STATUS_LABEL, DemoBadge } from '../components';
+import { StateBox, statusLabel, DemoBadge } from '../components';
 import { AnimalStatus } from '../types';
 import { getHerdEmptyState } from './herdEmptyState';
 import { PositionsBanner } from './PositionsBanner';
@@ -123,7 +123,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               onPress={() => setFilter(st)}
             >
               <Text style={[styles.chipText, filter === st && styles.chipTextActive]}>
-                {st === 'all' ? 'Все' : STATUS_LABEL[st]}
+                {st === 'all' ? 'Все' : statusLabel(tr, st)}
               </Text>
             </TouchableOpacity>
           ))}
