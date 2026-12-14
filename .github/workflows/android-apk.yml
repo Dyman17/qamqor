@@ -11,17 +11,19 @@ on:
     branches: [master]
     paths: ['app/**', '.github/workflows/android-apk.yml']
 
-# Publishing needs contents: write. A verify-only run never calls gh release.
+# The build job only reads. Publishing is a separate job (contents: write) that takes the verified artifact.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-apk
   cancel-in-progress: true
 
 env:
-  # Pushes to master publish as before; manual runs publish only if asked to.
-  PUBLISH: ${{ github.event_name == 'push' || inputs.publish == true }}
+  # Publishing happens only on a manual run of master with publish=true. A push to master builds and verifies only.
+  PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/master' }}
+  # Kazakh strings are unchecked drafts: offered in verify builds only, never in a build that is going to be published.
+  EXPO_PUBLIC_KK_DRAFT: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/master') && 'false' || 'true' }}
 
 jobs:
   build:
@@ -68,10 +70,14 @@ jobs:
           echo "::endgroup::"
           TARGET=$("$BT/aapt2" dump badging "$APK" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p")
           echo "targetSdk=$TARGET"
+          if ! [[ "$TARGET" =~ ^[0-9]+$ ]] || [ "$TARGET" -lt 36 ]; then
+            echo "::error::targetSdk is empty or below 36 (got '$TARGET')"; exit 1
+          fi
           echo "- targetSdk: \`$TARGET\`" >> "$GITHUB_STEP_SUMMARY"
 
           echo "::group::ABIs (native library folders)"
-          unzip -Z1 "$APK" | (grep '^lib/' || true) | cut -d/ -f2 | sort -u | tee abis.txt
+          unzip -Z1 "$APK" > entries.txt   # a failed unzip stops the step (pipefail)
+          (grep '^lib/' entries.txt || true) | cut -d/ -f2 | sort -u | tee abis.txt
           echo "::endgroup::"
           echo "- ABIs: \`$(paste -sd, abis.txt)\`" >> "$GITHUB_STEP_SUMMARY"
 
@@ -79,7 +85,9 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee certs.txt
           echo "::endgroup::"
           DIGEST=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt | head -n 1)
-          echo "- signing certificate SHA-256: \`$DIGEST\` (this build is signed with the Expo/Gradle debug key unless a release keystore is configured)" >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$DIGEST" ] || { echo "::error::no signing certificate digest"; exit 1; }
+          echo "Signing certificate SHA-256: $DIGEST (DEBUG key: this APK is not signed with a release key)"
+          echo "- signing certificate SHA-256: \`$DIGEST\`. **This is the Expo/Gradle debug key**, not a release key: fine for sideloading tests, not for a store." >> "$GITHUB_STEP_SUMMARY"
 
           echo "::group::16 KB alignment"
           FAIL=0
@@ -93,19 +101,28 @@ jobs:
             ZA=FAILED; FAIL=1
           fi
           # 2. ELF LOAD segments of every .so must have p_align >= 0x4000.
-          mkdir -p so-check && unzip -q -o "$APK" 'lib/*.so' -d so-check || true
+          mkdir -p so-check
+          unzip -q -o "$APK" 'lib/*.so' -d so-check || { echo "::error::unzip of lib/*.so failed"; exit 1; }
           BAD=0; TOTAL=0
           while IFS= read -r so; do
             TOTAL=$((TOTAL+1))
+            # readelf output is captured first: a failure must not vanish inside a process substitution
+            if ! LOADS=$(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}'); then
+              echo "::error::readelf failed on ${so#so-check/}"; exit 1
+            fi
+            if [ -z "$LOADS" ]; then
+              echo "::error::no LOAD segments in ${so#so-check/}"; exit 1
+            fi
             ok=1
-            while IFS= read -r al; do
+            for al in $LOADS; do
               [ $((al)) -ge 16384 ] || ok=0
-            done < <(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}')
+            done
             if [ "$ok" -eq 0 ]; then
               echo "NOT 16 KB aligned: ${so#so-check/}"; BAD=$((BAD+1))
             fi
           done < <(find so-check -name '*.so' | sort)
           echo "ELF check: $TOTAL libraries, $BAD not 16 KB aligned"
+          if [ "$TOTAL" -eq 0 ]; then echo "::error::the APK has no .so libraries"; exit 1; fi
           [ "$BAD" -eq 0 ] || FAIL=1
           echo "::endgroup::"
           echo "- 16 KB: zipalign \`$ZA\`; ELF LOAD alignment \`$((TOTAL-BAD))/$TOTAL\` libraries OK" >> "$GITHUB_STEP_SUMMARY"
@@ -119,12 +136,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  publish:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qamqor-apk-${{ github.sha }}
       - name: Publish to GitHub Release "android-latest"
-        if: ${{ env.PUBLISH == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk qamqor.apk
-          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Qamqor Android (latest)" --notes "Автосборка из master. Установка: скачать qamqor.apk, разрешить установку из неизвестных источников."
+          cp app-release.apk qamqor.apk
+          gh release view android-latest >/dev/null 2>&1 || gh release create android-latest --title "Qamqor Android (latest)" --notes "Qamqor Android build."
           gh release upload android-latest qamqor.apk --clobber
-          gh release edit android-latest --notes "Автосборка из master, коммит ${GITHUB_SHA::7}. Установка: скачать qamqor.apk, разрешить установку из неизвестных источников."
+          gh release edit android-latest --notes "Сборка из master, коммит ${GITHUB_SHA::7}, запущена вручную. Подпись: отладочный ключ. Установка: скачать qamqor.apk, разрешить установку из неизвестных источников."
