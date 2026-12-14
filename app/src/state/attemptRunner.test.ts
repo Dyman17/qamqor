@@ -147,3 +147,27 @@ test('a synchronous throw is an error, not a crash', async () => {
   await tick();
   assert.deepEqual(s.log, ['err:false']);
 });
+
+test('timeout is terminal: reported once, a later success is ignored', async () => {
+  const c = clock();
+  const r = createAttemptRunner({ timers: c.timers, wakingMs: 6000, timeoutMs: 60000 });
+  const d = defer<string>();
+  const s = spy();
+  r.run(() => d.p, s.h); // a fetch that ignores the abort signal and answers late
+  c.advance(60000);
+  assert.deepEqual(s.log, ['waking', 'err:true'], 'the timeout is reported at once, without waiting for the request');
+  assert.equal(r.pending(), false);
+  d.ok('late success');
+  await tick();
+  assert.deepEqual(s.log, ['waking', 'err:true'], 'the late success signs nobody in and nothing else is reported');
+});
+
+test('timeout then the abort error of the request does not report a second time', async () => {
+  const c = clock();
+  const r = createAttemptRunner({ timers: c.timers });
+  const s = spy();
+  r.run((sig) => new Promise((_, no) => sig.addEventListener('abort', () => no(new Error('aborted')))), s.h);
+  c.advance(60000);
+  await tick();
+  assert.equal(s.log.filter((x) => x.startsWith('err')).length, 1);
+});

@@ -17,7 +17,7 @@ export const LoginScreen: React.FC = () => {
   const t = useTheme();
   const { colors, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
-  const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore, restoring } = useSession();
+  const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore, restoring, authEpoch } = useSession();
   const topPad = useTopPad(t.spacing.xl); // the status bar is not covered by anything on the login screen
   const { t: tr, tx: txt } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -56,13 +56,14 @@ export const LoginScreen: React.FC = () => {
     setBusy(true);
     setWaking(false);
     setError(null);
+    const submittedEpoch = authEpoch; // a logout while this form is open moves the epoch: the answer is then refused
     const reg = { email: em, password, fullName: fullName.trim(), ...(farmName.trim() ? { farmName: farmName.trim() } : {}) };
     runner.run((signal) => (mode === 'login' ? api.login(em, password, signal) : api.register(reg, signal)), {
       onWaking: () => setWaking(true),
       onSuccess: (res) => {
         setBusy(false);
         setWaking(false);
-        signIn(res);
+        signIn(res, { epoch: submittedEpoch });
       },
       onError: (e, timedOut) => {
         setBusy(false);

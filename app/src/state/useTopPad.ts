@@ -1,12 +1,12 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/scale';
 import { useSession } from './session';
-import { demoBannerShown, topPadding } from './topPad';
+import { noticeShown, topPadding } from './topPad';
 
 /** Real status-bar inset plus a gap (corrected for the demo banner). Use for the top padding of every screen. */
 export function useTopPad(gap?: number): number {
   const insets = useSafeAreaInsets();
   const { spacing } = useTheme();
-  const { ready, banner } = useSession();
-  return topPadding(insets.top, demoBannerShown(ready, banner), gap ?? spacing.lg);
+  const { banner, saveIssue } = useSession();
+  return topPadding(insets.top, noticeShown(banner, saveIssue), gap ?? spacing.lg);
 }

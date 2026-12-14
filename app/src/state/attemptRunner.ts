@@ -47,16 +47,16 @@ export function createAttemptRunner(opts: { timers?: Timers; wakingMs?: number; 
       drop();
       const my = gen;
       const ctl = new AbortController();
-      let timedOut = false;
       const me = {
         ctl,
         waking: timers.set(() => {
           if (my === gen) h.onWaking();
         }, wakingMs),
+        // terminal: the attempt is invalidated first (a late success or the abort error is then ignored), then reported once
         timeout: timers.set(() => {
           if (my !== gen) return;
-          timedOut = true;
-          ctl.abort();
+          drop();
+          h.onError(new Error('timeout'), true);
         }, timeoutMs),
       };
       live = me;
@@ -80,7 +80,7 @@ export function createAttemptRunner(opts: { timers?: Timers; wakingMs?: number; 
         (e) => {
           if (my !== gen) return;
           finish();
-          h.onError(e, timedOut);
+          h.onError(e, false);
         },
       );
     },

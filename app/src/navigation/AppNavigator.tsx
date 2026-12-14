@@ -23,7 +23,7 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { AddAnimalScreen } from '../screens/AddAnimalScreen';
 import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
-import { demoBannerShown } from '../state/topPad';
+import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
 import { AdaptiveBar } from './AdaptiveBar';
 import { useLayout } from './useLayout';
@@ -84,20 +84,21 @@ function MainTabs() {
 
 export function AppNavigator() {
   const { colors } = useTheme();
-  const { user, ready, restoring, banner, refreshMode } = useSession();
+  const { user, ready, restoring, signingOut, banner, saveIssue, refreshMode } = useSession();
   const insets = useSafeAreaInsets();
   const { spacing, typography } = useTheme();
   const { t } = useI18n();
-  if (restoring) {
+  if (restoring || signingOut) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.surface0, justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface0, justifyContent: 'center', alignItems: 'center', gap: spacing.md }}>
         <ActivityIndicator color={colors.primary} />
+        {signingOut && <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink }]}>{t('auth.signingOut')}</Text>}
       </View>
     );
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
-    {demoBannerShown(ready, banner) && banner && <ModeBanner kind={banner} onRetry={refreshMode} />}
+    {noticeShown(banner, saveIssue) && <ModeBanner kind={banner} save={saveIssue} onRetry={refreshMode} />}
     <NavigationContainer>
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator

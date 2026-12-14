@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { demoBannerShown, topPadding } from './topPad.ts';
+import { noticeShown, topPadding } from './topPad.ts';
 
-test('the banner is shown only for a ready session in a demo mode', () => {
-  assert.equal(demoBannerShown(true, null), false);
-  assert.equal(demoBannerShown(true, 'AUTO'), true);
-  assert.equal(demoBannerShown(true, 'MANUAL'), true);
-  assert.equal(demoBannerShown(true, 'FAILED'), true);
-  assert.equal(demoBannerShown(false, 'NOSAVE'), true); // a session notice is shown before a farm is chosen too
-  assert.equal(demoBannerShown(false, null), false);
+test('the notice bar is shown for a mode notice, a storage notice, or both; each alone is enough', () => {
+  assert.equal(noticeShown(null, null), false);
+  assert.equal(noticeShown('AUTO', null), true);
+  assert.equal(noticeShown('MANUAL', null), true);
+  assert.equal(noticeShown('FAILED', null), true);
+  assert.equal(noticeShown(null, 'restartLogin'), true);
+  assert.equal(noticeShown('MANUAL', 'oldMayReturn'), true, 'a storage notice does not hide the demo warning');
 });
 
 test('a screen adds the status-bar inset itself when there is no banner', () => {

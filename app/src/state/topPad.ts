@@ -1,8 +1,10 @@
 // Top padding of a screen: who owns the status-bar inset?
 // Without the demo banner each screen owns it. With the banner, the banner already pads itself by the inset, so a screen adds only the gap.
 import type { Banner } from './farmMode';
+import type { SaveIssue } from './sessionCore';
 
-// the session-level notices (sign-in not stored) also show before a farm is chosen; the mode banners only exist for a ready session
-export const demoBannerShown = (_ready: boolean, banner: Banner | null): boolean => banner !== null;
+// The shell shows two independent notices: the mode one (demo / not confirmed) and the storage one (sign-in not stored). The notice
+// bar owns the status-bar inset while either is visible; the bar is one container, so there is a single owner of the inset.
+export const noticeShown = (banner: Banner | null, saveIssue: SaveIssue): boolean => banner !== null || saveIssue !== null;
 
 export const topPadding = (insetTop: number, bannerShown: boolean, gap: number): number => (bannerShown ? 0 : Math.max(0, insetTop)) + gap;
