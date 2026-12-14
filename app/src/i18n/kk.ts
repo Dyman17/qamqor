@@ -292,6 +292,52 @@ export const kk: KkDict = {
   'collars.addSubmit': 'Қарғыбау қосу', // С site
   'collars.added': '{code} қарғыбауы сәтті қосылды', // С site
   'collars.empty': 'Қарғыбаулар әзірге жоқ', // С site
+  'collars.detail.empty': 'Тізімнен жаға немесе базаны таңдаңыз', // Н draft
+  'collars.detail.gone': 'Бұл құрылғы енді қолжетімсіз', // Н draft
+  'collars.form.title': 'Жаңа жаға', // Н draft
+  'collars.code.count': '8 цифрдың {n} енгізілді', // Н draft
+  'collars.f.code': 'Код', // Н draft
+  'collars.f.connection': 'Байланыс', // Н draft
+  'collars.f.lastPacket': 'Жағадан соңғы пакет', // Н draft
+  'collars.f.lastPosition': 'Жануардың соңғы орны', // Н draft
+  'collars.f.lastPositionNone': 'орны жоқ', // Н draft
+  'collars.f.lastPositionUnbound': 'жаға жануарға тіркелмеген', // Н draft
+  'collars.f.voltage': 'Кернеу', // Н draft
+  'collars.f.voltageNone': 'дерек жоқ', // Н draft
+  'collars.f.mv': '{n} мВ', // Н draft
+  'collars.f.confirmation': 'Шекараны растау', // Н draft
+  'collars.f.binding': 'Тіркеу', // Н draft
+  'collars.f.firmware': 'Микробағдарлама', // Н draft
+  'collars.f.transport': 'Арна', // Н draft
+  'collars.f.signal': 'Сигнал', // Н draft
+  'collars.f.interval': 'Күтілетін аралық', // Н draft
+  'collars.f.sec': '{n} с', // Н draft
+  'collars.f.none': 'дерек жоқ', // Н draft
+  'collars.f.appliedAt': 'Расталды: {when}', // Н draft
+  'collars.sync.unknown': 'дерек жоқ', // Н draft
+  'collars.sync.noFence': 'жануардың шекарасы жоқ', // Н draft
+  'collars.sync.notPrepared': 'шекара әлі дайындалмаған', // Н draft
+  'collars.sync.pending': 'жағаның растауын күтуде', // Н draft
+  'collars.sync.synced': 'жаға шекараны растады', // Н draft
+  'collars.sync.removalPending': 'шекараны жою әлі расталмаған', // Н draft
+  'collars.sync.rejected': 'жаға конфигурацияны қабылдамады', // Н draft
+  'collars.tr.WIFI': 'Wi-Fi', // Н draft
+  'collars.tr.LORA': 'LoRa, база арқылы', // Н draft
+  'collars.tr.CELL': 'Ұялы желі', // Н draft
+  'collars.mode.AUTO': 'Автоматты', // Н draft
+  'collars.mode.MANUAL': 'Қолмен', // Н draft
+  'collars.mode.GPS_MANUAL': 'GPS қолмен', // Н draft
+  'collars.f.mode': 'Басқару режимі', // Н draft
+  'gw.f.link': 'Байланыс', // Н draft
+  'gw.f.lastHeartbeat': 'Соңғы сигнал', // Н draft
+  'gw.f.channel': 'Арна', // Н draft
+  'gw.f.queue': 'Кезек', // Н draft
+  'gw.f.firmware': 'Микробағдарлама', // Н draft
+  'gw.f.place': 'База орны', // Н draft
+  'gw.f.placeNone': 'берілмеген', // Н draft
+  'gw.f.heard': 'Естіген жаға', // Н draft
+  'gw.f.heardNone': 'ешқайсысы', // Н draft
+  'gw.f.heardRow': '{code}{animal}, {when}', // Н draft
   'gw.title': 'Станциялар ({n})', // С site
   'gw.a11y': 'Станциялар', // С site
   'gw.link.ONLINE': 'Байланыста', // В site

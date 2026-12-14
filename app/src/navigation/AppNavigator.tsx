@@ -27,6 +27,8 @@ import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
 import { HerdSelectionProvider } from '../state/herdSelection';
 import { AlertSelectionProvider } from '../state/alertSelection';
+import { CollarSelectionProvider } from '../state/collarSelection';
+import { DeviceDetailScreen } from '../screens/DeviceDetail';
 import { AdaptiveBar } from './AdaptiveBar';
 import { useLayout } from './useLayout';
 
@@ -103,6 +105,7 @@ export function AppNavigator() {
     {noticeShown(banner, saveIssue) && <ModeBanner kind={banner} save={saveIssue} onRetry={refreshMode} />}
     <HerdSelectionProvider>
     <AlertSelectionProvider>
+    <CollarSelectionProvider>
     <NavigationContainer>
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator
@@ -124,6 +127,7 @@ export function AppNavigator() {
           <>
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Profile" component={AnimalProfileScreen} />
+            <Stack.Screen name="DeviceDetail" component={DeviceDetailScreen} />
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
             <Stack.Screen name="Steer" component={SteerScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
@@ -131,6 +135,7 @@ export function AppNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    </CollarSelectionProvider>
     </AlertSelectionProvider>
     </HerdSelectionProvider>
     </View>

@@ -103,10 +103,12 @@ export interface Collar {
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
   /** hardware v1: absent on an old server */
-  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejection | null };
+  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejection | null; serverOnly?: boolean };
   autonomousSignals?: boolean;
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;
+  /** Battery voltage in mV. The API does not return it today (the server stores it only when COLLAR_BATTERY_ENABLED): shown only when a real number arrives, never as a percentage. */
+  batteryMv?: number | null;
 }
 
 export interface Gateway {
@@ -122,6 +124,10 @@ export interface Gateway {
   queueDepth: number | null;
   collarsHeard: { deviceId: string; code: string; animalName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string }[];
   unknownHeard: { code: string; lastHeardAt: string }[];
+  /** the base's own place and uptime: returned by GET /gateways (GatewayDto), null when not set */
+  lat?: number | null;
+  lng?: number | null;
+  uptimeSec?: number | null;
 }
 
 export interface GeoJSONPolygon {
