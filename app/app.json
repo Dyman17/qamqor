@@ -9,9 +9,6 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "backgroundColor": "#0d1f14"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "kz.qamqor.app"
@@ -28,7 +25,13 @@
       }
     },
     "plugins": [
-      "expo-asset"
+      "expo-asset",
+      [
+        "./plugins/withSplashBackground",
+        {
+          "backgroundColor": "#0d1f14"
+        }
+      ]
     ]
   }
 }
