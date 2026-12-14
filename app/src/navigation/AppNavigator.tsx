@@ -110,7 +110,18 @@ export function AppNavigator() {
       </View>
     )}
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface0 } }}>
+      {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
+      <Stack.Navigator
+        screenOptions={({ route }) => ({
+          headerShown: false,
+          contentStyle: {
+            backgroundColor: colors.surface0,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom: route.name === 'Main' ? 0 : insets.bottom,
+          },
+        })}
+      >
         {!user ? (
           <Stack.Screen name="Login" component={LoginScreen} />
         ) : !ready ? (
