@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { api } from '../services/api';
@@ -9,6 +9,7 @@ import { OFFERED_LANGS } from '../i18n/flags';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useSession } from '../state/session';
+import { createAttemptRunner } from '../state/attemptRunner';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
 
@@ -16,7 +17,7 @@ export const LoginScreen: React.FC = () => {
   const t = useTheme();
   const { colors, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
-  const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore } = useSession();
+  const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore, restoring } = useSession();
   const topPad = useTopPad(t.spacing.xl); // the status bar is not covered by anything on the login screen
   const { t: tr, tx: txt } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -25,9 +26,27 @@ export const LoginScreen: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [farmName, setFarmName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [waking, setWaking] = useState(false);
   const [error, setError] = useState<Tx | null>(null);
+  // one attempt at a time; an answer that arrives after a cancel, a restore, a logout or leaving the screen signs nobody in
+  const runner = useRef(createAttemptRunner()).current;
+  useEffect(() => () => runner.cancel(), [runner]);
+  useEffect(() => {
+    if (restoring) {
+      runner.cancel();
+      setBusy(false);
+      setWaking(false);
+    }
+  }, [restoring, runner]);
 
-  const submit = async () => {
+  const cancel = () => {
+    runner.cancel();
+    setBusy(false);
+    setWaking(false);
+  };
+
+  const submit = () => {
+    if (busy) return;
     const em = email.trim();
     if (!em || !password) return setError(tx('login.err.credentials'));
     if (mode === 'register') {
@@ -35,23 +54,22 @@ export const LoginScreen: React.FC = () => {
       if (password.length < 8) return setError(tx('login.err.passwordShort'));
     }
     setBusy(true);
+    setWaking(false);
     setError(null);
-    try {
-      const res =
-        mode === 'login'
-          ? await api.login(em, password)
-          : await api.register({
-              email: em,
-              password,
-              fullName: fullName.trim(),
-              ...(farmName.trim() ? { farmName: farmName.trim() } : {}),
-            });
-      signIn(res);
-    } catch (e) {
-      setError(errorTx(e, mode === 'register' ? 'email' : undefined));
-    } finally {
-      setBusy(false);
-    }
+    const reg = { email: em, password, fullName: fullName.trim(), ...(farmName.trim() ? { farmName: farmName.trim() } : {}) };
+    runner.run((signal) => (mode === 'login' ? api.login(em, password, signal) : api.register(reg, signal)), {
+      onWaking: () => setWaking(true),
+      onSuccess: (res) => {
+        setBusy(false);
+        setWaking(false);
+        signIn(res);
+      },
+      onError: (e, timedOut) => {
+        setBusy(false);
+        setWaking(false);
+        setError(timedOut ? tx('login.err.timeout') : errorTx(e, mode === 'register' ? 'email' : undefined));
+      },
+    });
   };
 
   return (
@@ -66,7 +84,9 @@ export const LoginScreen: React.FC = () => {
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={signOutIssue ? retrySignOut : retryRestore}
-                style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
+                disabled={busy}
+                accessibilityState={{ disabled: busy }}
+                style={{ minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start', opacity: busy ? 0.5 : 1 }}
               >
                 <Text style={[typography.caption, { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }]}>
                   {tr(signOutIssue ? 'login.signOutRetry' : 'common.retry')}
@@ -111,6 +131,7 @@ export const LoginScreen: React.FC = () => {
             <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel={tr('login.password')} />
           </View>
 
+          {busy && waking && <Text accessibilityLiveRegion="polite" style={[typography.caption, { marginTop: t.spacing.sm }]}>{tr('login.waking')}</Text>}
           {error && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal, marginTop: t.spacing.sm }]}>{txt(error)}</Text>}
 
           <TouchableOpacity style={styles.btnLogin} onPress={submit} disabled={busy} accessibilityRole="button">
@@ -121,9 +142,16 @@ export const LoginScreen: React.FC = () => {
             )}
           </TouchableOpacity>
 
+          {busy && (
+            <TouchableOpacity accessibilityRole="button" onPress={cancel} style={{ marginTop: t.spacing.sm, alignItems: 'center', justifyContent: 'center', minHeight: 48, minWidth: 48 }}>
+              <Text style={[typography.body, { color: colors.primary }]}>{tr('common.cancel')}</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48 }}
-           
+            accessibilityRole="button"
+            disabled={busy}
+            style={{ marginTop: t.spacing.lg, alignItems: 'center', justifyContent: 'center', minHeight: 48, opacity: busy ? 0.5 : 1 }}
             onPress={() => {
               setError(null);
               setMode(mode === 'login' ? 'register' : 'login');

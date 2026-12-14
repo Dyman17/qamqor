@@ -70,16 +70,18 @@ class QamqorApiClient {
   }
 
   // --- auth ---
-  login(email: string, password: string) {
+  login(email: string, password: string, signal?: AbortSignal) {
     return this.request<AuthResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+      signal,
     });
   }
-  register(input: { email: string; password: string; fullName: string; farmName?: string }) {
+  register(input: { email: string; password: string; fullName: string; farmName?: string }, signal?: AbortSignal) {
     return this.request<AuthResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(input),
+      signal,
     });
   }
   me() {
