@@ -74,6 +74,22 @@ export class GatewayRequiredGuard implements CanActivate {
   }
 }
 
+/**
+ * Gateway-only route whose own rate bucket is enforced by the route itself (the heartbeat: 6 per minute per key, GatewayHeartbeatRateGuard).
+ * It does NOT draw from the shared 300 per minute `gateway:<id>` bucket of the packets, so a base that is draining a queue of packets
+ * at the limit still gets its heartbeats through (a 429 on the heartbeat would make a healthy base look offline).
+ */
+@Injectable()
+export class GatewayHeartbeatAuthGuard implements CanActivate {
+  constructor(private readonly prisma: PrismaService) {}
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest();
+    req.gateway = await authenticateGateway(this.prisma, null, req);
+    if (!req.gateway) throw new UnauthorizedException('Invalid gateway credentials');
+    return true;
+  }
+}
+
 export const CurrentGateway = createParamDecorator((_d: unknown, ctx: ExecutionContext): GatewayPrincipal | null => {
   return ctx.switchToHttp().getRequest().gateway ?? null;
 });

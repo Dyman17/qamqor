@@ -35,8 +35,8 @@ export const isGatewayAlert = (type: string): boolean => type === 'GATEWAY_OFFLI
 export type Transport = 'WIFI' | 'LORA' | 'CELL';
 export interface LinkInfo { transport: Transport | null; gatewayName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string | null }
 /**
- * The server does not send `transport` yet, so a collar that a base has heard recently is a LoRa collar; otherwise the transport is
- * unknown (null) and the UI says nothing about it. RSSI/SNR/base come from the base's own "heard" list.
+ * The server sends the explicit `transport` (the link the collar last reported over); it wins. Only for an old server that sends nothing, a
+ * collar that a base has heard is taken for a LoRa collar; otherwise the transport is unknown (null) and the UI says nothing about it. RSSI/SNR/base come from the base's own "heard" list.
  */
 export function linkOf(deviceId: string, explicit: Transport | null | undefined, gateways: GatewayDto[] | null): LinkInfo {
   let best: { g: GatewayDto; h: GatewayDto['collarsHeard'][number] } | null = null;
@@ -77,14 +77,15 @@ export function headlineText(h: Headline, parts: string[], fmt: (iso: string) =>
   const when = h.since ? fmt(h.since) : '';
   const c = h.counts;
   if (h.kind === 'unknown') {
-    const out = [t('a.ov.hl.unknown')];
+    // what is known goes first: an animal OUTSIDE the zone is a fact, "positions unknown" is a caveat on the rest
+    const out = parts.length ? [parts.join('. ') + '.', t('a.ov.hl.unknown')] : [t('a.ov.hl.unknown')];
     const gwWhen = h.gatewaySince ? fmt(h.gatewaySince) : '';
     const named = h.reasons.includes('gateway') && Boolean(h.gatewayName) && Boolean(gwWhen);
     if (h.reasons.includes('gateway')) out.push(named ? t('a.ov.hl.gwNamed', { name: h.gatewayName as string, time: gwWhen }) : t('a.ov.hl.gw'));
     if (h.reasons.includes('stale')) out.push(t('a.ov.hl.stale', { n: c.stale }));
     if (h.reasons.includes('critical') && !h.reasons.includes('gateway')) out.push(t('a.ov.hl.crit'));
     if (when && !(named && h.since === h.gatewaySince)) out.push(t('a.ov.hl.since', { time: when }));
-    return out.join(' ') + (parts.length ? ' ' + parts.join('. ') + '.' : '');
+    return out.join(' ');
   }
   if (h.kind === 'issues') return parts.length ? parts.join('. ') + '.' : t('a.ov.hl.crit');
   if (h.kind === 'allInPlace') return t('a.ov.allOk');

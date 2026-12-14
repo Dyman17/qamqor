@@ -32,11 +32,12 @@ const clock = (iso: string): string => {
 };
 
 /** Words for the honest headline; null when there is nothing to warn about (the app never shows a reassurance of its own). */
-export function headlineWarning(h: Headline): string | null {
+export function headlineWarning(h: Headline, parts: string[] = []): string | null {
   const c = h.counts;
   const when = h.since ? clock(h.since) : '';
   if (h.kind === 'unknown') {
-    const out = ['Положение животных неизвестно или устарело.'];
+    // what is known goes first: an animal OUTSIDE the zone is a fact, "positions unknown" is a caveat on the rest
+    const out = parts.length ? [parts.join('. ') + '.', 'Положение животных неизвестно или устарело.'] : ['Положение животных неизвестно или устарело.'];
     const gwWhen = h.gatewaySince ? clock(h.gatewaySince) : '';
     const named = h.reasons.includes('gateway') && Boolean(h.gatewayName) && Boolean(gwWhen);
     if (h.reasons.includes('gateway')) out.push(named ? `База «${h.gatewayName}» не на связи с ${gwWhen}.` : 'База не на связи.');

@@ -1,5 +1,5 @@
 import { Body, CanActivate, Controller, ExecutionContext, HttpCode, HttpException, HttpStatus, Injectable, Post, UseGuards } from '@nestjs/common';
-import { CurrentGateway, GatewayPrincipal, GatewayRequiredGuard } from './gateway-auth';
+import { CurrentGateway, GatewayHeartbeatAuthGuard, GatewayPrincipal } from './gateway-auth';
 import { RateLimit, RateLimitGuard, RateLimiterService } from '../common/rate-limit';
 import { HeartbeatDto } from './dto/gateway.dto';
 import { GatewayLinkService } from './gateway-link.service';
@@ -31,7 +31,7 @@ export class GatewayHeartbeatController {
 
   @Post('heartbeat')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(RateLimitGuard, GatewayRequiredGuard, GatewayHeartbeatRateGuard)
+  @UseGuards(RateLimitGuard, GatewayHeartbeatAuthGuard, GatewayHeartbeatRateGuard)
   @RateLimit('gateway-heartbeat-ip', { limit: 120, windowMs: 60_000 })
   heartbeat(@CurrentGateway() gw: GatewayPrincipal, @Body() dto: HeartbeatDto) {
     return this.link.heartbeat(gw, dto);

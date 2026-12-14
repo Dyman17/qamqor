@@ -23,6 +23,8 @@ export interface TransportIntervals {
   cellMin: number;
   heartbeat: number;
   gatewayMissed: number;
+  /** The most of a base's outage time that is NOT counted as silence of the collars behind it (so a dead base cannot hide a lost collar for ever). */
+  gatewaySuppressMax: number;
 }
 
 export function transportIntervals(get: EnvGet): TransportIntervals {
@@ -34,6 +36,7 @@ export function transportIntervals(get: EnvGet): TransportIntervals {
     cellMin: pos(get('CELL_MIN_PING_INTERVAL_SEC'), 30),
     heartbeat: pos(get('GATEWAY_HEARTBEAT_INTERVAL_SEC'), 30),
     gatewayMissed: pos(get('GATEWAY_OFFLINE_AFTER_MISSED'), 3),
+    gatewaySuppressMax: pos(get('GATEWAY_SUPPRESS_MAX_SEC'), 7200),
   };
 }
 
@@ -74,4 +77,22 @@ export function deviceOfflineThresholdSec(
   if (d?.lastIssuedIntervalSec && d.lastIssuedIntervalSec > 0) t = Math.max(t, missed * d.lastIssuedIntervalSec);
   if (d?.lastTransport === 'LORA') t = Math.max(t, missed * transportIntervals(get).loraNormal);
   return t;
+}
+
+export interface Outage { from: number; to: number }
+
+/**
+ * How long a collar behind a base has been silent, in ms: the time since its last ping MINUS the time the base itself was down in
+ * that stretch (the collar could not be heard then), but at most `capMs` of it. `closed` are the base's finished outages, `openFrom`
+ * the start of the one that is still going (the last heartbeat), if any.
+ *  - a short outage subtracts all of its time: collars that were healthy before it are not "silent" when the base returns (no storm);
+ *  - the cap makes the exclusion finite: a base that never comes back, or flaps for hours, stops hiding a collar after `capMs`;
+ *  - silence that happened while the base was up always counts (the old rule restarted the count at the base's return).
+ */
+export function collarSilenceMs(lastSeenMs: number, nowMs: number, closed: Outage[], openFrom: number | null, capMs: number): number {
+  const overlap = (a: number, b: number) => Math.max(0, Math.min(b, nowMs) - Math.max(a, lastSeenMs));
+  let down = 0;
+  for (const o of closed) down += overlap(o.from, o.to);
+  if (openFrom !== null) down += overlap(openFrom, nowMs);
+  return Math.max(0, nowMs - lastSeenMs - Math.min(down, capMs));
 }

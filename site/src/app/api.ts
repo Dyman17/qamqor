@@ -37,6 +37,10 @@ export interface AnimalDto {
   controlModeSince?: string | null;
   controlModeExpiresAt?: string | null;
   positionSource?: PositionSource;
+  /** link the collar last reported over; absent on an old server */
+  transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  /** last interval issued to the collar, seconds; null = unknown */
+  expectedIntervalSec?: number | null;
 }
 export interface CollarDto {
   deviceId: string;
@@ -56,8 +60,9 @@ export interface CollarDto {
   geofenceSync?: GeofenceSyncDto;
   /** hardware v1: autonomous collar signals opted in (default false); absent on an old server */
   autonomousSignals?: boolean;
-  /** not sent by the server today; honoured when it appears */
+  /** link the collar last reported over (explicit); null = never heard; absent on an old server */
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  expectedIntervalSec?: number | null;
 }
 export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null }
 export interface GatewayDto {

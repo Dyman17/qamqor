@@ -157,12 +157,12 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
     });
 
     it('LoRa rssi -141 is accepted without signal; the Wi-Fi signal range is unchanged (-131 is 400, -130 ok)', async () => {
-      const r = await lora(CODE_A, { rssi: -141, snr: -12.5 });
+      const r = await lora(CODE_A, { rssi: -141, snr: -12.5, seq: 1, bootId: 1 });
       expect(r.status).toBe(200);
       expect(rows()[0]).toMatchObject({ rssi: -141, snr: -12.5, transport: 'LORA', gatewayId: gwA.id });
       expect(dev().signal).toBe(-141);
       expect((await post({ code: CODE_A, ...ping({ signal: -131 }) })).status).toBe(400);
-      expect((await lora(CODE_A, { signal: -131 })).status).toBe(400);
+      expect((await lora(CODE_A, { signal: -131, seq: 2, bootId: 1 })).status).toBe(400);
       expect((await post({ code: CODE_A, ...ping({ signal: -130 }) })).status).toBe(200);
       expect((await lora(CODE_A, { rssi: -151 })).status).toBe(400);
       expect((await lora(CODE_A, { rssi: 1 })).status).toBe(400);
@@ -219,7 +219,7 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
 
     it('age window: ageSec 700 without backfill is 400, with backfill ok; 86401 is 400; timestamp wins over ageSec', async () => {
       expect((await lora(CODE_A, { timestamp: undefined, ageSec: 700 })).status).toBe(400);
-      expect((await lora(CODE_A, { timestamp: undefined, ageSec: 700, backfill: true })).status).toBe(200);
+      expect((await lora(CODE_A, { timestamp: undefined, ageSec: 700, backfill: true, seq: 3, bootId: 1 })).status).toBe(200);
       expect((await lora(CODE_A, { timestamp: undefined, ageSec: 86401, backfill: true })).status).toBe(400);
       const stamp = iso(-30_000);
       await lora(CODE_A, { timestamp: stamp, ageSec: 100, seq: 9, bootId: 9 });
@@ -239,7 +239,7 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
       }
       expect(prisma.tables.device).toHaveLength(before);
       expect(prisma.tables.telemetry.filter((t) => t.deviceId === `QAM-${CODE_B}`)).toHaveLength(0);
-      expect((await lora(CODE_B, {}, keyB)).status).toBe(200);
+      expect((await lora(CODE_B, { seq: 1, bootId: 1 }, keyB)).status).toBe(200);
     });
 
     it('new optional fields are stored; the device row follows (only gateway packets write the link state)', async () => {
@@ -304,7 +304,7 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
 
     it('a repeated (bootId, seq) is a duplicate however old the first copy: no seq wrap inside a boot, no replay hole', async () => {
       const old = new Date(Date.now() - 30 * 24 * 3600_000);
-      await prisma.telemetry.create({ data: { deviceId: `QAM-${CODE_A}`, timestamp: old, seq: 42, bootId: 8n } });
+      await prisma.telemetry.create({ data: { deviceId: `QAM-${CODE_A}`, timestamp: old, seq: 42, bootId: 8n, claimedAt: old, processedAt: old } });
       const r = await lora(CODE_A, { seq: 42, bootId: 8 });
       expect(r.status).toBe(200);
       expect(r.json.sound).toBe(false);
@@ -333,8 +333,11 @@ describe('hardware-v1 phase 1+2 (branch hardware-v1, not in production)', () => 
       const schema = fs.readFileSync(path.join(__dirname, '..', 'prisma', 'schema.prisma'), 'utf8');
       expect(schema).toMatch(/@@unique\(\[deviceId, bootId, seq\]/);
       expect(schema).toMatch(/bootId\s+BigInt\?/);
-      const sql = fs.readFileSync(path.join(__dirname, '..', 'prisma', 'migrations', '0016_hardware_v1_gateway_telemetry', 'migration.sql'), 'utf8');
-      expect(sql).toMatch(/CREATE UNIQUE INDEX "telemetry_deviceId_bootId_seq_key" ON "telemetry"\("deviceId", "bootId", "seq"\)/);
+      const mig = (d: string) => fs.readFileSync(path.join(__dirname, '..', 'prisma', 'migrations', d, 'migration.sql'), 'utf8');
+      const sql = mig('0016_hardware_v1_gateway_telemetry');
+      // the unique index is built by its own single-statement migration, CONCURRENTLY (no write lock on "telemetry")
+      expect(mig('0019_telemetry_dedupe_unique')).toMatch(/CREATE UNIQUE INDEX CONCURRENTLY "telemetry_deviceId_bootId_seq_key" ON "telemetry"\("deviceId", "bootId", "seq"\);/);
+      expect(sql).not.toMatch(/CREATE (UNIQUE )?INDEX[^;]*ON "telemetry"/);
       expect(sql).toMatch(/"bootId" BIGINT[,;]/);
       expect(sql).not.toMatch(/DROP |ALTER COLUMN|RENAME|SET NOT NULL|TRUNCATE|DELETE FROM/i);
       // every column added to an existing table is nullable, except geofences.revision (NOT NULL DEFAULT 1)

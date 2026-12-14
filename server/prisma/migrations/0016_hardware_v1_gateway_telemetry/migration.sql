@@ -30,9 +30,11 @@ ADD COLUMN     "backfill" BOOLEAN,
 ADD COLUMN     "batteryMv" INTEGER,
 ADD COLUMN     "bootId" BIGINT,
 ADD COLUMN     "cfgVersion" BIGINT,
+ADD COLUMN     "claimedAt" TIMESTAMP(3),
 ADD COLUMN     "events" JSONB,
 ADD COLUMN     "gatewayId" TEXT,
 ADD COLUMN     "motionState" TEXT,
+ADD COLUMN     "processedAt" TIMESTAMP(3),
 ADD COLUMN     "rssi" DOUBLE PRECISION,
 ADD COLUMN     "seq" INTEGER,
 ADD COLUMN     "snr" DOUBLE PRECISION,
@@ -63,14 +65,13 @@ CREATE UNIQUE INDEX "gateways_keyHash_key" ON "gateways"("keyHash");
 -- CreateIndex
 CREATE INDEX "gateways_farmId_idx" ON "gateways"("farmId");
 
--- CreateIndex
-CREATE INDEX "telemetry_gatewayId_timestamp_idx" ON "telemetry"("gatewayId", "timestamp" DESC);
+-- The two indexes on "telemetry" (telemetry_gatewayId_timestamp_idx, telemetry_deviceId_bootId_seq_key) are NOT built here:
+-- a plain CREATE INDEX blocks every write to "telemetry" while it runs. They are 0018 and 0019, one statement per file, built
+-- with CREATE INDEX CONCURRENTLY (it cannot run inside the transaction block that a multi-statement script gets).
 
--- CreateIndex
-CREATE UNIQUE INDEX "telemetry_deviceId_bootId_seq_key" ON "telemetry"("deviceId", "bootId", "seq");
-
--- AddForeignKey
-ALTER TABLE "telemetry" ADD CONSTRAINT "telemetry_gatewayId_fkey" FOREIGN KEY ("gatewayId") REFERENCES "gateways"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+-- AddForeignKey: NOT VALID = no scan of "telemetry" while the lock is held (every existing row has gatewayId NULL anyway);
+-- the validation (SHARE UPDATE EXCLUSIVE, writes continue) is 0020.
+ALTER TABLE "telemetry" ADD CONSTRAINT "telemetry_gatewayId_fkey" FOREIGN KEY ("gatewayId") REFERENCES "gateways"("id") ON DELETE SET NULL ON UPDATE CASCADE NOT VALID;
 
 -- AddForeignKey
 ALTER TABLE "gateways" ADD CONSTRAINT "gateways_farmId_fkey" FOREIGN KEY ("farmId") REFERENCES "farms"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -29,3 +29,5 @@ Steps (each prints PASS, FAIL or SKIP): heartbeat, regular pings, border crossin
 Only literal local hosts (`127.0.0.1`, `[::1]`, `localhost`) are accepted; anything else needs `--allow-remote`. Do not point it at production.
 
 `server/test/hardware-emulator.spec.ts` runs the whole scenario over loopback on the in-memory FakePrisma, moving the server's `Date` together with the emulator's clock. Limits: radio, collar firmware timing and real 4G are modelled, not measured.
+
+Ответ сервера `503 PACKET_IN_PROGRESS` (+ `Retry-After`) эмулятор считает управлением потоком, а не ошибкой: пакет остаётся в очереди базы и уходит повторно (как backfill) со следующим heartbeat.

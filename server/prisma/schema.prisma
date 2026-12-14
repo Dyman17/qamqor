@@ -322,6 +322,11 @@ model Telemetry {
   autonomous        Boolean?
   cfgVersion        BigInt?          // config version the collar reported
   events            Json?
+  // Claim of the (deviceId, bootId, seq) key (0016). claimedAt = when the current owner took the row; processedAt stays
+  // null until every side effect of the packet has run. An unprocessed row whose claim is older than ~30 s is taken over
+  // (compare-and-set on claimedAt); a younger one makes the base retry (503). Null for rows without a seq.
+  claimedAt         DateTime?
+  processedAt       DateTime?
 
   @@unique([deviceId, bootId, seq], name: "telemetry_dedupe")
   @@index([gatewayId, timestamp(sort: Desc)])
@@ -400,6 +405,7 @@ model DeviceCommand {
 
   @@unique([deviceId, seq])
   @@index([deviceId, status])
+  @@index([status, expiresAt])
   @@map("device_commands")
 }
 
@@ -497,6 +503,9 @@ model Gateway {
   /// Set by the watcher when GATEWAY_OFFLINE was raised; cleared by the heartbeat that restores the base.
   offlineSince   DateTime?
   restoredAt     DateTime?
+  /// [{from, to}] ISO times of the base's recent outages (a heartbeat gap longer than the offline threshold), newest last,
+  /// capped. The watcher excludes this time (up to GATEWAY_SUPPRESS_MAX_SEC) from the silence of the collars behind it.
+  outages        Json?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 

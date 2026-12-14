@@ -11,7 +11,7 @@ import { validateEnv } from '../src/config/env.validation';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RateLimitGuard, RateLimiterService } from '../src/common/rate-limit';
 import { DeviceAuthGuard } from '../src/devices/device-auth.guard';
-import { GatewayAuthGuard, GatewayRequiredGuard } from '../src/gateways/gateway-auth';
+import { GatewayAuthGuard, GatewayHeartbeatAuthGuard, GatewayRequiredGuard } from '../src/gateways/gateway-auth';
 import { GatewaysService, toGatewayDto } from '../src/gateways/gateways.service';
 import { GatewayLinkService } from '../src/gateways/gateway-link.service';
 import { GatewayHeartbeatController, GatewayHeartbeatRateGuard } from '../src/gateways/gateway-heartbeat.controller';
@@ -91,7 +91,7 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
         { provide: TelemetryService, useValue: telemetry },
         { provide: CollarConfigService, useValue: collar },
         { provide: GatewayLinkService, useValue: link },
-        RateLimiterService, RateLimitGuard, DeviceAuthGuard, GatewayAuthGuard, GatewayRequiredGuard, GatewayHeartbeatRateGuard,
+        RateLimiterService, RateLimitGuard, DeviceAuthGuard, GatewayAuthGuard, GatewayRequiredGuard, GatewayHeartbeatAuthGuard, GatewayHeartbeatRateGuard,
       ],
     })
     class TestModule {}
@@ -167,6 +167,21 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect(r.status).toBe(429);
       expect(r.json.code).toBe('RATE_LIMITED');
       expect((await hb({}, keyB)).status).toBe(200);
+    });
+
+    it('the heartbeat has its OWN rate bucket: a base draining its packet queue at the 300/min limit still gets its heartbeats through', async () => {
+      await lora(CODE_A); // the packet path works
+      for (let i = 0; i < 300; i++) limiter.limiter.consume(`gateway:${gwA.id}`, 300, 60_000); // the shared per-key packet bucket is empty
+      const packet = await lora(CODE_A);
+      expect(packet.status).toBe(429); // packets are limited as before
+      const beat = await hb({});
+      expect(beat.status).toBe(200); // ... but the heartbeat is not (it used to draw from the same bucket and fail with 429)
+      expect(gwRow().lastHeartbeatAt).toBeInstanceOf(Date);
+      // the other direction: the heartbeats (6/min) do not eat the packet bucket either
+      limiter.limiter.reset();
+      for (let i = 0; i < 6; i++) expect((await hb({})).status).toBe(200);
+      expect((await hb({})).status).toBe(429);
+      expect((await lora(CODE_A)).status).toBe(200);
     });
 
     it('unknownHeard: codes only, capped, expiring; a claimed foreign code leaks nothing; an own code is not "unknown"', async () => {
@@ -401,10 +416,10 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
 
   // ------------------------------------------------------------------ alerts
   describe('alerts', () => {
-    const gatewayDown = () => { gwRow().lastHeartbeatAt = new Date(Date.now() - 120_000); };
-    const collarSilent = async () => {
+    const gatewayDown = (sec = 120) => { gwRow().lastHeartbeatAt = new Date(Date.now() - sec * 1000); };
+    const collarSilent = async (min = 20) => {
       await lora(CODE_A); // links the collar to the base
-      dev().lastHeartbeatAt = new Date(Date.now() - 20 * MIN);
+      dev().lastHeartbeatAt = new Date(Date.now() - min * MIN);
     };
 
     it('a base that never sent a heartbeat raises no GATEWAY_OFFLINE and hides nothing', async () => {
@@ -415,9 +430,9 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
     });
 
     it('a silent base: one GATEWAY_OFFLINE however often the watcher runs, and no DEVICE_OFFLINE for its collars', async () => {
-      await collarSilent();
+      await collarSilent(16); // 16 min since its last ping, 6 of them with the base down: 10 min of real silence, under the 15 min threshold
       await hb({});
-      gatewayDown();
+      gatewayDown(360);
       for (let i = 0; i < 3; i++) await watcher.tick(new Date());
       expect(alertsOf('GATEWAY_OFFLINE')).toHaveLength(1);
       expect(alertsOf('GATEWAY_OFFLINE')[0]).toMatchObject({ severity: 'CRITICAL', status: 'ACTIVE', farmId: farmA.id, dedupeKey: `GATEWAY_OFFLINE:${gwA.id}` });
@@ -426,10 +441,10 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect(gwRow().offlineSince).toBeInstanceOf(Date);
     });
 
-    it('the base returns: GATEWAY_RESTORED once; a collar that stays silent gets DEVICE_OFFLINE after the threshold, counted from the return', async () => {
-      await collarSilent();
+    it('the base returns: GATEWAY_RESTORED once; a collar that stays silent gets DEVICE_OFFLINE once its silence WITH the base up reaches the threshold', async () => {
+      await collarSilent(16);
       await hb({});
-      gatewayDown();
+      gatewayDown(360);
       await watcher.tick(new Date());
       expect(alertsOf('GATEWAY_OFFLINE')).toHaveLength(1);
       const rs = await Promise.all(Array.from({ length: 5 }, () => hb({}, keyA))); // concurrent heartbeats: one wins the restore
@@ -437,21 +452,25 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect(alertsOf('GATEWAY_OFFLINE')[0].status).toBe('RESOLVED');
       expect(alertsOf('GATEWAY_RESTORED')).toHaveLength(1);
       expect(gwRow().offlineSince).toBeNull();
-      // the collar's last ping is 20 min old, but the clock restarts when the base is back
+      // the collar's last ping is 16 min old, 6 min of which the base was down: 10 min of silence counts, not 16 and not 0
       const back = gwRow().restoredAt as Date;
       await watcher.tick(new Date());
       expect(alertsOf('DEVICE_OFFLINE')).toHaveLength(0);
-      const later = new Date(back.getTime() + 901_000);
-      gwRow().lastHeartbeatAt = later; // the base keeps talking
+      const almost = new Date(back.getTime() + 290_000);
+      gwRow().lastHeartbeatAt = almost; // the base keeps talking
+      await watcher.tick(almost);
+      expect(alertsOf('DEVICE_OFFLINE')).toHaveLength(0); // 10 min + 290 s = 14 min 50 s
+      const later = new Date(back.getTime() + 301_000);
+      gwRow().lastHeartbeatAt = later;
       await watcher.tick(later);
       expect(alertsOf('DEVICE_OFFLINE')).toHaveLength(1);
       expect(alertsOf('DEVICE_OFFLINE')[0]).toMatchObject({ status: 'ACTIVE', animalId: animalA.id });
     });
 
     it('a collar that answers after the base is back is fine (no DEVICE_OFFLINE)', async () => {
-      await collarSilent();
+      await collarSilent(16);
       await hb({});
-      gatewayDown();
+      gatewayDown(360);
       await watcher.tick(new Date());
       await hb({});
       await lora(CODE_A);
@@ -485,7 +504,7 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       await lora(CODE_A, { autonomous: true, backfill: true, ageSec: 3500, timestamp: undefined, events: [{ type: 'SIGNAL', level: 'SOUND', ageSec: 100 }] });
       const a = alertsOf('COLLAR_AUTONOMOUS');
       expect(a).toHaveLength(1);
-      expect(a[0]).toMatchObject({ severity: 'INFO', deviceId: `QAM-${CODE_A}`, animalId: animalA.id });
+      expect(a[0]).toMatchObject({ severity: 'WARNING', deviceId: `QAM-${CODE_A}`, animalId: animalA.id }); // it reports a breach
       expect(a[0].message).toMatch(/сигналов 2/);
       expect(a[0].message).toMatch(/выходов за границу 1/);
     });

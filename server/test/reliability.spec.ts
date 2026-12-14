@@ -149,7 +149,7 @@ describe('TelemetryService', () => {
     const res: any = await svc.processDeviceTelemetry(device, dto());
     expect(prisma.animal.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'a1' },
+        where: expect.objectContaining({ id: 'a1' }), // plus the guard on lastSeenAt (the row only moves forward)
         data: expect.objectContaining({ lastLatitude: 43.65, lastLongitude: 51.157, lastSeenAt: expect.any(Date) }),
       }),
     );

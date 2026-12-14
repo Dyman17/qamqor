@@ -5,10 +5,13 @@ import { AlertsService } from '../alerts/alerts.service';
 import { CollarConfigService } from '../collar-config/collar-config.service';
 import { DeviceCommandsService } from '../devices/device-commands.service';
 import { LiveViewersService } from '../telemetry/live-viewers.service';
-import { loraNextInterval, transportIntervals } from '../devices/intervals';
+import { gatewayOfflineAfterSec, loraNextInterval, transportIntervals } from '../devices/intervals';
 import { GatewayPrincipal } from './gateway-auth';
 import { HeartbeatDto } from './dto/gateway.dto';
 import { HEARD_MAX, HEARD_TTL_SEC, UNKNOWN_HEARD_MAX, unknownHeardTtlSec } from './gateways.service';
+
+/** How many finished outages of a base are kept (newest last). */
+export const OUTAGES_KEPT = 50;
 
 export interface HeartbeatResponse {
   serverTime: string;
@@ -72,10 +75,18 @@ export class GatewayLinkService {
     for (const code of dto.unknownHeard ?? []) if (!own.has(code)) unknownMap.set(code, { code, lastHeardAt: now.toISOString() });
     const unknownHeard = [...unknownMap.values()].sort((a, b) => (a.lastHeardAt < b.lastHeardAt ? 1 : -1)).slice(0, UNKNOWN_HEARD_MAX);
 
+    // A gap longer than the offline threshold since the previous heartbeat is an outage of the base: remembered (newest last, capped),
+    // the watcher leaves it out of the silence of the collars behind the base (up to GATEWAY_SUPPRESS_MAX_SEC).
+    const outages: Array<{ from: string; to: string }> = Array.isArray(row?.outages) ? row.outages.slice(-(OUTAGES_KEPT - 1)) : [];
+    if (row?.lastHeartbeatAt && nowMs - new Date(row.lastHeartbeatAt).getTime() > gatewayOfflineAfterSec(this.env) * 1000) {
+      outages.push({ from: new Date(row.lastHeartbeatAt).toISOString(), to: now.toISOString() });
+    }
+
     await this.prisma.gateway.update({
       where: { id: gw.id },
       data: {
         lastHeartbeatAt: now,
+        outages,
         ...(dto.firmwareVersion !== undefined && { firmwareVersion: dto.firmwareVersion }),
         ...(dto.backhaul !== undefined && { backhaul: dto.backhaul }),
         ...(dto.backhaulRssi !== undefined && { backhaulRssi: dto.backhaulRssi }),
@@ -97,7 +108,7 @@ export class GatewayLinkService {
     // ---- commands ----
     const codes = [...own.keys()];
     const ids = codes.map((c) => own.get(c).deviceId as string);
-    await this.commands.expireDue(now);
+    await this.commands.expireDue(now, ids);
     const next = await this.commands.nextForDevices(ids, now);
     const pending: HeartbeatResponse['pending'] = [];
     for (const code of codes) {

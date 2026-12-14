@@ -74,6 +74,15 @@ const OP_KEYS = new Set(['equals', 'not', 'in', 'notIn', 'lt', 'lte', 'gt', 'gte
 export class FakePrisma {
   tables: Record<string, Row[]> = {};
   calls = 0;
+  /**
+   * Ids are random UUIDs by default. A test that needs a repeatable run (ids also break ties of `orderBy: id` and feed the
+   * simulator's seed) sets `deterministicIds = true` BEFORE creating rows: ids then come from a counter.
+   */
+  deterministicIds = false;
+  private idCounter = 0;
+  newId(): string {
+    return this.deterministicIds ? `00000000-0000-4000-8000-${String(++this.idCounter).padStart(12, '0')}` : randomUUID();
+  }
   [k: string]: any;
 
   constructor() {
@@ -230,14 +239,14 @@ export class FakePrisma {
       }),
       count: ({ where }: Row = {}) => op(() => find(where).length),
       create: ({ data }: Row) => op(() => {
-        const row: Row = { id: randomUUID(), createdAt: new Date(), updatedAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...data };
+        const row: Row = { id: self.newId(), createdAt: new Date(), updatedAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...data };
         for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
         unique(row);
         rows().push(row);
         return { ...row };
       }),
       createMany: ({ data }: Row) => op(() => {
-        for (const d of data) rows().push({ id: randomUUID(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d });
+        for (const d of data) rows().push({ id: self.newId(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d });
         return { count: data.length };
       }),
       update: ({ where, data, include }: Row) => op(() => {

@@ -103,7 +103,7 @@ export class Base {
     this.internet = true; this.silent = false;
     this.queue = []; this.cache = new Map(); this.cfg = new Map(); this.heard = new Map();
     this.bootAt = clock.now(); this.lastHeartbeat = null;
-    this.stats = { forwarded: 0, backfilled: 0, queued: 0, dropped: 0, errors: [], heartbeats: 0, retransmits: 0 };
+    this.stats = { forwarded: 0, backfilled: 0, queued: 0, dropped: 0, errors: [], heartbeats: 0, retransmits: 0, retryLater: 0 };
   }
 
   headers() { return { 'content-type': 'application/json', authorization: `Bearer ${this.key}` }; }
@@ -113,7 +113,8 @@ export class Base {
       const r = await this.f(`${this.baseUrl}${path}`, { method, redirect: 'error', headers: { ...this.headers(), ...extra }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
       const json = r.status === 304 ? null : await r.json().catch(() => null);
       if (r.status === 429) { await this.onRateLimited?.(json?.retryAfterSec ?? 60); continue; }
-      return { status: r.status, json, headers: r.headers };
+      const retryAfterSec = Number(r.headers?.get?.('retry-after') ?? json?.retryAfterSec);
+      return { status: r.status, json, headers: r.headers, ...(r.status === 503 && Number.isFinite(retryAfterSec) && { retryAfterSec }) };
     }
     return { status: 429, json: null };
   }
@@ -135,8 +136,17 @@ export class Base {
     if (c?.command && pkt.ackCmd === c.command.seq) delete c.command; // the collar reported it: stop offering it
     const ack = this.ackFor(pkt.code, pkt); // what was cached BEFORE this packet; the 4G answer comes after the window closes
     const entry = { pkt: { ...pkt, rssi, snr }, receivedAt };
-    if (this.internet) await this.forward(entry);
-    else if (this.queue.length >= 200) { this.queue.shift(); this.stats.dropped++; this.queue.push(entry); }
+    // A 503 (PACKET_IN_PROGRESS: the server is still processing a copy of this very packet, Retry-After says when to ask again) or a
+    // failed request is NOT the end of the packet: it stays in the queue and goes out with the next flush (oldest first, marked
+    // backfill), exactly as during an internet outage. Any other answer settles it (200 = done; 4xx = the server will never take it).
+    if (this.internet) {
+      const r = await this.forward(entry);
+      if (r.status !== 503 && r.status !== 0) return ack;
+      this.stats.retryLater++;
+      this.pendingRetry = true; // the next heartbeat (the base's own timer) sends the queue again
+      if (r.retryAfterSec) this.retryAfterSec = r.retryAfterSec;
+    }
+    if (this.queue.length >= 200) { this.queue.shift(); this.stats.dropped++; this.queue.push(entry); }
     else { this.queue.push(entry); this.stats.queued++; }
     return ack;
   }
@@ -155,7 +165,7 @@ export class Base {
 
   async forward(entry, { backfill = false } = {}) {
     const r = await this.http('POST', '/api/v1/device/telemetry', this.body(entry, backfill));
-    if (r.status !== 200) { this.stats.errors.push({ status: r.status, code: r.json?.code ?? null, seq: entry.pkt.seq }); return r; }
+    if (r.status !== 200) { if (r.status !== 503) this.stats.errors.push({ status: r.status, code: r.json?.code ?? null, seq: entry.pkt.seq }); return r; }
     if (backfill) this.stats.backfilled++; else this.stats.forwarded++;
     if (!backfill) {
       const prev = this.cache.get(entry.pkt.code) ?? {};
@@ -190,6 +200,7 @@ export class Base {
     this.lastHeartbeat = { at: now, status: r.status, json: r.json };
     if (r.status !== 200) return r;
     this.stats.heartbeats++;
+    if (this.pendingRetry) { await this.flush(); this.pendingRetry = this.queue.length > 0; }
     for (const code of Object.keys(Object.fromEntries(this.cache))) { const c = this.cache.get(code); if (c.command) delete c.command; }
     // The remaining lifetime comes from the server's own clock: the base clock (virtual here) may differ from it.
     const serverNow = Date.parse(r.json.serverTime);
@@ -552,6 +563,9 @@ export async function runScenario(opts) {
     const animal1 = (await device(c1)).animalId;
     const animal0 = (await device(c0)).animalId;
     const restoredBefore = (await allAlerts('GATEWAY_RESTORED')).length; // the 2 h jump of the duplicates step already caused one outage
+    // Both collars are heard just before the base goes down: an earlier step leaves one of them silent for longer than the server's
+    // cap on how much of a base outage is forgiven (GATEWAY_SUPPRESS_MAX_SEC, 2 h), and that one would rightly be reported at once.
+    await world.run(6 * 60);
     base.silent = true; // power or router gone: no heartbeat, nothing is forwarded
     await clock.advance(120_000); await opts.serverTick();
     await clock.advance(30_000); await opts.serverTick();

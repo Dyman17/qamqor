@@ -31,8 +31,9 @@ function useFakeClock(at: number = T0) {
   });
 }
 
-async function build() {
+async function build(opts: { deterministic?: boolean } = {}) {
   const prisma = new FakePrisma();
+  prisma.deterministicIds = !!opts.deterministic;
   const config: any = { get: (_k: string, d: string) => d };
   const geofence = new GeofenceService(prisma as any);
   const alerts = new AlertsService(prisma as any);
@@ -472,9 +473,9 @@ describe('scenario (pure engine, fixed seed)', () => {
 // ---------------------------------------------------------------------------------------------
 
 describe('AUTO simulator through the real pipeline', () => {
-  async function auto(over: { herd?: number; hours?: number; speed?: number } = {}) {
+  async function auto(over: { herd?: number; hours?: number; speed?: number } = {}, deterministic = false) {
     useFakeClock();
-    const c = await build();
+    const c = await build({ deterministic });
     const zones = new Set<string>();
     const orig = c.telemetry.processDeviceTelemetry.bind(c.telemetry);
     jest.spyOn(c.telemetry, 'processDeviceTelemetry').mockImplementation(async (d: any, dto: any) => {
@@ -507,14 +508,20 @@ describe('AUTO simulator through the real pipeline', () => {
     expect(c.prisma.tables.telemetry.every((x) => x.deviceId.startsWith('QAM-DEMO-'))).toBe(true);
   });
 
-  it('is deterministic enough to repeat: the same start gives the same alert set', async () => {
-    const a = await auto();
+  it('is deterministic enough to repeat: the same start gives the same alert sequence', async () => {
+    // The source of the former 1-in-10 flake was the harness, not the simulator: with a frozen clock every animal has the
+    // same createdAt, so demoDevices() falls back to `id` (a random UUID) and the scripted roles went to different animals;
+    // the scenario seed also came from the random farm id. With counter ids both runs are identical, so the comparison is the
+    // ordered list of (type, time) - stricter than the former set of types.
+    const sequence = (c: Ctx) => c.prisma.tables.alert.map((a) => `${a.type}@${+a.createdAt - T0}`);
+    const a = await auto({}, true);
     await a.run(22);
-    const first = [...new Set(alertTypes(a.c))].sort().join();
+    const first = sequence(a.c);
+    expect(first.length).toBeGreaterThan(0);
     jest.useRealTimers();
-    const b = await auto();
+    const b = await auto({}, true);
     await b.run(22);
-    expect([...new Set(alertTypes(b.c))].sort().join()).toBe(first);
+    expect(sequence(b.c)).toEqual(first);
   });
 
   it('3 h of simulated time stay within the limits; no lease is left hanging', async () => {

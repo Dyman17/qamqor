@@ -35,6 +35,7 @@ ADD COLUMN     "firmwareVersion" TEXT,
 ADD COLUMN     "heard" JSONB,
 ADD COLUMN     "lastHeartbeatAt" TIMESTAMP(3),
 ADD COLUMN     "offlineSince" TIMESTAMP(3),
+ADD COLUMN     "outages" JSONB,
 ADD COLUMN     "queueDepth" INTEGER,
 ADD COLUMN     "restoredAt" TIMESTAMP(3),
 ADD COLUMN     "unknownHeard" JSONB,
@@ -44,3 +45,6 @@ ALTER COLUMN "minIntervalSec" SET DEFAULT 60;
 -- CreateIndex
 CREATE UNIQUE INDEX "device_commands_deviceId_seq_key" ON "device_commands"("deviceId", "seq");
 
+-- CreateIndex: expireDue() looks for QUEUED / SENT radio commands past their TTL without a device filter (the offline
+-- watcher). "device_commands" is a small table, a plain CREATE INDEX is fine here.
+CREATE INDEX "device_commands_status_expiresAt_idx" ON "device_commands"("status", "expiresAt");

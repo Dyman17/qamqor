@@ -11,7 +11,10 @@ import type { Animal, Gateway, AlertItem } from '../types';
  */
 export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] | null; alerts?: AlertItem[] }> = ({ animals, gateways, alerts = [] }) => {
   const { colors, spacing, typography, radius } = useTheme();
-  const text = useMemo(() => headlineWarning(computeHeadline(animals, gateways, alerts, Date.now())), [animals, gateways, alerts]);
+  const text = useMemo(() => {
+    const h = computeHeadline(animals, gateways, alerts, Date.now());
+    return headlineWarning(h, h.counts.danger > 0 ? [`Вне загона: ${h.counts.danger}`] : []);
+  }, [animals, gateways, alerts]);
   if (!text) return null;
   return (
     <View

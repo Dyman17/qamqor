@@ -75,6 +75,10 @@ export interface Animal {
   positionSource: PositionSource;
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
+  /** link the collar last reported over; absent on an old server */
+  transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  /** last interval issued to the collar, seconds; null = unknown */
+  expectedIntervalSec?: number | null;
 }
 
 export interface Collar {
@@ -94,6 +98,8 @@ export interface Collar {
   /** hardware v1: absent on an old server */
   geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null };
   autonomousSignals?: boolean;
+  transport?: 'WIFI' | 'LORA' | 'CELL' | null;
+  expectedIntervalSec?: number | null;
 }
 
 export interface Gateway {

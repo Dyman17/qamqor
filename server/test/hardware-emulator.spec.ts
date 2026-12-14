@@ -21,7 +21,7 @@ import { OfflineWatcherService } from '../src/devices/offline-watcher.service';
 import { FarmAccessGuard } from '../src/farms/farm-access.guard';
 import { PermissionsGuard } from '../src/farms/permissions.guard';
 import { GatewayConfigController } from '../src/gateways/gateway-config.controller';
-import { GatewayAuthGuard, GatewayRequiredGuard } from '../src/gateways/gateway-auth';
+import { GatewayAuthGuard, GatewayHeartbeatAuthGuard, GatewayRequiredGuard } from '../src/gateways/gateway-auth';
 import { GatewayHeartbeatController, GatewayHeartbeatRateGuard } from '../src/gateways/gateway-heartbeat.controller';
 import { GatewayLinkService } from '../src/gateways/gateway-link.service';
 import { GatewaysService } from '../src/gateways/gateways.service';
@@ -89,7 +89,7 @@ describe('hardware emulator (phase 4) against the real server code over loopback
         { provide: AlertsService, useValue: alerts },
         { provide: GeofenceService, useValue: geofence },
         { provide: DeviceCommandsService, useValue: commands },
-        DevicesService, JwtStrategy, FarmAccessGuard, PermissionsGuard, DeviceAuthGuard, GatewayAuthGuard, GatewayRequiredGuard,
+        DevicesService, JwtStrategy, FarmAccessGuard, PermissionsGuard, DeviceAuthGuard, GatewayAuthGuard, GatewayRequiredGuard, GatewayHeartbeatAuthGuard,
         GatewayHeartbeatRateGuard, RateLimiterService, RateLimitGuard,
       ],
     })
@@ -167,4 +167,40 @@ describe('hardware emulator (phase 4) against the real server code over loopback
     expect(skipped.length).toBe(3);
     expect(skipped.some((n) => /base offline/.test(n))).toBe(true);
   }, 60_000);
+});
+
+describe('hardware emulator base: a 503 (PACKET_IN_PROGRESS) keeps the packet queued', () => {
+  const nativeRequire = process.getBuiltinModule('module').createRequire(__filename);
+  const emu = nativeRequire('../../esp/emulator/hardware-emulator.mjs') as { Base: any };
+
+  it('a live packet answered 503 + Retry-After is queued, not dropped; the next heartbeat re-sends it (as backfill) until the server takes it', async () => {
+    let now = 1_000_000;
+    const clock = { now: () => now, advance: async (ms: number) => { now += ms; } };
+    const sent: any[] = [];
+    let busy = 2; // the server is still busy with the first copy for two attempts
+    const fetchImpl = async (url: string, init: any) => {
+      if (String(url).endsWith('/gateway/heartbeat')) {
+        return { status: 200, headers: { get: () => null }, json: async () => ({ serverTime: new Date(now).toISOString(), pending: [], nextIntervals: [], cfgChanged: [] }) };
+      }
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (busy > 0) { busy--; return { status: 503, headers: { get: (h: string) => (h === 'retry-after' ? '2' : null) }, json: async () => ({ statusCode: 503, code: 'PACKET_IN_PROGRESS', retryAfterSec: 2 }) }; }
+      return { status: 200, headers: { get: () => null }, json: async () => ({ success: true, nextInterval: 300, cfg: { version: 1 }, sound: false, vibrate: false }) };
+    };
+    const base = new emu.Base({ baseUrl: 'http://127.0.0.1:1', key: 'qgw_x', fetchImpl, clock, onRateLimited: async () => {} });
+    const pkt = { code: '11111111', seq: 5, bootId: 1, latitude: 43.65, longitude: 51.157, accuracy: 5, cfgVersion: 0 };
+    await base.receiveUl(pkt, -90, 2);
+    expect(base.queue).toHaveLength(1); // kept
+    expect(base.stats.retryLater).toBe(1);
+    expect(base.retryAfterSec).toBe(2);
+    expect(base.stats.errors).toHaveLength(0); // flow control, not an error
+    await clock.advance(30_000);
+    await base.heartbeat(); // 2nd attempt: still busy
+    expect(base.queue).toHaveLength(1);
+    await clock.advance(30_000);
+    await base.heartbeat(); // 3rd attempt: the server takes it
+    expect(base.queue).toHaveLength(0);
+    expect(sent.map((b) => [b.seq, !!b.backfill])).toEqual([[5, false], [5, true], [5, true]]);
+    expect(base.stats.backfilled).toBe(1);
+  });
 });

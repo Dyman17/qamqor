@@ -5,6 +5,8 @@ import {
   NotFoundException,
   Logger,
   MessageEvent,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -129,6 +131,12 @@ export const BACKFILL_MAX_AGE_SEC = 86_400;
  * packet of a boot, the next one needs a new bootId), so a repeated key is always a duplicate, however old the first copy.
  */
 
+/**
+ * A (deviceId, bootId, seq) row that was claimed but never completed (processedAt = null) is taken over by the next copy of the
+ * packet once its claim is this old; a younger one means "the first copy is still being processed": 503 + Retry-After.
+ */
+export const SEQ_CLAIM_TTL_MS = 30_000;
+
 /** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
 const EXTENDED_FIELDS = [
   'transport', 'rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'batteryMv', 'activity', 'motionState',
@@ -144,6 +152,11 @@ export class TelemetryService {
   private readonly track = new Map<string, DeviceTrack>();
   private readonly episodes = new Map<string, Episode>();
   private trackCalls = 0;
+  /**
+   * Devices whose breach / return / GPS_LOST alert logic may not have completed (an alert call threw after the animal row had
+   * been moved). The next ping of the device re-runs it even though the stored flag already shows the new state.
+   */
+  private readonly alertPending = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -312,6 +325,23 @@ export class TelemetryService {
     dto: DeviceTelemetryDto,
     ctx: { gateway?: GatewayPrincipal | null } = {},
   ): Promise<DeviceTelemetryResponseDto> {
+    const handle: { claimedId: string | null } = { claimedId: null };
+    try {
+      return await this.process(device, dto, ctx, handle);
+    } catch (e) {
+      // Whatever threw after the (bootId, seq) key was claimed: free the claim AT ONCE, so that the base's retry is taken as
+      // the same packet to be processed again (not as a finished duplicate). Every side effect below is safe to re-run.
+      if (handle.claimedId) await this.releaseClaim(handle.claimedId);
+      throw e;
+    }
+  }
+
+  private async process(
+    device: any,
+    dto: DeviceTelemetryDto,
+    ctx: { gateway?: GatewayPrincipal | null },
+    handle: { claimedId: string | null },
+  ): Promise<DeviceTelemetryResponseDto> {
     if (!device || device.deviceId !== dto.deviceId) {
       throw new UnauthorizedException(DEVICE_AUTH_ERROR);
     }
@@ -333,6 +363,11 @@ export class TelemetryService {
     const transport: 'WIFI' | 'LORA' | 'CELL' = dto.transport ?? (gateway ? 'LORA' : 'WIFI');
     const backfill = dto.backfill === true;
     const hasSeq = !!gateway && dto.seq !== undefined && dto.bootId !== undefined;
+    // A LoRa packet always carries the collar's (bootId, seq) (lora-protocol.md): without them it cannot be deduplicated, so a
+    // retransmission would be counted again. Rejected before anything is written.
+    if (gateway && transport === 'LORA' && !hasSeq) {
+      throw new BadRequestException('seq and bootId are required for transport LORA');
+    }
 
     // Anti-replay and timestamp window
     const hasFix = typeof dto.latitude === 'number' && typeof dto.longitude === 'number';
@@ -342,7 +377,7 @@ export class TelemetryService {
     // A pulse-only ping (no GPS fix, e.g. indoors) may omit the timestamp: server time is used.
     const now0 = new Date();
     // Time of the sample: `timestamp` wins, then receivedAt - ageSec (LoRa), else the server time.
-    const pingTime = dto.timestamp
+    let pingTime = dto.timestamp
       ? new Date(dto.timestamp)
       : dto.ageSec !== undefined
         ? new Date(now0.getTime() - dto.ageSec * 1000)
@@ -401,13 +436,23 @@ export class TelemetryService {
           select: { id: true },
         }));
     // An older or equal timestamp must not move the animal backwards.
-    let stale = !manualGps && hasFix && !!(animal?.lastSeenAt && pingTime.getTime() <= new Date(animal.lastSeenAt).getTime());
+    // (A re-run of a taken-over claim accepts an equal time: the first run may already have moved the animal to this sample.)
+    const isStale = (rerunning: boolean) => {
+      if (manualGps || !hasFix || !animal?.lastSeenAt) return false;
+      const seen = new Date(animal.lastSeenAt).getTime();
+      return rerunning ? pingTime.getTime() < seen : pingTime.getTime() <= seen;
+    };
+    let stale = isStale(false);
     // A queued (backfill) sample is history: no signals, no device status, alerts carry the event time.
     const historical = backfill;
     let seqDuplicate = false;
 
-    const prevOutside: boolean = device.animal?.isOutsideGeofence ?? false;
+    let prevOutside: boolean = device.animal?.isOutsideGeofence ?? false;
     let isOutside: boolean = prevOutside;
+    // The packet is being processed again after a failed / abandoned first run (taken-over claim).
+    let rerun = false;
+    // Reference time of the packet's `events` and `ageSec`: the first receipt, so that a re-run computes the same instants.
+    let receivedAt: Date = now0;
     let zone: ZoneName = 'UNKNOWN';
     let inFence: boolean | null = null;
     let distanceToBorderMeters: number | null = null;
@@ -460,8 +505,10 @@ export class TelemetryService {
           deviceId: device.deviceId, animalId: animal?.id,
           latitude: hasFix ? lat : null, longitude: hasFix ? lng : null, accuracy: hasFix ? acc : null,
           signal: dto.signal, heartRate: hr, satellites: dto.satellites ?? null,
+          // Until the packet is completed this is the PRE-state of the animal (a re-run needs it); completion writes the zone result.
           isOutsideGeofence: device.animal?.isOutsideGeofence ?? false, timestamp: pingTime, ...extras,
         },
+        now0,
       );
       if (claim.duplicate) {
         seqDuplicate = true;
@@ -469,6 +516,16 @@ export class TelemetryService {
         stale = true;
       } else {
         claimedRowId = claim.id;
+        handle.claimedId = claim.id;
+        if (claim.takeover) {
+          // The first run died or threw halfway: do all of it again with the first run's inputs.
+          rerun = true;
+          pingTime = claim.takeover.timestamp;
+          receivedAt = claim.takeover.receivedAt;
+          prevOutside = claim.takeover.prevOutside;
+          isOutside = prevOutside;
+          stale = isStale(true);
+        }
       }
     }
     const touchDevice = !historical && !seqDuplicate;
@@ -479,7 +536,7 @@ export class TelemetryService {
     if (extended && gateway && hasSeq && !seqDuplicate && animal && device.farmId && dto.events?.length) {
       const delivered = dto.events
         .filter((e) => e.type === 'SIGNAL' && (e.level === 'SOUND' || e.level === 'VIBRATION'))
-        .map((e) => ({ level: e.level as 'SOUND' | 'VIBRATION', at: new Date(now0.getTime() - e.ageSec * 1000) }));
+        .map((e) => ({ level: e.level as 'SOUND' | 'VIBRATION', at: new Date(receivedAt.getTime() - e.ageSec * 1000) }));
       if (delivered.length) {
         await this.signals.recordDelivered({
           farmId: device.farmId,
@@ -490,6 +547,10 @@ export class TelemetryService {
         });
       }
     }
+
+    // The "unsure" case: nothing proves that the alert logic of the animal's last move ran to the end (a taken-over claim, an alert
+    // call that threw, a process that has just started), so a breach is re-checked and a return re-resolved whatever the stored flag says.
+    const unsure = rerun || !st || this.alertPending.has(device.deviceId);
 
     if (animal && evalFix) {
       const evaluation = this.geofenceService.evaluateLocation(
@@ -505,6 +566,30 @@ export class TelemetryService {
       unknownReason = evaluation.reason;
       distanceToBorderMeters = evaluation.distanceMeters;
       lowAccuracy = !manualGps && zone === 'UNKNOWN' && evaluation.reason === 'LOW_ACCURACY';
+      if (zone !== 'UNKNOWN') {
+        toneFrequencyHz = evaluation.toneFrequencyHz;
+        inFence = !(zone === 'RED' || zone === 'ESCAPE');
+        isOutside = !inFence;
+      }
+      // The zone of THIS sample (also when it is history): a stored sample knows where the animal was at that time.
+      const sampleOutside = zone !== 'UNKNOWN' && !inFence;
+
+      // The animal row moves FORWARD only, decided by ONE conditional statement (lastSeenAt older than this sample), not by the
+      // read at the start of the request: a live packet and a queued one racing each other cannot take lastSeenAt, the position
+      // or the outside flag backwards. Whatever lost (or was already behind) is "stale": no signals, no alert changes.
+      let positionMoved = false;
+      if (!manualGps && !stale && !lowAccuracy) {
+        positionMoved = await this.advanceAnimal(animal.id, pingTime, rerun, {
+          lastLatitude: lat,
+          lastLongitude: lng,
+          lastAccuracy: acc,
+          lastSeenAt: pingTime,
+          isOutsideGeofence: zone !== 'UNKNOWN' ? isOutside : prevOutside,
+          ...(hr !== null && { lastHeartRate: hr, lastHeartRateAt: pingTime }),
+        });
+        if (!positionMoved) stale = true;
+        else if (device.farmId) this.alertPending.add(device.deviceId);
+      }
 
       // A GPS_LOST alert can only be open if an earlier fix was unreliable (or nothing is known yet, e.g.
       // after a restart). ANY reliable fix closes it, whatever its zone (also UNKNOWN: no / invalid boundary).
@@ -518,14 +603,6 @@ export class TelemetryService {
       }
 
       if (zone !== 'UNKNOWN') {
-        toneFrequencyHz = evaluation.toneFrequencyHz;
-        inFence = !(zone === 'RED' || zone === 'ESCAPE');
-        isOutside = !inFence;
-
-        // GREEN: none; YELLOW: sound; ORANGE/RED: sound+vibration; ESCAPE: none (anti-panic).
-        sound = zone === 'YELLOW' || zone === 'ORANGE' || zone === 'RED';
-        vibrate = zone === 'ORANGE' || zone === 'RED';
-
         const escalation =
           !stale &&
           !duplicate &&
@@ -536,6 +613,10 @@ export class TelemetryService {
             nowMs,
             this.numNonNeg('ESCALATION_RESET_SEC', DEFAULT_ESCALATION_RESET_SEC) * 1000,
           );
+
+        // GREEN: none; YELLOW: sound; ORANGE/RED: sound+vibration; ESCAPE: none (anti-panic).
+        sound = zone === 'YELLOW' || zone === 'ORANGE' || zone === 'RED';
+        vibrate = zone === 'ORANGE' || zone === 'RED';
         if (controlMode === 'MANUAL' || stale || duplicate || historical) {
           // MANUAL: no automatic zone signals, only the operator's commands. A stale or retried ping never
           // delivers (or records) a signal either.
@@ -566,11 +647,24 @@ export class TelemetryService {
         }
 
         if (stale) {
-          // out-of-order ping: no alert changes
+          // Out of order: the live state and its alerts stay as they are. A QUEUED sample that left the base while the animal
+          // was outside is still part of the history, though: it gets its breach alert (with the event time), see recordHistoricBreach.
+          if (historical && sampleOutside && !duplicate && !seqDuplicate && !manualGps && device.farmId) {
+            await this.alertsService.recordHistoricBreach({
+              farmId: device.farmId,
+              animalId: animal.id,
+              animalName: animal.name,
+              deviceId: device.deviceId,
+              latitude: eLat,
+              longitude: eLng,
+              isDemo: !!animal.isDemo,
+              occurredAt: pingTime,
+            });
+          }
         } else if (isOutside) {
           // The animal escaped: tighter ping interval (min with the live one, below).
           outside = true;
-          if (device.farmId && (!prevOutside || !st || nowMs - alertCheckedAt >= ALERT_RECHECK_MS)) {
+          if (device.farmId && (!prevOutside || unsure || nowMs - alertCheckedAt >= ALERT_RECHECK_MS)) {
             alertCheckedAt = nowMs;
             await this.alertsService.triggerGeofenceBreach({
               farmId: device.farmId,
@@ -584,7 +678,7 @@ export class TelemetryService {
               ...(historical && { occurredAt: pingTime }),
             });
           }
-        } else if (prevOutside && device.farmId) {
+        } else if ((prevOutside || unsure) && device.farmId) {
           // The animal is back in the zone
           await this.alertsService.resolveGeofenceBreach({
             farmId: device.farmId,
@@ -609,6 +703,7 @@ export class TelemetryService {
           });
         }
       }
+      if (positionMoved) this.alertPending.delete(device.deviceId);
 
       if (!stale) {
         if (manualGps) {
@@ -620,36 +715,16 @@ export class TelemetryService {
           if (Object.keys(data).length) await this.prisma.animal.update({ where: { id: animal.id }, data });
         } else if (lowAccuracy) {
           // The firmware repeats the LAST KNOWN position with accuracy 999 when it loses the fix: it is not
-          // a new position, so the animal's position and lastSeenAt stay as they were. Only the pulse is kept.
-          if (hr !== null) {
-            await this.prisma.animal.update({
-              where: { id: animal.id },
-              data: { lastHeartRate: hr, lastHeartRateAt: pingTime },
-            });
-          }
-        } else {
-          // The last known position is stored on every valid ping, whatever the zone.
-          await this.prisma.animal.update({
-            where: { id: animal.id },
-            data: {
-              lastLatitude: lat,
-              lastLongitude: lng,
-              lastAccuracy: acc,
-              lastSeenAt: pingTime,
-              isOutsideGeofence: isOutside,
-              ...(hr !== null && { lastHeartRate: hr, lastHeartRateAt: pingTime }),
-            },
-          });
+          // a new position, so the animal's position and lastSeenAt stay as they were. Only the pulse is kept
+          // (and only if it is newer than the stored one).
+          if (hr !== null) await this.advancePulse(animal.id, hr, pingTime, rerun);
         }
       }
     }
 
     // Pulse-only ping: keep the latest pulse, no zone logic, no signals, no GPS alerts.
     if (animal && !evalFix && hr !== null) {
-      const prev = animal.lastHeartRateAt ? new Date(animal.lastHeartRateAt).getTime() : 0;
-      if (pingTime.getTime() >= prev) {
-        await this.prisma.animal.update({ where: { id: animal.id }, data: { lastHeartRate: hr, lastHeartRateAt: pingTime } });
-      }
+      await this.advancePulse(animal.id, hr, pingTime, rerun);
     }
 
     // Device status: last contact is the server receive time. Written when the status changes or at most
@@ -657,7 +732,7 @@ export class TelemetryService {
     const lastBeat = device.lastHeartbeatAt ? new Date(device.lastHeartbeatAt).getTime() : 0;
     const wasOffline = device.status === DeviceStatus.OFFLINE;
     // A changed config acknowledgement is written at once (the throttle must not hide it).
-    const cfgAckChanged = dto.cfgVersion !== undefined && (device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
+    const cfgAckChanged = dto.cfgVersion !== undefined && (rerun || device.cfgAckVersion === null || device.cfgAckVersion === undefined || Number(device.cfgAckVersion) !== dto.cfgVersion);
     if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS || cfgAckChanged)) {
       const linkData: Record<string, unknown> = {};
       if (extended) {
@@ -691,7 +766,7 @@ export class TelemetryService {
     // lasted longer than the offline threshold).
     const offlineThresholdMs = this.num('OFFLINE_AFTER_MISSED_PINGS', 3) * normalInterval * 1000;
     // The first ping after a process restart (no track entry) also checks: the watcher's mark may predate it.
-    if (touchDevice && animal && device.farmId && (wasOffline || !st || (lastBeat > 0 && nowMs - lastBeat > offlineThresholdMs))) {
+    if (touchDevice && animal && device.farmId && (wasOffline || rerun || !st || (lastBeat > 0 && nowMs - lastBeat > offlineThresholdMs))) {
       await this.alertsService.restoreDevice({
         farmId: device.farmId,
         animalId: animal.id,
@@ -714,8 +789,7 @@ export class TelemetryService {
       !duplicate &&
       (claimedRowId !== null || !st || nowMs - st.storedAt >= storeMinMs || changed || heartRateAppeared || !!dto.events?.length);
     if (claimedRowId !== null) {
-      // The row was written when the (bootId, seq) key was claimed; only the zone result is added now.
-      if (isOutside !== prevOutside) await this.prisma.telemetry.update({ where: { id: claimedRowId }, data: { isOutsideGeofence: isOutside } });
+      // The row was written when the (bootId, seq) key was claimed; the zone result and `processedAt` are added at the very end.
     } else if (store) {
       await this.prisma.telemetry.create({
         data: {
@@ -901,7 +975,16 @@ export class TelemetryService {
     }
 
     if (extended && gateway && device.farmId && !seqDuplicate) {
-      await this.linkAlerts(device, dto, { cfg, historical, nextInterval, cfgAckChanged, nowMs });
+      await this.linkAlerts(device, dto, { cfg, historical, nextInterval, cfgAckChanged, nowMs, rerun });
+    }
+
+    // Everything the packet causes has run: complete the claim. From now on a copy of it is a plain duplicate.
+    if (claimedRowId !== null) {
+      await this.prisma.telemetry.update({
+        where: { id: claimedRowId },
+        data: { isOutsideGeofence: isOutside, processedAt: new Date() },
+      });
+      handle.claimedId = null;
     }
 
     return {
@@ -949,59 +1032,140 @@ export class TelemetryService {
     return DeviceCommandsService.wire(next) as any;
   }
 
-  /** COLLAR_AUTONOMOUS, CONFIG_STALE and BATTERY_LOW of a packet that came through a base. All dedupe per collar. */
+  /**
+   * COLLAR_AUTONOMOUS, CONFIG_STALE and BATTERY_LOW of a packet that came through a base. All dedupe per collar, so a re-run of the
+   * packet is harmless. An error is NOT swallowed here: the packet's claim is released and the base retries it.
+   */
   private async linkAlerts(
     device: any,
     dto: DeviceTelemetryDto,
-    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; nextInterval: number; cfgAckChanged: boolean; nowMs: number },
+    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; nextInterval: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean },
   ): Promise<void> {
     const animal = device.animal;
     const who = { farmId: device.farmId as string, animalId: animal?.id ?? null, animalName: animal?.name ?? null, deviceId: device.deviceId as string, isDemo: !!animal?.isDemo };
-    try {
-      if (dto.autonomous === true && (dto.events?.length || dto.backfill === true)) {
-        const ev = dto.events ?? [];
-        await this.alertsService.triggerCollarAutonomous({
-          ...who,
-          signals: ev.filter((e) => e.type === 'SIGNAL').length,
-          breaches: ev.filter((e) => e.type === 'ZONE' && (e.zone === 'RED' || e.zone === 'ESCAPE')).length,
-        });
+    if (dto.autonomous === true && (dto.events?.length || dto.backfill === true)) {
+      const ev = dto.events ?? [];
+      const summary = {
+        ...who,
+        signals: ev.filter((e) => e.type === 'SIGNAL').length,
+        breaches: ev.filter((e) => e.type === 'ZONE' && (e.zone === 'RED' || e.zone === 'ESCAPE')).length,
+      };
+      // A live packet, or a queued one while the collar is still autonomous (per its last live packet): the episode is open.
+      // A queued one about a collar that is no longer autonomous is history: recorded as an episode that is already over, never as
+      // an open alert nobody could close any more.
+      if (!ctx.historical || device.autonomousSince) await this.alertsService.triggerCollarAutonomous(summary);
+      else await this.alertsService.recordCollarAutonomousEpisode(summary);
+    }
+    if (dto.autonomous === false && !ctx.historical) await this.alertsService.resolveCollarAutonomous(device.deviceId);
+    if (ctx.historical) return;
+    // CONFIG_STALE: on the link, but the collar still reports another version long after the change.
+    const cfg = ctx.cfg;
+    if (cfg && dto.cfgVersion !== undefined) {
+      if (cfg.stale === false) {
+        if (ctx.cfgAckChanged) await this.alertsService.resolveConfigStale(device.deviceId);
+      } else if (cfg.stale && cfg.hasFence && device.cfgVersionAt) {
+        const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
+        if (age > (2 * ctx.nextInterval + 600) * 1000) await this.alertsService.triggerConfigStale(who);
       }
-      if (ctx.historical) return;
-      // CONFIG_STALE: on the link, but the collar still reports another version long after the change.
-      const cfg = ctx.cfg;
-      if (cfg && dto.cfgVersion !== undefined) {
-        if (cfg.stale === false) {
-          if (ctx.cfgAckChanged) await this.alertsService.resolveConfigStale(device.deviceId);
-        } else if (cfg.stale && cfg.hasFence && device.cfgVersionAt) {
-          const age = ctx.nowMs - new Date(device.cfgVersionAt).getTime();
-          if (age > (2 * ctx.nextInterval + 600) * 1000) await this.alertsService.triggerConfigStale(who);
-        }
+    }
+    // BATTERY_LOW only while COLLAR_BATTERY_ENABLED is on (the field is a 400 otherwise, so it is unset).
+    if (dto.batteryMv !== undefined) {
+      const low = this.num('BATTERY_LOW_MV', 3500);
+      if (dto.batteryMv <= low) await this.alertsService.triggerBatteryLow({ ...who, batteryMv: dto.batteryMv });
+      else if (dto.batteryMv >= low + 150 && (ctx.rerun || (typeof device.lastBatteryMv === 'number' && device.lastBatteryMv < low + 150))) {
+        await this.alertsService.resolveBatteryLow(device.deviceId);
       }
-      // BATTERY_LOW only while COLLAR_BATTERY_ENABLED is on (the field is a 400 otherwise, so it is unset).
-      if (dto.batteryMv !== undefined) {
-        const low = this.num('BATTERY_LOW_MV', 3500);
-        if (dto.batteryMv <= low) await this.alertsService.triggerBatteryLow({ ...who, batteryMv: dto.batteryMv });
-        else if (dto.batteryMv >= low + 150 && typeof device.lastBatteryMv === 'number' && device.lastBatteryMv < low + 150) {
-          await this.alertsService.resolveBatteryLow(device.deviceId);
-        }
-      }
-    } catch (e) {
-      // An alert problem must not lose the packet that has been stored already.
-      this.logger.warn(`link alerts failed: ${(e as Error).message}`);
     }
   }
 
   /**
-   * Inserts the row that owns (deviceId, bootId, seq). `duplicate: true` = the key already exists (a retransmission,
-   * or the loser of a race); the key is never freed, whatever the age of the existing row.
+   * Claims (deviceId, bootId, seq) by inserting the row that owns it, BEFORE any side effect.
+   * - inserted: this copy processes the packet (`duplicate: false`);
+   * - the key exists and its row is `processedAt`-complete: a retransmission (`duplicate: true`, never freed, whatever the age);
+   * - the key exists, is not complete and its claim is older than SEQ_CLAIM_TTL_MS: the first run died or threw (the claim was
+   *   released); this copy takes the row over by compare-and-set on `claimedAt` and runs everything again (`takeover`);
+   * - the key exists, is not complete and its claim is younger: the first copy may still be running: 503 + Retry-After, so the
+   *   base keeps the packet queued (answering "duplicate" here would lose its side effects if that run is about to fail).
    */
-  private async claimSeq(data: Record<string, any>): Promise<{ duplicate: boolean; id: string | null }> {
+  private async claimSeq(
+    data: Record<string, any>,
+    receivedAt: Date,
+  ): Promise<{ duplicate: boolean; id: string | null; takeover?: { timestamp: Date; receivedAt: Date; prevOutside: boolean } }> {
+    const now = Date.now();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const row = await this.prisma.telemetry.create({ data: { ...data, createdAt: receivedAt, claimedAt: new Date(now), processedAt: null } as any });
+        return { duplicate: false, id: row.id };
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+      }
+      const existing: any = await this.prisma.telemetry.findFirst({
+        where: { deviceId: data.deviceId, bootId: data.bootId, seq: data.seq },
+        select: { id: true, processedAt: true, claimedAt: true, createdAt: true, timestamp: true, isOutsideGeofence: true },
+      });
+      if (!existing) continue; // it was deleted (released and cleaned) between the two statements: insert again
+      if (existing.processedAt) return { duplicate: true, id: null };
+      const claimedAt = new Date(existing.claimedAt ?? existing.createdAt).getTime();
+      const age = now - claimedAt;
+      if (age >= SEQ_CLAIM_TTL_MS) {
+        const cas = await this.prisma.telemetry.updateMany({
+          where: { id: existing.id, processedAt: null, OR: [{ claimedAt: null }, { claimedAt: { lte: new Date(now - SEQ_CLAIM_TTL_MS) } }] },
+          data: { claimedAt: new Date(now) },
+        });
+        if (cas.count === 1) {
+          return {
+            duplicate: false,
+            id: existing.id,
+            takeover: { timestamp: new Date(existing.timestamp), receivedAt: new Date(existing.createdAt), prevOutside: !!existing.isOutsideGeofence },
+          };
+        }
+        // somebody else took it over a moment ago: fall through to "busy"
+      }
+      const retryAfterSec = Math.min(5, Math.max(1, Math.ceil((SEQ_CLAIM_TTL_MS - Math.max(0, age)) / 1000)));
+      throw new HttpException(
+        { statusCode: 503, code: 'PACKET_IN_PROGRESS', message: 'Этот пакет уже обрабатывается, повторите позже', retryAfterSec },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    throw new HttpException({ statusCode: 503, code: 'PACKET_IN_PROGRESS', message: 'Этот пакет уже обрабатывается, повторите позже', retryAfterSec: 1 }, HttpStatus.SERVICE_UNAVAILABLE);
+  }
+
+  /**
+   * The packet threw after it had claimed its key: make the claim takeable at once (claimedAt = epoch). The row stays: it holds the
+   * first run's inputs (timestamp, receipt time, the animal's flag before the packet) that the re-run reuses.
+   */
+  private async releaseClaim(id: string): Promise<void> {
     try {
-      const row = await this.prisma.telemetry.create({ data: data as any });
-      return { duplicate: false, id: row.id };
+      await this.prisma.telemetry.updateMany({ where: { id, processedAt: null }, data: { claimedAt: new Date(0) } });
     } catch (e) {
-      if (!isUniqueViolation(e)) throw e;
-      return { duplicate: true, id: null };
+      this.logger.warn(`could not release the claim of packet row ${id}: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * Moves the animal to this sample only if the stored lastSeenAt is OLDER (one conditional UPDATE: the unique `id` plus a filter on
+   * lastSeenAt; `lte` for a re-run of a taken-over claim, whose first run may already have written exactly this time). false = no row
+   * matched, i.e. something newer got there first (Prisma answers P2025 for a conditional update that matched nothing).
+   */
+  private async advanceAnimal(animalId: string, at: Date, orEqual: boolean, data: Record<string, unknown>): Promise<boolean> {
+    return this.guardedAnimalUpdate({ id: animalId, OR: [{ lastSeenAt: null }, { lastSeenAt: orEqual ? { lte: at } : { lt: at } }] }, data);
+  }
+
+  /** Keeps the newest pulse: written only if the stored pulse time is older (also one conditional UPDATE). */
+  private async advancePulse(animalId: string, hr: number, at: Date, orEqual: boolean): Promise<void> {
+    await this.guardedAnimalUpdate(
+      { id: animalId, OR: [{ lastHeartRateAt: null }, { lastHeartRateAt: orEqual ? { lte: at } : { lt: at } }] },
+      { lastHeartRate: hr, lastHeartRateAt: at },
+    );
+  }
+
+  private async guardedAnimalUpdate(where: Record<string, unknown>, data: Record<string, unknown>): Promise<boolean> {
+    try {
+      await this.prisma.animal.update({ where: where as any, data });
+      return true;
+    } catch (e: any) {
+      if (e?.code === 'P2025') return false;
+      throw e;
     }
   }
 

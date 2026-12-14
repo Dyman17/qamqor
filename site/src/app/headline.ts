@@ -7,6 +7,8 @@ export interface HeadlineAnimal {
   collarId: string | null;
   penId: string | null;
   lastSeenAt: string | null;
+  /** last interval issued to the collar, seconds; null/absent = unknown (the default freshness applies) */
+  expectedIntervalSec?: number | null;
 }
 export interface HeadlineGateway {
   name: string;
@@ -16,8 +18,15 @@ export interface HeadlineGateway {
 }
 export interface HeadlineAlert { type: string; severity: string; status: string; createdAt: string }
 
-/** Data older than this is "outdated" (2 x the normal LoRa interval of 300 s; the server calls a collar offline after 15 min). */
+/** Data older than this is "outdated" (2 x the normal LoRa interval of 300 s; the server calls a collar offline after 15 min). A collar that was told to report
+ * less often is allowed 2 x ITS interval instead: see freshMsOf. */
 export const FRESH_MS = 10 * 60 * 1000;
+
+/** Per-animal freshness window: max(default, 2 x the interval last issued to this collar). */
+export function freshMsOf(a: { expectedIntervalSec?: number | null }, freshMs: number = FRESH_MS): number {
+  const i = a.expectedIntervalSec;
+  return typeof i === 'number' && Number.isFinite(i) && i > 0 ? Math.max(freshMs, 2 * i * 1000) : freshMs;
+}
 
 export type HeadlineKind = 'unknown' | 'issues' | 'allInPlace' | 'partial' | 'noCollars' | 'noAnimals';
 export type HeadlineReason = 'gateway' | 'stale' | 'critical';
@@ -52,7 +61,7 @@ export function computeHeadline(
     if (!a.collarId) { c.noCollar++; continue; }
     c.withCollar++;
     const seen = ms(a.lastSeenAt);
-    const fresh = seen !== null && now - seen <= freshMs;
+    const fresh = seen !== null && now - seen <= freshMsOf(a, freshMs);
     if (!fresh) { c.stale++; if (seen !== null) sinceCandidates.push(seen); }
     if (a.status === 'danger') c.danger++;
     else if (a.status === 'warning') c.warning++;

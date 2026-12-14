@@ -67,6 +67,25 @@ export interface CollarDto {
   geofenceSync: GeofenceSyncDto;
   /** Autonomous collar signals opted in for this collar (default false = shadow mode). */
   autonomousSignals: boolean;
+  /** Link the collar last reported over (explicit, never guessed from the id). Null = never heard. */
+  transport: TransportKind | null;
+  /** Last interval issued to the collar, seconds. Null = unknown (clients fall back to their default). */
+  expectedIntervalSec: number | null;
+}
+
+export type TransportKind = 'WIFI' | 'LORA' | 'CELL';
+
+/** Additive link fields shared by the Collar and Animal DTOs. */
+export function linkFieldsOf(d: { lastTransport?: string | null; lastIssuedIntervalSec?: number | null } | null | undefined): {
+  transport: TransportKind | null;
+  expectedIntervalSec: number | null;
+} {
+  const t = d?.lastTransport;
+  const i = d?.lastIssuedIntervalSec;
+  return {
+    transport: t === 'WIFI' || t === 'LORA' || t === 'CELL' ? t : null,
+    expectedIntervalSec: typeof i === 'number' && i > 0 ? i : null,
+  };
 }
 
 export interface GeofenceSyncDto {
@@ -109,6 +128,7 @@ export function toCollarDto(d: any): CollarDto {
     controlModeExpiresAt: controlModeExpiresAt(d, controlModeTtlMs())?.toISOString() ?? null,
     geofenceSync: geofenceSyncOf(d),
     autonomousSignals: d.autonomousSignals === true,
+    ...linkFieldsOf(d),
   };
 }
 

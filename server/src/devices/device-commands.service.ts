@@ -62,33 +62,41 @@ export function toCommandView(row: any): CommandView {
 export class DeviceCommandsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Next cmdSeq of a device: one atomic increment (UPDATE ... RETURNING), so concurrent callers never share a number. */
-  private async allocateSeq(device: any): Promise<bigint> {
-    const row: any = await this.prisma.device.update({ where: { id: device.id }, data: { cmdSeqCounter: { increment: 1 } }, select: { cmdSeqCounter: true } });
-    const next = BigInt(row.cmdSeqCounter);
-    if (next > BigInt(MAX_CMD_SEQ)) throw new ConflictException({ statusCode: 409, code: 'CMD_SEQ_EXHAUSTED', message: 'Счётчик команд ошейника исчерпан' });
-    device.cmdSeqCounter = next;
-    return next;
-  }
-
+  /**
+   * A radio command: the cmdSeq is allocated (one atomic increment of the device's counter) and the row is created in ONE transaction.
+   * The increment takes the device row lock, so two creators of the same device are serialised and the rows appear in cmdSeq order;
+   * a failure of the insert (or an exhausted counter) rolls the increment back, so no number is burnt and no half-created command exists.
+   */
   async createLora(device: any, type: string, argument: number | null, ttlSec: number, requestedBy: string, now: Date = new Date()) {
-    const seq = await this.allocateSeq(device);
-    return this.prisma.deviceCommand.create({
-      data: {
-        deviceId: device.deviceId,
-        command: type,
-        status: 'PENDING',
-        seq,
-        expiresAt: new Date(now.getTime() + ttlSec * 1000),
-        payload: { requestedBy, ...(argument !== null && { seconds: argument }) },
-      },
+    return this.prisma.$transaction(async (tx: any) => {
+      const row: any = await tx.device.update({ where: { id: device.id }, data: { cmdSeqCounter: { increment: 1 } }, select: { cmdSeqCounter: true } });
+      const seq = BigInt(row.cmdSeqCounter);
+      if (seq > BigInt(MAX_CMD_SEQ)) throw new ConflictException({ statusCode: 409, code: 'CMD_SEQ_EXHAUSTED', message: 'Счётчик команд ошейника исчерпан' });
+      const created = await tx.deviceCommand.create({
+        data: {
+          deviceId: device.deviceId,
+          command: type,
+          status: 'PENDING',
+          seq,
+          expiresAt: new Date(now.getTime() + ttlSec * 1000),
+          payload: { requestedBy, ...(argument !== null && { seconds: argument }) },
+        },
+      });
+      device.cmdSeqCounter = seq;
+      return created;
     });
   }
 
-  /** QUEUED / SENT radio commands past their TTL become EXPIRED (never handed out again). One device, or all. */
-  async expireDue(now: Date, deviceId?: string): Promise<number> {
+  /**
+   * QUEUED / SENT radio commands past their TTL become EXPIRED (never handed out again). One device, several (the base's farm) or
+   * all of them (the watcher; served by the (status, expiresAt) index). Callers that know their devices must pass them: a request
+   * must not scan the commands of every farm.
+   */
+  async expireDue(now: Date, deviceId?: string | string[]): Promise<number> {
+    const filter = Array.isArray(deviceId) ? (deviceId.length ? { deviceId: { in: deviceId } } : null) : deviceId ? { deviceId } : {};
+    if (filter === null) return 0;
     const r = await this.prisma.deviceCommand.updateMany({
-      where: { ...(deviceId && { deviceId }), status: { in: ['PENDING', 'SENT'] }, seq: { not: null }, expiresAt: { lt: now } },
+      where: { ...filter, status: { in: ['PENDING', 'SENT'] }, seq: { not: null }, expiresAt: { lt: now } },
       data: { status: 'EXPIRED' },
     });
     return r.count;
@@ -132,7 +140,13 @@ export class DeviceCommandsService {
   async applyAck(device: any, ackCmd: number, now: Date): Promise<{ changed: boolean; row: any | null }> {
     const row: any = await this.prisma.deviceCommand.findFirst({ where: { deviceId: device.deviceId, seq: BigInt(ackCmd) } });
     if (!row) return { changed: false, row: null };
-    if (row.status === 'EXECUTED' || row.status === 'CANCELLED') return { changed: false, row };
+    if (row.status === 'EXECUTED') {
+      // Idempotent, but also self-healing: a first run that died between "EXECUTED" and the poll override left the collar's cadence
+      // unchanged. The override is applied now unless a LATER SET_POLL_SECONDS has been executed since.
+      await this.reapplyPoll(device, row);
+      return { changed: false, row };
+    }
+    if (row.status === 'CANCELLED') return { changed: false, row };
     if (row.status === 'EXPIRED' && !row.sentAt) return { changed: false, row };
     const r = await this.prisma.deviceCommand.updateMany({
       where: { id: row.id, status: row.status },
@@ -147,6 +161,20 @@ export class DeviceCommandsService {
       device.pollSecOverride = seconds;
     }
     return { changed: true, row };
+  }
+
+  private async reapplyPoll(device: any, row: any): Promise<void> {
+    const seconds = (row.payload as any)?.seconds;
+    if (row.command !== LORA_COMMAND_SET_POLL || typeof seconds !== 'number') return;
+    const current = await this.prisma.device.findUnique({ where: { id: device.id }, select: { pollSecOverride: true } });
+    if (!current || current.pollSecOverride === seconds) return;
+    const later = await this.prisma.deviceCommand.findFirst({
+      where: { deviceId: device.deviceId, command: LORA_COMMAND_SET_POLL, status: 'EXECUTED', seq: { gt: row.seq } },
+      select: { id: true },
+    });
+    if (later) return;
+    await this.prisma.device.update({ where: { id: device.id }, data: { pollSecOverride: seconds } });
+    device.pollSecOverride = seconds;
   }
 
   /** What the base needs to put into its ACK: only the outstanding commands, with their wire numbers. */

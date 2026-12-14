@@ -58,3 +58,24 @@ test('gatewaySince is the base time, even when an older stale collar sets `since
   assert.equal(h.since, ago(30));
   assert.equal(computeHeadline([cow()], [gw()], [], NOW).gatewaySince, null);
 });
+
+// ---- per-animal freshness: max(10 min, 2 x the interval last issued to the collar) ----
+test('a collar told to report every 30 min is fresh at 50 min, stale at 61 min', () => {
+  const slow = { expectedIntervalSec: 1800 };
+  assert.equal(computeHeadline([cow({ ...slow, lastSeenAt: ago(50) })], null, [], NOW).kind, 'allInPlace');
+  assert.equal(computeHeadline([cow({ ...slow, lastSeenAt: ago(60) })], null, [], NOW).kind, 'allInPlace'); // exactly 2 x
+  assert.equal(computeHeadline([cow({ ...slow, lastSeenAt: ago(61) })], null, [], NOW).kind, 'unknown');
+});
+test('a short or unknown interval never goes below the 10 min default', () => {
+  for (const expectedIntervalSec of [60, 0, null, undefined, -5, Number.NaN]) {
+    const h = computeHeadline([cow({ expectedIntervalSec, lastSeenAt: ago(9) })], null, [], NOW);
+    assert.equal(h.kind, 'allInPlace', String(expectedIntervalSec));
+    assert.equal(computeHeadline([cow({ expectedIntervalSec, lastSeenAt: ago(11) })], null, [], NOW).kind, 'unknown', String(expectedIntervalSec));
+  }
+});
+test('the window is per animal: a slow collar does not excuse a normal one', () => {
+  const h = computeHeadline([cow({ expectedIntervalSec: 1800, lastSeenAt: ago(40) }), cow({ collarId: 'c2', lastSeenAt: ago(40) })], null, [], NOW);
+  assert.equal(h.kind, 'unknown');
+  assert.equal(h.counts.stale, 1);
+  assert.equal(h.counts.confirmed, 1);
+});
