@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { animalsToGeoJSON, CLUSTER_ABOVE, fencesToGeoJSON, herdBounds, iconName, isLngLat, shouldCluster } from './geojson.ts';
+import type { MapAnimal, MapFence } from './types.ts';
+
+const an = (id: string, lat: number | null, lng: number | null, over: Partial<MapAnimal> = {}): MapAnimal => ({ id, label: id, status: 'ok', lat, lng, confidence: 'fresh', a11y: id, ...over });
+
+test('points are [longitude, latitude], not [lat, lng]', () => {
+  const { collection } = animalsToGeoJSON([an('a', 43.65, 51.157)]);
+  assert.deepEqual(collection.features[0].geometry.coordinates, [51.157, 43.65]);
+});
+test('a bad record is skipped and counted, never drawn at 0,0', () => {
+  const r = animalsToGeoJSON([an('ok', 43.6, 51.1), an('nan', NaN, 51), an('inf', 43, Infinity), an('lat', 91, 10), an('lng', 10, 181), an('none', null, null), an('half', 43.6, null)]);
+  assert.equal(r.collection.features.length, 1);
+  assert.equal(r.skipped, 4);
+  assert.equal(r.unlocated, 2, 'no position yet is not an error');
+  assert.ok(!r.collection.features.some((f) => f.geometry.coordinates[0] === 0 && f.geometry.coordinates[1] === 0));
+});
+test('a real 0,0 on purpose is valid (the range check, not a zero check)', () => assert.equal(isLngLat(0, 0), true));
+test('status shape, uncertainty and the outside flag are properties', () => {
+  const { collection } = animalsToGeoJSON([an('d', 1, 1, { status: 'danger', confidence: 'stale' }), an('o', 1, 2)]);
+  const [d, o] = collection.features;
+  assert.equal(d.properties.out, 1);
+  assert.equal(d.properties.uncertain, 1);
+  assert.equal(d.properties.icon, iconName('danger'));
+  assert.equal(o.properties.out, 0);
+  assert.equal(o.properties.uncertain, 0);
+  assert.notEqual(d.properties.icon, o.properties.icon);
+});
+const fence = (id: string, pts: [number, number][]): MapFence => ({ id, label: id, ring: pts.map(([lat, lng]) => ({ lat, lng })) });
+test('a fence ring is closed, [lng, lat], and needs 3 distinct corners', () => {
+  const r = fencesToGeoJSON([fence('f', [[1, 2], [1, 3], [2, 3]])]);
+  const ring = r.collection.features[0].geometry.coordinates[0];
+  assert.deepEqual(ring[0], [2, 1]);
+  assert.deepEqual(ring[ring.length - 1], ring[0]);
+  assert.equal(ring.length, 4);
+});
+test('an already closed ring is not closed twice', () => {
+  const ring = fencesToGeoJSON([fence('f', [[1, 2], [1, 3], [2, 3], [1, 2]])]).collection.features[0].geometry.coordinates[0];
+  assert.equal(ring.length, 4);
+});
+test('a fence with a bad vertex or too few corners is skipped as a whole', () => {
+  const r = fencesToGeoJSON([fence('nan', [[1, 2], [NaN, 3], [2, 3]]), fence('two', [[1, 2], [1, 3]]), fence('line', [[1, 2], [1, 2], [1, 2]]), fence('ok', [[1, 2], [1, 3], [2, 3]])]);
+  assert.equal(r.collection.features.length, 1);
+  assert.equal(r.skipped, 3);
+});
+test('bounds cover animals and fences; one animal gets a sane minimum view; nothing gives null', () => {
+  const a = animalsToGeoJSON([an('a', 43.65, 51.157)]).collection;
+  const f = fencesToGeoJSON([fence('f', [[43.6, 51.1], [43.6, 51.2], [43.7, 51.2]])]).collection;
+  const b = herdBounds(a, f)!;
+  assert.deepEqual(b, [51.1, 43.6, 51.2, 43.7]);
+  const one = herdBounds(a, { type: 'FeatureCollection', features: [] })!;
+  assert.ok(one[2] - one[0] >= 0.004 && one[3] - one[1] >= 0.004);
+  assert.equal(herdBounds({ type: 'FeatureCollection', features: [] }, { type: 'FeatureCollection', features: [] }), null);
+});
+test('clusters only above 30 drawn animals', () => {
+  assert.equal(shouldCluster(CLUSTER_ABOVE), false);
+  assert.equal(shouldCluster(CLUSTER_ABOVE + 1), true);
+  assert.equal(shouldCluster(0), false);
+});
+test('50 animals convert and keep their ids', () => {
+  const list = Array.from({ length: 50 }, (_, i) => an(`a${i}`, 43.6 + i * 0.001, 51.1 + i * 0.001));
+  const r = animalsToGeoJSON(list);
+  assert.equal(r.collection.features.length, 50);
+  assert.equal(new Set(r.collection.features.map((f) => f.id)).size, 50);
+});
