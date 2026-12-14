@@ -15,7 +15,15 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
   const { t } = useI18n();
   const demo = kind === 'AUTO' || kind === 'MANUAL';
   const text =
-    kind === 'AUTO' ? t('demo.banner.AUTO') : kind === 'MANUAL' ? t('demo.banner.MANUAL') : kind === 'FAILED' ? t('notice.mode.failed') : t('notice.mode.checking');
+    kind === 'AUTO'
+      ? t('demo.banner.AUTO')
+      : kind === 'MANUAL'
+        ? t('demo.banner.MANUAL')
+        : kind === 'FAILED'
+          ? t('notice.mode.failed')
+          : kind === 'UNVERIFIED'
+            ? t('notice.account.unverified')
+            : t('notice.mode.checking');
   return (
     <View
       accessibilityRole="alert"
@@ -33,7 +41,7 @@ export const ModeBanner: React.FC<{ kind: Banner; onRetry: () => void }> = ({ ki
       }}
     >
       <Text style={[typography.caption, { color: colors.onPrimary, fontWeight: '700', textAlign: 'center', flexShrink: 1 }]}>{text}</Text>
-      {kind === 'FAILED' && (
+      {(kind === 'FAILED' || kind === 'UNVERIFIED') && (
         <TouchableOpacity
           accessibilityRole="button"
           hitSlop={hit(36)}

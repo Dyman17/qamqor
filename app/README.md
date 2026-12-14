@@ -11,7 +11,7 @@ The free Render instance may need up to a minute to wake up on the first request
 
 ## Screens (all on real endpoints)
 
-- **Вход / регистрация**: `POST /auth/login`, `/auth/register`; response `{token,user,memberships}`. The session is stored in AsyncStorage and restored on start.
+- **Вход / регистрация**: `POST /auth/login`, `/auth/register`; response `{token,user,memberships}`. The session is stored as described in "Session storage" below and restored on start.
 - **Выбор фермы**: shown when the user has several farms; every data request carries `x-farm-id`.
 - **Карта**: pens (GeoJSON polygons) and animal markers drawn with `react-native-svg` on a plain canvas (no satellite tiles).
 - **Стадо**: list, search, status filter, "+ Животное" (`POST /animals`).
@@ -35,7 +35,18 @@ npx expo start              # dev
 npx expo export --platform android   # JS bundle check
 ```
 
-APK build (not run from this repo yet): `npx expo prebuild --platform android` then Gradle, or EAS Build. Android package `kz.qamqor.app`, versionCode 1.
+APK build: the GitHub workflow `.github/workflows/android-apk.yml` (`expo prebuild`, Gradle `assembleRelease` for arm64-v8a and armeabi-v7a, then an inspection of targetSdk, ABIs, signer and 16 KB alignment of the 64-bit libraries). The APK is signed with the Expo/Gradle debug key: for sideloading tests, not for a store. Locally: `npx expo prebuild --platform android` then Gradle. Android package `kz.qamqor.app`, versionCode 1.
+
+**Native modules need a rebuild.** MapLibre, SecureStore, Crypto and Notifications are native: Expo Go cannot run them, and after adding or changing one the Android project must be prebuilt and built again (the web export does not need it).
+
+## Session storage
+
+| Platform | Where | Notes |
+|---|---|---|
+| Android | the token in the Android Keystore (`expo-secure-store`); the rest of the session (user, farms, chosen farm) in AsyncStorage | A random non-secret binding id is stored on both sides, so an interrupted login never restores the token of one user with the data of another. A durable "signed out" marker is written first on sign-out; a deletion that failed cannot bring the session back. A storage read error never deletes a stored session. |
+| Web | one JSON value (with the token) in AsyncStorage (localStorage) | `expo-secure-store` has no web support, so the token is in plain browser storage. The web build is a demo/QA build, not a secure client. |
+
+The logic is `src/state/sessionStore.ts` (storage) and `src/state/sessionCore.ts` (sign-in, restore, sign-out), both tested with `node --test`.
 
 ## Languages and the Kazakh gate
 

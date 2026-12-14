@@ -1,9 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
 import { useI18n } from '../i18n/provider';
 import { bannerFor, CHECKING_NOTICE_DELAY_MS, confirmedMode, createFarmMode, type Banner, type ModeState, type ModeWrite } from './farmMode';
-import { createSessionStore, type StoredSession } from './sessionStore';
+import { createSessionStore } from './sessionStore';
+import { createSessionCore, type SessionView } from './sessionCore';
 import { secureKv } from './secureKv';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
@@ -18,6 +19,15 @@ interface Session {
   canEditBoundaries: boolean;
   /** stored session is still being restored */
   restoring: boolean;
+  /** false: the stored session is kept but /auth/me has not confirmed it yet (offline) */
+  verified: boolean;
+  /** the last sign-out may not survive an app restart: tell the user, offer a retry */
+  signOutIssue: boolean;
+  retrySignOut: () => void;
+  /** the stored session could not be read; it was not touched */
+  restoreIssue: boolean;
+  retryRestore: () => void;
+  retryVerify: () => void;
   /** farm data mode as the server confirmed it; null while loading or after a failed first read (never assumed REAL) */
   dataMode: DataMode | null;
   modeState: ModeState;
@@ -45,111 +55,34 @@ const store = createSessionStore({
     remove: (k) => AsyncStorage.removeItem(k),
   },
 });
-// storage unavailable: the session stays in memory (the store never throws)
-const save = (s: StoredSession | null) => (s ? store.save(s) : store.clear());
+
 export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserDto | null>(null);
-  const [memberships, setMemberships] = useState<MembershipDto[]>([]);
-  const [farmId, setFarmId] = useState<string | null>(null);
   const { setTimeZone } = useI18n();
-  const [restoring, setRestoring] = useState(true);
+  const [workerEdit, setWorkerEdit] = useState(false);
   const [modeState, setModeState] = useState<ModeState>({ kind: 'loading' });
   const [checkingSlow, setCheckingSlow] = useState(false);
-  const [workerEdit, setWorkerEdit] = useState(false);
-  const modeRef = React.useRef<ReturnType<typeof createFarmMode> | null>(null);
+  const modeRef = useRef<ReturnType<typeof createFarmMode> | null>(null);
   if (!modeRef.current) modeRef.current = createFarmMode(setModeState);
   const mode = modeRef.current;
-  const tokenRef = React.useRef<string | null>(null);
-  const snapRef = React.useRef<{ user: UserDto; memberships: MembershipDto[] } | null>(null);
 
-  const signOut = useCallback(() => {
-    mode.reset();
-    tokenRef.current = null;
-    snapRef.current = null;
-    save(null);
-    api.setAuthToken(null);
-    api.setFarmId(null);
-    setUser(null);
-    setMemberships([]);
-    setFarmId(null);
-  }, [mode]);
+  // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
+  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, verified: true, signOutIssue: false, restoreIssue: false });
+  const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
+  if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView });
+  const core = coreRef.current;
+  const { user, memberships, farmId, restoring } = view;
 
-  const persist = useCallback((u: UserDto, m: MembershipDto[], fid: string | null) => {
-    snapRef.current = { user: u, memberships: m };
-    if (tokenRef.current) save({ token: tokenRef.current, user: u, memberships: m, farmId: fid });
-  }, []);
-
-  const selectFarm = useCallback((id: string) => {
-    api.setFarmId(id);
-    setFarmId(id);
-    if (snapRef.current) persist(snapRef.current.user, snapRef.current.memberships, id);
-  }, [persist]);
-
-  const changeFarm = useCallback(() => {
-    api.setFarmId(null);
-    setFarmId(null);
-    if (snapRef.current) persist(snapRef.current.user, snapRef.current.memberships, null);
-  }, [persist]);
-
-  const signIn = useCallback(
-    (r: AuthResponse) => {
-      mode.reset();
-      tokenRef.current = r.token;
-      api.setAuthToken(r.token);
-      setUser(r.user);
-      setMemberships(r.memberships);
-      if (r.memberships.length === 1) {
-        api.setFarmId(r.memberships[0].farmId);
-        setFarmId(r.memberships[0].farmId);
-        persist(r.user, r.memberships, r.memberships[0].farmId);
-      } else {
-        changeFarm();
-        persist(r.user, r.memberships, null);
-      }
-    },
-    [persist, changeFarm, mode],
-  );
-
-  // restore the stored session once, then refresh memberships from the server
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const s = await store.load();
-        if (s && alive) {
-          mode.reset();
-          tokenRef.current = s.token;
-          snapRef.current = { user: s.user, memberships: s.memberships };
-          api.setAuthToken(s.token);
-          setUser(s.user);
-          setMemberships(s.memberships);
-          if (s.farmId && s.memberships.some((m) => m.farmId === s.farmId)) {
-            api.setFarmId(s.farmId);
-            setFarmId(s.farmId);
-          }
-          const gen = api.authGeneration();
-          try {
-            const me = await api.me();
-            // a sign-in or sign-out while /me was on its way: its answer belongs to the earlier user
-            if (alive && api.authGeneration() === gen) {
-              setUser(me.user);
-              setMemberships(me.memberships);
-              persist(me.user, me.memberships, s.farmId);
-            }
-          } catch {
-            /* offline: keep the stored session; a 401 signs out via the handler */
-          }
-        }
-      } catch {
-        /* nothing stored */
-      } finally {
-        if (alive) setRestoring(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [persist]);
+    void core.restore();
+  }, [core]);
+
+  const signIn = useCallback((r: AuthResponse) => core.signIn(r), [core]);
+  const signOut = useCallback(() => void core.signOut(), [core]);
+  const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
+  const changeFarm = useCallback(() => core.changeFarm(), [core]);
+  const retrySignOut = useCallback(() => void core.retrySignOut(), [core]);
+  const retryRestore = useCallback(() => void core.restore(), [core]);
+  const retryVerify = useCallback(() => void core.verify(), [core]);
 
   const refreshMode = useCallback(() => {
     if (!farmId) return;
@@ -157,7 +90,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     api
       .getFarm(farmId)
       .then((f) => {
-        if (!w.commit(f.dataMode ?? 'REAL')) return;
+        if (!w.commit(f.dataMode)) return; // obsolete, or a missing/unknown mode: not a confirmation
         setWorkerEdit(f.workerCanEditBoundaries === true);
         setTimeZone(f.timezone || null);
       })
@@ -191,6 +124,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const value = useMemo<Session>(() => {
     const farm = memberships.find((m) => m.farmId === farmId) || null;
+    const ready = !!user && !!farm;
     return {
       user,
       memberships,
@@ -200,18 +134,24 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isOwner: farm?.role === 'OWNER',
       canEditBoundaries: farm?.role === 'OWNER' || (farm?.role === 'WORKER' && workerEdit),
       restoring,
+      verified: view.verified,
+      signOutIssue: view.signOutIssue,
+      retrySignOut,
+      restoreIssue: view.restoreIssue,
+      retryRestore,
+      retryVerify,
       dataMode: confirmedMode(modeState),
       modeState,
-      banner: bannerFor(modeState, !!user && !!farm, checkingSlow),
+      banner: ready && !view.verified ? 'UNVERIFIED' : bannerFor(modeState, ready, checkingSlow),
       beginModeWrite: mode.begin,
       refreshMode,
-      ready: !!user && !!farm,
+      ready,
       signIn,
       signOut,
       selectFarm,
       changeFarm,
     };
-  }, [user, memberships, farmId, restoring, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm]);
+  }, [user, memberships, farmId, restoring, view.verified, view.signOutIssue, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore, retryVerify]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

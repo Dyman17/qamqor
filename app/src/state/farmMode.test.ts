@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bannerFor, confirmedMode, createFarmMode } from './farmMode.ts';
+import { bannerFor, confirmedMode, createFarmMode, parseDataMode } from './farmMode.ts';
 
 const mode = (m: ReturnType<typeof createFarmMode>) => confirmedMode(m.get());
 
@@ -129,4 +129,52 @@ test('banner: unconfirmed is never silent about demo data, confirmed REAL is', (
   assert.equal(bannerFor({ kind: 'confirmed', mode: 'AUTO' }, true, false), 'AUTO');
   assert.equal(bannerFor({ kind: 'confirmed', mode: 'MANUAL' }, true, false), 'MANUAL');
   assert.equal(bannerFor({ kind: 'error' }, false, true), null);
+});
+
+test('H5: two reads of the same farm delivered in reverse order: the older one cannot win', () => {
+  const m = createFarmMode();
+  const older = m.begin('read'); // e.g. getFarm
+  const newer = m.begin('read'); // e.g. a simulation poll started later
+  assert.equal(newer.commit('MANUAL'), true);
+  assert.equal(older.commit('REAL'), false);
+  assert.equal(mode(m), 'MANUAL');
+});
+
+test('H5: in order they both apply; a slow older failure does not erase a newer answer', () => {
+  const m = createFarmMode();
+  const a = m.begin('read');
+  const b = m.begin('read');
+  assert.equal(a.commit('REAL'), true);
+  assert.equal(b.commit('AUTO'), true);
+  assert.equal(mode(m), 'AUTO');
+  const c = m.begin('read');
+  const d = m.begin('read');
+  d.commit('MANUAL');
+  c.fail();
+  assert.equal(mode(m), 'MANUAL');
+});
+
+test('H5: mutation precedence is kept next to ordered reads', () => {
+  const m = createFarmMode();
+  const r1 = m.begin('read');
+  const mut = m.begin('mutation');
+  const r2 = m.begin('read');
+  assert.equal(mut.commit('AUTO'), true);
+  assert.equal(r2.commit('REAL'), false); // began while the mutation was in flight
+  assert.equal(r1.commit('REAL'), false);
+  assert.equal(mode(m), 'AUTO');
+  assert.equal(m.begin('read').commit('AUTO'), true);
+});
+
+test('M7: a missing or unknown mode is unconfirmed, never REAL', () => {
+  for (const bad of [undefined, null, '', 'real', 'DEMO', 5, {}]) {
+    const m = createFarmMode();
+    assert.equal(m.begin('read').commit(bad), false);
+    assert.deepEqual(m.get(), { kind: 'error' }, String(bad));
+  }
+  const m = createFarmMode();
+  m.begin('read').commit('AUTO');
+  m.begin('read').commit(undefined); // a bad refresh keeps the confirmed mode
+  assert.equal(mode(m), 'AUTO');
+  assert.equal(parseDataMode('MANUAL'), 'MANUAL');
 });

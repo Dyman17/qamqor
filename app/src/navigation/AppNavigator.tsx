@@ -84,7 +84,7 @@ function MainTabs() {
 
 export function AppNavigator() {
   const { colors } = useTheme();
-  const { user, ready, restoring, banner, refreshMode } = useSession();
+  const { user, ready, restoring, banner, refreshMode, retryVerify } = useSession();
   const insets = useSafeAreaInsets();
   const { spacing, typography } = useTheme();
   const { t } = useI18n();
@@ -97,7 +97,7 @@ export function AppNavigator() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
-    {demoBannerShown(ready, banner) && banner && <ModeBanner kind={banner} onRetry={refreshMode} />}
+    {demoBannerShown(ready, banner) && banner && <ModeBanner kind={banner} onRetry={banner === 'UNVERIFIED' ? retryVerify : refreshMode} />}
     <NavigationContainer>
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator

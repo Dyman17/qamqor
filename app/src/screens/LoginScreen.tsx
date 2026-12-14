@@ -16,7 +16,7 @@ export const LoginScreen: React.FC = () => {
   const t = useTheme();
   const { colors, typography } = t;
   const styles = useMemo(() => createStyles(t), [t]);
-  const { signIn } = useSession();
+  const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore } = useSession();
   const topPad = useTopPad(t.spacing.xl); // the status bar is not covered by anything on the login screen
   const { t: tr, tx: txt } = useI18n();
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -60,6 +60,20 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.card}>
           <Text style={styles.logo}>QAMQOR</Text>
           <Text style={styles.subTitle}>{tr('login.subtitle')}</Text>
+          {(signOutIssue || restoreIssue) && (
+            <View accessibilityRole="alert" style={{ backgroundColor: colors.surface2, borderRadius: t.radius.md, borderWidth: 1, borderColor: colors.line, padding: t.spacing.md, gap: t.spacing.sm, marginBottom: t.spacing.md }}>
+              <Text style={[typography.caption, { color: colors.ink }]}>{tr(signOutIssue ? 'login.signOutIssue' : 'login.restoreIssue')}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={signOutIssue ? retrySignOut : retryRestore}
+                style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
+              >
+                <Text style={[typography.caption, { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }]}>
+                  {tr(signOutIssue ? 'login.signOutRetry' : 'common.retry')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {OFFERED_LANGS.length > 1 && (
             <View style={styles.field}>
               <LanguageSwitch />

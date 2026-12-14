@@ -165,9 +165,9 @@ test('clear removes the token, the snapshot and the legacy copy', async () => {
   const secure = mem({ [KEYS.token]: 't' });
   const plain = mem({ [KEYS.snapshot]: '{}', [KEYS.legacy]: legacyRaw });
   const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.clear(), true);
-  assert.equal(secure.data.size, 0);
-  assert.equal(plain.data.size, 0);
+  assert.deepEqual(await store.clear(), { complete: true, marked: true, durable: true });
+  assert.deepEqual([...secure.data.keys()], [KEYS.signedOut]); // only the signed-out marker is left
+  assert.deepEqual([...plain.data.keys()], [KEYS.signedOut]);
 });
 
 test('clear still removes the rest when one store fails, and reports it', async () => {
@@ -175,8 +175,11 @@ test('clear still removes the rest when one store fails, and reports it', async 
   secure.fail.remove = true;
   const plain = mem({ [KEYS.snapshot]: '{}', [KEYS.legacy]: legacyRaw });
   const store = createSessionStore({ secure: secure.kv, plain: plain.kv });
-  assert.equal(await store.clear(), false);
-  assert.equal(plain.data.size, 0);
+  const r = await store.clear();
+  assert.equal(r.complete, false);
+  assert.equal(r.durable, true); // the marker keeps a restart signed out
+  assert.equal(plain.data.has(KEYS.snapshot), false);
+  assert.equal(plain.data.has(KEYS.legacy), false);
 });
 
 test('operations run in order: a clear right after a save leaves nothing behind', async () => {
@@ -187,8 +190,8 @@ test('operations run in order: a clear right after a save leaves nothing behind'
   const a = store.save(session);
   const b = store.clear();
   await Promise.all([a, b]);
-  assert.equal(secure.data.size, 0);
-  assert.equal(plain.data.size, 0);
+  assert.equal(secure.data.has(KEYS.token), false);
+  assert.equal(plain.data.has(KEYS.snapshot), false);
   assert.equal(await store.load(), null);
 });
 
@@ -199,8 +202,8 @@ test('web: no secure store, the current single-key behaviour', async () => {
   assert.equal(plain.data.get(KEYS.legacy), legacyRaw);
   assert.equal(plain.data.has(KEYS.snapshot), false);
   assert.deepEqual(await store.load(), session);
-  assert.equal(await store.clear(), true);
-  assert.equal(plain.data.size, 0);
+  assert.equal((await store.clear()).durable, true);
+  assert.equal(plain.data.has(KEYS.legacy), false);
   assert.equal(await store.load(), null);
 });
 
