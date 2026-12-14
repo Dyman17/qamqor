@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
@@ -21,6 +22,8 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const styles = useMemo(() => createStyles(t), [t]);
   const topPad = useTopPad();
   const pens = useLoad(() => api.getGeofences());
+  const tagRef = useRef<TextInput>(null);
+  const breedRef = useRef<TextInput>(null);
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
   const [breed, setBreed] = useState('');
@@ -56,7 +59,8 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   );
 
   return (
-    <ScrollView style={[styles.container, { paddingTop: topPad }]} keyboardShouldPersistTaps="handled">
+    <KeyboardShell>
+    <FormScroll style={[styles.container, { paddingTop: topPad }]}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
@@ -66,11 +70,11 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
       <Text accessibilityRole="header" style={[typography.title1, { marginBottom: spacing.lg }]}>{tr('add.title')}</Text>
 
       <Text style={styles.label}>{tr('add.name')}</Text>
-      <TextInput style={styles.input} value={name} onChangeText={setName} accessibilityLabel={tr('add.name')} />
+      <FormInput style={styles.input} value={name} onChangeText={setName} returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => tagRef.current?.focus()} accessibilityLabel={tr('add.name')} />
       <Text style={styles.label}>{tr('add.tag')}</Text>
-      <TextInput style={styles.input} value={tag} onChangeText={setTag} autoCapitalize="characters" accessibilityLabel={tr('add.tag')} />
+      <FormInput ref={tagRef} style={styles.input} value={tag} onChangeText={setTag} autoCapitalize="characters" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => breedRef.current?.focus()} accessibilityLabel={tr('add.tag')} />
       <Text style={styles.label}>{tr('add.breed')}</Text>
-      <TextInput style={styles.input} value={breed} onChangeText={setBreed} accessibilityLabel={tr('add.breed.a11y')} />
+      <FormInput ref={breedRef} style={styles.input} value={breed} onChangeText={setBreed} returnKeyType="done" accessibilityLabel={tr('add.breed.a11y')} />
 
       <Text style={styles.label}>{tr('add.species')}</Text>
       <View style={styles.chips}>
@@ -97,7 +101,8 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
         {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>{tr('add.save')}</Text>}
       </TouchableOpacity>
       <View style={{ height: spacing.x10 }} />
-    </ScrollView>
+    </FormScroll>
+    </KeyboardShell>
   );
 };
 

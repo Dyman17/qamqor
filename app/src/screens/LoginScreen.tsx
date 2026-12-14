@@ -1,5 +1,6 @@
+import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
@@ -45,14 +46,24 @@ export const LoginScreen: React.FC = () => {
     setWaking(false);
   };
 
+  const nameRef = useRef<TextInput>(null);
+  const farmRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passRef = useRef<TextInput>(null);
+  const inFlight = useRef(false); // a second Go / tap in the same tick, before `busy` has rendered
+  useEffect(() => {
+    inFlight.current = busy;
+  }, [busy]);
+
   const submit = () => {
-    if (busy) return;
+    if (busy || inFlight.current) return;
     const em = email.trim();
     if (!em || !password) return setError(tx('login.err.credentials'));
     if (mode === 'register') {
       if (!fullName.trim()) return setError(tx('login.err.name'));
       if (password.length < 8) return setError(tx('login.err.passwordShort'));
     }
+    inFlight.current = true;
     setBusy(true);
     setWaking(false);
     setError(null);
@@ -74,8 +85,8 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={{ flex: 1, backgroundColor: colors.surface0 }} contentContainerStyle={[styles.container, { paddingTop: topPad }]} keyboardShouldPersistTaps="handled">
+    <KeyboardShell>
+      <FormScroll style={{ flex: 1, backgroundColor: colors.surface0 }} contentContainerStyle={[styles.container, { paddingTop: topPad }]}>
         <View style={styles.card}>
           <Text style={styles.logo}>QAMQOR</Text>
           <Text style={styles.subTitle}>{tr('login.subtitle')}</Text>
@@ -105,23 +116,30 @@ export const LoginScreen: React.FC = () => {
             <>
               <View style={styles.field}>
                 <Text style={styles.label}>{tr('login.name')}</Text>
-                <TextInput style={styles.input} value={fullName} onChangeText={setFullName} accessibilityLabel={tr('login.name')} />
+                <FormInput ref={nameRef} style={styles.input} value={fullName} onChangeText={setFullName} autoComplete="name" textContentType="name" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => farmRef.current?.focus()} accessibilityLabel={tr('login.name')} />
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>{tr('login.farmName')}</Text>
-                <TextInput style={styles.input} value={farmName} onChangeText={setFarmName} accessibilityLabel={tr('login.farmName.a11y')} />
+                <FormInput ref={farmRef} style={styles.input} value={farmName} onChangeText={setFarmName} autoComplete="organization" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => emailRef.current?.focus()} accessibilityLabel={tr('login.farmName.a11y')} />
               </View>
             </>
           )}
 
           <View style={styles.field}>
             <Text style={styles.label}>{tr('login.email')}</Text>
-            <TextInput
+            <FormInput
+              ref={emailRef}
               testID="login-email"
               style={styles.input}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
+              inputMode="email"
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passRef.current?.focus()}
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel={tr('login.email')}
@@ -130,7 +148,21 @@ export const LoginScreen: React.FC = () => {
 
           <View style={styles.field}>
             <Text style={styles.label}>{tr('login.password')}</Text>
-            <TextInput testID="login-password" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry accessibilityLabel={tr('login.password')} />
+            <FormInput
+              ref={passRef}
+              testID="login-password"
+              style={styles.input}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              textContentType={mode === 'login' ? 'password' : 'newPassword'}
+              returnKeyType="go"
+              onSubmitEditing={submit}
+              accessibilityLabel={tr('login.password')}
+            />
           </View>
 
           {busy && waking && <Text accessibilityLiveRegion="polite" style={[typography.caption, { marginTop: t.spacing.sm }]}>{tr('login.waking')}</Text>}
@@ -164,8 +196,8 @@ export const LoginScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </FormScroll>
+    </KeyboardShell>
   );
 };
 

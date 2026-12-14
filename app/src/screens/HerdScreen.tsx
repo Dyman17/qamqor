@@ -128,6 +128,11 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           value={search}
           onChangeText={setSearch}
           accessibilityLabel={tr('herd.search.a11y')}
+          returnKeyType="search"
+          inputMode="search"
+          autoCorrect={false}
+          autoCapitalize="none"
+          blurOnSubmit
         />
       </View>
 
@@ -168,6 +173,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       />
 
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={filtered}
         keyExtractor={(item) => item.id}
         refreshing={animals.loading && !!animals.data}

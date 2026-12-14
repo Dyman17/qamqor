@@ -14,6 +14,7 @@ import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
 import type { Gateway } from '../types';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
 import { ListDetail } from '../navigation/ListDetail';
 import { useLayout } from '../navigation/useLayout';
 import { useCollarSelection } from '../state/collarSelection';
@@ -102,12 +103,17 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const form = (
     <View style={styles.addBox}>
       <Text style={typography.caption}>{tr('collars.codeHint')}</Text>
-      <TextInput
+      <FormInput
         testID="collar-code"
         style={styles.codeInput}
         value={code}
         onChangeText={onCode}
         keyboardType="number-pad"
+        inputMode="numeric"
+        returnKeyType="done"
+        onSubmitEditing={() => COLLAR_CODE_RE.test(code) && !busy && submit()}
+        autoComplete="off"
+        autoCorrect={false}
         maxLength={8}
         placeholder="00000000"
         placeholderTextColor={colors.ink3}
@@ -129,6 +135,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   );
 
   const list = (
+    <KeyboardShell>
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.headerRow}>
         <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: countText(collarKind, items.length) })}{collarNote ? ` · ${tr(collarNote)}` : ''}</Text>
@@ -196,15 +203,19 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
             </View>
           );
         }}
+        keyboardShouldPersistTaps="handled"
       />
     </View>
+    </KeyboardShell>
   );
 
   const detail = adding ? (
-    <View style={[styles.detailBox, { paddingTop: topPad }]}>
-      <Text accessibilityRole="header" style={typography.title1}>{tr('collars.form.title')}</Text>
-      {form}
-    </View>
+    <KeyboardShell>
+      <FormScroll contentContainerStyle={[styles.detailBox, { flex: undefined, flexGrow: 1, paddingTop: topPad }]}>
+        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.form.title')}</Text>
+        {form}
+      </FormScroll>
+    </KeyboardShell>
   ) : sel.id ? (
     <DeviceDetail
       key={`${user?.id ?? ''}|${farmId ?? ''}|${sel.id}`}

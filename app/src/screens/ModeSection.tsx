@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { FormInput } from '../keyboard';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { tx } from '../i18n/translate';
@@ -303,8 +304,10 @@ export const ModeSection: React.FC = () => {
                     })}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <TextInput
+                    <FormInput
                       style={[styles.input, { flex: 1 }]}
+                      returnKeyType="next"
+                      blurOnSubmit={false}
                       value={latS}
                       onChangeText={setLatS}
                       placeholder={tr('mode.lat')}
@@ -312,8 +315,9 @@ export const ModeSection: React.FC = () => {
                       keyboardType="numbers-and-punctuation"
                       accessibilityLabel={tr('mode.lat')}
                     />
-                    <TextInput
+                    <FormInput
                       style={[styles.input, { flex: 1 }]}
+                      returnKeyType="done"
                       value={lngS}
                       onChangeText={setLngS}
                       placeholder={tr('mode.lng')}

@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch } from 'react-native';
+import { KeyboardShell, FormScroll } from '../keyboard';
+import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { useTheme, Theme } from '../theme/scale';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
@@ -39,7 +40,8 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   };
 
   return (
-    <ScrollView style={[styles.container, { paddingTop: topPad }]}>
+    <KeyboardShell>
+    <FormScroll style={[styles.container, { paddingTop: topPad }]}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
@@ -102,7 +104,8 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
       <TouchableOpacity style={styles.btnLogout} onPress={signOut} accessibilityRole="button">
         <Text style={styles.btnLogoutText}>{tr('settings.logout')}</Text>
       </TouchableOpacity>
-    </ScrollView>
+    </FormScroll>
+    </KeyboardShell>
   );
 };
 
