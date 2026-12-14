@@ -1,0 +1,24 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 123 Realtime: 123
+
+** MEMINFO in pid 2000 [kz.qamqor.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    41234    41000        0        0    42000    60000    45000    10000
+  Dalvik Heap    10234    10000        0        0    11000    20000    12000     8000
+        TOTAL   250000   200000    10000        0   300000    80000    57000    18000
+
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    12000                          13000
+         Native Heap:    41234                          42000
+                Code:    30000                          50000
+               Stack:     1000                           1000
+            Graphics:    90000                          90000
+       Private Other:    20000
+              System:    15000
+             Unknown:     5000
+
+           TOTAL PSS:   250000            TOTAL RSS:   300000       TOTAL SWAP PSS:        0

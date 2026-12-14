@@ -60,3 +60,10 @@ export function analyzeLogcat(text, pkg) {
 
 /** Does the text contain the host (case-insensitive)? */
 export const mentionsHost = (text, host) => text.toLowerCase().includes(host.toLowerCase());
+
+/** `dumpsys meminfo <pkg>` -> KB figures (null where the line is absent). */
+export function parseMeminfo(text) {
+  const row = (label) => { const m = new RegExp(`^\\s*${label}:?\\s+(\\d+)`, 'm').exec(text); return m ? Number(m[1]) : null; };
+  const totalRow = /^\s*TOTAL\s+(\d+)/m.exec(text);
+  return { totalPssKb: row('TOTAL PSS') ?? (totalRow ? Number(totalRow[1]) : null), javaHeapKb: row('Java Heap'), nativeHeapKb: row('Native Heap'), graphicsKb: row('Graphics') };
+}

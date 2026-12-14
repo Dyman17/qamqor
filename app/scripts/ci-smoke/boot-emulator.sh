@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the AVD headless and waits until Android has booted. One cold retry on a boot timeout.
 # Usage: boot-emulator.sh <avd name> <log file>
-# Network: -dns-server 127.0.0.1 makes every hostname unresolvable in the guest; 10.0.2.2 (the runner) still works as an IP.
+# Network: the guest resolves DNS normally (the public map style tiles.openfreemap.org must load). EMU_DNS=<ip> forces a DNS server
+# (127.0.0.1 blackholes every hostname). The production API host is kept out by the bundle check, not by the network.
 set -u
 AVD="$1"; LOG="$2"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
@@ -10,7 +11,7 @@ start() {
   : > "$LOG"
   nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -accel on -memory "${EMU_MEMORY:-3072}" -netdelay none -netspeed full \
-    -dns-server 127.0.0.1 >> "$LOG" 2>&1 &
+    ${EMU_DNS:+-dns-server "$EMU_DNS"} >> "$LOG" 2>&1 &
   echo $! > emulator.pid
 }
 wait_boot() {

@@ -107,7 +107,7 @@ jobs:
   emulator:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -180,9 +180,9 @@ jobs:
 
       - name: Run the scenario
         id: scenario
-        timeout-minutes: 18
+        timeout-minutes: 30
         env:
-          SMOKE_DEADLINE_MIN: '14'
+          SMOKE_DEADLINE_MIN: '26'
         run: |
           node app/scripts/ci-smoke/scenario.mjs --apk apk/app-release.apk --out "smoke-out/${{ matrix.profile }}" --profile "${{ matrix.profile }}"
 

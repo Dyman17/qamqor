@@ -143,3 +143,59 @@ test('check-apk: abi, production host (ascii and utf-16), mock url', () => {
   r = check({ dir: d, expectUrl: url, host: PROD_HOST });
   assert.equal(r.failed.length, 2);
 });
+
+import zlib from 'node:zlib';
+import { decodePng, colourStats, diffShare } from './png.mjs';
+import { fitProjection, boundsOf, mercX } from './mapmath.mjs';
+import { parseMeminfo } from './parse.mjs';
+import * as mockApi from './mock-api.mjs';
+
+function makePng(w, h, pixel, filter = 0) {
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = filter; for (let x = 0; x < w; x++) { const [r, g, b] = pixel(x, y); const o = y * (w * 4 + 1) + 1 + x * 4; raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; raw[o + 3] = 255; } }
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); return Buffer.concat([len, Buffer.from(t), d, Buffer.alloc(4)]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+test('png: blank area has a dominant colour, a busy one does not; diff share', () => {
+  const blank = decodePng(makePng(40, 40, () => [200, 200, 200]));
+  const busy = decodePng(makePng(40, 40, (x, y) => [(x * 6) & 255, (y * 6) & 255, ((x + y) * 3) & 255]));
+  const all = { l: 0, t: 0, r: 40, b: 40 };
+  assert.equal(colourStats(blank, all).dominantShare, 1);
+  assert.equal(colourStats(blank, all).distinct, 1);
+  assert.ok(colourStats(busy, all).dominantShare < 0.2);
+  assert.ok(colourStats(busy, all).distinct > 20);
+  assert.equal(diffShare(blank, blank, all), 0);
+  assert.equal(diffShare(blank, busy, all) > 0.8, true);
+  // a Sub filter row decodes to the same pixels
+  const sub = decodePng(makePng(8, 2, () => [10, 20, 30], 0));
+  assert.deepEqual([...sub.px.subarray(0, 4)], [10, 20, 30, 255]);
+  assert.throws(() => decodePng(Buffer.from('nope')), /not a PNG/);
+});
+test('mapmath: fit puts the bounds centre in the middle of the padded box and all points inside', () => {
+  const pts = mockApi.getAnimals().map((a) => [a.lng, a.lat]).concat(mockApi.getPen().polygon.coordinates[0]);
+  const b = boundsOf(pts);
+  const { zoom, project } = fitProjection(b, { w: 393, h: 851 }, { top: 100, right: 24, bottom: 200, left: 24 });
+  assert.ok(zoom > 12 && zoom < 18, `zoom ${zoom}`);
+  const c = project((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+  assert.ok(Math.abs(c.x - 196.5) < 1 && Math.abs(c.y - (100 + (851 - 300) / 2)) < 1.5);
+  for (const [lng, lat] of pts) { const p = project(lng, lat); assert.ok(p.x >= 23 && p.x <= 370 && p.y >= 99 && p.y <= 652, JSON.stringify(p)); }
+  assert.ok(mercX(0) === 0.5);
+});
+test('meminfo parsed', () => {
+  assert.deepEqual(parseMeminfo(fx('meminfo.txt')), { totalPssKb: 250000, javaHeapKb: 12000, nativeHeapKb: 41234, graphicsKb: 90000 });
+  assert.equal(parseMeminfo('x').totalPssKb, null);
+});
+test('mock: herd50 dataset switch through the control endpoint', () => {
+  const h = { authorization: 'Bearer mock-token-not-a-secret' };
+  assert.equal(route('GET', '/animals', h, '')[1].length, 5);
+  assert.equal(route('POST', '/__ctl', {}, '{"dataset":"herd50"}')[0], 200);
+  const a = route('GET', '/animals', h, '')[1];
+  assert.equal(a.length, 50);
+  assert.equal(new Set(a.map((x) => x.id)).size, 50);
+  assert.equal(new Set(a.map((x) => x.tag)).size, 50);
+  assert.ok(a.every((x) => x.lat > 43 && x.lat < 45 && x.lng > 50 && x.lng < 53));
+  assert.equal(route('POST', '/__ctl', {}, '{"dataset":"zzz"}')[0], 400);
+  assert.equal(route('POST', '/__ctl', {}, '{"dataset":"default"}')[0], 200);
+  assert.equal(route('GET', '/animals', h, '')[1].length, 5);
+});

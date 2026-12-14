@@ -34,14 +34,37 @@ const mk = (i, name, species, lat, lng, status, pen_, collar) => ({
   penId: pen_, collarId: collar, lat, lng, accuracyM: 6, lastSeenAt: new Date(now - i * 120000).toISOString(), status,
   isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
 });
-const animals = [
+const baseAnimals = [
   mk(1, 'Ақбота', 'CATTLE', 43.8990, 51.6000, 'ok', PEN_ID, 'dev-1'),
   mk(2, 'Сарыала', 'CATTLE', 43.8985, 51.6012, 'ok', PEN_ID, 'dev-2'),
   mk(3, 'Қарашолақ', 'SHEEP', 43.9005, 51.5990, 'warning', PEN_ID, 'dev-3'),
   mk(4, 'Жұлдыз', 'CAMEL', 43.9010, 51.6040, 'ok', PEN_ID, 'dev-4'),
   mk(5, 'Бота', 'CAMEL', 43.9120, 51.6150, 'danger', null, 'dev-5'),
 ];
-const devices = animals.map((a, i) => ({
+// Second dataset for the clustering screenshot: the same 5 animals plus 45 generated ones around the paddock (invented points).
+const makeHerd50 = () => {
+  const out = [...baseAnimals];
+  const species = ['CATTLE', 'SHEEP', 'CAMEL'];
+  for (let i = 5; i < 50; i++) {
+    const lat = 43.8955 + (i % 10) * 0.0009 + (i % 3) * 0.0001;
+    const lng = 51.5965 + Math.floor(i / 10) * 0.002 + (i % 7) * 0.00015;
+    const a = mk(i + 1, 'Тест-' + (i + 1), species[i % 3], lat, lng, i % 11 === 0 ? 'warning' : i % 17 === 0 ? 'danger' : 'ok', PEN_ID, null);
+    a.tag = 'KZ-SM-' + String(i + 1).padStart(3, '0');
+    out.push(a);
+  }
+  return out;
+};
+let dataset = 'default';
+let animals = baseAnimals;
+export const getDataset = () => dataset;
+export const setDataset = (name) => {
+  if (name !== 'default' && name !== 'herd50') throw new Error('unknown dataset ' + name);
+  dataset = name;
+  animals = name === 'herd50' ? makeHerd50() : baseAnimals;
+};
+export const getAnimals = () => animals;
+export const getPen = () => pen;
+const devices = baseAnimals.map((a, i) => ({
   deviceId: `dev-${i + 1}`, status: i === 3 ? 'OFFLINE' : 'ONLINE', animalId: a.id, animalName: a.name, signalRssi: -70 - i, firmwareVersion: '1.0.0',
   lastSeenAt: a.lastSeenAt, code: `4100000${i + 1}`, isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
 }));
@@ -68,6 +91,11 @@ const logLine = (o) => { const LOG = logFile(); if (LOG) { try { fs.appendFileSy
 export function route(method, p, headers, bodyText) {
   const authed = headers.authorization === `Bearer ${TOKEN}`;
   if (p === '/__health') return [200, { ok: true }];
+  // test control (no auth, loopback only): {"dataset":"default"|"herd50"}
+  if (method === 'POST' && p === '/__ctl') {
+    try { setDataset(JSON.parse(bodyText || '{}').dataset); } catch (e) { return [400, { code: 'VALIDATION', message: String(e.message) }]; }
+    return [200, { dataset }];
+  }
   if (method === 'POST' && p === '/auth/login') {
     let b = {};
     try { b = JSON.parse(bodyText || '{}'); } catch { /* bad JSON is a failed login */ }

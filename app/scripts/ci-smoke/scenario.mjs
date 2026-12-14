@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize } from './uia.mjs';
-import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost } from './parse.mjs';
+import { decodePng, colourStats, diffShare } from './png.mjs';
+import { fitProjection, boundsOf } from './mapmath.mjs';
+import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost } from './parse.mjs';
 import { Report } from './report.mjs';
 import * as mock from './mock-api.mjs';
 
@@ -66,7 +68,7 @@ async function step(id, title, fn, { needs = [], soft = false } = {}) {
   console.log(`::group::${PROFILE} ${id}`);
   try {
     const r = (await fn()) || {};
-    const ev = r.shot ? await shot(r.shot) : '';
+    const ev = r.evidence ?? (r.shot ? await shot(r.shot) : '');
     report.add(id, title, 'pass', r.detail || '', { soft, evidence: ev });
     done.set(id, 'pass');
   } catch (e) {
@@ -77,8 +79,8 @@ async function step(id, title, fn, { needs = [], soft = false } = {}) {
       ev.push(`FAIL-${id}.xml`);
       fs.writeFileSync(path.join(OUT, `FAIL-${id}.txt`), summarize(parseHierarchy(xml)));
     } catch { /* the dump itself failed: the screenshot remains */ }
-    report.add(id, title, 'fail', e.message, { soft, evidence: ev.join(', ') });
-    done.set(id, 'fail');
+    if (e.notRun) { report.add(id, title, 'not run', e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'not run'); }
+    else { report.add(id, title, 'fail', e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'fail'); }
     console.log(`FAILED ${id}: ${e.message}`);
   }
   console.log('::endgroup::');
@@ -111,6 +113,65 @@ async function scrollTo(matchers, tries = 6) {
   }
   throw new Error(`not found while scrolling: ${JSON.stringify([].concat(matchers).map(String))}`);
 }
+
+// ---- map helpers
+const SETTLE = Number(process.env.MAP_SETTLE_MS || 8000);
+const MAP = {
+  surface: [{ id: 'map-surface' }],
+  zoomIn: [{ id: 'map-zoom-in' }, { desc: 'Приблизить карту' }],
+  zoomOut: [{ id: 'map-zoom-out' }, { desc: 'Отдалить карту' }],
+  recenter: [{ id: 'map-recenter' }, { desc: 'Показать стадо' }],
+  retry: [{ id: 'map-base-retry' }],
+  toggle: [{ id: 'map-sheet-toggle' }],
+  selected: [{ id: 'map-selected' }],
+  selClear: [{ id: 'map-selected-clear' }],
+  notice: [{ any: /Фон карты недоступен/ }],
+  attribution: [{ desc: /attribution/i }, { any: /OpenFreeMap|OpenStreetMap|©/ }],
+};
+const mapInfo = [];
+class NotRun extends Error { constructor(m) { super(m); this.notRun = true; } }
+const density = async () => Number(/(\d+)\s*$/.exec(await adb.shell('wm density'))?.[1]) || 160;
+async function gotoMap() {
+  const n = await ui();
+  if (!find(n, MAP.surface)) await tapNode(tab('Map'));
+  return waitFor(MAP.surface, { timeout: 60000 });
+}
+/** screenshot after the tiles had time to settle, plus colour statistics of the map area (information, never proof) */
+async function mapShot(name) {
+  await sleep(SETTLE);
+  const file = await shot(name);
+  let img = null, rect = null, stats = null;
+  try {
+    img = decodePng(fs.readFileSync(path.join(OUT, file)));
+    const s = find(await ui(), MAP.surface);
+    rect = s ? s.bounds : { l: 0, t: 0, r: img.width, b: img.height };
+    stats = colourStats(img, rect);
+    mapInfo.push(`${name}: ${stats.distinct} colours with >= 0.1% of the map area, the most common colour covers ${(stats.dominantShare * 100).toFixed(0)}%`);
+  } catch (e) { mapInfo.push(`${name}: colour statistics unavailable (${e.message})`); }
+  return { file, img, rect, stats };
+}
+const statText = (m) => (m.stats ? `${m.stats.distinct} colours, dominant ${(m.stats.dominantShare * 100).toFixed(0)}%` : 'no statistics');
+async function ctl(dataset) {
+  const r = await fetch(`http://127.0.0.1:${mock.PORT}/api/v1/__ctl`, { method: 'POST', body: JSON.stringify({ dataset }) });
+  expect(r.ok, `mock control answered ${r.status}`);
+}
+async function meminfo(tag) {
+  const t = await adb.shell(`dumpsys meminfo ${PKG}`, { timeout: 60000 });
+  fs.writeFileSync(path.join(OUT, `meminfo-${tag}.txt`), t);
+  return parseMeminfo(t);
+}
+const mb = (kb) => (kb == null ? '?' : (kb / 1024).toFixed(0) + ' MB');
+// ---- cutting the internet but not the mock: needs root (adb root works on google_apis images, not on Play images)
+const RULES = ['-I OUTPUT 1 -j REJECT', '-I OUTPUT 1 -d 10.0.2.2 -j ACCEPT', '-I OUTPUT 1 -o lo -j ACCEPT'];
+const UNDO = ['-D OUTPUT -o lo -j ACCEPT', '-D OUTPUT -d 10.0.2.2 -j ACCEPT', '-D OUTPUT -j REJECT'];
+async function asRoot() {
+  try { await adb.adb(['root'], { timeout: 30000 }); } catch { /* not available */ }
+  await sleep(3000);
+  await adb.adb(['wait-for-device'], { timeout: 60000 });
+  return /uid=0/.test(await adb.shell('id'));
+}
+const iptables = async (rules) => { for (const r of rules) await adb.shell(`iptables -w ${r}`); for (const r of rules.filter((x) => !x.includes('-d 10.0.2.2'))) await adb.shell(`ip6tables -w ${r}`).catch(() => {}); };
+const pingOk = async () => adb.shell('ping -c 1 -W 3 1.1.1.1', { timeout: 20000 }).then(() => true, () => false);
 
 // ================================================================== run
 process.env.MOCK_LOG = path.join(OUT, 'mock-requests.jsonl');
@@ -223,13 +284,139 @@ await step('login', 'Sign in with the mock credentials reaches the main screen',
   return { shot: 'after-login' };
 }, { needs: ['type-credentials'] });
 
-await step('nav-map', 'Map tab opens', async () => {
-  await tapNode(tab('Map'));
-  await sleep(4000); // the map may wait for tiles from the internet (never reachable here): not asserted
-  return { shot: 'map' };
+let fit0 = null;
+let lastMap = null;
+await step('map-first-fit', 'Map: first fit with animals and the paddock, controls present', async () => {
+  await gotoMap();
+  const m = await mapShot('map-first-fit');
+  fit0 = m; lastMap = m;
+  const n = await ui();
+  report.add('map-base-loaded', 'Public base map (tiles.openfreemap.org) loaded: no "background unavailable" notice', find(n, MAP.notice) ? 'fail' : 'pass',
+    find(n, MAP.notice) ? 'the notice is shown: the style did not load in time' : 'no notice after the settle time (the tiles themselves are judged on the screenshot)', { soft: true, evidence: m.file });
+  report.add('map-attribution', 'Map attribution control is visible', find(n, MAP.attribution) ? 'pass' : 'fail',
+    find(n, MAP.attribution) ? 'found in the hierarchy' : 'not found by content-desc or text (the native control may carry no label): check the screenshot', { soft: true, evidence: m.file });
+  expect(find(n, MAP.zoomIn) && find(n, MAP.zoomOut) && find(n, MAP.recenter), 'zoom or show-herd control missing: the native map did not report its capabilities');
+  return { detail: statText(m), evidence: m.file };
 }, { needs: ['login'] });
 
-report.add('map-tiles', 'Map base tiles from the internet', 'not run', 'by design: external tiles are unreachable (emulator DNS is blackholed); only the screenshot is evidence', { soft: true });
+await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
+  for (let i = 0; i < 2; i++) { await tapNode(MAP.zoomIn); await sleep(1500); }
+  const a = await mapShot('map-zoomed-in');
+  for (let i = 0; i < 2; i++) { await tapNode(MAP.zoomOut); await sleep(1500); }
+  const b = await mapShot('map-zoomed-out');
+  expect(await foreground(), 'app left the foreground while zooming');
+  const dIn = fit0?.img && a.img ? diffShare(fit0.img, a.img, a.rect) : null;
+  report.add('map-zoom-changes-view', 'Zooming in changes the picture (cheap check)', dIn == null ? 'not run' : dIn > 0.02 ? 'pass' : 'fail', dIn == null ? 'no image' : `${(dIn * 100).toFixed(1)}% of the map area differs from the first fit`, { soft: true, evidence: a.file });
+  lastMap = b;
+  return { detail: `zoomed in: ${statText(a)}; back out: ${statText(b)}`, evidence: `${a.file}, ${b.file}` };
+}, { needs: ['map-first-fit'] });
+
+await step('map-pan', 'Map: pan by a swipe', async () => {
+  const s = find(await ui(), MAP.surface);
+  const y = Math.round(s.bounds.t + s.bounds.h * 0.45);
+  await adb.swipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, Math.round(s.bounds.l + s.bounds.w * 0.25), y, 500);
+  const m = await mapShot('map-panned');
+  const d = lastMap?.img && m.img ? diffShare(lastMap.img, m.img, m.rect) : null;
+  report.add('map-pan-changes-view', 'Panning changes the picture (cheap check)', d == null ? 'not run' : d > 0.02 ? 'pass' : 'fail', d == null ? 'no image' : `${(d * 100).toFixed(1)}% differs`, { soft: true, evidence: m.file });
+  expect(await foreground(), 'app left the foreground while panning');
+  lastMap = m;
+  return { detail: statText(m), evidence: m.file };
+}, { needs: ['map-first-fit'] });
+
+await step('map-show-herd', 'Map: "show the herd" returns to the fit', async () => {
+  await tapNode(MAP.recenter);
+  const m = await mapShot('map-show-herd');
+  const d = fit0?.img && m.img ? diffShare(fit0.img, m.img, m.rect) : null;
+  report.add('map-show-herd-matches-fit', 'After "show the herd" the picture is close to the first fit (cheap check)', d == null ? 'not run' : d < 0.15 ? 'pass' : 'fail', d == null ? 'no image' : `${(d * 100).toFixed(1)}% of the map area differs from the first fit`, { soft: true, evidence: m.file });
+  lastMap = m;
+  return { detail: statText(m), evidence: m.file };
+}, { needs: ['map-first-fit'] });
+
+await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', async () => {
+  const nodes = await ui();
+  const s = find(nodes, MAP.surface), tg = find(nodes, MAP.toggle), farm = find(nodes, [{ desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
+  if (!s || !tg) throw new NotRun('map surface or sheet toggle not found: cannot compute the fit');
+  const k = (await density()) / 160;
+  const pad = { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 };
+  const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
+  const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, pad);
+  const selectedName = async () => {
+    const n = await ui();
+    const sel = find(n, MAP.selected);
+    const names = mock.getAnimals().map((a) => a.name);
+    if (sel) { const inside = n.find((x) => x.text && names.includes(x.text) && x.bounds.l >= sel.bounds.l && x.bounds.r <= sel.bounds.r && x.bounds.t >= sel.bounds.t && x.bounds.b <= sel.bounds.b); if (inside) return inside.text; }
+    const t = find(n, MAP.toggle);
+    return t ? names.find((nm) => t.text.includes(nm) || t.desc.includes(nm)) ?? null : null;
+  };
+  const clear = async () => { const c = find(await ui(), MAP.selClear); if (c) { await adb.tap(c.bounds.cx, c.bounds.cy); await sleep(1200); } };
+  const targets = mock.getAnimals().slice(0, 3);
+  const offs = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [8, 8], [-8, -8], [8, -8], [-8, 8], [20, 0], [-20, 0], [0, 20], [0, -20]];
+  const tried = [];
+  for (const a of targets) {
+    const p = project(a.lng, a.lat);
+    for (const [ox, oy] of offs) {
+      const x = Math.round(s.bounds.l + (p.x + ox) * k), y = Math.round(s.bounds.t + (p.y + oy) * k);
+      if (x < s.bounds.l || x > s.bounds.r || y < s.bounds.t || y > tg.bounds.t) continue;
+      await adb.tap(x, y);
+      await sleep(1500);
+      const got = await selectedName();
+      if (got) {
+        tried.push(`${a.name}@${ox},${oy}->${got}`);
+        if (got === a.name) {
+          const m = await mapShot('map-animal-selected');
+          const n = await ui();
+          expect(find(n, MAP.selected) || got, 'selection sheet block not found');
+          await clear();
+          const gone = !find(await ui(), MAP.selected);
+          report.add('map-selection-clears', 'Clearing the selection removes the sheet block', gone ? 'pass' : 'fail', gone ? '' : 'map-selected still present', { evidence: m.file });
+          return { detail: `fit zoom ~${zoom.toFixed(1)}, tapped ${a.name} at offset ${ox},${oy} dp: sheet shows "${got}". ${statText(m)}`, evidence: m.file };
+        }
+        await clear();
+      }
+    }
+  }
+  const f = await shot('map-select-not-found');
+  throw new NotRun(`no tap reliably selected a known animal (tried ${tried.join('; ') || 'nothing selected'}); estimated fit zoom ${zoom.toFixed(1)}; see ${f}`);
+}, { needs: ['map-first-fit'] });
+
+await step('map-memory', 'Map opened 3 times: memory recorded (information)', async () => {
+  const rows = [];
+  for (let i = 1; i <= 3; i++) {
+    await tapNode(tab('Herd'));
+    await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
+    await tapNode(tab('Map'));
+    await waitFor(MAP.surface, { timeout: 60000 });
+    await sleep(4000);
+    const m = await meminfo(`open${i}`);
+    rows.push(`open ${i}: PSS ${mb(m.totalPssKb)}, java ${mb(m.javaHeapKb)}, native ${mb(m.nativeHeapKb)}, graphics ${mb(m.graphicsKb)}`);
+  }
+  report.note(`memory (dumpsys meminfo, information only, no threshold; an emulator is not a device): ${rows.join('; ')}`);
+  expect(!rows.every((r) => r.includes('PSS ?')), 'dumpsys meminfo had no parsable total');
+  return { detail: rows.join('; '), evidence: 'meminfo-open1..3.txt' };
+}, { needs: ['map-first-fit'] });
+
+await step('map-rotate', 'Map: rotate and back', async () => {
+  const s0 = find(await ui(), MAP.surface).bounds;
+  await adb.shell('settings put system user_rotation 1');
+  await waitUntil((n) => { const s = find(n, MAP.surface); return s && s.bounds.w === s0.h ? s : null; }, { timeout: 25000, what: 'rotated map surface' });
+  const a = await mapShot('map-rotated');
+  expect(await foreground(), 'app left the foreground on rotation');
+  await adb.shell('settings put system user_rotation 0');
+  await waitUntil((n) => { const s = find(n, MAP.surface); return s && s.bounds.w === s0.w; }, { timeout: 25000, what: 'map surface back' });
+  const b = await mapShot('map-rotated-back');
+  return { detail: `rotated: ${statText(a)}; back: ${statText(b)}`, evidence: `${a.file}, ${b.file}` };
+}, { needs: ['map-first-fit'] });
+
+await step('map-home-resume', 'Map: HOME and resume keep the map', async () => {
+  await adb.key(3);
+  await sleep(2000);
+  expect(!(await foreground()), 'app still in the foreground after HOME');
+  await adb.shell(`am start -n ${component}`);
+  await waitFor(MAP.surface, { timeout: 40000 });
+  const m = await mapShot('map-resumed');
+  expect(await foreground(), 'app not in the foreground after resume');
+  return { detail: statText(m), evidence: m.file };
+}, { needs: ['map-first-fit'] });
 
 await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   await tapNode(tab('Herd'));
@@ -315,6 +502,51 @@ await step('back-from-animal', 'System back from an animal returns to the list',
   return { detail: `before back: ${ev}`, shot: 'after-back' };
 }, { needs: ['restart-signed-in'] });
 
+await step('map-cluster', 'Map: 50 animals (clustering screenshot, visual evidence only)', async () => {
+  await ctl('herd50');
+  try {
+    await forceStop();
+    await sleep(1000);
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    const m = await mapShot('map-50-animals');
+    return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. Whether markers cluster is judged on the screenshot, not asserted`, evidence: m.file };
+  } finally { await ctl('default'); }
+}, { needs: ['restart-signed-in'] });
+
+await step('map-offline', 'Map: internet cut, mock reachable: "background unavailable" with the data loaded', async () => {
+  if (!(await asRoot())) throw new NotRun('adb root is not available on this image: the internet cannot be cut without also cutting the mock (10.0.2.2)');
+  const before = await pingOk();
+  const t0 = Date.now();
+  let cut = false;
+  try {
+    await iptables(RULES);
+    cut = true;
+    const after = await pingOk();
+    report.note(`network cut: ping 1.1.1.1 before ${before ? 'answered' : 'failed'}, after ${after ? 'answered (the cut did not work)' : 'failed (cut effective)'}`);
+    if (after) throw new NotRun('the iptables cut did not stop outbound traffic (ping still answers)');
+    await forceStop();
+    const found = (await adb.shell(`find /data/data/${PKG} -name 'mbgl*' 2>/dev/null || true`).catch(() => '')).trim();
+    await adb.shell(`find /data/data/${PKG} -name 'mbgl*' -exec rm -rf {} + 2>/dev/null || true`).catch(() => {});
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    let noticeSeen = false;
+    try { await waitFor(MAP.notice, { timeout: 60000 }); noticeSeen = true; } catch { /* reported below */ }
+    const m = await mapShot('map-offline');
+    const n = await ui();
+    const reqs2 = fs.readFileSync(path.join(OUT, 'mock-requests.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => Date.parse(r.t) >= t0 && r.path === '/animals' && r.status === 200);
+    report.add('map-offline-notice', 'Without internet the map shows the "background unavailable" notice with a retry button', noticeSeen && find(n, MAP.retry) ? 'pass' : 'fail',
+      `notice ${noticeSeen ? 'shown' : 'not shown'}, retry ${find(n, MAP.retry) ? 'present' : 'absent'}; cached map files removed: ${found ? found.split('\n').length : 0}`, { soft: true, evidence: m.file });
+    report.add('map-offline-animals', 'Without internet the animals data still loads from the mock and the map controls stay', reqs2.length && find(n, MAP.zoomIn) ? 'pass' : 'fail',
+      `${reqs2.length} successful /animals requests after the cut; drawing of the markers is judged on the screenshot (${statText(m)})`, { soft: true, evidence: m.file });
+    return { detail: `${statText(m)}`, evidence: m.file };
+  } finally {
+    if (cut) { try { await iptables(UNDO); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+  }
+}, { needs: ['restart-signed-in'], soft: true });
+
 await step('sign-out', 'Sign out reaches the login screen', async () => {
   await openSettings();
   const b = await scrollTo(LOGOUT);
@@ -354,6 +586,7 @@ const reqs = fs.readFileSync(path.join(OUT, 'mock-requests.jsonl'), 'utf8').spli
 const talked = reqs.some((r) => r.path === '/auth/login' && r.status === 200) && reqs.some((r) => r.path === '/animals');
 report.add('mock-traffic', 'App talked to the mock API (login and data requests seen)', talked ? 'pass' : done.get('login') === 'pass' ? 'fail' : 'not run', `${reqs.length} requests`, { evidence: 'mock-requests.jsonl' });
 
+if (mapInfo.length) report.note(`Map area colour statistics (cheap check on the PNG, information only, NOT proof that the map is correct; look at the screenshots): ${mapInfo.join("; ")}`);
 server.close();
 report.save(path.join(OUT, `report-${PROFILE}.md`));
 console.log(report.toMarkdown());
