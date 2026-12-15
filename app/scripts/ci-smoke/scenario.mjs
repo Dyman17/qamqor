@@ -190,11 +190,13 @@ const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline:
  * the sheet's top edge). Tablet / wide window: no sheet, the farm panel and the summary lie in a 360 dp column at the left, so the fit keeps
  * to the right of it. Estimate: the pads come from what is measured on the screen; 24 dp is the fit's own padding.
  */
+// what the app keeps clear besides the bars and the sheet (MapSurface.android.tsx CHIP_RESERVE / CONTROLS_RESERVE, dp)
+const CHIP_RESERVE = 46, CONTROLS_RESERVE = 72;
 function coverOf(nodes, s, k) {
   const tg = find(nodes, MAP.toggle), farm = find(nodes, [{ id: 'map-farm' }, { desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
-  if (tg) return { pad: { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
+  if (tg) return { pad: { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + CHIP_RESERVE, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
   if (!farm) return null;
-  return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24, bottom: 24, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
+  return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24 + CONTROLS_RESERVE, bottom: 24 + CHIP_RESERVE, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
 }
 /** projection of the fit as the screen shows it now */
 async function projector() {
@@ -248,8 +250,12 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
       }
       if (ok >= 3) edgesOk++;
     }
-    out.border = edgesOk >= 3;
-    facts.push(`paddock border (ink) found on ${edgesOk}/4 edges`);
+    // the whole pen is inside the visible area: its four corners lie above the sheet AND above the attribution chip (as measured on the screen), inside the map sides
+    const att = find(await ui(), MAP.attribution);
+    const topLine = pr.rect.t, bottomLine = att ? Math.min(att.bounds.t, pr.rect.b) : pr.rect.b;
+    const outside = ring.slice(0, 4).map((c, i) => [i, pr.px(c[0], c[1])]).filter(([, p]) => p.x < pr.rect.l || p.x > pr.rect.r || p.y < topLine || p.y > bottomLine);
+    out.border = edgesOk >= 3 && outside.length === 0;
+    facts.push(`paddock border (ink) found on ${edgesOk}/4 edges; pen corners outside the visible area (above the chip and the sheet): ${outside.length ? outside.map(([i, p]) => `#${i} at ${Math.round(p.x)},${Math.round(p.y)}`).join(' ') : 'none'} (chip top ${att ? att.bounds.t : 'not found'}, area ${pr.rect.l},${topLine}..${pr.rect.r},${pr.rect.b})`);
   }
   report.add(id, title, out.markers && out.border ? 'pass' : 'fail', facts.join('; '), { soft, evidence: m.file });
   return out;

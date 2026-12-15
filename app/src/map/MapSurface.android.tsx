@@ -17,14 +17,19 @@ import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 const DEFAULT_CENTER: [number, number] = [51.157, 43.65];
 const DEFAULT_ZOOM = 13;
 /** an animal icon is a 64 px image drawn at this scale */
+/** the attribution chip: 8 dp from the sheet and up to two lines (38 dp): the fit keeps the pen above it */
+export const CHIP_RESERVE = 46;
+/** the control column on the right: 56 dp and a 16 dp margin */
+export const CONTROLS_RESERVE = 72;
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 /**
- * Clustering is OFF on the native map. A cluster is only useful with its number, and neither way of drawing the number was proven on a
+ * Clustering is ON again (more than 30 drawn animals, only while the provider's glyphs are available: the count is a text layer; see `textOk`).
+ * Earlier it was off. A cluster is only useful with its number, and neither way of drawing the number was proven on a
  * device: map text needs the provider's glyphs (no text was drawn on the emulator at all), and a count drawn as a bundled image was not
  * drawn either (images are registered as placeholders and replaced after an async load; the symbols laid out meanwhile are not relaid,
  * not proven). Every animal is therefore drawn as its own icon (outside animals on top); the totals are in the sheet.
  */
-const NATIVE_CLUSTERING = false;
+const NATIVE_CLUSTERING = true;
 /** every marker image is a 128 px canvas = 48 dp (scripts/gen-map-icons.mjs), the shape centred in it */
 const ICON_SCALE = 0.375;
 /** the finger target around a drawn animal (dp): 24 each side of the centre, a 48 dp target for the 24 dp marker */
@@ -78,7 +83,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // ---- the background: the real style, or a plain one with the data still drawn -----------------------------
   const [fallback, setFallback] = useState(false);
   // without the provider there are no glyphs: no text layer is mounted at all (the cluster count is an image, not text)
-  const cluster = NATIVE_CLUSTERING && shouldCluster(drawn);
+  const cluster = NATIVE_CLUSTERING && !fallback && shouldCluster(drawn);
   const textOk = !fallback;
   const [mapKey, setMapKey] = useState(0);
   const [mapReady, setMapReady] = useState(false);
@@ -434,7 +439,11 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     [gj.collection, cluster, textOk, selectedId, colors.ink, colors.surface0, colors.danger],
   );
 
-  const nativeInset = useMemo(() => ({ top: Math.round(insets.top), right: Math.round(insets.right), bottom: Math.round(insets.bottom), left: Math.round(insets.left) }), [insets.top, insets.right, insets.bottom, insets.left]);
+  // what the fit and the camera keep clear of: the bars and the sheet (insets) plus the attribution chip above the sheet and the control column at the right
+  const nativeInset = useMemo(
+    () => ({ top: Math.round(insets.top), right: Math.round(insets.right + CONTROLS_RESERVE), bottom: Math.round(insets.bottom + CHIP_RESERVE), left: Math.round(insets.left) }),
+    [insets.top, insets.right, insets.bottom, insets.left],
+  );
   const mapStyle = useMemo(() => (fallback ? fallbackStyle(colors.mapLand) : STYLE_URL), [fallback, colors.mapLand]);
   const initial = useMemo(
     () => (lastCam.current ? { center: lastCam.current.center, zoom: lastCam.current.zoom } : { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }),

@@ -327,7 +327,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const notices = (
     <>
       <SnapshotNotice snapshots={[animals.snapshot, pens.snapshot, gateways.snapshot]} saveFailed={animals.snapshotSaveFailed || pens.snapshotSaveFailed || gateways.snapshotSaveFailed} />
-      {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
+      {!animals.loading && !animals.error && <PositionsBanner animals={list} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} withOutside={false} />}
     </>
   );
 

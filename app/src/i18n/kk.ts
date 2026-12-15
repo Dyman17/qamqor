@@ -520,7 +520,7 @@ export const kk: KkDict = {
   'pens.back': 'Картаға оралу', // Н draft
   'pens.sheetRow': 'Қоралар', // Н draft
   'pens.sheetRow.a11y': 'Қоралар: {n}. Тізімді ашу', // Н draft
-  'pens.sheetDev': { one: 'Шекара {n} қарғыбауға әлі жеткен жоқ', few: 'Шекара {n} қарғыбауға әлі жеткен жоқ', many: 'Шекара {n} қарғыбауға әлі жеткен жоқ', other: 'Шекара {n} қарғыбауға әлі жеткен жоқ' }, // Н draft
+  'pens.sheetDev': { one: '{n} қарғыбауға жеткен жоқ', few: '{n} қарғыбауға жеткен жоқ', many: '{n} қарғыбауға жеткен жоқ', other: '{n} қарғыбауға жеткен жоқ' }, // Н draft
   'pens.animals': { one: '{n} жануар', other: '{n} жануар' }, // Н draft
   'pens.noAnimals': 'Жануар жоқ', // Н draft
   'pens.area': '{n} га', // Н draft
