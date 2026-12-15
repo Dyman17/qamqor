@@ -14,6 +14,8 @@ import { StatusMark } from '../components';
 import { markerSize, markerOrder, zoomedBounds, hasPlaque } from './markers';
 import type { MapSurfaceHandle, MapSurfaceProps } from './types';
 
+/** the SVG text does not inherit the UI font: without it the browser draws a serif face */
+const SVG_FONT = "Roboto, system-ui, sans-serif";
 const PAD = 36;
 // default view when there is no fence and no position: Aktau (assumption from the contract), ~600 x 400 m
 const DEFAULT_CENTER = { lat: 43.65, lng: 51.157 };
@@ -256,8 +258,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
                 <Polygon points={pts} fill={colors.fenceFill} stroke={colors.mapLine} strokeWidth={2.5} strokeLinejoin="round" />
                 {lp ? (
                   <>
-                    <SvgText x={lp.x} y={lp.y} textAnchor="middle" fill="none" stroke={colors.surface0} strokeWidth={3} fontSize={12} fontWeight="500">{p.label}</SvgText>
-                    <SvgText x={lp.x} y={lp.y} textAnchor="middle" fill={colors.mapLine} fontSize={12} fontWeight="500">{p.label}</SvgText>
+                    <SvgText x={lp.x} y={lp.y} textAnchor="middle" fill="none" stroke={colors.surface0} strokeWidth={3} fontSize={12} fontWeight="500" fontFamily={SVG_FONT}>{p.label}</SvgText>
+                    <SvgText x={lp.x} y={lp.y} textAnchor="middle" fill={colors.mapLine} fontSize={12} fontWeight="500" fontFamily={SVG_FONT}>{p.label}</SvgText>
                   </>
                 ) : null}
               </React.Fragment>

@@ -320,6 +320,18 @@ async function ctl(dataset) {
   const r = await fetch(`http://127.0.0.1:${mock.PORT}/api/v1/__ctl`, { method: 'POST', body: JSON.stringify({ dataset }) });
   expect(r.ok, `mock control answered ${r.status}`);
 }
+/** back presses until the tab bar (or the rail) is visible: every stack screen of the Map tab keeps it, the editor does not */
+async function backToTabs() {
+  for (let i = 0; i < 6; i++) {
+    if (find(await ui(), tab('Map')) && !find(await ui(), [{ id: 'fe-screen' }])) return;
+    await adb.key(4); await sleep(1200);
+  }
+  expect(!!find(await ui(), tab('Map')), 'the tab bar did not come back after the back presses');
+}
+async function ctlRaw(obj) {
+  const r = await fetch(`http://127.0.0.1:${mock.PORT}/api/v1/__ctl`, { method: 'POST', body: JSON.stringify(obj) });
+  expect(r.ok, `mock control answered ${r.status}`);
+}
 async function meminfo(tag) {
   const t = await adb.shell(`dumpsys meminfo ${PKG}`, { timeout: 60000 });
   fs.writeFileSync(path.join(OUT, `meminfo-${tag}.txt`), t);
@@ -708,16 +720,138 @@ await step('pens-list', 'Map sheet: the "Загоны" row opens the pen list, a
   const txt = `${head.text || ''} ${head.desc || ''}`;
   expect(/1 из 4/.test(txt), `the pen head is "${txt.trim()}", expected "... 1 из 4" (one confirmed collar of four)`);
   const n = await ui();
-  expect(find(n, [{ any: 'Ещё не получили' }]), 'the "Ещё не получили" section is missing');
+  expect(find(n, [{ any: /^Ещё не получили/ }]), 'the "Ещё не получили N" section is missing');
   await assertWordsWhole('the pen screen', n);
   const ev = await shot('pen-detail');
-  await adb.key(4); await sleep(1000);
-  await adb.key(4); await sleep(1000);
+  await backToTabs();
   return { detail: txt.trim(), evidence: `${list}, ${ev}` };
 }, { needs: ['login'] });
 
+// ---- the fence editor (next.md section 1) -------------------------------------------------------------------------------------------------
+const FE = {
+  put: [{ id: 'fe-put' }, { desc: 'Поставить точку' }],
+  next: [{ id: 'fe-next' }, { desc: 'Далее' }],
+  save: [{ id: 'fe-save' }, { desc: 'Сохранить границу' }],
+  title: [{ id: 'fe-status-title' }],
+};
+async function openPenList() {
+  for (let i = 0; i < 8; i++) {
+    const n = await ui();
+    if (find(n, [{ id: 'pens-add' }]) || find(n, [{ id: 'pens-screen' }])) return;
+    if (find(n, [{ id: 'pen-screen' }]) || find(n, [{ id: 'fe-screen' }])) { await adb.key(4); await sleep(1200); continue; }
+    if (find(n, [{ id: 'map-pens-row' }])) { await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]); await sleep(1500); continue; }
+    if (find(n, tab('Map'))) { await tapNode(tab('Map')); await sleep(1200); if (!find(await ui(), [{ id: 'map-pens-row' }, { id: 'pens-screen' }, { id: 'pen-screen' }])) { await tapNode(MAP.toggle); await sleep(1200); } continue; }
+    await adb.key(4); await sleep(1200);
+  }
+  await waitFor([{ id: 'pens-screen' }, { id: 'pens-add' }], { timeout: 20000 });
+}
+/** a drag of the map under the crosshair: the crosshair is the middle of the screen's map area */
+async function dragMap(dx, dy) {
+  const s = screenSize(await ui()) || { w: 540, h: 1170 };
+  const x0 = Math.round(s.w / 2), y0 = Math.round(s.h * 0.4);
+  await adb.swipe(x0, y0, x0 + dx, y0 + dy, 500);
+  await sleep(900);
+}
+async function putPoints(n) {
+  const d = [[-160, 0], [0, -160], [160, 0]];
+  for (let i = 0; i < n; i++) {
+    await tapNode(FE.put);
+    await sleep(700);
+    if (i < n - 1) await dragMap(...d[i % 3]);
+  }
+}
+
+await step('fence-create', 'Fence editor: a new pen from 4 points by the crosshair, review, save (POST with an operationId)', async () => {
+  await ctlRaw({ resetEditor: true });
+  await openPenList();
+  await tapNode([{ id: 'pens-add' }, { desc: 'Загон' }]);
+  await waitFor(FE.put, { timeout: 40000 });
+  await shot('fence-empty');
+  await putPoints(3);
+  const three = await waitFor(FE.title, { timeout: 20000 });
+  expect(/Точек: 3/.test(`${three.text || ''} ${three.desc || ''}`), `the status after three points is "${three.text || three.desc}", expected "Точек: 3 ..."`);
+  await shot('fence-three');
+  await dragMap(-160, 160);
+  await tapNode(FE.put);
+  await sleep(700);
+  const four = await waitFor(FE.title, { timeout: 20000 });
+  expect(/Точек: 4/.test(`${four.text || ''} ${four.desc || ''}`), `the status after four points is "${four.text || four.desc}", expected "Точек: 4 ..."`);
+  await assertWordsWhole('the fence editor');
+  await tapNode(FE.next);
+  const nameField = await waitFor([{ id: 'fe-name' }, { desc: 'Название загона' }], { timeout: 30000 });
+  await shot('fence-review');
+  await adb.tap(nameField.bounds.cx, nameField.bounds.cy);
+  await sleep(600);
+  await adb.text('Smoke_pen');
+  await sleep(600);
+  await adb.key(4);
+  await sleep(600);
+  await tapNode(FE.save);
+  await waitFor([{ id: 'pen-screen' }], { timeout: 40000 });
+  await waitFor([{ any: 'Граница сохранена на сервере' }], { timeout: 20000 });
+  const w = mock.writesLog.filter((x) => x.method === 'POST');
+  expect(w.length === 1, `the mock saw ${w.length} POST /geofences, expected 1`);
+  expect(w[0].body.polygon?.coordinates?.[0]?.length === 5, 'the polygon sent is not a closed ring of 4 points');
+  expect(typeof w[0].body.operationId === 'string' && w[0].body.operationId.length >= 8, 'no operationId was sent');
+  expect(w[0].body.name === 'Smoke_pen', `the name sent is "${w[0].body.name}"`);
+  await backToTabs();
+  return { shot: 'fence-saved', detail: 'POST ok, operationId sent' };
+}, { needs: ['login'] });
+
+await step('fence-conflict', 'Fence editor: a foreign edit meanwhile gives the screen with both borders; "Оставить границу с сервера" drops the draft', async () => {
+  await ctlRaw({ resetEditor: true });
+  await openPenList();
+  await tapNode([{ any: 'Загон Степной' }]);
+  await waitFor([{ id: 'pen-edit' }], { timeout: 40000 });
+  await tapNode([{ id: 'pen-edit' }]);
+  await waitFor(FE.put, { timeout: 40000 });
+  await dragMap(0, 200);
+  await tapNode(FE.put);
+  await sleep(700);
+  await tapNode(FE.next);
+  await waitFor(FE.save, { timeout: 30000 });
+  await ctlRaw({ conflictNext: 'foreign' }); // somebody else changes the border now
+  await tapNode(FE.save);
+  await waitFor([{ id: 'fe-conflict' }, { any: /Пока вы рисовали/ }], { timeout: 40000 });
+  await assertWordsWhole('the conflict screen');
+  const ev = await shot('fence-conflict');
+  await tapNode([{ id: 'fe-cf-server' }, { desc: 'Оставить границу с сервера' }]);
+  await waitFor([{ id: 'pen-screen' }], { timeout: 30000 });
+  await backToTabs();
+  return { shot: 'fence-conflict', evidence: ev };
+}, { needs: ['login'] });
+
+await step('fence-draft-restore', 'Fence editor: points drawn, the app killed, the draft is offered again with its points', async () => {
+  await ctlRaw({ resetEditor: true });
+  if (!find(await ui(), [{ id: 'pen-screen' }])) { await openPenList(); await tapNode([{ any: 'Загон Степной' }]); }
+  await waitFor([{ id: 'pen-edit' }], { timeout: 40000 });
+  await tapNode([{ id: 'pen-edit' }]);
+  await waitFor(FE.put, { timeout: 40000 });
+  await dragMap(0, 200);
+  await tapNode(FE.put);
+  await sleep(1500); // the draft is written 150 ms after the step
+  const before = await waitFor(FE.title, { timeout: 20000 });
+  await forceStop();
+  await sleep(1500);
+  await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen after the restart' });
+  await openPenList();
+  await tapNode([{ any: 'Загон Степной' }]);
+  await tapNode([{ id: 'pen-edit' }]);
+  await waitFor([{ id: 'fe-draft-dialog' }, { any: 'Продолжить черновик?' }], { timeout: 40000 });
+  const ev = await shot('fence-draft');
+  await tapNode([{ id: 'fe-draft-keep' }, { any: 'Продолжить' }]);
+  const after = await waitFor(FE.title, { timeout: 30000 });
+  const num = (x) => (/Точек: (\d+)/.exec(`${x.text || ''} ${x.desc || ''}`) || [])[1];
+  expect(num(before) && num(before) === num(after), `points before the restart "${num(before)}", after "${num(after)}"`);
+  // leave without saving: close, the draft stays; clean up through the editor state of the mock
+  await tapNode([{ id: 'fe-close' }]);
+  await backToTabs();
+  return { shot: 'fence-draft', evidence: ev, detail: `${num(after)} points restored` };
+}, { needs: ['login'] });
+
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
-  if (!find(await ui(), tab('Alerts'))) { await adb.key(4); await sleep(1500); }
+  await backToTabs();
   await tapNode(tab('Alerts'));
   const a = await waitUntil((n) => find(n, [{ any: /Бота|Жұлдыз|QA-ALERT/ }]), { timeout: 40000, what: 'an alert row (animal name or message)' });
   await assertWordsWhole('the Alerts screen', a.nodes);
@@ -726,6 +860,7 @@ await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
 }, { needs: ['login'] });
 
 await step('nav-collars', 'Collars tab shows mock collars', async () => {
+  await backToTabs();
   await tapNode(tab('Collars'));
   const c = await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
   await assertWordsWhole('the Collars screen', c.nodes);
@@ -734,6 +869,7 @@ await step('nav-collars', 'Collars tab shows mock collars', async () => {
 }, { needs: ['login'] });
 
 await step('nav-settings', 'Settings opens with the sign-out button', async () => {
+  await backToTabs();
   await openSettings();
   // the language buttons and the section headings are at the top: check them before scrolling to the sign-out button
   await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen (title and language section)' });

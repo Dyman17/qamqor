@@ -1,12 +1,15 @@
 import React from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { Polygon } from 'phosphor-react-native/lib/module/icons/Polygon';
+import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { StateBox, DemoBadge } from '../components';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
-import { Banner, Divider, ListRow, TopBar } from '../ui';
+import { Banner, Divider, Fab, ListRow, Snackbar, TopBar } from '../ui';
+import { useSession } from '../state/session';
+import { useNotice } from '../state/useNotice';
 import { penTally } from '../services/deliveryText';
 import { PenGlyph } from './DeliveryMark';
 import { usePenData } from './penData';
@@ -18,6 +21,8 @@ export const PensScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const topPad = useTopPad(0);
   const { pens, animals, collars, deliveries } = usePenData(navigation);
   const list = pens.data ?? [];
+  const { canEditBoundaries } = useSession();
+  const [notice, clearNotice] = useNotice(navigation);
   const reload = () => {
     pens.reload();
     animals.reload();
@@ -57,6 +62,8 @@ export const PensScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           );
         })}
       </ScrollView>
+      {canEditBoundaries ? <Fab testID="pens-add" label={tr('fe.addPen')} icon={Plus} onPress={() => navigation.navigate('FenceEditor', { penId: null })} style={{ position: 'absolute', right: 16, bottom: 16 }} /> : null}
+      {notice ? <Snackbar testID="pens-notice" message={tr(notice as never)} onDone={clearNotice} bottom={88} /> : null}
     </View>
   );
 };

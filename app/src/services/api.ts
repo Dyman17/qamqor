@@ -146,6 +146,43 @@ class QamqorApiClient {
   getGeofences() {
     return this.request<GeofencePen[]>('/geofences');
   }
+  /** One pen with its editToken and animalIds (the version the editor begins from). */
+  getGeofence(id: string) {
+    return this.request<GeofencePen>(`/geofences/${encodeURIComponent(id)}`);
+  }
+  /** A request that may hang: cut after `ms`, which the editor reads as "no answer" (TimeoutError). */
+  private withTimeout(ms: number): { signal: AbortSignal; done: () => void } {
+    const c = new AbortController();
+    const id = setTimeout(() => c.abort(), ms);
+    return { signal: c.signal, done: () => clearTimeout(id) };
+  }
+  private async timed<T>(path: string, init: RequestInit): Promise<T> {
+    const t = this.withTimeout(20000);
+    try {
+      return await this.request<T>(path, { ...init, signal: t.signal });
+    } catch (e) {
+      if ((e as { name?: string } | null)?.name === 'AbortError') {
+        const err = new Error('timeout');
+        err.name = 'TimeoutError';
+        throw err;
+      }
+      throw e;
+    } finally {
+      t.done();
+    }
+  }
+  /** POST /geofences (boundary-edit right). The same operationId repeated returns the same pen. */
+  createGeofence(body: { name: string; polygon: unknown; operationId: string }) {
+    return this.timed<GeofencePen>('/geofences', { method: 'POST', body: JSON.stringify(body) });
+  }
+  /** PATCH /geofences/:id: 409 EDIT_CONFLICT (ApiError.body.current) when the editToken is stale. */
+  updateGeofence(id: string, body: { polygon: unknown; editToken?: string; operationId: string }) {
+    return this.timed<GeofencePen>(`/geofences/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+  }
+  /** DELETE /geofences/:id (owner only), 204. */
+  deleteGeofence(id: string) {
+    return this.request<void>(`/geofences/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
   /** One page (100) of alerts, newest first; `next` is the opaque cursor of the older page, null at the very end of the log. */
   getAlertsPage(cursor: string | null): Promise<PageResult<AlertItem>> {
     return this.requestPage<AlertItem>(pagePath('/alerts', cursor));

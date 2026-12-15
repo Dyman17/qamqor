@@ -92,7 +92,7 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
               animals={[{ status: mapStatus, lat: place.lat, lng: place.lng }]}
               buttonLabel={tr('profile.onMap')}
               accessibilityLabel={tr('alerts.onMap.a11y')}
-              onOpen={() => navigation.navigate('Main', { screen: 'Map', params: item.animalId ? { focusAnimalId: item.animalId } : undefined })}
+              onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: item.animalId ? { focusAnimalId: item.animalId } : undefined } })}
             />
             <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('alerts.f.placeNote')}</Text>
           </View>

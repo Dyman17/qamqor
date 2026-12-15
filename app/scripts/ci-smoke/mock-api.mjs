@@ -69,6 +69,67 @@ export const setDataset = (name) => {
 };
 export const getAnimals = () => animals;
 export const getPen = () => pen;
+
+// ---- the fence editor (api-contract.md, geofences): editToken, operationId, 409 EDIT_CONFLICT ----------------------------------------------
+const PEN0 = JSON.parse(JSON.stringify(pen));
+let created = [];
+let penDeleted = false;
+let seq = 1;
+const tokens = new Map([[PEN_ID, 'tok-0']]);
+const ops = new Map(); // operationId -> the pen it produced
+let conflictNext = null; // 'foreign' (the shape changes) | 'same' (only the token changes, a moved animal)
+let failNext = null; // an HTTP status the next write answers with, before anything is stored
+const pensNow = () => (dataset === 'empty' ? [...created] : [...(penDeleted ? [] : [pen]), ...created]);
+const penById = (id) => pensNow().find((x) => x.id === id) ?? null;
+const full = (x) => ({ ...x, editToken: tokens.get(x.id) ?? 'tok-0', animalIds: animals.filter((a) => a.penId === x.id).map((a) => a.id) });
+const resetEditor = () => {
+  Object.assign(pen, JSON.parse(JSON.stringify(PEN0)));
+  created = []; penDeleted = false; tokens.clear(); tokens.set(PEN_ID, 'tok-0'); ops.clear(); conflictNext = null; failNext = null;
+};
+export const writesLog = [];
+const bump = (id) => { tokens.set(id, `tok-${seq++}`); };
+function geofenceWrite(method, m, bodyText) {
+  let b = {};
+  try { b = JSON.parse(bodyText || '{}'); } catch { return [400, { code: 'VALIDATION', message: 'bad body' }]; }
+  writesLog.push({ method, id: m ? m[1] : null, body: b });
+  if (failNext) { const st = failNext; failNext = null; return [st, { code: 'MOCK', message: 'failed on purpose' }]; }
+  const ring = b.polygon?.coordinates?.[0];
+  if (method !== 'DELETE' && (b.polygon !== undefined) && (!Array.isArray(ring) || ring.length < 4)) return [400, { code: 'VALIDATION', message: 'polygon: at least 3 points' }];
+  if (method === 'POST') {
+    if (typeof b.name !== 'string' || b.name.trim() === '') return [400, { code: 'VALIDATION', message: 'name' }];
+    if (b.operationId && ops.has(b.operationId)) return [200, full(ops.get(b.operationId))];
+    const id = `pen-new-${seq++}`;
+    const np = { id, farmId: FARM_ID, name: b.name.trim(), color: '#3f9d5a', polygon: b.polygon, animalsCount: 0, areaHa: 1, isDemo: false };
+    created.push(np);
+    tokens.set(id, `tok-${seq++}`);
+    if (b.operationId) ops.set(b.operationId, np);
+    return [201, full(np)];
+  }
+  const target = penById(m[1]);
+  if (!target) return [404, { code: 'NOT_FOUND', message: 'nf' }];
+  if (method === 'DELETE') {
+    if (target === pen) penDeleted = true; else created = created.filter((x) => x !== target);
+    return [204, undefined];
+  }
+  // PATCH
+  if (b.operationId && ops.has(b.operationId)) {
+    if (ops.get(b.operationId) !== target) return [409, { code: 'CONFLICT', reason: 'OPERATION_ID_REUSED', message: 'used' }];
+    return [200, full(target)];
+  }
+  if (conflictNext) {
+    const kind = conflictNext; conflictNext = null;
+    if (kind === 'foreign') {
+      target.polygon = { type: 'Polygon', coordinates: [[[51.5955, 43.8955], [51.6045, 43.8955], [51.6045, 43.9025], [51.5955, 43.9025], [51.5955, 43.8955]]] };
+    }
+    bump(target.id);
+  }
+  if (b.editToken && b.editToken !== tokens.get(target.id)) return [409, { code: 'CONFLICT', reason: 'EDIT_CONFLICT', message: 'edit conflict', current: full(target) }];
+  if (b.polygon) target.polygon = b.polygon;
+  if (b.name) target.name = b.name;
+  bump(target.id);
+  if (b.operationId) ops.set(b.operationId, target);
+  return [200, full(target)];
+}
 const devices = baseAnimals.map((a, i) => ({
   deviceId: `dev-${i + 1}`, status: i === 3 ? 'OFFLINE' : 'ONLINE', animalId: a.id, animalName: a.name, signalRssi: -70 - i, firmwareVersion: '1.0.0',
   lastSeenAt: null, code: `4100000${i + 1}`, isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
@@ -162,6 +223,9 @@ export function route(method, p, headers, bodyText, qs = '') {
       if (c.delivery !== undefined) deliveryMode = c.delivery;
       if (c.oldServer !== undefined) oldServer = !!c.oldServer;
       if (c.trackFail !== undefined) trackFail = !!c.trackFail;
+      if (c.resetEditor) resetEditor();
+      if (c.conflictNext !== undefined) conflictNext = c.conflictNext;
+      if (c.failNext !== undefined) failNext = c.failNext;
     } catch (e) { return [400, { code: 'VALIDATION', message: String(e.message) }]; }
     return [200, { dataset }];
   }
@@ -189,7 +253,11 @@ export function route(method, p, headers, bodyText, qs = '') {
     const from = q.get('from') ? Date.parse(q.get('from')) : null, to = q.get('to') ? Date.parse(q.get('to')) : null;
     return [200, { points: trackOf(m[1], from, to, Math.min(500, Number(q.get('limit')) || 500)) }];
   }
-  if (method === 'GET' && p === '/geofences') return [200, dataset === 'empty' ? [] : [pen]];
+  if (method === 'GET' && p === '/geofences') return [200, pensNow()];
+  if (method === 'GET' && p === '/__writes') return [200, writesLog];
+  if (method === 'GET' && (m = p.match(/^\/geofences\/([\w-]+)$/))) { const x = penById(m[1]); return x ? [200, full(x)] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
+  if (method === 'POST' && p === '/geofences') return geofenceWrite('POST', null, bodyText);
+  if ((method === 'PATCH' || method === 'DELETE') && (m = p.match(/^\/geofences\/([\w-]+)$/))) return geofenceWrite(method, m, bodyText);
   if (method === 'GET' && p === '/alerts') return [200, alerts];
   if (method === 'GET' && p === '/alerts/stats') return [200, { activeTotal: alerts.filter((a) => a.status === 'ACTIVE').length, activeBreaches: 1, offline: 1 }];
   if (method === 'PATCH' && (m = p.match(/^\/alerts\/([\w-]+)\/status$/))) {

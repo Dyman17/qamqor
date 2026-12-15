@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
+import { usePolling } from '../state/usePolling';
 import { useMinuteNow } from '../ui/Fresh';
 import { penDelivery, type PenDelivery } from '../services/delivery';
 import type { Animal, GeofencePen } from '../types';
@@ -11,6 +12,7 @@ export function usePenData(navigation: unknown) {
   const animals = useLoad(() => api.getAnimals(), navigation, undefined, { snapshot: 'animals' });
   // the collars carry the delivery state; a failed read is NOT "no collars": it stays an error and no delivery is claimed
   const collars = useLoad(() => api.getCollars(), navigation);
+  usePolling(navigation, [pens.poll, animals.poll, collars.poll]);
   const now = useMinuteNow();
   const deliveries = useMemo(() => {
     const m = new Map<string, PenDelivery>();

@@ -5,10 +5,13 @@
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  /** the parsed JSON body of the error answer (a 409 carries `reason` and `current`), when there was one */
+  body?: unknown;
+  constructor(status: number, code: string, message: string, body?: unknown) {
     super(message);
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -63,8 +66,10 @@ export class HttpCore {
     if (!response.ok) {
       let code = 'HTTP_' + response.status;
       let message = response.statusText || 'Server error';
+      let parsed: unknown;
       try {
         const body = await response.json();
+        parsed = body;
         if (body?.code) code = String(body.code);
         if (body?.message) message = Array.isArray(body.message) ? body.message.join('; ') : String(body.message);
       } catch {
@@ -77,7 +82,7 @@ export class HttpCore {
       if (response.status === 403 && code === 'FORBIDDEN_FARM' && sentWithToken && sentGen === this.gen) {
         this.onFarmRevoked?.();
       }
-      throw new ApiError(response.status, code, message);
+      throw new ApiError(response.status, code, message, parsed);
     }
     if (response.status === 204) return { data: undefined as T, headers: response.headers };
     const text = await response.text();

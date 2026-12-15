@@ -186,3 +186,19 @@ test('okAt is the time of the last success; failedSince the first failure after 
   loader.reset();
   assert.deepEqual([loader.state().okAt, loader.state().failedSince], [undefined, undefined], 'another scope starts without a time');
 });
+
+test('a quiet (background) reload never turns loading on, and still records data and failure', async () => {
+  const seen: boolean[] = [];
+  let next: ReturnType<typeof deferred<string>> | null = null;
+  const loader = createLoader(() => { next = deferred<string>(); return next.promise; }, (s) => seen.push(s.loading), () => '');
+  const p1 = loader.reload();
+  next!.resolve('a');
+  await p1;
+  seen.length = 0;
+  const p2 = loader.reload({ quiet: true });
+  assert.equal(loader.state().loading, false, 'no spinner while a background refresh runs');
+  next!.reject(new Error('down'));
+  await p2;
+  assert.deepEqual([loader.state().failed, loader.state().data], [true, 'a']);
+  assert.ok(!seen.includes(true), 'loading was never true during the quiet reload');
+});

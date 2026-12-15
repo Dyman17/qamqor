@@ -27,6 +27,7 @@ import { SteerScreen } from '../screens/SteerScreen';
 import { PensScreen } from '../screens/PensScreen';
 import { PenScreen } from '../screens/PenScreen';
 import { TrackScreen } from '../screens/TrackScreen';
+import { FenceEditorScreen } from '../screens/fence/FenceEditorScreen';
 import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
 import { HerdSelectionProvider } from '../state/herdSelection';
@@ -38,6 +39,19 @@ import { useLayout } from './useLayout';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const MapStackNav = createNativeStackNavigator();
+
+/** The Map tab holds its own stack: the pen list and a pen are part of it, so the bottom bar (the rail on a tablet) stays under them. */
+function MapStack() {
+  const { colors } = useTheme();
+  return (
+    <MapStackNav.Navigator initialRouteName="MapHome" screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface0 } }}>
+      <MapStackNav.Screen name="MapHome" component={MapScreen} />
+      <MapStackNav.Screen name="Pens" component={PensScreen} />
+      <MapStackNav.Screen name="Pen" component={PenScreen} />
+    </MapStackNav.Navigator>
+  );
+}
 
 function MainTabs() {
   const { colors } = useTheme();
@@ -81,7 +95,7 @@ function MainTabs() {
         sceneStyle: { backgroundColor: colors.surface0, paddingBottom: rail ? insets.bottom : 0 },
       }}
     >
-      <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: tr('nav.map'), tabBarIcon: ({ color, size, focused }) => <MapTrifold color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
+      <Tab.Screen name="Map" component={MapStack} options={{ tabBarLabel: tr('nav.map'), tabBarIcon: ({ color, size, focused }) => <MapTrifold color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
       <Tab.Screen name="Herd" component={HerdScreen} options={{ tabBarLabel: tr('nav.herd'), tabBarIcon: ({ color, size, focused }) => <Cow color={color} size={size} weight={focused ? 'fill' : 'regular'} /> }} />
       <Tab.Screen
         name="Alerts"
@@ -142,9 +156,8 @@ export function AppNavigator() {
             <Stack.Screen name="DeviceDetail" component={DeviceDetailScreen} />
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
             <Stack.Screen name="Steer" component={SteerScreen} />
-            <Stack.Screen name="Pens" component={PensScreen} />
-            <Stack.Screen name="Pen" component={PenScreen} />
             <Stack.Screen name="Track" component={TrackScreen} />
+            <Stack.Screen name="FenceEditor" component={FenceEditorScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
           </>
         )}

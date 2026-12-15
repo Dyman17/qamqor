@@ -46,4 +46,7 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const Database: Icon;
   export const UserCircle: Icon;
   export const CaretLeft: Icon;
+  export const ArrowUUpRightIcon: Icon;
+  export const CornersOutIcon: Icon;
+  export const TrashIcon: Icon;
 }

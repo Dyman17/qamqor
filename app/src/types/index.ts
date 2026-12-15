@@ -173,6 +173,9 @@ export interface GeofencePen {
   animalsCount: number;
   areaHa: number;
   isDemo: boolean;
+  /** only GET /geofences/:id (and a 409 `current`); absent in the list and on an old server */
+  editToken?: string | null;
+  animalIds?: string[];
 }
 
 export type AlertType =

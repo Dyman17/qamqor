@@ -14,6 +14,7 @@ import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
+import { usePolling } from '../state/usePolling';
 import { useSession } from '../state/session';
 import { StateBox, StatusMark, statusLabel } from '../components';
 import type { Tx } from '../i18n/types';
@@ -73,6 +74,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
   // the collars carry the delivery of the border; a failed read is never "all delivered"
   const collars = useLoad(() => api.getCollars(), navigation);
+  usePolling(navigation, [animals.poll, pens.poll, collars.poll]);
   const layout = useLayout();
   const wide = layout.navKind === 'rail';
   const margin = wide ? PANEL_MARGIN : 16;

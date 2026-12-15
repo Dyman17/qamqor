@@ -4,13 +4,18 @@ import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 import { Polygon } from 'phosphor-react-native/lib/module/icons/Polygon';
+import { PencilSimple } from 'phosphor-react-native/lib/module/icons/PencilSimple';
 import { CheckCircle } from 'phosphor-react-native/lib/module/icons/CheckCircle';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { StateBox, DemoBadge } from '../components';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
-import { Banner, Divider, EmptyState, LabelValueRow, ListRow, SectionTitle, Skeleton, Touch, TopBar } from '../ui';
+import { Banner, Button, Dialog, Divider, EmptyState, LabelValueRow, ListRow, SectionTitle, Skeleton, Snackbar, Touch, TopBar } from '../ui';
+import { useSession } from '../state/session';
+import { useNotice } from '../state/useNotice';
+import { leaveNotice } from '../state/notice';
+import { api } from '../services/api';
 import { MiniMap } from '../map/MiniMap';
 import { toMapFences } from '../map/convert';
 import { collarKey } from '../services/deviceView';
@@ -33,6 +38,26 @@ export const PenScreen: React.FC<{ route: any; navigation: any }> = ({ route, na
   const ink = useDeliveryInk();
   const { pens, animals, collars, now, deliveries } = usePenData(navigation);
   const [open, setOpen] = useState(false);
+  const { isOwner, canEditBoundaries } = useSession();
+  const [notice, clearNotice] = useNotice(navigation);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const doDelete = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await api.deleteGeofence(penId);
+      leaveNotice('fe.del.done');
+      setConfirmDelete(false);
+      navigation.goBack();
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
   const pen = pens.data?.find((p) => p.id === penId) ?? null;
   const d = pen ? deliveries.get(pen.id) : undefined;
   const head = d ? penHeadline(tr, fmt, d) : null;
@@ -103,9 +128,15 @@ export const PenScreen: React.FC<{ route: any; navigation: any }> = ({ route, na
                 animals={located}
                 buttonLabel={tr('profile.onMap')}
                 accessibilityLabel={tr('profile.onMap')}
-                onOpen={() => navigation.navigate('Main', { screen: 'Map' })}
+                onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome' } })}
               />
             </View>
+
+            {canEditBoundaries ? (
+              <View style={{ paddingHorizontal: 16, paddingTop: 16, alignItems: 'flex-start' }}>
+                <Button testID="pen-edit" variant="tonal" icon={PencilSimple} label={tr('fe.edit')} onPress={() => navigation.navigate('FenceEditor', { penId: pen.id })} />
+              </View>
+            ) : null}
 
             {d && d.waiting.length > 0 ? (
               <View>
@@ -162,9 +193,32 @@ export const PenScreen: React.FC<{ route: any; navigation: any }> = ({ route, na
             <LabelValueRow margin={16} label={tr('pen.f.animals')} value={String(animals.data ? animalsOfPen(animals.data, pen).length : pen.animalsCount)} />
             <LabelValueRow margin={16} divider label={tr('pen.f.area')} value={tr('pens.area', { n: fmt.num(pen.areaHa, { minFrac: 1, maxFrac: 1 }) })} />
             {points > 0 ? <LabelValueRow margin={16} divider label={tr('pen.f.points')} value={String(points)} /> : null}
+            {isOwner ? (
+              <View style={{ paddingHorizontal: 16, paddingTop: 24, alignItems: 'flex-start' }}>
+                <Button testID="pen-delete" variant="danger" label={tr('fe.del')} onPress={() => { setDeleteFailed(false); setConfirmDelete(true); }} />
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
+      {notice ? <Snackbar testID="pen-notice" message={tr(notice as never)} onDone={clearNotice} bottom={16} /> : null}
+      {pen ? (
+        <Dialog
+          visible={confirmDelete}
+          testID="pen-delete-dialog"
+          title={tr('fe.del.t', { name: pen.name })}
+          onClose={() => !deleting && setConfirmDelete(false)}
+          actions={
+            <>
+              <Button testID="pen-delete-cancel" size="sm" variant="text" label={tr('common.cancel')} onPress={() => setConfirmDelete(false)} disabled={deleting} />
+              <Button testID="pen-delete-confirm" size="sm" variant="dangerFilled" label={tr('fe.del')} loading={deleting} onPress={() => void doDelete()} />
+            </>
+          }
+        >
+          <Text style={[typography.body, { color: colors.ink2 }]}>{tr('fe.del.body')}</Text>
+          {deleteFailed ? <Text testID="pen-delete-fail" style={[typography.bodySm, { color: colors.danger }]}>{tr('fe.del.fail')}</Text> : null}
+        </Dialog>
+      ) : null}
     </View>
   );
 };

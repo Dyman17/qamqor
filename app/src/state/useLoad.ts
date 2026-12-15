@@ -54,6 +54,11 @@ export function useLoad<T>(fn: () => Promise<T>, navigation?: any, key?: string 
   const loader = loaderRef.current;
 
   const reload = useCallback(() => loader.reload(), [loader]);
+  /** a background refresh for the poller: no spinner; true when it succeeded */
+  const poll = useCallback(async () => {
+    await loader.reload({ quiet: true });
+    return !loader.state().failed;
+  }, [loader]);
 
   useEffect(() => {
     loader.reset();
@@ -70,5 +75,5 @@ export function useLoad<T>(fn: () => Promise<T>, navigation?: any, key?: string 
   const error = s.failed ? errorText(s.failure, t) : null;
   // what the screen may say about how fresh the data is (state/freshness.ts)
   const meta: LoadMeta = { okAt: s.okAt ?? null, failedSince: s.failedSince ?? null, snapshotAt: s.snapshot?.syncedAt ?? null, hasData: s.data !== null };
-  return { data: s.data, error, loading: s.loading, reload, snapshot: s.snapshot ?? null, snapshotSaveFailed: saveFailed, meta };
+  return { data: s.data, error, loading: s.loading, reload, poll, snapshot: s.snapshot ?? null, snapshotSaveFailed: saveFailed, meta };
 }

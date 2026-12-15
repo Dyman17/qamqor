@@ -4,6 +4,7 @@ import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
+import { usePolling } from '../state/usePolling';
 import { useSession } from '../state/session';
 import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
 import { X } from 'phosphor-react-native/lib/module/icons/X';
@@ -55,6 +56,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
   const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
   const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
+  usePolling(navigation, [animals.poll, pens.poll]);
   const minuteNow = useMinuteNow();
   const fresh = freshnessOf(combineMeta([animals.meta, pens.meta]), minuteNow);
   const rel = relativeTimeAllowed(fresh);

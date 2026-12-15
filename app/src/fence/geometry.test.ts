@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   closeRing, edgeMidpoints, segmentsShareAPoint, normaliseWinding, openFromClosed, overlappingFences, signedArea2, snapPoint, toE7,
-  toPolygon, validateOpenRing, type Pt, type ProblemCode,
+  toPolygon, validateOpenRing, nearestEdge, edgeEnds, pointInRing, type Pt, type ProblemCode,
 } from './geometry.ts';
 
 const codes = (p: Pt[], profile: 'collar' | 'server' = 'collar'): ProblemCode[] => validateOpenRing(p, profile).map((x) => x.code);
@@ -232,4 +232,58 @@ test('segmentsShareAPoint: each touching branch on its own, and misses', () => {
   assert.equal(segmentsShareAPoint(a, b, [5, 0], [6, 0]), false, 'collinear apart');
   assert.equal(segmentsShareAPoint(a, b, [1, 1], [3, 1]), false, 'parallel');
   assert.equal(segmentsShareAPoint(a, b, [2, 1], [2, 3]), false, 'cd above ab, extension would cross');
+});
+
+// ---- nearestEdge: the side a new point goes into ----------------------------------------------------------------------------
+const SQ: Pt[] = [[51.6, 43.9], [51.61, 43.9], [51.61, 43.91], [51.6, 43.91]];
+
+test('nearestEdge: fewer than 2 points has no edge; 2 points make ONE edge', () => {
+  assert.equal(nearestEdge([], [51.6, 43.9]), null);
+  assert.equal(nearestEdge([[51.6, 43.9]], [51.6, 43.9]), null);
+  const r = nearestEdge([[51.6, 43.9], [51.61, 43.9]], [51.605, 43.9005]);
+  assert.equal(r?.edge, 0);
+});
+
+test('nearestEdge: a point beside each side of a square picks that side, the closing edge included', () => {
+  assert.equal(nearestEdge(SQ, [51.605, 43.8995])?.edge, 0, 'below the bottom side');
+  assert.equal(nearestEdge(SQ, [51.6105, 43.905])?.edge, 1, 'right of the right side');
+  assert.equal(nearestEdge(SQ, [51.605, 43.9105])?.edge, 2, 'above the top side');
+  assert.equal(nearestEdge(SQ, [51.5995, 43.905])?.edge, 3, 'left of the left side = the closing edge 3 (last -> first)');
+});
+
+test('nearestEdge: the foot lies on the edge and the distance is in metres', () => {
+  const r = nearestEdge(SQ, [51.605, 43.8999])!;
+  assert.deepEqual(r.foot, [51.605, 43.9]);
+  // 0.0001 deg of latitude = 11.132 m
+  assert.ok(Math.abs(r.distanceM - 11.132) < 0.05, String(r.distanceM));
+});
+
+test('nearestEdge: beyond an end the nearest point of the segment is the end, not the extension of the line', () => {
+  const tri: Pt[] = [[51.6, 43.9], [51.61, 43.9], [51.605, 43.92]];
+  // east of the bottom side's end: the foot is the END of the segment (51.61, 43.9), not a point on the extended line
+  const r = nearestEdge([tri[0], tri[1]], [51.62, 43.9])!;
+  assert.deepEqual(r.foot, [51.61, 43.9]);
+  // a point out beside the slanted side picks that side
+  assert.equal(nearestEdge(tri, [51.612, 43.915])?.edge, 1);
+});
+
+test('nearestEdge: a tie goes to the lower index; longitude is scaled by latitude', () => {
+  // a point exactly on the shared corner of edges 0 and 1: both distances are 0
+  assert.equal(nearestEdge(SQ, [51.61, 43.9])?.edge, 0);
+  // at 43.9 N a degree of longitude is shorter than a degree of latitude: 0.001 E is ~80 m, 0.001 N is ~111 m
+  const east = nearestEdge([[51.6, 43.9], [51.6, 43.91]], [51.601, 43.905])!;
+  assert.ok(Math.abs(east.distanceM - 80.4) < 1, String(east.distanceM));
+});
+
+test('edgeEnds: the two points of an edge, the closing one wraps; a bad edge is null', () => {
+  assert.deepEqual(edgeEnds(SQ, 0), [SQ[0], SQ[1]]);
+  assert.deepEqual(edgeEnds(SQ, 3), [SQ[3], SQ[0]]);
+  assert.equal(edgeEnds(SQ, 4), null);
+  assert.equal(edgeEnds([SQ[0]], 0), null);
+});
+
+test('pointInRing is exported: inside, outside, on the border', () => {
+  assert.equal(pointInRing([51.605, 43.905], SQ), true);
+  assert.equal(pointInRing([51.62, 43.905], SQ), false);
+  assert.equal(pointInRing([51.6, 43.905], SQ), true);
 });

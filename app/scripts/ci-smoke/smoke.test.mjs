@@ -356,3 +356,37 @@ test('adb: only "device offline" / "no devices" count as infrastructure, an app 
   assert.equal(isOffline(new Error('Activity not started')), false);
   assert.equal(isOffline(new Error('java.lang.NullPointerException')), false);
 });
+
+// ---- the fence editor endpoints of the mock (editToken, operationId, 409) -------------------------------------------------------------------
+test('mock api: geofences create is idempotent by operationId, patch checks the editToken, a conflict carries `current`', () => {
+  const H = { authorization: 'Bearer ' + JSON.parse(JSON.stringify(route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }))[1].token)) };
+  const call = (m, p, b) => route(m, p, H, b === undefined ? '' : JSON.stringify(b));
+  call('POST', '/__ctl', undefined);
+  route('POST', '/__ctl', {}, JSON.stringify({ resetEditor: true }));
+  const sq = [[51.6, 43.9], [51.61, 43.9], [51.61, 43.91], [51.6, 43.91], [51.6, 43.9]];
+  const poly = { type: 'Polygon', coordinates: [sq] };
+  const a = call('POST', '/geofences', { name: 'Новый', polygon: poly, operationId: 'op-1' });
+  assert.equal(a[0], 201);
+  const again = call('POST', '/geofences', { name: 'Новый', polygon: poly, operationId: 'op-1' });
+  assert.equal(again[1].id, a[1].id, 'the same operationId gives the same pen');
+  assert.equal(call('GET', '/geofences')[1].filter((x) => x.name === 'Новый').length, 1);
+  assert.equal(call('POST', '/geofences', { name: ' ', polygon: poly })[0], 400);
+  const one = call('GET', '/geofences/pen-smoke-1')[1];
+  assert.ok(one.editToken && Array.isArray(one.animalIds));
+  const ok = call('PATCH', '/geofences/pen-smoke-1', { polygon: poly, editToken: one.editToken, operationId: 'op-2' });
+  assert.equal(ok[0], 200);
+  assert.notEqual(ok[1].editToken, one.editToken, 'any write changes the token');
+  const stale = call('PATCH', '/geofences/pen-smoke-1', { polygon: poly, editToken: one.editToken, operationId: 'op-3' });
+  assert.equal(stale[0], 409);
+  assert.equal(stale[1].reason, 'EDIT_CONFLICT');
+  assert.equal(stale[1].current.editToken, ok[1].editToken);
+  assert.equal(call('PATCH', '/geofences/pen-smoke-1', { polygon: poly, operationId: 'op-1' })[1].reason, 'OPERATION_ID_REUSED');
+  route('POST', '/__ctl', {}, JSON.stringify({ conflictNext: 'foreign' }));
+  const forced = call('PATCH', '/geofences/pen-smoke-1', { polygon: poly, editToken: ok[1].editToken, operationId: 'op-4' });
+  assert.equal(forced[0], 409);
+  assert.notDeepEqual(forced[1].current.polygon.coordinates[0], sq, 'a foreign edit changed the shape');
+  assert.equal(call('DELETE', '/geofences/' + a[1].id)[0], 204);
+  assert.equal(call('GET', '/geofences/' + a[1].id)[0], 404);
+  route('POST', '/__ctl', {}, JSON.stringify({ resetEditor: true }));
+  assert.equal(call('GET', '/geofences')[1].length, 1);
+});

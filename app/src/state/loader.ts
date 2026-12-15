@@ -31,7 +31,8 @@ export function isOfflineFailure(e: unknown): boolean {
 
 export interface Loader<T> {
   state(): LoadState<T>;
-  reload(): Promise<void>;
+  /** `quiet`: a background refresh, `loading` stays as it is (no spinner, no skeleton) */
+  reload(opts?: { quiet?: boolean }): Promise<void>;
   /** the data belongs to something else now (another account, farm or entity): forget it and drop every request in flight */
   reset(): void;
   /** after this no completion changes the state (unmounted) */
@@ -67,7 +68,7 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
       state = { data: null, failure: null, failed: false, loading: true }; // no time, no snapshot: it all belonged to the old scope
       onState(state, scopeOf());
     },
-    async reload() {
+    async reload(opts) {
       const mine = ++seq;
       const scope = scopeOf();
       let token: unknown = null;
@@ -76,7 +77,7 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
       } catch {
         token = null;
       }
-      set({ loading: true }, scope);
+      if (!opts?.quiet) set({ loading: true }, scope);
       try {
         const data = await fn();
         if (mine !== seq) return;

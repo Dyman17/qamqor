@@ -151,7 +151,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                   animals={[{ status: a.status, lat: a.lat, lng: a.lng }]}
                   buttonLabel={tr('profile.onMap')}
                   accessibilityLabel={tr('profile.onMap.a11y', { name: a.name })}
-                  onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { focusAnimalId: a.id } })}
+                  onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: { focusAnimalId: a.id } } })}
                 />
               </View>
             ) : null}

@@ -192,7 +192,7 @@ export function edgeMidpoints(open: ReadonlyArray<Pt>): Array<{ edge: number; po
 }
 
 /** Point strictly inside or on the border of the ring (even-odd, border counts as inside). */
-function pointInRing(p: Pt, ring: Pt[]): boolean {
+export function pointInRing(p: Pt, ring: Pt[]): boolean {
   let inside = false;
   const n = ring.length;
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -223,4 +223,40 @@ export function overlappingFences(open: ReadonlyArray<Pt>, others: ReadonlyArray
     if (hit) res.push(idx);
   });
   return res;
+}
+
+const M_PER_DEG = 111_320;
+
+/**
+ * The edge of an open ring that lies nearest to `p` (the crosshair), with the foot of the perpendicular on it and the distance in metres.
+ * Used by "Поставить точку": from 3 points on the new point goes INTO the nearest edge (`insertOnEdge(state, edge, p)`).
+ * Planar around p (longitude scaled by cos latitude): a pen is small. Edge i runs from point i to point (i + 1) % n; with 3+ points the
+ * closing edge n-1 counts. Ties go to the lower index. null for fewer than 2 points.
+ */
+export function nearestEdge(open: ReadonlyArray<Pt>, p: Pt): { edge: number; foot: Pt; distanceM: number } | null {
+  const n = open.length;
+  if (n < 2) return null;
+  const k = Math.cos((p[1] * Math.PI) / 180);
+  const edges = n === 2 ? 1 : n;
+  let best: { edge: number; foot: Pt; distanceM: number } | null = null;
+  for (let i = 0; i < edges; i++) {
+    const a = open[i], b = open[(i + 1) % n];
+    const ax = (a[0] - p[0]) * k, ay = a[1] - p[1];
+    const bx = (b[0] - p[0]) * k, by = b[1] - p[1];
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    // parameter of the foot on the segment a->b, clamped to the segment
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const fx = ax + t * dx, fy = ay + t * dy;
+    const d = Math.hypot(fx, fy) * M_PER_DEG;
+    if (best === null || d < best.distanceM - 1e-9) best = { edge: i, foot: snapPoint([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]), distanceM: d };
+  }
+  return best;
+}
+
+/** The two points a new point would be joined to when it is inserted into `edge` (for the dotted "what will come out" lines). */
+export function edgeEnds(open: ReadonlyArray<Pt>, edge: number): [Pt, Pt] | null {
+  const n = open.length;
+  if (!Number.isInteger(edge) || edge < 0 || edge >= n || n < 2) return null;
+  return [open[edge], open[(edge + 1) % n]];
 }
