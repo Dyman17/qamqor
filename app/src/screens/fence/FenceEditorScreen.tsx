@@ -23,7 +23,7 @@ import { FenceCanvas } from '../../map/FenceCanvas';
 import { PointList, coordsText, fmtCoord } from './PointList';
 import { UndoPlate, ZoomColumn } from './MapControls';
 import { addPoint, beginDrag, canRedo, canUndo, createEditor, deleteSelected, dragTo, endDrag, cancelDrag, insertOnEdge, redo, select, undo, type EditResult, type EditorState } from '../../fence/editor';
-import { COLLAR_MAX_VERTICES, nearestEdge, overlappingFences, type Pt } from '../../fence/geometry';
+import { COLLAR_MAX_VERTICES, nearestEdge, overlappingFences, uselessPoint, type Pt } from '../../fence/geometry';
 import { editorStatus, coordError } from '../../fence/status';
 import { animalsOutside } from '../../fence/outside';
 import { createDraftStore, draftStatus, type Draft, type KV } from '../../fence/draft';
@@ -103,12 +103,14 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
   const [fail, setFail] = useState<Fail | null>(null);
   const [conflict, setConflict] = useState<PenFromServer | null>(null);
   const [nameError, setNameError] = useState(false);
+  const [putHint, setPutHint] = useState<string | null>(null);
   const mapRef = useRef<FenceMapHandle>(null);
   const finished = useRef(false);
 
   const userId = user?.id ?? '';
   const store = useMemo(() => createDraftStore(kv, userId, farmId ?? ''), [userId, farmId]);
 
+  useEffect(() => setPutHint(null), [center]);
   const apply = useCallback((r: EditResult) => {
     if (r.ok) setEd(r.state);
     return r.ok;
@@ -216,6 +218,12 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
   const put = () => {
     if (!center) return;
     const s = edRef.current;
+    const useless = uselessPoint(s.points, center);
+    if (useless) {
+      setPutHint(useless.kind === 'POINT' ? t('fe.s.nearPoint', { i: useless.index + 1 }) : t('fe.s.nearEdge', { a: useless.index + 1, b: ((useless.index + 1) % s.points.length) + 1 }));
+      return;
+    }
+    setPutHint(null);
     let r: EditResult;
     if (s.points.length < 3) r = addPoint(s, center);
     else {
@@ -632,8 +640,8 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
               </>
             ) : (
               <>
-                <Text testID="fe-status-title" style={[typography.title2, { fontSize: 18, color: status.tone === 'error' ? colors.danger : colors.ink }]}>{status.title}</Text>
-                {status.sub ? <Text testID="fe-status-sub" style={[typography.bodySm, { color: colors.ink2 }]}>{status.sub}</Text> : null}
+                <Text testID="fe-status-title" style={[typography.title2, { fontSize: 18, color: status.tone === 'error' || putHint ? colors.danger : colors.ink }]}>{status.title}</Text>
+                {putHint ? <Text testID="fe-put-hint" style={[typography.bodySm, { color: colors.danger }]}>{putHint}</Text> : status.sub ? <Text testID="fe-status-sub" style={[typography.bodySm, { color: colors.ink2 }]}>{status.sub}</Text> : null}
               </>
             )}
           </View>

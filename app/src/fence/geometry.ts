@@ -254,6 +254,22 @@ export function nearestEdge(open: ReadonlyArray<Pt>, p: Pt): { edge: number; foo
   return best;
 }
 
+/** A point put closer than this (metres) to an existing point or lying this close to an edge adds nothing: a duplicate or a collinear point. */
+export const TOO_CLOSE_M = 2;
+
+/** why a new point at `p` is refused as useless, or null: 'POINT' = on top of point `index`, 'EDGE' = on the edge `index` (3+ points) */
+export function uselessPoint(open: ReadonlyArray<Pt>, p: Pt): { kind: 'POINT' | 'EDGE'; index: number } | null {
+  const k = Math.cos((p[1] * Math.PI) / 180);
+  for (let i = 0; i < open.length; i++) {
+    if (Math.hypot((open[i][0] - p[0]) * k, open[i][1] - p[1]) * M_PER_DEG < TOO_CLOSE_M) return { kind: 'POINT', index: i };
+  }
+  if (open.length >= 3) {
+    const ne = nearestEdge(open, p);
+    if (ne && ne.distanceM < TOO_CLOSE_M) return { kind: 'EDGE', index: ne.edge };
+  }
+  return null;
+}
+
 /** The two points a new point would be joined to when it is inserted into `edge` (for the dotted "what will come out" lines). */
 export function edgeEnds(open: ReadonlyArray<Pt>, edge: number): [Pt, Pt] | null {
   const n = open.length;

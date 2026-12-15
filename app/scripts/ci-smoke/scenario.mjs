@@ -322,11 +322,16 @@ async function ctl(dataset) {
 }
 /** back presses until the tab bar (or the rail) is visible: every stack screen of the Map tab keeps it, the editor does not */
 async function backToTabs() {
-  for (let i = 0; i < 6; i++) {
-    if (find(await ui(), tab('Map')) && !find(await ui(), [{ id: 'fe-screen' }])) return;
+  // the Map tab keeps its own stack (Pens, Pen): pressing the ACTIVE Map tab pops it to the map; the map home is told by its surface and no pen screen
+  const home = (n) => !!find(n, MAP.surface) && !find(n, [{ id: 'pens-screen' }]) && !find(n, [{ id: 'pen-screen' }]) && !find(n, [{ id: 'fe-screen' }]);
+  for (let i = 0; i < 8; i++) {
+    const n = await ui();
+    if (home(n)) return;
+    if (find(n, [{ id: 'fe-screen' }])) { await adb.key(4); await sleep(1200); continue; }
+    if (find(n, tab('Map'))) { await tapNode(tab('Map')); await sleep(1500); continue; }
     await adb.key(4); await sleep(1200);
   }
-  expect(!!find(await ui(), tab('Map')), 'the tab bar did not come back after the back presses');
+  expect(home(await ui()), 'the map home (surface, no pen screen) did not come back');
 }
 async function ctlRaw(obj) {
   const r = await fetch(`http://127.0.0.1:${mock.PORT}/api/v1/__ctl`, { method: 'POST', body: JSON.stringify(obj) });
@@ -753,11 +758,12 @@ async function dragMap(dx, dy) {
   await sleep(900);
 }
 async function putPoints(n) {
-  const d = [[-160, 0], [0, -160], [160, 0]];
+  // the corners of a rectangle, one drag of the map (about 160 px) between two taps
+  const d = [[-160, 0], [0, -160], [160, 0], [0, 160]];
   for (let i = 0; i < n; i++) {
     await tapNode(FE.put);
     await sleep(700);
-    if (i < n - 1) await dragMap(...d[i % 3]);
+    if (i < n - 1) await dragMap(...d[i % 4]);
   }
 }
 
@@ -767,13 +773,8 @@ await step('fence-create', 'Fence editor: a new pen from 4 points by the crossha
   await tapNode([{ id: 'pens-add' }, { desc: 'Загон' }]);
   await waitFor(FE.put, { timeout: 40000 });
   await shot('fence-empty');
-  await putPoints(3);
-  const three = await waitFor(FE.title, { timeout: 20000 });
-  expect(/Точек: 3/.test(`${three.text || ''} ${three.desc || ''}`), `the status after three points is "${three.text || three.desc}", expected "Точек: 3 ..."`);
-  await shot('fence-three');
-  await dragMap(-160, 160);
-  await tapNode(FE.put);
-  await sleep(700);
+  await putPoints(4);
+    await shot('fence-four');
   const four = await waitFor(FE.title, { timeout: 20000 });
   expect(/Точек: 4/.test(`${four.text || ''} ${four.desc || ''}`), `the status after four points is "${four.text || four.desc}", expected "Точек: 4 ..."`);
   await assertWordsWhole('the fence editor');
@@ -793,6 +794,11 @@ await step('fence-create', 'Fence editor: a new pen from 4 points by the crossha
   expect(w.length === 1, `the mock saw ${w.length} POST /geofences, expected 1`);
   expect(w[0].body.polygon?.coordinates?.[0]?.length === 5, 'the polygon sent is not a closed ring of 4 points');
   expect(typeof w[0].body.operationId === 'string' && w[0].body.operationId.length >= 8, 'no operationId was sent');
+  const ring = w[0].body.polygon.coordinates[0].slice(0, 4);
+  const key = (c) => `${c[0].toFixed(6)},${c[1].toFixed(6)}`;
+  expect(new Set(ring.map(key)).size === 4, `the saved ring has repeated corners: ${ring.map(key).join(' ')}`);
+  const area2 = Math.abs(ring.reduce((a, c, i) => { const d = ring[(i + 1) % 4]; return a + (c[0] * d[1] - d[0] * c[1]); }, 0));
+  expect(area2 > 2e-8, `the saved ring is flat (twice the area ${area2}): the 4th point lies on an edge`);
   expect(w[0].body.name === 'Smoke_pen', `the name sent is "${w[0].body.name}"`);
   await backToTabs();
   return { shot: 'fence-saved', detail: 'POST ok, operationId sent' };

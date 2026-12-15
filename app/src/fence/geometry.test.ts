@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   closeRing, edgeMidpoints, segmentsShareAPoint, normaliseWinding, openFromClosed, overlappingFences, signedArea2, snapPoint, toE7,
-  toPolygon, validateOpenRing, nearestEdge, edgeEnds, pointInRing, type Pt, type ProblemCode,
+  toPolygon, validateOpenRing, nearestEdge, edgeEnds, pointInRing, uselessPoint, type Pt, type ProblemCode,
 } from './geometry.ts';
 
 const codes = (p: Pt[], profile: 'collar' | 'server' = 'collar'): ProblemCode[] => validateOpenRing(p, profile).map((x) => x.code);
@@ -286,4 +286,12 @@ test('pointInRing is exported: inside, outside, on the border', () => {
   assert.equal(pointInRing([51.605, 43.905], SQ), true);
   assert.equal(pointInRing([51.62, 43.905], SQ), false);
   assert.equal(pointInRing([51.6, 43.905], SQ), true);
+});
+
+test('uselessPoint: on a point or on an edge is refused, a real corner is not', () => {
+  const sq: [number, number][] = [[51.6, 43.9], [51.61, 43.9], [51.61, 43.91], [51.6, 43.91]];
+  assert.deepEqual(uselessPoint(sq, [51.6, 43.9]), { kind: 'POINT', index: 0 });
+  assert.equal(uselessPoint(sq, [51.605, 43.9])?.kind, 'EDGE');
+  assert.equal(uselessPoint(sq, [51.605, 43.9005]), null);
+  assert.equal(uselessPoint(sq.slice(0, 2), [51.605, 43.9]), null, 'two points: a point on their line is still a third corner candidate');
 });
