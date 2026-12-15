@@ -70,9 +70,9 @@ export const Button: React.FC<ButtonProps> = ({ label, onPress, variant = 'fille
       onPress={loading || off ? undefined : onPress}
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: off, busy: !!loading }}
+      accessibilityState={loading ? { disabled: off, busy: true } : { disabled: off }}
       hitSlop={small ? { top: 4, bottom: 4 } : undefined}
       style={[
         {

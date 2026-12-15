@@ -26,6 +26,9 @@ const toRow = (p: SavedPack, flags: { errored?: boolean; paused?: boolean } = {}
   if (!isOurs(p.meta)) return null;
   return { id: p.id, name: p.meta.name, createdAt: p.meta.createdAt, bytes: p.status?.completedResourceSize ?? 0, ui: packUi(p.status, flags), bounds: p.bounds };
 };
+// the action sits in the row's line: less padding so the name keeps its room. A name that only just fits was measured one line too tall on
+// the phone (emulator run 49614172182: the title box was two lines high, the secondary line far below it)
+const ROW_BUTTON = { paddingLeft: 8, paddingRight: 8, alignSelf: 'center' as const };
 const mb = (bytes: number) => (bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0);
 
 export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -144,7 +147,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
             {shown.map((r, i) => (
               <View key={r.id}>
                 {i > 0 ? <Divider /> : null}
-                <View testID="offline-row" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 16, minHeight: 64, paddingVertical: 8, paddingHorizontal: 16 }}>
+                <View testID="offline-row" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12, minHeight: 64, paddingVertical: 8, paddingHorizontal: 16 }}>
                   <MapTrifold size={24} color={colors.ink2} weight="regular" />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={typography.bodyL}>{r.name}</Text>
@@ -152,8 +155,8 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
                     {live && live.id === r.id && r.ui === 'downloading' ? <Text testID="offline-progress" accessibilityLiveRegion="polite" style={typography.bodySm}>{t('offline.progress', { pct: Math.round(live.status.percentage), tiles: live.status.completedTileCount })}</Text> : null}
                   </View>
                   {live && live.id === r.id && r.ui === 'downloading'
-                    ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} />
-                    : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} />}
+                    ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} style={ROW_BUTTON} />
+                    : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} style={ROW_BUTTON} />}
                 </View>
               </View>
             ))}

@@ -810,7 +810,9 @@ await step('fence-create', 'Fence editor: a new pen from 4 points by the crossha
   await sleep(600);
   await tapNode(FE.save);
   await waitFor([{ id: 'pen-screen' }], { timeout: 40000 });
-  await waitFor([{ any: 'Граница сохранена на сервере' }], { timeout: 20000 });
+  // the notice is a short-lived snackbar: the saved pen screen (its name and "Точек: 4") proves the same, together with the POST the mock saw below
+  await waitFor([{ any: 'Граница сохранена на сервере' }, { desc: 'Точек: 4' }], { timeout: 20000 });
+  expect(find(await ui(), [{ text: 'Smoke_pen' }]), 'the saved pen screen does not show the name Smoke_pen');
   const w = mock.writesLog.filter((x) => x.method === 'POST');
   expect(w.length === 1, `the mock saw ${w.length} POST /geofences, expected 1`);
   expect(w[0].body.polygon?.coordinates?.[0]?.length === 5, 'the polygon sent is not a closed ring of 4 points');
