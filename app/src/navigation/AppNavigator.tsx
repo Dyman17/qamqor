@@ -28,6 +28,10 @@ import { PensScreen } from '../screens/PensScreen';
 import { PenScreen } from '../screens/PenScreen';
 import { TrackScreen } from '../screens/TrackScreen';
 import { FenceEditorScreen } from '../screens/fence/FenceEditorScreen';
+import { PushExplainScreen } from '../screens/PushExplainScreen';
+import { AlertOpenScreen } from '../screens/AlertOpenScreen';
+import { PushOpener } from '../push/PushOpener';
+import { navRef } from './navRef';
 import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
 import { HerdSelectionProvider } from '../state/herdSelection';
@@ -131,7 +135,8 @@ export function AppNavigator() {
     <HerdSelectionProvider>
     <AlertSelectionProvider>
     <CollarSelectionProvider>
-    <NavigationContainer>
+    <NavigationContainer ref={navRef}>
+      <PushOpener />
       {/* Android is edge-to-edge from SDK 54: keep content out of the system bars, as before the upgrade. The top is handled per screen; the tab bar adds its own bottom inset. */}
       <Stack.Navigator
         screenOptions={({ route }) => ({
@@ -157,6 +162,8 @@ export function AppNavigator() {
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
             <Stack.Screen name="Steer" component={SteerScreen} />
             <Stack.Screen name="Track" component={TrackScreen} />
+            <Stack.Screen name="PushExplain" component={PushExplainScreen} />
+            <Stack.Screen name="AlertOpen" component={AlertOpenScreen} />
             <Stack.Screen name="FenceEditor" component={FenceEditorScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
           </>

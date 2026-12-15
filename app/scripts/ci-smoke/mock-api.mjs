@@ -19,6 +19,7 @@ const TOKEN = 'mock-token-not-a-secret';
 const FARM_ID = 'farm-smoke';
 const user = { id: 'u-smoke', email: EMAIL, fullName: 'QA Smoke', phone: null };
 const memberships = [{ farmId: FARM_ID, farmName: 'Тестовая ферма (Мангистау)', role: 'OWNER' }];
+const FARM2 = { farmId: 'farm-smoke-2', farmName: 'Вторая ферма', role: 'OWNER' };
 const farm = { id: FARM_ID, name: memberships[0].farmName, description: null, timezone: 'Asia/Aqtau', workerCanEditBoundaries: false, myRole: 'OWNER', dataMode: 'REAL' };
 
 // Mangystau steppe, invented points near 43.90 N, 51.60 E. One paddock, about 40 ha.
@@ -87,6 +88,11 @@ const resetEditor = () => {
   created = []; penDeleted = false; tokens.clear(); tokens.set(PEN_ID, 'tok-0'); ops.clear(); conflictNext = null; failNext = null;
 };
 export const writesLog = [];
+// ---- push (api-contract.md 4c): the installation of a phone, `available`, an older server without the routes ---------------------------------
+let pushAvailable = true;
+let pushRoutes = true;
+const installations = new Map();
+export const pushInstallations = () => [...installations.values()];
 const bump = (id) => { tokens.set(id, `tok-${seq++}`); };
 function geofenceWrite(method, m, bodyText) {
   let b = {};
@@ -223,7 +229,10 @@ export function route(method, p, headers, bodyText, qs = '') {
       if (c.delivery !== undefined) deliveryMode = c.delivery;
       if (c.oldServer !== undefined) oldServer = !!c.oldServer;
       if (c.trackFail !== undefined) trackFail = !!c.trackFail;
+      if (c.secondFarm !== undefined) { const i = memberships.findIndex((x) => x.farmId === FARM2.farmId); if (c.secondFarm && i < 0) memberships.push(FARM2); if (!c.secondFarm && i >= 0) memberships.splice(i, 1); }
       if (c.resetEditor) resetEditor();
+      if (c.pushAvailable !== undefined) pushAvailable = !!c.pushAvailable;
+      if (c.pushRoutes !== undefined) { pushRoutes = !!c.pushRoutes; installations.clear(); }
       if (c.conflictNext !== undefined) conflictNext = c.conflictNext;
       if (c.failNext !== undefined) failNext = c.failNext;
     } catch (e) { return [400, { code: 'VALIDATION', message: String(e.message) }]; }
@@ -239,7 +248,7 @@ export function route(method, p, headers, bodyText, qs = '') {
   if (!authed) return [401, { code: 'UNAUTHENTICATED', message: 'No or wrong token' }];
   let m;
   if (p === '/auth/me') return [200, { user, memberships }];
-  if ((m = p.match(/^\/farms\/([\w-]+)$/))) return [m[1] === FARM_ID ? 200 : 404, m[1] === FARM_ID ? farm : { code: 'NOT_FOUND', message: 'nf' }];
+  if ((m = p.match(/^\/farms\/([\w-]+)$/))) { const ms = memberships.find((x) => x.farmId === m[1]); return ms ? [200, { ...farm, id: ms.farmId, name: ms.farmName }] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
   if (/^\/farms\/[\w-]+\/simulation$/.test(p)) return [200, simulation];
   if (method === 'GET' && p === '/animals') return [200, animals.map(fresh)];
   if (method === 'GET' && (m = p.match(/^\/animals\/([\w-]+)$/))) {
@@ -258,6 +267,20 @@ export function route(method, p, headers, bodyText, qs = '') {
   if (method === 'GET' && (m = p.match(/^\/geofences\/([\w-]+)$/))) { const x = penById(m[1]); return x ? [200, full(x)] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
   if (method === 'POST' && p === '/geofences') return geofenceWrite('POST', null, bodyText);
   if ((method === 'PATCH' || method === 'DELETE') && (m = p.match(/^\/geofences\/([\w-]+)$/))) return geofenceWrite(method, m, bodyText);
+  if (/^\/push\//.test(p)) {
+    if (!pushRoutes) return [404, { code: 'NOT_FOUND', message: 'no route ' + p }];
+    if (method === 'GET' && p === '/push/status') return [200, { available: pushAvailable }];
+    if (method === 'PUT' && (m = p.match(/^\/push\/installations\/([\w-]+)$/))) {
+      let b = {};
+      try { b = JSON.parse(bodyText || '{}'); } catch { return [400, { code: 'VALIDATION', message: 'bad body' }]; }
+      if (typeof b.token !== 'string' || b.token.length < 16 || !['ru', 'kk'].includes(b.locale) || typeof b.consent !== 'boolean' || Object.keys(b).some((k) => !['token', 'locale', 'consent'].includes(k))) return [400, { code: 'VALIDATION', message: 'bad installation' }];
+      const rec = { id: m[1], farmId: headers['x-farm-id'] ?? FARM_ID, locale: b.locale, consent: b.consent, expiresAt: new Date(Date.now() + 90 * 86400000).toISOString(), available: pushAvailable };
+      installations.set(m[1], rec);
+      return [200, rec];
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/push\/installations\/([\w-]+)$/))) { installations.delete(m[1]); return [204, undefined]; }
+  }
+  if (method === 'GET' && (m = p.match(/^\/alerts\/([\w-]+)$/)) && m[1] !== 'stats') { const a = alerts.find((x) => x.id === m[1]); return a ? [200, a] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
   if (method === 'GET' && p === '/alerts') return [200, alerts];
   if (method === 'GET' && p === '/alerts/stats') return [200, { activeTotal: alerts.filter((a) => a.status === 'ACTIVE').length, activeBreaches: 1, offline: 1 }];
   if (method === 'PATCH' && (m = p.match(/^\/alerts\/([\w-]+)\/status$/))) {

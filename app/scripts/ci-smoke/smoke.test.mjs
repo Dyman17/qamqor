@@ -7,7 +7,7 @@ import { requestedPermissions, isLocationPermission, parseStartW, isForeground, 
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
-import { route, EMAIL, PASSWORD } from './mock-api.mjs';
+import { route, EMAIL, PASSWORD, pushInstallations } from './mock-api.mjs';
 
 const fx = (n) => fs.readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
 
@@ -389,4 +389,25 @@ test('mock api: geofences create is idempotent by operationId, patch checks the 
   assert.equal(call('GET', '/geofences/' + a[1].id)[0], 404);
   route('POST', '/__ctl', {}, JSON.stringify({ resetEditor: true }));
   assert.equal(call('GET', '/geofences')[1].length, 1);
+});
+
+test('mock api: push installations (PUT/DELETE/status), an alert by id, an older server without /push', () => {
+  const H = { authorization: 'Bearer ' + route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }))[1].token, 'x-farm-id': 'farm-smoke' };
+  const call = (m, p, b) => route(m, p, H, b === undefined ? '' : JSON.stringify(b));
+  const tok = 'fcm-token-0123456789abcdef';
+  assert.equal(call('GET', '/push/status')[1].available, true);
+  const put = call('PUT', '/push/installations/inst-1', { token: tok, locale: 'ru', consent: true });
+  assert.equal(put[0], 200);
+  assert.ok(!('token' in put[1]), 'the token is never returned');
+  assert.equal(call('PUT', '/push/installations/inst-1', { token: tok, locale: 'ru', consent: true, farmId: 'x' })[0], 400, 'extra fields are refused');
+  assert.equal(pushInstallations().length, 1);
+  assert.equal(call('DELETE', '/push/installations/inst-1')[0], 204);
+  assert.equal(pushInstallations().length, 0);
+  assert.equal(call('GET', '/alerts/al-1')[0], 200);
+  assert.equal(call('GET', '/alerts/nope')[0], 404);
+  route('POST', '/__ctl', {}, JSON.stringify({ pushAvailable: false }));
+  assert.equal(call('GET', '/push/status')[1].available, false);
+  route('POST', '/__ctl', {}, JSON.stringify({ pushRoutes: false }));
+  assert.equal(call('GET', '/push/status')[0], 404);
+  route('POST', '/__ctl', {}, JSON.stringify({ pushRoutes: true, pushAvailable: true }));
 });

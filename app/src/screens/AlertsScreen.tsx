@@ -9,6 +9,10 @@ import { errorText } from '../services/errors';
 import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible, type CardError } from '../services/alertStatus';
 import { useAlertHistory } from '../state/useAlertHistory';
 import { useSession } from '../state/session';
+import { usePush } from '../push/PushProvider';
+import { actionLabel, usePushAction } from '../push/PushControls';
+import { pushAlertsText } from '../push/texts';
+import { alertsPlacement } from '../push/state';
 import { StateBox, DemoBadge } from '../components';
 import type { AlertItem } from '../types';
 import { KNOWN_ALERT_TYPES, alertDetail, alertTitle, matchesAlertFilter, type AlertFilter } from '../services/hw';
@@ -31,6 +35,10 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography } = useTheme();
   const { t: tr, tx: txt, fmt, lang } = useI18n();
   const { user, farmId } = useSession();
+  const push = usePush();
+  const runPush = usePushAction(navigation);
+  const pushText = pushAlertsText(push.state, tr);
+  const place = alertsPlacement(push.state, push.consent);
   const key = `${user?.id ?? ''}/${farmId ?? ''}`;
   const { snap, refresh, more, bind } = useAlertHistory(key);
   const layout = useLayout();
@@ -113,6 +121,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const header = (
     <View>
       <TopBar title={tr('nav.alerts')} />
+      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
       {stale ? (
         // outside the scrolling content of the rows: visible however deep the user has scrolled
         <Banner kind="neutral" text={tr('alerts.stale')} actionLabel={tr('common.retry')} onAction={() => refresh()} />
@@ -145,6 +154,12 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const footer = !snap.loaded ? null : (
     <View style={{ paddingBottom: 32 }}>
+      {pushText && place === 'line' ? (
+        <View testID="alerts-push-line" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4, paddingHorizontal: 16, paddingTop: 16 }}>
+          <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>{pushText.text}</Text>
+          {pushText.action ? <Button testID="alerts-push-enable" size="sm" variant="text" label={actionLabel(pushText.action, tr) ?? ''} onPress={() => runPush(pushText.action)} /> : null}
+        </View>
+      ) : null}
       {snap.loop ? (
         <View style={{ rowGap: 8, paddingHorizontal: 16, paddingTop: 16, alignItems: 'flex-start' }}>
           <Text style={typography.body}>{tr('alerts.loopIncomplete')}</Text>
@@ -160,7 +175,6 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           <Button variant="tonal" size="sm" label={tr('alerts.loadMore')} loading={busyMore} disabled={snap.loading !== null} onPress={more} />
         </View>
       ) : null}
-      {all.length > 0 ? <Text style={[typography.bodySm, { color: colors.ink2, paddingLeft: 56, paddingRight: 16, paddingTop: 32 }]}>{tr('alerts.urgencyNotice')}</Text> : null}
     </View>
   );
 

@@ -8,6 +8,7 @@ import { createSessionStore, KEYS } from './sessionStore';
 import { createSessionCore, type SessionView } from './sessionCore';
 import { secureKv } from './secureKv';
 import { offline } from './offline';
+import { runBeforeSignOut } from '../push/registry';
 import { AuthResponse, DataMode, MembershipDto, Role, UserDto } from '../types';
 
 interface Session {
@@ -93,7 +94,10 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [core]);
 
   const signIn = useCallback((r: AuthResponse, opts?: { epoch: number }) => void core.signIn(r, opts), [core]);
-  const signOut = useCallback(() => void core.signOut(), [core]);
+  const signOut = useCallback(() => {
+    runBeforeSignOut();
+    void core.signOut();
+  }, [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
   const retrySignOut = useCallback(() => void core.retrySignOut(), [core]);

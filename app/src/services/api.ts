@@ -183,6 +183,27 @@ class QamqorApiClient {
   deleteGeofence(id: string) {
     return this.request<void>(`/geofences/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
+  /** One alert of this farm (after a tap on a notification): 404 = not found or another farm's, the answer is the same. */
+  getAlert(id: string) {
+    return this.request<AlertItem>(`/alerts/${encodeURIComponent(id)}`);
+  }
+  /** PUT /push/installations/:id: the installation of this phone. A server without the routes answers 404/405. */
+  putPushInstallation(id: string, body: { token: string; locale: 'ru' | 'kk'; consent: boolean }) {
+    return this.request<{ id: string; farmId: string; locale: string; consent: boolean; expiresAt: string; available: boolean }>(`/push/installations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
+  }
+  /** DELETE /push/installations/:id: always 204. */
+  deletePushInstallation(id: string) {
+    return this.request<void>(`/push/installations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+  /** GET /push/status: {available}; null = this server has no /push routes (an older one). */
+  async getPushStatus(): Promise<{ available: boolean } | null> {
+    try {
+      return await this.request<{ available: boolean }>('/push/status');
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return null;
+      throw e;
+    }
+  }
   /** One page (100) of alerts, newest first; `next` is the opaque cursor of the older page, null at the very end of the log. */
   getAlertsPage(cursor: string | null): Promise<PageResult<AlertItem>> {
     return this.requestPage<AlertItem>(pagePath('/alerts', cursor));

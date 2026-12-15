@@ -15,6 +15,7 @@ import { OFFERED_LANGS } from '../i18n/flags';
 import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
+import { PushSettingsRow } from '../push/PushControls';
 import { ModeSection } from './ModeSection';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
@@ -90,6 +91,9 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             testID="settings-worker-edit"
           />
           {error || farmData.error ? <Banner kind="danger" text={error ? txt(error) : (farmData.error ?? '')} /> : null}
+
+          <SectionTitle>{tr('push.section')}</SectionTitle>
+          <PushSettingsRow navigation={navigation} farmName={farm?.farmName ?? ''} />
 
           <ModeSection onToast={setToast} />
 

@@ -5,6 +5,7 @@ import { AppNavigator } from './navigation/AppNavigator';
 import { ThemeProvider } from './theme/scale';
 import { I18nProvider } from './i18n/provider';
 import { SessionProvider } from './state/session';
+import { PushProvider } from './push/PushProvider';
 
 export default function App() {
   return (
@@ -13,7 +14,9 @@ export default function App() {
         <I18nProvider>
           <SessionProvider>
             <StatusBar style="dark" />
-            <AppNavigator />
+            <PushProvider>
+              <AppNavigator />
+            </PushProvider>
           </SessionProvider>
         </I18nProvider>
       </ThemeProvider>

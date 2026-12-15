@@ -856,6 +856,100 @@ await step('fence-draft-restore', 'Fence editor: points drawn, the app killed, t
   return { shot: 'fence-draft', evidence: ev, detail: `${num(after)} points restored` };
 }, { needs: ['login'] });
 
+// ---- urgent notifications (next.md section 4) --------------------------------------------------------------------------------------------
+const PUSH = {
+  row: [{ id: 'settings-push' }],
+  word: [{ id: 'settings-push-word' }],
+  action: [{ id: 'settings-push-action' }],
+  explain: [{ id: 'push-explain' }],
+  later: [{ id: 'push-explain-later' }, { any: 'Не сейчас' }],
+  enable: [{ id: 'push-explain-enable' }, { any: 'Включить уведомления' }],
+};
+const wordOf = (n) => `${n.text || ''} ${n.desc || ''}`.trim();
+async function openPushRow() {
+  await backToTabs();
+  await openSettings();
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen' });
+  await scrollTo(PUSH.row);
+}
+const deepLink = (url) => adb.shell(`am start -a android.intent.action.VIEW -d "${url}" ${PKG}`, { timeout: 60000 });
+
+await step('push-explain', 'Notifications: the settings switch opens the explanation screen first; "Не сейчас" returns with the state "Выключены"', async () => {
+  await ctlRaw({ pushRoutes: true, pushAvailable: true });
+  await openPushRow();
+  expect(/Выключены/.test(wordOf(await waitFor(PUSH.word, { timeout: 20000 }))), 'the notifications are not "Выключены" before the first switch');
+  await tapNode(PUSH.row);
+  await waitFor(PUSH.explain, { timeout: 20000 });
+  const n = await ui();
+  expect(find(n, [{ any: 'Срочные уведомления' }]), 'the explanation screen has no title "Срочные уведомления"');
+  expect(find(n, PUSH.later), 'the explanation screen has no "Не сейчас"');
+  await assertWordsWhole('the explanation screen', n);
+  const ev = await shot('push-explain');
+  await tapNode(PUSH.later);
+  await waitFor(PUSH.row, { timeout: 20000 });
+  await scrollTo(PUSH.row);
+  expect(/Выключены/.test(wordOf(await waitFor(PUSH.word, { timeout: 20000 }))), 'after "Не сейчас" the state is not "Выключены": something was asked or switched on');
+  return { shot: 'push-after-later', evidence: ev };
+}, { needs: ['login'] });
+
+await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); a build without Firebase reads "Пока не работают" with no retry', async () => {
+  await openPushRow();
+  await tapNode(PUSH.row);
+  await tapNode(PUSH.enable);
+  // the Android 13+ window; an older system has none and the screen simply closes
+  let allowed = false;
+  for (let i = 0; i < 12 && !allowed; i++) {
+    const n = await ui();
+    const b = find(n, [{ id: 'permission_allow_button' }, { text: /^(Разрешить|Allow)$/ }]);
+    if (b) { await adb.tap(b.bounds.cx, b.bounds.cy); allowed = true; break; }
+    if (find(n, PUSH.row)) break;
+    await sleep(1200);
+  }
+  await waitFor(PUSH.row, { timeout: 40000 });
+  await scrollTo(PUSH.row);
+  const word = wordOf(await waitFor(PUSH.word, { timeout: 30000 }));
+  const ev = await shot('push-enabled');
+  // without google-services.json the token cannot exist: the cause is the build, shown as the server not sending, and no "Повторить" loop
+  expect(/Пока не работают|Включены на этом телефоне|Не работают на этом телефоне/.test(word), `the state after allowing is "${word}"`);
+  if (/Пока не работают/.test(word)) expect(!find(await ui(), PUSH.action), 'a "Повторить" / action button is offered for a build without Firebase');
+  return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
+}, { needs: ['login'] });
+
+await step('push-no-routes', 'Notifications: a server without /push routes shows the "Сервер пока не отправляет" banner on the Alerts screen', async () => {
+  await ctlRaw({ pushRoutes: false });
+  await adb.key(3); await sleep(1500);
+  await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen after the resume' });
+  await backToTabs();
+  await tapNode(tab('Alerts'));
+  const b = await waitFor([{ id: 'alerts-push-banner' }, { any: /Сервер пока не отправляет/ }], { timeout: 40000 });
+  expect(/Сервер пока не отправляет/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  await ctlRaw({ pushRoutes: true });
+  return { shot: 'push-no-routes' };
+}, { needs: ['push-enable'] });
+
+await step('push-open-link', 'Notification tap (simulated by qamqor://alert/<id>?farm=<id>): the same farm opens the alert, another farm of the account asks, a farm without access is "not found"', async () => {
+  await ctlRaw({ pushRoutes: true, secondFarm: true });
+  await forceStop(); await sleep(1500); await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen after the restart' });
+  await deepLink('qamqor://alert/al-1?farm=farm-smoke');
+  await waitFor([{ any: /Вышло за границу/ }], { timeout: 40000 });
+  expect(!find(await ui(), [{ id: 'alert-open' }]), 'the landing screen stayed instead of the alert');
+  const same = await shot('push-open-same');
+  await backToTabs();
+  await deepLink('qamqor://alert/al-1?farm=farm-smoke-2');
+  const dlg = await waitFor([{ id: 'push-open-dialog' }, { any: 'Оповещение другой фермы' }], { timeout: 40000 });
+  expect(find(await ui(), [{ any: /Вторая ферма/ }]), 'the dialog does not name the other farm');
+  const other = await shot('push-open-otherfarm');
+  await tapNode([{ id: 'push-open-stay' }, { any: 'Остаться' }]);
+  await deepLink('qamqor://alert/al-1?farm=farm-nobody');
+  await waitFor([{ id: 'alert-open-missing' }, { any: 'Оповещение не найдено' }], { timeout: 40000 });
+  const missing = await shot('push-open-missing');
+  await ctlRaw({ secondFarm: false });
+  await backToTabs();
+  return { evidence: `${same}, ${other}, ${missing}`, detail: 'same farm, other farm (dialog), no access (not found)' };
+}, { needs: ['login'] });
+
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await backToTabs();
   await tapNode(tab('Alerts'));

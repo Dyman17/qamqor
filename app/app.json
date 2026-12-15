@@ -2,6 +2,7 @@
   "expo": {
     "name": "Qamqor",
     "slug": "qamqor-app",
+    "scheme": "qamqor",
     "version": "1.0.0",
     "extra": {
       "apiUrl": "https://qamqor-api.onrender.com/api/v1"

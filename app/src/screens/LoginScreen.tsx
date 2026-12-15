@@ -16,12 +16,14 @@ import { createAttemptRunner } from '../state/attemptRunner';
 import { useTopPad } from '../state/useTopPad';
 import { useLayout } from '../navigation/useLayout';
 import { RAIL_FROM } from '../navigation/layout';
+import { usePending } from '../push/pending';
 import { Banner, Button, Field, GLYPH_ROOM, IconButton } from '../ui';
 import { errorTarget } from './loginErrors';
 
 export const LoginScreen: React.FC = () => {
   const { colors, typography } = useTheme();
   const wide = useLayout().w >= RAIL_FROM;
+  const pendingOpen = !!usePending();
   const [showPassword, setShowPassword] = useState(false);
   const { signIn, signOutIssue, retrySignOut, restoreIssue, retryRestore, restoring, authEpoch } = useSession();
   const topPad = useTopPad(48); // the status bar is not covered by anything on the login screen
@@ -119,6 +121,8 @@ export const LoginScreen: React.FC = () => {
               onAction={signOutIssue ? retrySignOut : retryRestore}
             />
           )}
+
+          {pendingOpen ? <Banner testID="login-pending-open" kind="neutral" text={tr('push.login')} /> : null}
 
           {OFFERED_LANGS.length > 1 && <LanguageSwitch />}
 
