@@ -1209,6 +1209,90 @@ await step('map-base-labels-control', 'Control: the base map at its starting cam
   } finally { await ctl('default'); }
 }, { needs: ['restart-signed-in'], soft: true });
 
+// ---- the offline area end to end (provider terms: 3000 tiles, 50 MB, 4 requests, own User-Agent). The existing offline steps above delete the map
+// cache files (and with them any pack), so these run after them. Order: download (online) -> airplane cold start -> delete -> online again.
+const OFF = { row: [{ id: 'settings-offline' }, { text: 'Карта без интернета' }], screen: [{ id: 'offline-screen' }, { text: 'Сохранённые области' }] };
+async function openOfflineScreen() {
+  await backToTabs();
+  await openSettings();
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen' });
+  await scrollTo(OFF.row);
+  await tapNode(OFF.row);
+  await waitFor(OFF.screen, { timeout: 30000 });
+}
+const httpLines = async () => String(await adb.shell('logcat -d -s QamqorHttp', { timeout: 60000 })).split('\n').filter((l) => /QamqorHttp/.test(l));
+let onlineRef = null;
+
+await step('offline-download', 'Offline area (blocking): "Сохранить область фермы" downloads inside the limits, the list shows it as ready with name, size and date; in-flight requests never above 4', async () => {
+  await forceStop();
+  await adb.shell(`find /data/data/${PKG} -name 'mbgl*' -exec rm -rf {} + 2>/dev/null || true`).catch(() => {});
+  await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+  await gotoMap();
+  onlineRef = await mapShot('offline-online-ref'); // the base map with the internet: what "tiles drawn" looks like
+  await openOfflineScreen();
+  await waitFor([{ id: 'offline-start' }, { text: 'Сохранить область фермы' }], { timeout: 30000 });
+  await tapNode([{ id: 'offline-start' }, { text: 'Сохранить область фермы' }]);
+  await waitUntil((n) => !!find(n, [{ id: 'offline-row-meta', text: /^Готова/ }]), { timeout: 180000, what: 'the saved area reading "Готова"' });
+  const n = await ui();
+  const meta = find(n, [{ id: 'offline-row-meta' }])?.text ?? '';
+  expect(/^Готова · [\d.,]+ МБ · \S+/.test(meta), `the ready area does not show size and date: "${meta}"`);
+  expect(find(n, [{ text: 'Тестовая ферма (Мангистау)' }]), 'the area has no name (the farm name)');
+  expect(!find(n, [{ any: /не готова/ }]), 'a not-ready area is listed');
+  const ev = await shot('offline-downloaded');
+  const maxes = (await httpLines()).map((l) => (l.match(/inflight max=(\d+)/) || [])[1]).filter(Boolean).map(Number);
+  expect(maxes.length > 0, 'no "inflight max" line in logcat after the download (fewer than 5 requests?)');
+  expect(maxes.every((x) => x <= 4), `more than 4 requests in flight: ${maxes.join(', ')}`);
+  return { detail: `${meta}; in-flight max ${Math.max(...maxes)} (limit 4)`, evidence: ev };
+}, { needs: ['restart-signed-in'] });
+
+await step('offline-airplane', 'Offline area (blocking): internet cut, cold start inside the saved area: the base map is drawn from the pack, no "background unavailable" notice', async () => {
+  if (!(await asRoot())) throw new NotRun('adb root is not available on this image: the internet cannot be cut without also cutting the mock (10.0.2.2)');
+  let cut = false;
+  try {
+    await cutOn();
+    cut = true;
+    if (await pingOk()) throw new NotRun('the iptables cut did not stop outbound traffic (ping still answers)');
+    await forceStop();
+    // keep the pack, drop what the map merely cached while it was looked at: rows no pack points to (needs sqlite3 on the image; said below when it is not there)
+    const db = (await adb.shell(`find /data/data/${PKG} -name 'mbgl-offline.db' 2>/dev/null | head -1`).catch(() => '')).trim();
+    let purged = 'ambient cache NOT purged (no database found)';
+    if (db) {
+      const has = (await adb.shell('which sqlite3 2>/dev/null || true').catch(() => '')).trim();
+      if (has) {
+        await adb.shell(`sqlite3 ${db} "DELETE FROM resources WHERE id NOT IN (SELECT resource_id FROM region_resources); DELETE FROM tiles WHERE id NOT IN (SELECT tile_id FROM region_tiles);"`).catch((e) => { purged = `ambient purge failed: ${String(e.message).slice(0, 80)}`; });
+        if (purged.startsWith('ambient cache NOT')) purged = 'ambient cache purged: only the pack can serve the map';
+      } else purged = 'ambient cache NOT purged (no sqlite3 on this image): the pack and the cache are not told apart';
+    }
+    report.note(`offline-airplane: ${purged}`);
+    await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+    await gotoMap();
+    await sleep(25000); // longer than the 20 s style timeout: the notice would be up by now
+    const m = await mapShot('offline-airplane');
+    const n = await ui();
+    expect(!find(n, MAP.notice), 'the "background unavailable" notice is shown although the area is saved');
+    expect(find(n, MAP.zoomIn), 'map controls missing');
+    const ref = onlineRef?.stats, now = m.stats;
+    if (ref && now) report.add('offline-airplane-tiles', 'Offline area: the picture has the base map colours of the online picture (tiles drawn, not a plain background)', now.distinct >= ref.distinct - 5 ? 'pass' : 'fail', `online ${ref.distinct} colours, offline ${now.distinct} colours (${purged})`, { soft: true, evidence: m.file });
+    return { detail: `${statText(m)}; online ${ref ? ref.distinct : '?'} colours; ${purged}`, evidence: m.file };
+  } finally {
+    if (cut) { try { await cutOff(); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
+  }
+}, { needs: ['offline-download'] });
+
+await step('offline-delete', 'Offline area: "Удалить" removes the area and it leaves the list', async () => {
+  await forceStop();
+  await launch();
+  await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
+  await openOfflineScreen();
+  await waitFor([{ id: 'offline-delete' }, { text: 'Удалить' }], { timeout: 30000 });
+  await tapNode([{ id: 'offline-delete' }, { text: 'Удалить' }]);
+  await waitUntil((x) => !find(x, [{ id: 'offline-row' }]) && !!find(x, [{ id: 'offline-empty' }, { any: /Пока нет сохранённых областей/ }]), { timeout: 30000, what: 'the list without the area' });
+  const ev = await shot('offline-deleted');
+  return { detail: 'the area is gone from the list', evidence: ev };
+}, { needs: ['offline-download'] });
+
 await step('collar-form-keyboard', 'Collars: the registration form with the keyboard open (field and submit reachable)', async () => {
   await forceStop();
   await sleep(1000);

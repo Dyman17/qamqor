@@ -70,7 +70,7 @@ object OfflineHttpPolicy {
                         chain.proceed(request)
                     } finally {
                         inFlight.decrementAndGet()
-                        if (n % 20 == 0) Log.i(TAG, "inflight max=\${maxInFlight.get()}")
+                        if (n % 5 == 0) Log.i(TAG, "inflight max=\${maxInFlight.get()}")
                     }
                 }
                 .build()
