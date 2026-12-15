@@ -8,8 +8,8 @@ test('outAnimals: only the animals outside the pen, by name', () => {
   assert.deepEqual(outAnimals([]), []);
 });
 test('summaryLine: a pair is unbreakable, the dots between pairs are the only break points', () => {
-  const s = summaryLine(['На связи: 5 из 5', 'Без границы: 0']);
-  assert.equal(s, 'На\u00A0связи:\u00A05\u00A0из\u00A05 · Без\u00A0границы:\u00A00');
+  const s = summaryLine(['На связи: 5 из 5', 'Не в загоне: 0']);
+  assert.equal(s, 'На\u00A0связи:\u00A05\u00A0из\u00A05 · Не\u00A0в\u00A0загоне:\u00A00');
   assert.equal(s.split(' ').length, 3, 'only the two spaces around the dot can break');
   assert.equal(nb('a b c'), 'a\u00A0b\u00A0c');
 });

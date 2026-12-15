@@ -742,7 +742,7 @@ await step('pens-list', 'Map sheet: the "Загоны" row opens the pen list, a
   await waitFor([{ any: 'Загон Степной' }], { timeout: 40000 });
   const list = await shot('pens-list');
   await tapNode([{ any: 'Загон Степной' }]);
-  const head = await waitFor([{ id: 'pen-head-title' }, { any: /Граница в ошейниках: \d+ из \d+/ }], { timeout: 40000 });
+  const head = await waitFor([{ id: 'pen-head-title' }, { any: /Граница дошла до ошейников: \d+ из \d+/ }], { timeout: 40000 });
   const txt = `${head.text || ''} ${head.desc || ''}`;
   expect(/1 из 4/.test(txt), `the pen head is "${txt.trim()}", expected "... 1 из 4" (one confirmed collar of four)`);
   const n = await ui();

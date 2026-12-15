@@ -177,7 +177,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const mapFences = useMemo(() => toMapFences(pens.data ?? [], (p) => demoName(p.name, p.isDemo)), [pens.data, demoName]);
   const draggableIds = useMemo(() => (pilot ? new Set(list.filter((a) => a.isDemo).map((a) => a.id)) : NO_IDS), [pilot, list]);
   const scopeKey = `${user?.id ?? ''}:${farmId ?? ''}`;
-  const surfaceLabels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('nav.map') }), [tr]);
+  const surfaceLabels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('nav.map'), attribution: tr('map.attribution') }), [tr]);
 
   const onSelectAnimal = useCallback(
     (id: string | null) => {

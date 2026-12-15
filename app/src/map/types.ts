@@ -66,7 +66,7 @@ export interface MapSurfaceProps {
   onCapabilities: (c: { zoom: boolean; tiles: boolean }) => void;
   /** the number of records that could not be drawn (bad coordinates), for an honest note */
   onSkipped: (n: { animals: number; fences: number }) => void;
-  labels: { zoomIn: string; zoomOut: string; showHerd: string; surface: string };
+  labels: { zoomIn: string; zoomOut: string; showHerd: string; surface: string; attribution: string };
   /** the track of one animal, drawn under the markers (the track screen); the camera then fits the track too */
   track?: TrackModel | null;
   /** a tap on a pen (and on no animal): its id. Optional: a surface without it ignores pen taps */

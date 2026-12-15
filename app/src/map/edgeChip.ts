@@ -1,5 +1,7 @@
 // Where the edge chip of an animal that is off the map goes. Pure: web mercator (MapLibre: 512 px tiles), the camera centre sits in the middle of the area
 // the covers leave free (the native map keeps contentInset), so the chip is placed from that centre toward the animal, on the border of that area.
+import { formatNumber } from '../i18n/format.ts';
+
 export interface Cam { center: [number, number]; zoom: number }
 export interface Box { w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
@@ -38,5 +40,5 @@ export function edgeChip(cam: Cam, box: Box, insets: Insets, target: [number, nu
 /** "850 м", "1,2 км" (a comma, as the rest of the app writes decimals) */
 export function distanceText(m: number, unitM: string, unitKm: string): string {
   if (m < 1000) return `${Math.max(100, Math.round(m / 100) * 100)} ${unitM}`;
-  return `${(m / 1000).toFixed(1).replace('.', ',')} ${unitKm}`;
+  return `${formatNumber(m / 1000, { minFrac: 1, maxFrac: 1 })} ${unitKm}`;
 }

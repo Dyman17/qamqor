@@ -89,10 +89,10 @@ test('pen lines: tally by kind (quiet norm, strong mix, red refusal)', () => {
 
 test('pen lines: the headline is "N of M" with one honest sentence; never green words for a save alone', () => {
   const saved = penHeadline(ru, fmtRu, pen([1, 2, 3, 4, 5].map((i) => collar(String(i), sync({ state: 'PENDING', pendingReason: 'CONFIG_CHANGED' })))));
-  assert.equal(saved?.title, 'Граница в ошейниках: 0 из 5');
+  assert.equal(saved?.title, 'Граница дошла до ошейников: 0 из 5');
   assert.match(saved?.sub ?? '', /сохранена на сервере, в ошейниках её пока нет/);
   const mixed = penHeadline(ru, fmtRu, pen([collar('1', SYN), collar('2', SYN), collar('3', SYN), collar('4', PEND), collar('5', PEND)]));
-  assert.equal(mixed?.title, 'Граница в ошейниках: 3 из 5');
+  assert.equal(mixed?.title, 'Граница дошла до ошейников: 3 из 5');
   assert.match(mixed?.sub ?? '', /Остальные получат границу/);
   const all = penHeadline(ru, fmtRu, pen([collar('1', SYN)]));
   assert.equal(all?.sub, 'Последний ошейник подтвердил её 15 дек., 14:20.');
@@ -100,7 +100,7 @@ test('pen lines: the headline is "N of M" with one honest sentence; never green 
   assert.equal(old?.title, 'Нет данных о границе в ошейниках');
   assert.doesNotMatch(old?.sub ?? '', /подтвердил/);
   const some = penHeadline(ru, fmtRu, pen([collar('1', SYN), collar('2', undefined)]));
-  assert.equal(some?.title, 'Граница в ошейниках: 1 из 2');
+  assert.equal(some?.title, 'Граница дошла до ошейников: 1 из 2');
   assert.match(some?.sub ?? '', /не сообщил/);
   assert.equal(penHeadline(ru, fmtRu, penDelivery([{ id: 'a', name: 'A', collarId: 'c' }], null, NOW)), null);
   assert.equal(penHeadline(ru, fmtRu, pen([]))?.title, 'В загоне нет животных');

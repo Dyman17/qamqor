@@ -585,19 +585,12 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
             {legend(true, t('fe.cf.mine'), 'm')}
           </View>
           {failBanner()}
-          <View style={{ paddingHorizontal: 16, paddingTop: 16, rowGap: 16 }}>
-            <View style={{ rowGap: 4 }}>
-              <Button testID="fe-cf-mine" block loading={saving} label={t('fe.cf.saveMine')} onPress={keepMine} />
-              <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('fe.cf.saveMine.d')}</Text>
-            </View>
-            <View style={{ rowGap: 4 }}>
-              <Button testID="fe-cf-server" block variant="outlined" label={t('fe.cf.keepServer')} onPress={() => void keepServer()} />
-              <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('fe.cf.keepServer.d')}</Text>
-            </View>
-            <View style={{ rowGap: 4 }}>
-              <Button testID="fe-cf-back2" block variant="text" label={t('fe.cf.back')} onPress={backToEdit} />
-              <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('fe.cf.back.d')}</Text>
-            </View>
+          <View style={{ paddingHorizontal: 16, paddingTop: 24, rowGap: 12 }}>
+            <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('fe.cf.choose')}</Text>
+            {/* the primary action destroys nothing; replacing someone else's edit is the danger one, last */}
+            <Button testID="fe-cf-back2" block label={t('fe.cf.back')} onPress={backToEdit} />
+            <Button testID="fe-cf-server" block variant="tonal" label={t('fe.cf.keepServer')} onPress={() => void keepServer()} />
+            <Button testID="fe-cf-mine" block variant="danger" loading={saving} label={t('fe.cf.saveMine')} onPress={keepMine} />
           </View>
         </ScrollView>
       </>
@@ -744,7 +737,7 @@ const DraftDialog: React.FC<{ d: { status: 'same' | 'stale' | 'new' }; body: str
       onClose={() => onChoose(true)}
       actions={
         <>
-          <Button testID="fe-draft-drop" size="sm" variant="text" label={stale ? t('fe.draft.server') : t('fe.draft.drop')} onPress={() => onChoose(false)} />
+          <Button testID="fe-draft-drop" size="sm" variant="danger" label={stale ? t('fe.draft.server') : t('fe.draft.drop')} onPress={() => onChoose(false)} />
           <Button testID="fe-draft-keep" size="sm" variant="filled" label={stale ? t('fe.draft.keepStale') : t('fe.draft.keep')} onPress={() => onChoose(true)} />
         </>
       }

@@ -100,9 +100,10 @@ export const LabelValueRow: React.FC<{ label: string; value: string; margin?: nu
 export const SectionTitle: React.FC<{ children: string; first?: boolean; margin?: number; /** a number after the title in the secondary colour ("Базы 1") */ count?: string | number }> = ({ children, first, margin = 16, count }) => {
   const { colors, typography } = useTheme();
   return (
-    <Text accessibilityRole="header" style={[typography.title2, { paddingTop: first ? 8 : 32, paddingBottom: 8, paddingHorizontal: margin }]}>
+    // a section heading is quieter than the rows under it: 14/20 500 in the secondary ink (a row title is 16/24 500 in the main ink)
+    <Text accessibilityRole="header" style={[typography.labelL, { color: colors.ink2, paddingTop: first ? 8 : 32, paddingBottom: 8, paddingHorizontal: margin }]}>
       {children}
-      {count !== undefined && count !== '' ? <Text style={{ color: colors.ink2 }}>{` ${count}`}</Text> : null}
+      {count !== undefined && count !== '' ? <Text style={{ color: colors.ink2, fontWeight: '400' }}>{` · ${count}`}</Text> : null}
     </Text>
   );
 };

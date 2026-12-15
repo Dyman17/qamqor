@@ -128,7 +128,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, minHeight: 56 }} accessibilityLabel={tr('alerts.filter.a11y')}>
         {chips.map((c) => (
-          <Chip key={c} selected={filter === c} onPress={() => setFilter(c)} label={c === 'all' ? tr('alerts.filter.all') : c === 'other' ? tr('alerts.filter.other') : alertTitle(tr, c)} />
+          <Chip key={c} selected={filter === c} onPress={() => setFilter(c)} label={c === 'all' ? tr('alerts.filter.all') : c === 'other' ? tr('alerts.filter.other') : c === 'GEOFENCE_RETURN' ? tr('alerts.chip.return') : alertTitle(tr, c)} />
         ))}
       </ScrollView>
       {filter !== 'all' && snap.next ? <Text style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: 16, paddingBottom: 8 }]}>{tr('alerts.filterCaption')}</Text> : null}

@@ -70,7 +70,7 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const mapH = two ? undefined : Math.round(Math.max(220, height * 0.4));
 
   const onSelectAnimal = React.useCallback(() => {}, []);
-  const labels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('track.map.a11y', { name }) }), [tr, name]);
+  const labels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('track.map.a11y', { name }), attribution: tr('map.attribution') }), [tr, name]);
   const map = (
     <View testID="track-map" style={{ flex: two ? 1 : undefined, height: mapH, backgroundColor: colors.mapLand, overflow: 'hidden' }}>
       <LazySurface

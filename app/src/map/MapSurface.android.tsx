@@ -1,9 +1,10 @@
 // The native surface: MapLibre (@maplibre/maplibre-react-native 11.5.2). Read-only: no location, no offline packs, no editing.
 // Animals and fences are local GeoJSON built by the pure converters; the tile provider receives only the style/tile/glyph requests.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-react-native';
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
+import { Touch } from '../ui/Touch';
 import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, farOutsiders, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
@@ -44,7 +45,7 @@ const ICONS = {
 
 export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function MapSurface(props, ref) {
   const { animals, fences, selectedId, insets, scopeKey, placing, draggableIds, onSelectAnimal, onPlace, onBaseState, onCapabilities, onSkipped, onUsable, labels, track, onSelectFence } = props;
-  const { colors } = useTheme();
+  const { colors, typography } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const animalsSrc = useRef<GeoJSONSourceRef>(null);
 
@@ -452,8 +453,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         compass={false}
         scaleBar={false}
         // the attribution button is the provider's required credit: kept above the sheet, never covered by it
-        attribution
-        attributionPosition={{ bottom: Math.round(insets.bottom + 8), left: Math.round(insets.left + 8) }}
+        attribution={false}
         touchRotate={false}
         touchPitch={false}
         onDidFinishLoadingStyle={onStyleLoaded}
@@ -476,6 +476,14 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {animalLayers}
         {animalNames}
       </Map>
+      <Touch
+        accessibilityRole="link"
+        accessibilityLabel={labels.attribution}
+        onPress={() => { Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {}); }}
+        style={{ position: 'absolute', left: Math.round(insets.left + 8), bottom: Math.round(insets.bottom + 8), minHeight: 24, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 8, backgroundColor: colors.surface0, borderWidth: 1, borderColor: colors.borderSubtle }}
+      >
+        <Text style={[typography.caption, { color: colors.ink2 }]}>{labels.attribution}</Text>
+      </Touch>
       {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={insets} onFly={flyTo} />}
     </View>
   );

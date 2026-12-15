@@ -29,11 +29,13 @@ import { cleanCode, collarKey, deviceGone, gatewayKey } from '../services/device
 import { Banner, Button, Divider, EmptyState, Fab, Field, ListRow, SectionTitle, Skeleton, Snackbar, TopBar } from '../ui';
 import { DeviceDetail } from './DeviceDetail';
 
-/** the mark of a collar in a row: the status shape, or the broken link of a collar that belongs to no animal */
+/** the mark of a collar in a row: only a deviation has one (the norm has no mark): the ring of a collar that is silent, the broken link of one that belongs to
+ *  no animal. A green dot here would mean "heard", while on the Herd screen the same dot means "in the zone": one meaning per mark. */
 const CollarMark: React.FC<{ status: Collar['status'] }> = ({ status }) => {
   const { colors } = useTheme();
   if (status === 'UNASSIGNED') return <LinkBreak size={24} color={colors.ink2} weight="regular" />;
-  return <StatusMark status={status === 'ONLINE' ? 'ok' : 'offline'} />;
+  if (status === 'OFFLINE') return <StatusMark status="offline" />;
+  return <View style={{ width: 24, height: 24 }} />;
 };
 
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -192,6 +194,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
           const who = item.animalName ?? tr('common.unbound');
           const ago = item.status !== 'UNASSIGNED' && item.lastSeenAt ? fmt.ago(item.lastSeenAt) : '';
           const name = item.code ?? item.deviceId;
+          const codeLine = tr('collars.rowCode', { code: name });
           return (
             <ListRow
               testID={`collar-row-${item.deviceId}`}
@@ -199,17 +202,20 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
               leading={<CollarMark status={item.status} />}
               trailing={ago ? <Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{ago}</Text> : undefined}
               accessibilityRole="button"
-              accessibilityLabel={[name, word, who, ago].filter(Boolean).join(', ')}
+              accessibilityLabel={[who, word, codeLine, ago].filter(Boolean).join(', ')}
               accessibilityState={two ? { selected: chosen } : undefined}
               {...(two ? { 'aria-selected': chosen } : {})}
               onPress={() => openDevice(key)}
             >
-              <Text style={[typography.bodyL, typography.tabular, { fontWeight: '500' }]}>{name}</Text>
-              {word ? <Text style={[typography.bodySm, { fontWeight: '500', color: colors.offline }]}>{word}</Text> : null}
+              {/* the animal first, as on the Herd screen; the collar code is the second line */}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
                 {item.isDemo && <DemoBadge />}
-                <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>{who}</Text>
+                <Text style={[typography.bodyL, { fontWeight: '500', flexShrink: 1 }]}>{who}</Text>
               </View>
+              <Text style={[typography.bodySm, typography.tabular, { color: colors.ink2 }]}>
+                {word ? <Text style={{ fontWeight: '500', color: colors.offline }}>{`${word} · `}</Text> : null}
+                {codeLine}
+              </Text>
             </ListRow>
           );
         }}
@@ -267,7 +273,7 @@ const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean; chosen: stri
             <ListRow
               testID={`gateway-row-${g.id}`}
               selected={on}
-              leading={<StatusMark status={online ? 'ok' : 'offline'} />}
+              leading={online ? <View style={{ width: 24, height: 24 }} /> : <StatusMark status="offline" />}
               trailing={ago ? <Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{ago}</Text> : undefined}
               accessibilityRole="button"
               accessibilityLabel={[g.name, sub, ago].filter(Boolean).join(', ')}

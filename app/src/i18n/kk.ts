@@ -118,7 +118,7 @@ export const kk: KkDict = {
   'common.noData': 'дерек жоқ', // С site
   'common.unbound': 'Байланбаған', // С site
   'pen.default': 'Қора', // С glossary
-  'pen.none': 'Шекарасыз', // С site
+  'pen.none': 'Қорада емес', // Н draft
   'species.CATTLE': 'Сиыр', // В glossary
   'species.HORSE': 'Жылқы', // В glossary
   'species.CAMEL': 'Түйе', // В glossary
@@ -183,7 +183,7 @@ export const kk: KkDict = {
   'map.far.a11y': 'Картадан тыс: {name}, {dist}. Картада көрсету', // Н draft
   'map.far.m': 'м', // Н draft
   'map.far.km': 'км', // Н draft
-  'map.sum.noPen': 'Шекарасыз: {n}', // Н draft
+  'map.sum.noPen': 'Қорада емес: {n}', // Н draft
   'map.sum.offline': 'Байланыс жоқ: {n}', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
   'map.openHerd.a11y': 'Табынды ашу: {status}, {n}', // Н draft
@@ -222,7 +222,7 @@ export const kk: KkDict = {
   'profile.collar': 'Қарғыбау', // Н site
   'profile.coords': 'Координаттар', // С draft
   'profile.pulse': 'Тамыр соғуы', // С site
-  'profile.link': 'Байланыс', // В site
+  'profile.link': 'Соңғы сигнал', // Н draft
   'profile.onMap': 'Картада', // Н draft
   'profile.onMap.a11y': 'Картада көрсету: {name}', // Н draft
   'profile.check': 'Тексеру', // Н draft
@@ -260,6 +260,8 @@ export const kk: KkDict = {
 
   // --- alerts
   'alerts.filter.a11y': 'Ескерту түрі', // С site
+  'map.attribution': '© OpenFreeMap © OpenMapTiles OpenStreetMap деректері', // Н draft
+  'alerts.chip.return': 'Оралды', // Н draft
   'alerts.filter.all': 'Барлығы', // В site
   'alerts.filter.other': 'Басқа', // С draft
   'alerts.filterCaption': 'Жүктелген жазбалар бойынша сүзгі', // Н draft
@@ -329,13 +331,14 @@ export const kk: KkDict = {
   'collars.code.count': '{n}/8', // Н draft
   'collars.f.code': 'Код', // Н draft
   'collars.f.connection': 'Байланыс', // Н draft
-  'collars.f.lastPacket': 'Қарғыбаудан соңғы пакет', // Н draft
+  'collars.f.lastPacket': 'Қарғыбаудың соңғы сигналы', // Н draft
   'collars.f.lastPosition': 'Жануардың соңғы орны', // Н draft
   'collars.f.lastPositionNone': 'Орны жоқ', // Н draft
   'collars.f.lastPositionUnbound': 'Қарғыбау жануарға тіркелмеген', // Н draft
   'collars.f.voltage': 'Кернеу', // Н draft
   'collars.f.volts': '{v} В, өлшенген уақыты: {when}', // Н draft
-  'collars.lastPacketLine': 'Соңғы пакет: {when}', // Н draft
+  'collars.lastPacketLine': 'Соңғы сигнал: {when}', // Н draft
+  'collars.rowCode': 'Қарғыбау {code}', // Н draft
   'collars.f.binding': 'Тіркеу', // Н draft
   'collars.f.firmware': 'Микробағдарлама', // Н draft
   'collars.f.transport': 'Арна', // Н draft
@@ -516,7 +519,7 @@ export const kk: KkDict = {
   'pens.back': 'Картаға оралу', // Н draft
   'pens.sheetRow': 'Қоралар', // Н draft
   'pens.sheetRow.a11y': 'Қоралар: {n}. Тізімді ашу', // Н draft
-  'pens.sheetDev': 'Шекара барлық қарғыбауда емес: {n}', // Н draft
+  'pens.sheetDev': 'Шекара барлық қарғыбауға жеткен жоқ. Қора саны: {n}', // Н draft
   'pens.animals': { one: '{n} жануар', other: '{n} жануар' }, // Н draft
   'pens.noAnimals': 'Жануар жоқ', // Н draft
   'pens.area': '{n} га', // Н draft
@@ -527,7 +530,7 @@ export const kk: KkDict = {
   'pens.tally.server': 'Сервер тексереді: {n}', // Н draft
   'pens.empty': 'Фермада қоралар жоқ', // Н draft
   'pen.gone': 'Бұл қора табылмады. Мүмкін, ол жойылған.', // Н draft
-  'pen.head.count': 'Шекара қарғыбауларда: {n}/{m}', // Н draft
+  'pen.head.count': 'Шекара қарғыбауларға жетті: {n}/{m}', // Н draft
   'pen.head.unknown': 'Қарғыбаулардағы шекара туралы дерек жоқ', // Н draft
   'pen.head.none': 'Қорада жануар жоқ', // Н draft
   'pen.head.server': 'Шекараны сервер тексереді', // Н draft
@@ -537,7 +540,7 @@ export const kk: KkDict = {
   'pen.sub.allNoTime': 'Барлық қарғыбау шекараны растады.', // Н draft
   'pen.sub.bad': 'Қарғыбаулардың бір бөлігі шекараны қабылдамады. Оларда бұрынғысы қолданылуы мүмкін.', // Н draft
   'pen.sub.unknown': 'Сервер қарғыбаулардың шекараны алғанын хабарлаған жоқ.', // Н draft
-  'pen.sub.unknownSome': 'Кейбір қарғыбау бойынша сервер шекара бар-жоғын хабарлаған жоқ.', // Н draft
+  'pen.sub.unknownSome': 'Кейбір қарғыбау үшін шекара туралы дерек жоқ.', // Н draft
   'pen.sub.none': 'Қорада қарғыбауы бар жануарлар пайда болғанда, шекара оларға жеткені осында көрінеді.', // Н draft
   'pen.sub.server': 'Бұл қарғыбаулар әлі станция арқылы байланысқа шыққан жоқ. Шекарадан шығуды сервер анықтайды.', // Н draft
   'pen.waiting': 'Әлі алмағандар', // Н draft
@@ -545,7 +548,7 @@ export const kk: KkDict = {
   'pen.confirmed': 'Растағандар: {n}', // Н draft
   'pen.confirmed.toggle': 'Шекараны растаған қарғыбауларды көрсету', // Н draft
   'pen.confirmed.hide': 'Шекараны растаған қарғыбауларды жасыру', // Н draft
-  'pen.rowLast': '{code} · соңғы пакет {when}', // Н draft
+  'pen.rowLast': '{code} · соңғы сигнал {when}', // Н draft
   'pen.noCollarLine': 'Қарғыбаусыз: {n}', // Н draft
   'pen.serverLine': 'Сервер тексереді: {n}', // Н draft
   'pen.about': 'Қора туралы', // Н draft
@@ -649,8 +652,8 @@ export const kk: KkDict = {
   'fe.coords.apply': 'Нүктені көшіру', // Н draft
   'fe.coords.add': 'Нүкте қосу', // Н draft
   'fe.draft.t': 'Жобаны жалғастыру керек пе?', // Н draft
-  'fe.draft.body': 'Осы телефонда «{name}» шекарасының жобасы сақталған: {points}, {when}. Серверде шекара содан бері өзгермеген.', // Н draft
-  'fe.draft.bodyNew': 'Осы телефонда жаңа қораның жобасы сақталған: {points}, {when}.', // Н draft
+  'fe.draft.body': '«{name}» шекарасының жобасы осы телефонда сақталған: {points}, {when}. Серверде шекара содан бері өзгерген жоқ.', // Н draft
+  'fe.draft.bodyNew': 'Жаңа қораның жобасы осы телефонда сақталған: {points}, {when}.', // Н draft
   'fe.draft.stale.t': 'Жоба ескірген', // Н draft
   'fe.draft.stale.body': 'Осы телефонда «{name}» шекарасының жобасы сақталған: {points}, {when}. Содан кейін серверде шекара өзгертілген. Жобаны жалғастырсаңыз, сақтау кезінде екі шекараны көріп, біреуін таңдайсыз.', // Н draft
   'fe.draft.drop': 'Жобаны жою', // Н draft
@@ -686,16 +689,14 @@ export const kk: KkDict = {
   'fe.err.reused': 'Сақтау мүмкін болмады. Қайталаңыз.', // Н draft
   'fe.err.other': 'Шекараны сақтау мүмкін болмады. Қайталаңыз.', // Н draft
   'fe.noRight': 'Шекараны иесі немесе осындай құқығы бар жұмысшы өзгертеді.', // Н draft
-  'fe.cf.title': 'Шекара өзгертілді', // Н draft
+  'fe.cf.title': 'Шекара серверде бұрын өзгертілген', // Н draft
   'fe.cf.banner': 'Сіз сызып жатқанда бұл шекара серверде өзгертілді: басқа құрылғыдан немесе фермадағы басқа қатысушы. Сіздікі әлі сақталмаған.', // Н draft
   'fe.cf.server': 'Қазір серверде', // Н draft
   'fe.cf.mine': 'Сіздің жобаңыз', // Н draft
-  'fe.cf.saveMine': 'Менің шекарамды сақтау', // Н draft
-  'fe.cf.saveMine.d': 'Сервердегі шекара сіздікімен ауыстырылады.', // Н draft
+  'fe.cf.choose': 'Қай шекара қалатынын таңдаңыз. Түзетуге ештеңе жоғалтпай оралуға болады.', // Н draft
+  'fe.cf.saveMine': 'Сервердегі шекараны меніксімен ауыстыру', // Н draft
   'fe.cf.keepServer': 'Серверден шекараны қалдыру', // Н draft
-  'fe.cf.keepServer.d': 'Жобаңыз жойылады.', // Н draft
-  'fe.cf.back': 'Өңдеуге оралу', // Н draft
-  'fe.cf.back.d': 'Сервер шекарасы жобаңыздың астында қалады.', // Н draft
+  'fe.cf.back': 'Түзетуге оралу', // Н draft
   'fe.edit': 'Шекараны өзгерту', // Н draft
   'fe.addPen': 'Қора', // Н draft
   'fe.del': 'Қораны жою', // Н draft

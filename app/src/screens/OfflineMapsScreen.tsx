@@ -19,6 +19,7 @@ import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from 
 import { decideStart } from '../offline/refresh';
 import { createPack, deletePack, listPacks, offlineSupported, pausePack, type SavedPack } from '../offline/native';
 import { downloadAllowed } from '../offline/policy';
+import { formatNumber } from '../i18n/format';
 
 interface Row { id: string; name: string; createdAt: string | null; bytes: number; ui: PackUi; bounds: Bounds }
 
@@ -29,7 +30,7 @@ const toRow = (p: SavedPack, flags: { errored?: boolean; paused?: boolean } = {}
 // the action sits in the row's line: less padding so the name keeps its room. A name that only just fits was measured one line too tall on
 // the phone (emulator run 49614172182: the title box was two lines high, the secondary line far below it)
 const ROW_BUTTON = { paddingLeft: 8, paddingRight: 8, alignSelf: 'center' as const };
-const mb = (bytes: number) => (bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0);
+const mb = (bytes: number) => formatNumber(bytes / 1_000_000, bytes < 10_000_000 ? { minFrac: 1, maxFrac: 1 } : { maxFrac: 0 }); // the decimal comma of the app
 
 export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography } = useTheme();
