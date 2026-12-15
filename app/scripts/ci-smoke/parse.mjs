@@ -46,11 +46,14 @@ export function analyzeLogcat(text, pkg, cuts = []) {
   const js = [];
   const warn = [];
   const allowed = [];
+  const classInit = [];
   lines.forEach((l, i) => {
     if (/FATAL EXCEPTION/.test(l)) {
       const ctx = lines.slice(i, i + 6).join('\n');
       if (ctx.includes(`Process: ${pkg}`)) fatal.push(ctx.split("\n").slice(0, 4).join(" | "));
     }
+    // a class whose static initialiser failed stays unusable for the whole process (a poisoned MapLibre class made the map dead once)
+    if (/NoClassDefFoundError|ExceptionInInitializerError/.test(l) && !/^\S+\s+\S+\s+\d+\s+\d+\s+[VDI]\s/.test(l)) classInit.push(l.trim().slice(0, 240));
     if (new RegExp(`ANR in ${pkg.replace(/\./g, '\\.')}`).test(l)) anr.push(l.trim());
     const m = /^\S+\s+\S+\s+\d+\s+\d+\s+([VDIWEF])\s+ReactNativeJS\s*:\s*(.*)$/.exec(l);
     if (m && m[1] === 'E') {
@@ -59,7 +62,7 @@ export function analyzeLogcat(text, pkg, cuts = []) {
     }
     if (m && m[1] === 'W') warn.push(m[2].slice(0, 200));
   });
-  return { fatal, anr, js, warn, allowed };
+  return { fatal, anr, js, warn, allowed, classInit };
 }
 
 /** Does the text contain the host (case-insensitive)? */

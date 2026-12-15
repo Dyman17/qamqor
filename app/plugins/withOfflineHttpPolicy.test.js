@@ -37,6 +37,15 @@ test('the Kotlin logs install, tile requests, in-flight max and failure, and exp
   assert.match(k, /installed = true\n\s*Log\.i/);
   assert.match(k, /getName\(\) = "QamqorHttp"/);
 });
+test('MapLibre is initialised BEFORE HttpRequestUtil is touched (a failed class initialiser poisons the class for the process)', () => {
+  const k = KOTLIN('kz.qamqor.app');
+  const init = k.indexOf('Class.forName("org.maplibre.android.MapLibre")');
+  const call = k.indexOf('init.invoke(null, app)');
+  const util = k.indexOf('Class.forName("org.maplibre.android.module.http.HttpRequestUtil")');
+  assert.ok(init > 0 && call > init && util > call, 'getInstance first, HttpRequestUtil after');
+  assert.match(k, /it\.name == "getInstance" && it\.parameterTypes\.size == 1 && it\.parameterTypes\[0\]\.isAssignableFrom\(app\.javaClass\)/);
+  assert.match(k, /catch \(e: Throwable\)/);
+});
 test('a template without super.onCreate() fails loudly', () => {
   assert.throws(() => patchMainApplication('class A {}'), /super\.onCreate/);
 });

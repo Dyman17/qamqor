@@ -411,3 +411,13 @@ test('mock api: push installations (PUT/DELETE/status), an alert by id, an older
   assert.equal(call('GET', '/push/status')[0], 404);
   route('POST', '/__ctl', {}, JSON.stringify({ pushRoutes: true, pushAvailable: true }));
 });
+
+test('analyzeLogcat reports a failed class initialiser (NoClassDefFoundError / ExceptionInInitializerError) of the run', () => {
+  const log = [
+    '12-15 10:00:00.100  4000  4000 E AndroidRuntime: java.lang.ExceptionInInitializerError',
+    '12-15 10:00:01.100  4000  4100 W System.err: java.lang.NoClassDefFoundError: Failed resolution of: Lorg/maplibre/android/module/http/HttpRequestImpl;',
+  ].join('\n');
+  const r = analyzeLogcat(log, 'kz.qamqor.app');
+  assert.equal(r.classInit.length, 2);
+  assert.equal(analyzeLogcat('12-15 10:00:00.100  1000  1000 I Foo: bar\n', 'kz.qamqor.app').classInit.length, 0);
+});

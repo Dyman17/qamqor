@@ -74,8 +74,18 @@ object OfflineHttpPolicy {
                     }
                 }
                 .build()
+            // 1. MapLibre must be initialised FIRST, as MLRN does (MLRNMapViewModule: MapLibre.getInstance(applicationContext)). HttpRequestUtil's static
+            //    initialiser needs MapLibre's application context: without it the class initialiser throws, and a class whose initialiser failed stays dead
+            //    for the whole process (NoClassDefFoundError on every later map request: the map never loads). So nothing touches HttpRequestUtil until
+            //    MapLibre.getInstance returned an instance. getInstance(Context) is idempotent and is the documented call for Application.onCreate.
+            val maplibre = Class.forName("org.maplibre.android.MapLibre")
+            val init = maplibre.methods.firstOrNull { it.name == "getInstance" && it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(app.javaClass) }
+                ?: throw NoSuchMethodException("MapLibre.getInstance(Context) among " + maplibre.methods.filter { it.name == "getInstance" }.joinToString { it.toGenericString() })
+            if (init.invoke(null, app) == null) throw IllegalStateException("MapLibre.getInstance returned null")
+            Log.i(TAG, "maplibre initialised via " + init.toGenericString())
+            // 2. only now the HTTP client. The parameter is not necessarily an OkHttpClient (it may be okhttp3.Call.Factory): take the one-argument
+            //    setOkHttpClient our client fits.
             val util = Class.forName("org.maplibre.android.module.http.HttpRequestUtil")
-            // the parameter is not necessarily an OkHttpClient (it may be okhttp3.Call.Factory): take the one-argument setOkHttpClient our client fits
             val setter = util.methods.firstOrNull { it.name == "setOkHttpClient" && it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(OkHttpClient::class.java) }
                 ?: throw NoSuchMethodException("HttpRequestUtil.setOkHttpClient(<type our OkHttpClient fits>) among " + util.methods.filter { it.name == "setOkHttpClient" }.joinToString { it.toGenericString() })
             setter.invoke(null, client)
