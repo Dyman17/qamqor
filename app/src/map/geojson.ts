@@ -132,3 +132,42 @@ export function nearestFeature<F extends { geometry?: { type?: string; coordinat
   }
   return best ?? features[0] ?? null;
 }
+
+/**
+ * Where a pen's name is anchored: on the TOP edge of the pen, in the middle of its width (the label hangs below this point, so it sits just
+ * inside the edge). The middle of a pen is where animals stand; the edge is where they rarely are. The vertical line through the middle of the
+ * bounding box is intersected with the ring and the highest crossing is taken, so a pen that is not a rectangle still gets a point ON its edge.
+ */
+export function topEdgePoint(ring: readonly Position[]): Position | null {
+  if (ring.length < 3) return null;
+  let w = Infinity, e = -Infinity, top = -Infinity, topAt: Position = ring[0];
+  for (const p of ring) {
+    w = Math.min(w, p[0]);
+    e = Math.max(e, p[0]);
+    if (p[1] > top) {
+      top = p[1];
+      topAt = p;
+    }
+  }
+  const x = (w + e) / 2;
+  let best = -Infinity;
+  for (let i = 0; i + 1 < ring.length; i++) {
+    const [x1, y1] = ring[i];
+    const [x2, y2] = ring[i + 1];
+    if (x1 === x2) continue; // a vertical edge is met only at its ends, which the other edges give
+    if ((x < Math.min(x1, x2)) || (x > Math.max(x1, x2))) continue;
+    const y = y1 + ((y2 - y1) * (x - x1)) / (x2 - x1);
+    if (y > best) best = y;
+  }
+  return Number.isFinite(best) ? [x, best] : topAt;
+}
+
+/** one point per pen, for its name (see topEdgePoint) */
+export function fenceLabelPoints(fences: FeatureCollection<PolygonFeature>): FeatureCollection<{ type: 'Feature'; id: string; geometry: { type: 'Point'; coordinates: Position }; properties: { id: string; label: string } }> {
+  const features = [];
+  for (const f of fences.features) {
+    const at = topEdgePoint(f.geometry.coordinates[0]);
+    if (at) features.push({ type: 'Feature' as const, id: f.id, geometry: { type: 'Point' as const, coordinates: at }, properties: f.properties });
+  }
+  return { type: 'FeatureCollection', features };
+}

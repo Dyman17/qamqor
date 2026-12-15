@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, DeviceOffline, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
-import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, pillCorners } from './png.mjs';
+import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
 import { fitProjection, boundsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
@@ -254,10 +254,11 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
   return out;
 }
 /**
- * names under the markers (design v5): ONLY an animal outside the pen has one (a plaque: white text on a danger-coloured box) and the selected one.
- * So the verdict is: under every animal outside the pen the strip holds the danger colour of its plaque in numbers, and the animals in the zone
- * carry NO plaque (50 words on a map would be unreadable). Blocking on both profiles: the phone map draws text on the same renderer as the
- * tablet (the base map's labels and the pen name are checked separately by map-base-labels).
+ * names under the markers (design v5): ONLY an animal outside the pen has one (14 dp text in the danger colour with a white halo, legible on any
+ * ground) and the selected one (ink with a white halo, see assertSelectedName). So the verdict is: under every animal outside the pen the strip
+ * holds the danger-colour TEXT in the amount a name of that many letters leaves at this density (png.mjs nameNeed: ink px and columns derived from the
+ * glyph size), and under the animals in the zone there is NO red text (50 words on a map would be unreadable). Blocking on both profiles: the
+ * phone map draws text on the same renderer as the tablet (the base map's labels and the pen name are checked separately by map-base-labels).
  */
 async function assertNamesDrawn(m, id, title) {
   const pr = await projector();
@@ -265,15 +266,25 @@ async function assertNamesDrawn(m, id, title) {
   if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft }); return; }
   const all = mock.getAnimals().filter((a) => a.lat != null);
   const k = pr.k;
-  // the strip under a marker: below the triangle (it reaches 20 dp), 24..46 dp from the centre, 80 dp wide
-  const plaque = (a) => { const c = pr.px(a.lng, a.lat); return countColour(m.img, { l: c.x - 40 * k, t: c.y + 24 * k, r: c.x + 40 * k, b: c.y + 46 * k }, COL.triangle, 28); };
-  const res = all.map((a) => ({ a, n: plaque(a) }));
-  const need = Math.round(120 * k * k);
-  const missing = res.filter((r) => r.a.status === 'danger' && r.n < need).map((r) => r.a.name);
-  const extra = res.filter((r) => r.a.status !== 'danger' && r.n >= need).map((r) => r.a.name);
+  const centres = all.map((a) => pr.px(a.lng, a.lat));
+  const res = all.map((a, i) => ({ a, r: nameStrip(m.img, centres, i, k, 'danger', [...a.name].length) }));
+  const missing = res.filter((r) => r.a.status === 'danger' && !r.r.drawn).map((r) => r.a.name);
+  // an animal in the zone: red text under it would be a name that must not be there (a strip with a few stray pixels is below the need of any name)
+  const extra = res.filter((r) => r.a.status !== 'danger' && r.r.drawn).map((r) => r.a.name);
   const problems = res.filter((r) => r.a.status === 'danger');
   const ok = problems.length > 0 && missing.length === 0 && extra.length === 0;
-  report.add(id, title, ok ? 'pass' : 'fail', `danger-colour px under each marker (need ${need} for an animal outside the pen): ${res.map((r) => `${r.a.name} ${r.n}`).join(', ')}${missing.length ? `; MISSING plaque for: ${missing.join(', ')}` : ''}${extra.length ? `; plaque where there must be none: ${extra.join(', ')}` : ''}${problems.length === 0 ? '; the mock has no animal outside the pen' : ''}`, { soft, evidence: m.file });
+  report.add(id, title, ok ? 'pass' : 'fail', `danger-colour text under each marker, ink px / columns (a name of N letters at ${(14 * k).toFixed(0)} px needs the amount in brackets): ${res.map((r) => `${r.a.name} ${r.r.ink}/${r.r.cols} (${r.r.need.ink}/${r.r.need.cols})`).join(', ')}${missing.length ? `; MISSING name for: ${missing.join(', ')}` : ''}${extra.length ? `; a name where there must be none: ${extra.join(', ')}` : ''}${problems.length === 0 ? '; the mock has no animal outside the pen' : ''}`, { soft, evidence: m.file });
+}
+/** the selected animal (inside the pen) shows its name in ink under the marker; the camera is the one of the picture, so the projection is taken now. Soft: the refit after the sheet opens is not proven to be settled on every run */
+async function assertSelectedName(m, name) {
+  const pr = await projector();
+  if (!m.img || !pr) { report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', 'not run', 'no image or projection', { soft: true }); return; }
+  const all = mock.getAnimals().filter((a) => a.lat != null);
+  const centres = all.map((a) => pr.px(a.lng, a.lat));
+  const i = all.findIndex((a) => a.name === name);
+  if (i < 0 || all[i].status === 'danger') { report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', 'not run', `${name} is not an animal in the zone`, { soft: true }); return; }
+  const r = nameStrip(m.img, centres, i, pr.k, 'ink', [...name].length);
+  report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', r.drawn ? 'pass' : 'fail', `${name}: ink px ${r.ink} (need ${r.need.ink}), columns ${r.cols} (need ${r.need.cols})`, { soft: true, evidence: m.file });
 }
 // ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
 let baseWin = null;
@@ -567,6 +578,7 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
         tried.push(`${a.name}@${ox},${oy}->${got}`);
         if (got === a.name) {
           const m = await mapShot('map-animal-selected');
+          await assertSelectedName(m, got);
           const n = await ui();
           expect(find(n, MAP.selected) || got, 'selection sheet block not found');
           await clear();

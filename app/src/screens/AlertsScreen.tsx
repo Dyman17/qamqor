@@ -182,7 +182,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           const busy = pending.includes(item.id);
           const err = cardErrorVisible(cardError, key, item);
           const chosen = two && shownId === item.id;
-          const who = item.animalName ?? (item.gatewayName ? tr('alerts.gw.name', { name: item.gatewayName }) : alertDetail(tr, fmt, lang, item));
+          const who = item.animalName ?? (item.gatewayName ? item.gatewayName : alertDetail(tr, fmt, lang, item));
           const sub = [who, item.status === 'ACTIVE' ? '' : tr(alertStatusKey(item.status))].filter(Boolean).join(' · ');
           const ink = alertInk(item, { danger: colors.danger, warning: colors.warning, ink: colors.ink, ink2: colors.ink2 });
           const ago = fmt.ago(item.createdAt);

@@ -79,3 +79,14 @@ test('a tap picks the feature nearest to the finger, not the first listed', () =
   assert.equal(nearestFeature(null, [pt('a', 1, 1)])?.id, 'a');
   assert.equal(nearestFeature([1, 1], []), null);
 });
+
+test('the pen name is anchored on the top edge, in the middle of the width', async () => {
+  const { topEdgePoint, fenceLabelPoints } = await import('./geojson.ts');
+  assert.deepEqual(topEdgePoint([[0, 0], [0, 2], [4, 2], [4, 0], [0, 0]]), [2, 2]);
+  // a triangle: the apex is at x=2 only for the symmetric one; the middle of the width is crossed by the slanted edge
+  assert.deepEqual(topEdgePoint([[0, 0], [2, 4], [4, 0], [0, 0]]), [2, 4]);
+  assert.deepEqual(topEdgePoint([[0, 0], [4, 4], [4, 0], [0, 0]]), [2, 2]);
+  assert.equal(topEdgePoint([[0, 0], [1, 1]]), null);
+  const pts = fenceLabelPoints(fencesToGeoJSON([fence("f", [[1, 2], [1, 4], [3, 4], [3, 2]])]).collection); // the helper takes [lat, lng]
+  assert.deepEqual(pts.features[0].geometry.coordinates, [3, 3]);
+});

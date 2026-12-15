@@ -15,6 +15,7 @@ import { focusNode } from '../state/focusNode';
 import { useTopPad } from '../state/useTopPad';
 import { toMapFences } from '../map/convert';
 import { MiniMap } from '../map/MiniMap';
+import { sentence } from '../i18n/sentence';
 import { Button, Banner, LabelValueRow, TopBar } from '../ui';
 import { AlertMark, alertInk } from './alertRow';
 import type { Tx } from '../i18n/types';
@@ -113,9 +114,9 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
         ) : null}
 
         <View style={{ paddingTop: 8 }}>
-          {!isBase ? <LabelValueRow margin={margin} label={tr('alerts.f.animal')} value={item.animalName ?? tr('alerts.f.none')} /> : null}
-          {!isBase ? <LabelValueRow margin={margin} divider label={tr('alerts.f.pen')} value={item.penName ?? tr('alerts.f.none')} /> : null}
-          <LabelValueRow margin={margin} divider={!isBase} label={tr('alerts.f.time')} value={fmt.dateTime(item.createdAt) || tr('alerts.f.none')} />
+          {!isBase ? <LabelValueRow margin={margin} label={tr('alerts.f.animal')} value={item.animalName ?? sentence(tr('alerts.f.none'))} /> : null}
+          {!isBase ? <LabelValueRow margin={margin} divider label={tr('alerts.f.pen')} value={item.penName ?? sentence(tr('alerts.f.none'))} /> : null}
+          <LabelValueRow margin={margin} divider={!isBase} label={tr('alerts.f.time')} value={fmt.dateTime(item.createdAt) || sentence(tr('alerts.f.none'))} />
           {isBase ? (
             <>
               {item.gatewayName ? <LabelValueRow margin={margin} divider label={tr('alerts.f.base')} value={item.gatewayName} /> : null}

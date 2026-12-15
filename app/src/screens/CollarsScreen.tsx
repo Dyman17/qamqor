@@ -145,9 +145,10 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
     </KeyboardShell>
   );
 
+  // a failed first load: the title stays "Ошейники"; the failure is told by the banner under it, once
   const header = (
     <View>
-      <TopBar title={tr('collars.title')} count={collarKind === 'unavailable' && collarNote ? tr(collarNote) : `${countText(collarKind, items.length)}${collarNote ? ` · ${tr(collarNote)}` : ''}`} />
+      <TopBar title={tr('collars.title')} count={collarKind === 'unavailable' ? null : `${countText(collarKind, items.length)}${collarNote ? ` · ${tr(collarNote)}` : ''}`} />
       {collars.error ? <Banner kind="danger" text={collars.error} actionLabel={tr('common.retry')} onAction={collars.reload} /> : null}
     </View>
   );

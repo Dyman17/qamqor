@@ -274,7 +274,6 @@ export const kk: KkDict = {
   'alerts.detail.empty': 'Тізімнен оқиғаны таңдаңыз', // Н draft
   'alerts.detail.emptyTitle': 'Оқиға таңдалмаған', // Н draft
   'alerts.empty.hint': 'Жануар шекарадан шықса немесе қарғыбау байланысын жоғалтса, оқиға осы жерде пайда болады.', // Н draft
-  'alerts.gw.name': 'Станция «{name}»', // Н draft
   'alerts.onMap.a11y': 'Оқиға орнын картада көрсету', // Н draft
   'profile.open': 'Жануар профилі', // Н draft
   'alerts.detail.stale': 'Бұл оқиға тізімнің соңғы жаңартуында жоқ. Оның соңғы белгілі көшірмесі көрсетілген; ол қайта шыққанша әрекеттер өшірулі.', // Н draft
@@ -300,9 +299,8 @@ export const kk: KkDict = {
   'alertType.DEVICE_RESTORED': 'Байланыс қалпына келді', // С site
   'alertType.SIGNAL_LIMIT_REACHED': 'Сигнал лимитіне жетті', // В site
   'alertType.GPS_LOST': 'GPS жоқ', // Н site
-  'alerts.gw.offline': '«{name}» станциясымен байланыс жоқ', // С draft
-  'alerts.gw.lastSeen': 'Соңғы сигнал: {when}', // С draft
-  'alerts.gw.restored': '«{name}» станциясы қайтадан байланыста', // С draft
+  'alerts.gw.offline': '{name}: байланыс жоқ', // Н draft
+  'alerts.gw.restored': '{name}: қайтадан байланыста', // Н draft
   'alertType.GATEWAY_OFFLINE': 'Станция байланыста емес', // С site
   'alertType.GATEWAY_RESTORED': 'Станциямен байланыс қалпына келді', // С site
   'alertType.COLLAR_AUTONOMOUS': 'Қарғыбау дербес жұмыс істеп тұр', // С site
@@ -330,8 +328,8 @@ export const kk: KkDict = {
   'collars.f.connection': 'Байланыс', // Н draft
   'collars.f.lastPacket': 'Қарғыбаудан соңғы пакет', // Н draft
   'collars.f.lastPosition': 'Жануардың соңғы орны', // Н draft
-  'collars.f.lastPositionNone': 'орны жоқ', // Н draft
-  'collars.f.lastPositionUnbound': 'қарғыбау жануарға тіркелмеген', // Н draft
+  'collars.f.lastPositionNone': 'Орны жоқ', // Н draft
+  'collars.f.lastPositionUnbound': 'Қарғыбау жануарға тіркелмеген', // Н draft
   'collars.f.voltage': 'Кернеу', // Н draft
   'collars.f.volts': '{v} В, өлшенген уақыты: {when}', // Н draft
   'collars.lastPacketLine': 'Соңғы пакет: {when}', // Н draft
@@ -343,14 +341,14 @@ export const kk: KkDict = {
   'collars.f.interval': 'Күтілетін аралық', // Н draft
   'collars.f.sec': '{n} с', // Н draft
   'collars.f.none': 'дерек жоқ', // Н draft
-  'collars.f.appliedAt': 'Расталды: {when}', // Н draft
-  'collars.sync.unknown': 'дерек жоқ', // Н draft
-  'collars.sync.noFence': 'жануардың шекарасы жоқ', // Н draft
-  'collars.sync.notPrepared': 'шекара әлі дайындалмаған', // Н draft
-  'collars.sync.pending': 'қарғыбаудың растауын күтуде', // Н draft
-  'collars.sync.synced': 'қарғыбау шекараны растады', // Н draft
-  'collars.sync.removalPending': 'шекараны жою әлі расталмаған', // Н draft
-  'collars.sync.rejected': 'қарғыбау конфигурацияны қабылдамады', // Н draft
+  'collars.sync.unknown': 'Дерек жоқ', // Н draft
+  'collars.sync.noFence': 'Жануардың шекарасы жоқ', // Н draft
+  'collars.sync.notPrepared': 'Шекара әлі дайындалмаған', // Н draft
+  'collars.sync.pending': 'Қарғыбаудың растауын күтуде', // Н draft
+  'collars.sync.synced': 'Расталған', // Н draft
+  'collars.sync.syncedAt': 'Расталған {when}', // Н draft
+  'collars.sync.removalPending': 'Шекараны жою әлі расталмаған', // Н draft
+  'collars.sync.rejected': 'Қарғыбау конфигурацияны қабылдамады', // Н draft
   'collars.tr.WIFI': 'Wi-Fi', // Н draft
   'collars.tr.LORA': 'LoRa, база арқылы', // Н draft
   'collars.tr.CELL': 'Ұялы желі', // Н draft
@@ -364,9 +362,9 @@ export const kk: KkDict = {
   'gw.f.queue': 'Кезек', // Н draft
   'gw.f.firmware': 'Микробағдарлама', // Н draft
   'gw.f.place': 'База орны', // Н draft
-  'gw.f.placeNone': 'берілмеген', // Н draft
+  'gw.f.placeNone': 'Берілмеген', // Н draft
   'gw.f.heard': 'Естіген қарғыбаулар', // Н draft
-  'gw.f.heardNone': 'ешқайсысы', // Н draft
+  'gw.f.heardNone': 'Ешқайсысы', // Н draft
   'gw.f.heardRow': '{code}{animal}, {when}', // Н draft
   'gw.title': 'Станциялар', // Н draft
   'gw.a11y': 'Станциялар', // С site

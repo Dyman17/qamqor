@@ -28,10 +28,8 @@ export function alertDetail(t: TFn, fmt: Fmt, lang: Lang, item: Pick<AlertItem, 
   const who = [item.animalName, item.penName].filter(Boolean).join(' · ');
   if (who) return who;
   if (item.gatewayName) {
-    if (item.type === 'GATEWAY_OFFLINE') {
-      const seen = item.gatewayLastSeenAt ? fmt.dateTime(item.gatewayLastSeenAt) : '';
-      return [t('alerts.gw.offline', { name: item.gatewayName }), ...(seen ? [t('alerts.gw.lastSeen', { when: seen })] : [])].join(' · ');
-    }
+    // the name is shown exactly as the server gave it (it may already say "База"); the last signal is its own row on the detail, not repeated here
+    if (item.type === 'GATEWAY_OFFLINE') return t('alerts.gw.offline', { name: item.gatewayName });
     if (item.type === 'GATEWAY_RESTORED') return t('alerts.gw.restored', { name: item.gatewayName });
   }
   return lang === 'ru' ? item.message : '';

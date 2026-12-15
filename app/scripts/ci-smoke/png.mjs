@@ -167,6 +167,48 @@ export function nameInk(img, centres, index, k) {
 }
 
 /**
+ * What a name drawn under a marker must leave on the picture (design v5: 14 dp text, Noto Sans Regular; a danger name in the danger colour
+ * with a white halo, the selected one in ink with a white halo). Derived from the glyph size at THIS density, not from a screenshot:
+ *   size px   s = 14 dp * k                         (k = px per dp; the font scale is 1 in the smoke run)
+ *   stem      about 0.09 em wide, a letter holds about 1.7 cap heights (0.714 em) of stroke => about 0.108 * s^2 px per letter at full coverage
+ *   ink       need = 25 % of (chars * 0.108 * s^2): half of the strokes are anti-aliased out of the colour test and the letters differ a lot (a wide
+ *             "Б" or "т" holds twice the ink of a narrow "қ"), so 25 % is the floor that still separates text from the stray pixels of a
+ *             marker edge (measured on the emulator pictures, k = 1.5: "Бота" in danger red 155 px, need 48; "Ақбота" in ink 133 px, need 71)
+ *   columns   a name is about 0.42 em per letter wide in the Latin/Cyrillic text of the mock: need = 20 % of chars * s columns (measured 35 for "Бота", need 17; 37 for "Ақбота", need 25)
+ */
+export function nameNeed(chars, k, sizeDp = 14) {
+  const s = sizeDp * k;
+  return { ink: Math.round(0.25 * 0.108 * chars * s * s), cols: Math.round(0.2 * chars * s), size: s };
+}
+
+/** the danger colour as text: saturated red (anti-aliased edges against the white halo are pink and do not count). Amber and green are far from it. */
+const isDangerInk = (r, g, b) => r >= 150 && r - Math.max(g, b) >= 90;
+/** the ink colour as text: dark and neutral (the green outline of the selection ring and the pen's line are dark but not neutral) */
+const isNeutralInk = (r, g, b) => Math.max(r, g, b) < 110 && Math.max(r, g, b) - Math.min(r, g, b) <= 14;
+
+/**
+ * The name under marker `index` of `centres` ([{x, y}] in px): the strip is 24..46 dp below the centre (the name hangs 26.6 dp under it; the
+ * triangle ends at 20 dp), 40 dp each side. Pixels within 22 dp of ANY marker are left out (a neighbour's marker is not a name).
+ * kind 'danger': the danger colour; kind 'ink': neutral dark. Returns the count, the columns, what is needed and the verdict.
+ */
+export function nameStrip(img, centres, index, k, kind, chars) {
+  const c = centres[index];
+  const pred = kind === 'danger' ? isDangerInk : isNeutralInk;
+  let ink = 0;
+  const cols = new Set();
+  for (let y = Math.round(c.y + 24 * k); y < c.y + 46 * k; y++) {
+    for (let x = Math.round(c.x - 40 * k); x < c.x + 40 * k; x++) {
+      if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+      if (centres.some((m) => Math.hypot(x - m.x, y - m.y) < 22 * k)) continue;
+      const i = (y * img.width + x) * img.bpp;
+      if (pred(img.px[i], img.px[i + 1], img.px[i + 2])) { ink++; cols.add(x); }
+    }
+  }
+  const need = nameNeed(chars, k);
+  return { ink, cols: cols.size, need, drawn: ink >= need.ink && cols.size >= need.cols };
+}
+
+/**
  * The selected tab's pill must be ROUNDED: its four outer corners show the bar's background, its body the fill colour. `rect` = the pill's
  * bounds in px, `k` = px per dp. A square-cornered pill (a background colour that lost its radius on an update) has the fill colour in the
  * corners. Corner probes lie 1.5 dp inside each corner of the box, outside a 16 dp radius arc; body probes 8 dp in from the left and right

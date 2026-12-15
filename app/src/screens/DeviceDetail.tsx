@@ -14,6 +14,7 @@ import { useCollarSelection } from '../state/collarSelection';
 import { enteringTwoPane } from '../navigation/herdPane';
 import { useLayout } from '../navigation/useLayout';
 import { columnStyle } from '../navigation/layout';
+import { sentence } from '../i18n/sentence';
 import { Banner, Button, EmptyState, LabelValueRow, Skeleton, TopBar } from '../ui';
 import type { Animal, Collar, Gateway } from '../types';
 
@@ -88,23 +89,23 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
     const position = !collar.animalId
       ? tr('collars.f.lastPositionUnbound')
       : !animals.data
-        ? tr('collars.f.none')
+        ? sentence(tr('collars.f.none'))
         : !animal || animal.lat == null || animal.lng == null
           ? tr('collars.f.lastPositionNone')
           : when(animal.lastSeenAt);
     // volts WITH the time of the sample, never a percentage; no sample = no row
     const bat = batteryReading(collar.battery);
     const conf = confirmationOf(collar.geofenceSync);
-    const confText = conf === 'synced' && collar.geofenceSync?.appliedAt ? `${tr(SYNC_KEYS[conf])}. ${tr('collars.f.appliedAt', { when: fmt.dateTime(collar.geofenceSync.appliedAt) })}` : tr(SYNC_KEYS[conf]);
+    const confText = conf === 'synced' && collar.geofenceSync?.appliedAt ? tr('collars.sync.syncedAt', { when: fmt.dateTime(collar.geofenceSync.appliedAt) }) : tr(SYNC_KEYS[conf]);
     const rows: Array<{ label: string; value: string }> = [
       { label: tr('collars.f.binding'), value: collar.animalName ? `${collar.animalName}${animal ? `\n${tr('herd.rowTag', { tag: animal.tag })}` : ''}` : tr('common.unbound') },
       ...(collar.transport ? [{ label: tr('collars.f.transport'), value: tr(TRANSPORT_KEYS[collar.transport]) }] : []),
       ...(collar.signalRssi != null ? [{ label: tr('collars.f.signal'), value: tr('gw.rssi', { n: collar.signalRssi }) }] : []),
       { label: tr('collars.f.confirmation'), value: confText },
-      { label: tr('collars.f.lastPosition'), value: position },
+      { label: tr('collars.f.lastPosition'), value: sentence(position) },
       ...(bat ? [{ label: tr('collars.f.voltage'), value: tr('collars.f.volts', { v: fmt.num(Math.round(bat.volts * 100) / 100), when: fmt.dateTime(bat.measuredAt) }) }] : []),
       ...(collar.expectedIntervalSec ? [{ label: tr('collars.f.interval'), value: tr('collars.f.sec', { n: collar.expectedIntervalSec }) }] : []),
-      { label: tr('collars.f.firmware'), value: collar.firmwareVersion ?? tr('collars.f.none') },
+      { label: tr('collars.f.firmware'), value: collar.firmwareVersion ?? sentence(tr('collars.f.none')) },
       { label: tr('collars.f.mode'), value: tr(MODE_KEYS[collar.controlMode] ?? 'collars.mode.AUTO') },
     ];
     const mark = collar.status === 'UNASSIGNED' ? <LinkBreak size={24} color={colors.ink2} weight="regular" /> : <StatusMark status={collar.status === 'ONLINE' ? 'ok' : 'offline'} />;
@@ -134,8 +135,8 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
   const heard = g.collarsHeard.length === 0 ? tr('gw.f.heardNone') : g.collarsHeard.map((h) => tr('gw.f.heardRow', { code: h.code, animal: h.animalName ? ` · ${h.animalName}` : '', when: fmt.ago(h.lastHeardAt) })).join('\n');
   const rows: Array<{ label: string; value: string }> = [
     { label: tr('gw.f.channel'), value: `${backhaulLabel(tr, g.backhaul)}${g.backhaulRssi != null ? ` ${tr('gw.rssi', { n: g.backhaulRssi })}` : ''}` },
-    { label: tr('gw.f.queue'), value: g.queueDepth != null ? fmt.num(g.queueDepth) : tr('collars.f.none') },
-    { label: tr('gw.f.firmware'), value: g.firmwareVersion ?? tr('collars.f.none') },
+    { label: tr('gw.f.queue'), value: g.queueDepth != null ? fmt.num(g.queueDepth) : sentence(tr('collars.f.none')) },
+    { label: tr('gw.f.firmware'), value: g.firmwareVersion ?? sentence(tr('collars.f.none')) },
     { label: tr('gw.f.place'), value: hasPlace ? fmt.coord(g.lat as number, g.lng as number) : tr('gw.f.placeNone') },
     { label: tr('gw.f.heard'), value: heard },
   ];

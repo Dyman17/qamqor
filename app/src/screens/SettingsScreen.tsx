@@ -49,9 +49,11 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   return (
     <KeyboardShell>
       <View style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad }}>
-        <FormScroll style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingBottom: 48 }, columnStyle('form')]}>
+        {/* the title is outside the scroll: it is always on screen, also after the app comes back from the background */}
+        <View style={columnStyle('form')}>
           <TopBar title={tr('settings.title')} onBack={() => navigation.goBack()} />
-
+        </View>
+        <FormScroll style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingBottom: 48 }, columnStyle('form')]}>
           <SectionTitle first>{tr('settings.farm')}</SectionTitle>
           <ListRow leading={<Barn size={24} color={colors.ink2} weight="regular" />}>
             <Text style={typography.bodyL}>{farm?.farmName}</Text>

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen } from './uia.mjs';
 import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
-import { blobs, countWhiteInCircle, countColour, nameInk, pillCorners } from './png.mjs';
+import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
 import { route, EMAIL, PASSWORD } from './mock-api.mjs';
@@ -282,6 +282,37 @@ test('nameInk: phone (swiftshader_indirect: blue blocks instead of text) has no 
   const k = 220 / 160;
   const c = [{ x: 493, y: 165 }, { x: 136, y: 521 }, { x: 247, y: 506 }, { x: 185, y: 583 }, { x: 158, y: 568 }];
   assert.deepEqual(NAMES.map((_, i) => nameInk(img, c, i, k).drawn), [false, false, false, false, false]);
+});
+
+// ---- design v5 names: a danger name is red text with a white halo, the selected one is ink; thresholds come from the glyph size (png.mjs nameNeed)
+test('nameNeed: the need follows the glyph size and the number of letters', () => {
+  assert.deepEqual(nameNeed(4, 1.5), { ink: 48, cols: 17, size: 21 });
+  assert.equal(nameNeed(4, 1).size, 14);
+  assert.ok(nameNeed(8, 1.5).ink > nameNeed(4, 1.5).ink && nameNeed(4, 2).cols > nameNeed(4, 1).cols);
+});
+test('nameStrip: phone v5 (k 1.5): "Бота" in danger red is drawn, no animal in the zone has red text', () => {
+  const img = shotFx('map-phone-v5-first-fit.png');
+  const c = [{ x: 507, y: 222 }, { x: 127, y: 598 }, { x: 246, y: 581 }, { x: 150, y: 647 }, { x: 179, y: 664 }];
+  const r = c.map((_, i) => nameStrip(img, c, i, 1.5, 'danger', i === 0 ? 4 : 6));
+  assert.deepEqual(r.map((x) => x.drawn), [true, false, false, false, false]);
+  assert.ok(r[0].ink >= 100 && r[1].ink + r[2].ink + r[3].ink + r[4].ink === 0, JSON.stringify(r));
+});
+test('nameStrip: tablet v5 (k 1) draws "Бота" too; the zone has no red text', () => {
+  const img = shotFx('map-tablet-v5-first-fit.png');
+  const c = [{ x: 1179, y: 53 }, { x: 712, y: 521 }, { x: 858, y: 501 }, { x: 741, y: 582 }, { x: 777, y: 602 }];
+  assert.deepEqual(c.map((_, i) => nameStrip(img, c, i, 1, 'danger', 4).drawn), [true, false, false, false, false]);
+});
+test('nameStrip: the selected "Ақбота" has ink under its marker, the neighbours and the danger animal have none', () => {
+  const img = shotFx('map-phone-v5-selected.png');
+  const c = [{ x: 507, y: 192 }, { x: 127, y: 567 }, { x: 246, y: 551 }, { x: 150, y: 614 }, { x: 179, y: 632 }];
+  assert.equal(nameStrip(img, c, 3, 1.5, 'ink', 6).drawn, true);
+  assert.deepEqual([0, 1, 2].map((i) => nameStrip(img, c, i, 1.5, 'ink', 6).drawn), [false, false, false]);
+});
+test('nameStrip: where the text is replaced by blue blocks (swiftshader phone) there is no name', () => {
+  const img = shotFx('map-phone-names-missing-swiftshader.png');
+  const k = 220 / 160;
+  const c = [{ x: 493, y: 165 }, { x: 136, y: 521 }, { x: 247, y: 506 }, { x: 185, y: 583 }, { x: 158, y: 568 }];
+  assert.equal(nameStrip(img, c, 0, k, 'danger', 4).drawn, false);
 });
 
 test('pillCorners: a round pill has the bar colour in its corners, a square one does not', () => {

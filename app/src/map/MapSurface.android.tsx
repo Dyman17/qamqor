@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-react-native';
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import { useTheme } from '../theme/scale';
-import { animalsToGeoJSON, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
+import { animalsToGeoJSON, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { clampZoom, fitPadding, shouldFit } from './camera';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
@@ -48,6 +48,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
 
   const gj = useMemo(() => animalsToGeoJSON(animals), [animals]);
   const fj = useMemo(() => fencesToGeoJSON(fences), [fences]);
+  const fl = useMemo(() => fenceLabelPoints(fj.collection), [fj.collection]);
   const drawn = gj.collection.features.length;
   const bounds = useMemo(() => herdBounds(gj.collection, fj.collection), [gj.collection, fj.collection]);
 
@@ -268,18 +269,19 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fenceNames = useMemo(
     () =>
       textOk ? (
-        <GeoJSONSource id="fence-labels" data={fj.collection as never}>
+        <GeoJSONSource id="fence-labels" data={fl as never}>
           <Layer
             id="fence-name"
             type="symbol"
-            // the layer is BELOW the animals and has no overlap permission: the animal icons take part in the collision (see 'animal-icon'), so
-            // a name that an animal would cover is hidden instead of being drawn under it and cut
-            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'symbol-placement': 'point', 'text-optional': true, 'text-allow-overlap': false, 'text-padding': 6 }}
+            // the name hangs just inside the pen's TOP edge (the point is on the edge, see topEdgePoint), where animals rarely stand. It is BELOW the animals
+            // and has no overlap permission, and the animal icons take part in the collision (icon-ignore-placement is false on 'animal-icon'; MapLibre
+            // places the top layer first), so a name that an animal would still touch is hidden, never drawn under it and cut
+            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.5], 'text-optional': true, 'text-allow-overlap': false, 'text-padding': 4 }}
             paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
       ) : null,
-    [fj.collection, textOk, colors.mapLine, colors.surface0],
+    [fl, textOk, colors.mapLine, colors.surface0],
   );
 
   const clusterProps = { cluster, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { outside: ['max', ['get', 'out']] as ['max', ['get', string]] } };
@@ -322,7 +324,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             'icon-image': ['get', 'icon'],
             'icon-size': ICON_SCALE,
             'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
+            // the icons take part in the collision: the pen name (a layer below) is hidden where an icon would cover it
+            'icon-ignore-placement': false,
             // with overlap allowed a HIGHER key is drawn on top: an animal outside its fence is never hidden under another
             'symbol-sort-key': ['case', ['==', ['get', 'out'], 1], 1, 0],
           }}

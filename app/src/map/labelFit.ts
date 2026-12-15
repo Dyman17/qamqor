@@ -1,6 +1,6 @@
 // A pen's name is drawn under the animals (layer order) and is hidden when an animal marker would cover any of it: a name cut by a marker
 // reads as another word ("Загон Степной" became "Загон …лной"). Pure, so node --test runs it. Used by the web surface; the native one
-// gets the same result from MapLibre's own collision (the animal icons take part in it, see MapSurface.android.tsx).
+// gets the same result from MapLibre's own collision (the animal icons take part in it, see MapSurface.android.tsx; the name is anchored on the pen's top edge).
 
 export interface Pt {
   x: number;

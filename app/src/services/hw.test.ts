@@ -76,15 +76,20 @@ test('alertDetail: animal and pen come first', () => {
 
 test('alertDetail: a base alert with the base name is worded from the fields, in both languages', () => {
   const a = { ...baseAlert, gatewayName: 'Север', gatewayLastSeenAt: '2026-12-14T11:00:00Z' } as const;
-  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» не на связи · Последний сигнал: 14 дек., 16:00');
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'Север не на связи');
   const kkText = alertDetail(tKk, fKk, 'kk', a);
-  assert.ok(kkText.includes('Север') && kkText.includes('16:00'), kkText);
+  assert.ok(kkText.includes('Север') && !kkText.includes('16:00'), kkText);
   assert.ok(!/[а-яА-Я]{3,}.*база/i.test(kkText));
 });
 
 test('alertDetail: no last-seen time means no last-seen part', () => {
   const a = { ...baseAlert, gatewayName: 'Север', gatewayLastSeenAt: null } as const;
-  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» не на связи');
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'Север не на связи');
+});
+
+test('alertDetail: a name that already says "База" is not wrapped again', () => {
+  const a = { ...baseAlert, gatewayName: 'База «Кошара»', gatewayLastSeenAt: '2026-12-14T11:00:00Z' } as const;
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Кошара» не на связи');
 });
 
 test('alertDetail without animal, pen and base name: ru shows the server message, kk never shows raw Russian', () => {
@@ -94,5 +99,5 @@ test('alertDetail without animal, pen and base name: ru shows the server message
 
 test('alertDetail: a restored base is worded too', () => {
   const a = { ...baseAlert, type: 'GATEWAY_RESTORED', gatewayName: 'Север' } as const;
-  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'База «Север» снова на связи');
+  assert.equal(alertDetail(tRu, fRu, 'ru', a), 'Север снова на связи');
 });
