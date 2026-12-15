@@ -4,9 +4,9 @@
 // UI dumps of failures, logcat and the mock's request log into --out. Exit code 1 only on blocking failures.
 import fs from 'node:fs';
 import path from 'node:path';
-import { Adb, sleep } from './adb.mjs';
+import { Adb, DeviceOffline, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
-import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk } from './png.mjs';
+import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, pillCorners } from './png.mjs';
 import { fitProjection, boundsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
@@ -81,10 +81,20 @@ async function step(id, title, fn, { needs = [], soft = false, after = null } = 
   if (bad.length) { report.add(id, title, 'not run', `needs ${bad.join(', ')} (${bad.map((d) => done.get(d) ?? 'unknown').join(', ')})`, { soft }); done.set(id, 'not run'); return; }
   if (Date.now() > DEADLINE) { report.add(id, title, 'not run', 'time budget of the scenario used up', { soft }); done.set(id, 'not run'); return; }
   console.log(`::group::${PROFILE} ${id}`);
+  let retried = '';
+  const attempt = async () => {
+    try { return (await fn()) || {}; } catch (e) {
+      // the device went offline under a tap: it is back (waited for in adb.mjs); the step is run ONCE more from its start. Any other error is the app's and stands.
+      if (!(e instanceof DeviceOffline)) throw e;
+      retried = `[retried once: ${e.message}] `;
+      console.log(`RETRY ${id}: ${e.message}`);
+      return (await fn()) || {};
+    }
+  };
   try {
-    const r = (await fn()) || {};
+    const r = await attempt();
     const ev = r.evidence ?? (r.shot ? await shot(r.shot) : '');
-    report.add(id, title, 'pass', r.detail || '', { soft, evidence: ev });
+    report.add(id, title, 'pass', retried + (r.detail || ''), { soft, evidence: ev });
     done.set(id, 'pass');
   } catch (e) {
     const ev = [await shot(`FAIL-${id}`)];
@@ -94,8 +104,8 @@ async function step(id, title, fn, { needs = [], soft = false, after = null } = 
       ev.push(`FAIL-${id}.xml`);
       fs.writeFileSync(path.join(OUT, `FAIL-${id}.txt`), summarize(parseHierarchy(xml)));
     } catch { /* the dump itself failed: the screenshot remains */ }
-    if (e.notRun) { report.add(id, title, 'not run', e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'not run'); }
-    else { report.add(id, title, 'fail', e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'fail'); }
+    if (e.notRun) { report.add(id, title, 'not run', retried + e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'not run'); }
+    else { report.add(id, title, 'fail', retried + e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'fail'); }
     console.log(`FAILED ${id}: ${e.message}`);
   }
   if (after) await after();
@@ -172,19 +182,31 @@ async function mapShot(name) {
 // ---- what the map must SHOW. A screenshot with the right number of colours is not proof (an empty map passed once): markers are looked
 // for by their own colours near the position where the fit puts them, the paddock border by its ink colour along its edges, a cluster by the
 // white digits inside its disc.
-const COL = { circle: [0x14, 0x93, 0x4f], diamond: [0xd9, 0x8a, 0x00], triangle: [0xff, 0x5a, 0x1f], square: [0x46, 0x55, 0x4c], ink: [0x19, 0x1c, 0x1a], primary: [0x00, 0x60, 0x2e] }; // ink and primary follow theme/tokens.ts (design v5); the four marker colours are the committed PNGs of assets/map and change with the map phase
-const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline: 'square' };
-/** projection of the fit as the screen shows it now (estimate: the pads come from the measured top bar and sheet) */
+const COL = { circle: [0x01, 0x6d, 0x35], diamond: [0xe0, 0x9f, 0x34], triangle: [0xb9, 0x1c, 0x1e], ring: [0x5b, 0x5f, 0x5c], ink: [0x19, 0x1c, 0x1a], pen: [0x00, 0x46, 0x1f], primary: [0x00, 0x60, 0x2e] }; // the marker colours are those drawn into assets/map by scripts/gen-map-icons.mjs (design v5: ok, warning-fill, danger, the offline ring); pen is the fence line (tokens: mapLine)
+const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline: 'ring' };
+/**
+ * what covers the map and where the fit therefore puts things (design v5). Phone: the farm panel on top and the sheet below (its toggle is
+ * the sheet's top edge). Tablet / wide window: no sheet, the farm panel and the summary lie in a 360 dp column at the left, so the fit keeps
+ * to the right of it. Estimate: the pads come from what is measured on the screen; 24 dp is the fit's own padding.
+ */
+function coverOf(nodes, s, k) {
+  const tg = find(nodes, MAP.toggle), farm = find(nodes, [{ id: 'map-farm' }, { desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
+  if (tg) return { pad: { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
+  if (!farm) return null;
+  return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24, bottom: 24, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
+}
+/** projection of the fit as the screen shows it now */
 async function projector() {
   const nodes = await ui();
-  const s = find(nodes, MAP.surface), tg = find(nodes, MAP.toggle), farm = find(nodes, [{ desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
-  if (!s || !tg) return null;
+  const s = find(nodes, MAP.surface);
+  if (!s) return null;
   const k = (await density()) / 160;
-  const pad = { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 };
+  const cov = coverOf(nodes, s, k);
+  if (!cov) return null;
   const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
-  const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, pad);
+  const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, cov.pad);
   const px = (lng, lat) => { const p = project(lng, lat); return { x: s.bounds.l + p.x * k, y: s.bounds.t + p.y * k }; };
-  return { px, k, zoom, rect: { l: s.bounds.l, t: s.bounds.t, r: s.bounds.r, b: Math.min(s.bounds.b, tg.bounds.t) } };
+  return { px, k, zoom, rect: { l: s.bounds.l, t: s.bounds.t, r: s.bounds.r, b: Math.min(s.bounds.b, cov.visibleBottom) } };
 }
 /**
  * mode 'fit': animals of the mock near their projected positions (their own icon colour) and the border of the paddock along its four
@@ -196,7 +218,7 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
   const rect = m.rect;
   const out = { markers: null, border: null };
   const facts = [];
-  const green = countColour(m.img, rect, COL.circle, 28), ink = countColour(m.img, rect, COL.ink, 28);
+  const green = countColour(m.img, rect, COL.circle, 28), ink = countColour(m.img, rect, COL.pen, 28);
   if (mode === 'any') {
     out.markers = green >= 60; out.border = ink >= 200;
     facts.push(`marker-green px ${green}, ink px ${ink}`);
@@ -221,7 +243,7 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
         const f = q / 6, A = ring[e], B = ring[e + 1];
         const p = pr.px(A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f);
         const rr = Math.round(12 * pr.k);
-        if (countColour(m.img, { l: p.x - rr, t: p.y - rr, r: p.x + rr, b: p.y + rr }, COL.ink, 40) >= 6) ok++;
+        if (countColour(m.img, { l: p.x - rr, t: p.y - rr, r: p.x + rr, b: p.y + rr }, COL.pen, 40) >= 6) ok++;
       }
       if (ok >= 3) edgesOk++;
     }
@@ -232,22 +254,26 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
   return out;
 }
 /**
- * names under the markers: dark text ink in the strip under each marker (png.mjs nameInk, measured on a real run). A name cut by label collision
- * is legitimate (the map hides the label of a marker that overlaps another), so the verdict is: every PROBLEM animal (status not ok) has its
- * name, and at least 60% of all animals have one. Blocking on the tablet profile (swangle_indirect draws the text, evidence: smoke run 49404169549);
- * the phone profile stays non-blocking until it has been seen to draw text on the same renderer.
+ * names under the markers (design v5): ONLY an animal outside the pen has one (a plaque: white text on a danger-coloured box) and the selected one.
+ * So the verdict is: under every animal outside the pen the strip holds the danger colour of its plaque in numbers, and the animals in the zone
+ * carry NO plaque (50 words on a map would be unreadable). Blocking on both profiles: the phone map draws text on the same renderer as the
+ * tablet (the base map's labels and the pen name are checked separately by map-base-labels).
  */
 async function assertNamesDrawn(m, id, title) {
   const pr = await projector();
-  const soft = PROFILE !== 'tablet';
+  const soft = false;
   if (!m.img || !pr) { report.add(id, title, 'not run', 'no image or projection', { soft }); return; }
-  const all = mock.getAnimals();
-  const centres = all.map((a) => pr.px(a.lng, a.lat));
-  const res = all.map((a, i) => ({ a, ...nameInk(m.img, centres, i, pr.k) }));
-  const seen = res.filter((r) => r.drawn).length;
-  const missingProblem = res.filter((r) => r.a.status !== 'ok' && !r.drawn).map((r) => r.a.name);
-  const ok = missingProblem.length === 0 && seen >= Math.ceil(all.length * 0.6);
-  report.add(id, title, ok ? 'pass' : 'fail', `name ink (dark px / columns) per animal: ${res.map((r) => `${r.a.name} ${r.dark}/${r.cols}${r.drawn ? '' : ' none'}`).join(', ')}; names found for ${seen}/${all.length}${missingProblem.length ? `; MISSING for problem animals: ${missingProblem.join(', ')}` : ''}`, { soft, evidence: m.file });
+  const all = mock.getAnimals().filter((a) => a.lat != null);
+  const k = pr.k;
+  // the strip under a marker: below the triangle (it reaches 20 dp), 24..46 dp from the centre, 80 dp wide
+  const plaque = (a) => { const c = pr.px(a.lng, a.lat); return countColour(m.img, { l: c.x - 40 * k, t: c.y + 24 * k, r: c.x + 40 * k, b: c.y + 46 * k }, COL.triangle, 28); };
+  const res = all.map((a) => ({ a, n: plaque(a) }));
+  const need = Math.round(120 * k * k);
+  const missing = res.filter((r) => r.a.status === 'danger' && r.n < need).map((r) => r.a.name);
+  const extra = res.filter((r) => r.a.status !== 'danger' && r.n >= need).map((r) => r.a.name);
+  const problems = res.filter((r) => r.a.status === 'danger');
+  const ok = problems.length > 0 && missing.length === 0 && extra.length === 0;
+  report.add(id, title, ok ? 'pass' : 'fail', `danger-colour px under each marker (need ${need} for an animal outside the pen): ${res.map((r) => `${r.a.name} ${r.n}`).join(', ')}${missing.length ? `; MISSING plaque for: ${missing.join(', ')}` : ''}${extra.length ? `; plaque where there must be none: ${extra.join(', ')}` : ''}${problems.length === 0 ? '; the mock has no animal outside the pen' : ''}`, { soft, evidence: m.file });
 }
 // ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
 let baseWin = null;
@@ -396,7 +422,7 @@ async function closeCollarForm() {
     if (cancel && code) { await adb.tap(cancel.bounds.cx, cancel.bounds.cy); await sleep(800); }
   } catch { /* best effort */ }
 }
-const clearFocused = () => adb.shell('input keyevent 123 ' + '67 '.repeat(48)); // MOVE_END, then DEL x48
+const clearFocused = () => adb.shell('input keyevent 123 ' + '67 '.repeat(48), undefined, true); // MOVE_END, then DEL x48
 await step('type-credentials', 'Credentials typed with the soft keyboard open (a field or button under the keyboard is an app defect)', async () => {
   await tapNode(EMAIL_F);
   await sleep(1500);
@@ -423,7 +449,7 @@ await step('type-credentials', 'Credentials typed with the soft keyboard open (a
     // recorded as a failure of its own, then the run goes on: the fields are filled through focus keys (no taps), so the other checks still run
     const evF = await shot('FAIL-keyboard-password');
     report.add('keyboard-password-reachable', 'The password field can be tapped and typed into with the keyboard open', 'fail', defect, { soft: true, evidence: evF });
-    await adb.shell('input keyevent 61'); // TAB to the next field
+    await adb.shell('input keyevent 61', undefined, true); // TAB to the next field
     await sleep(600);
     await clearFocused();
     await adb.text(mock.PASSWORD);
@@ -460,6 +486,12 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
     find(n, MAP.notice) ? 'the notice is shown: the style did not load in time' : 'no notice after the settle time (the tiles themselves are judged on the screenshot)', { soft: true, evidence: m.file });
   report.add('map-attribution', 'Map attribution control is visible', find(n, MAP.attribution) ? 'pass' : 'fail',
     find(n, MAP.attribution) ? 'found in the hierarchy' : 'not found by content-desc or text (the native control may carry no label): check the screenshot', { soft: true, evidence: m.file });
+  {
+    // the provider's credit and the controls always lie above the sheet (licence), whatever its height
+    const att = find(n, MAP.attribution), tgn = find(n, MAP.toggle), zi = find(n, MAP.zoomIn), rc = find(n, MAP.recenter);
+    if (att && tgn) report.add('map-attribution-above-sheet', 'Attribution is above the top edge of the sheet', att.bounds.b <= tgn.bounds.t + 2 ? 'pass' : 'fail', `attribution bottom ${att.bounds.b}, sheet top ${tgn.bounds.t}`, { evidence: m.file });
+    if (tgn && zi && rc) report.add('map-controls-above-sheet', 'Zoom and "show the herd" are above the top edge of the sheet', Math.max(zi.bounds.b, rc.bounds.b) <= tgn.bounds.t + 2 ? 'pass' : 'fail', `controls bottom ${Math.max(zi.bounds.b, rc.bounds.b)}, sheet top ${tgn.bounds.t}`, { evidence: m.file });
+  }
   expect(find(n, MAP.zoomIn) && find(n, MAP.zoomOut) && find(n, MAP.recenter), 'zoom or show-herd control missing: the native map did not report its capabilities');
   await assertDrawn(m, 'map-first-fit-drawn', 'Online first fit: markers (own colours at their fit positions) and the paddock border are drawn');
   await assertNamesDrawn(m, 'map-names-online', 'Online: animal names are drawn as text under the markers');
@@ -503,10 +535,12 @@ await step('map-show-herd', 'Map: "show the herd" returns to the fit', async () 
 
 await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', async () => {
   const nodes = await ui();
-  const s = find(nodes, MAP.surface), tg = find(nodes, MAP.toggle), farm = find(nodes, [{ desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
-  if (!s || !tg) throw new NotRun('map surface or sheet toggle not found: cannot compute the fit');
+  const s = find(nodes, MAP.surface);
+  if (!s) throw new NotRun('map surface not found: cannot compute the fit');
   const k = (await density()) / 160;
-  const pad = { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 24, right: 24, bottom: (s.bounds.b - tg.bounds.t) / k + 24, left: 24 };
+  const cov = coverOf(nodes, s, k);
+  if (!cov) throw new NotRun('farm panel not found: cannot compute the fit');
+  const pad = cov.pad;
   const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
   const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, pad);
   const selectedName = async () => {
@@ -525,7 +559,7 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
     const p = project(a.lng, a.lat);
     for (const [ox, oy] of offs) {
       const x = Math.round(s.bounds.l + (p.x + ox) * k), y = Math.round(s.bounds.t + (p.y + oy) * k);
-      if (x < s.bounds.l || x > s.bounds.r || y < s.bounds.t || y > tg.bounds.t) continue;
+      if (x < s.bounds.l || x > s.bounds.r || y < s.bounds.t || y > cov.visibleBottom) continue;
       await adb.tap(x, y);
       await sleep(1500);
       const got = await selectedName();
@@ -588,6 +622,18 @@ await step('map-home-resume', 'Map: HOME and resume keep the map', async () => {
   return { detail: statText(m), evidence: m.file };
 }, { needs: ['map-first-fit'] });
 
+/** the selected tab's pill is a ROUND pill after a tab switch (it once turned square-cornered on Android after an update): blocking */
+async function assertPillCorners(id, title) {
+  const n = await ui();
+  const pill = find(n, [{ id: 'tab-pill' }]);
+  if (!pill) { report.add(id, title, 'fail', 'the selected tab pill (testID tab-pill) is not in the hierarchy', { soft: false }); return; }
+  const file = await shot(id);
+  const img = decodePng(fs.readFileSync(path.join(OUT, file)));
+  const k = (await density()) / 160;
+  const r = pillCorners(img, pill.bounds, k);
+  report.add(id, title, r.rounded && r.filled ? 'pass' : 'fail', `corners show the bar background: ${r.corners.join('/')}; body shows the fill: ${r.body.join('/')}; pill ${pill.bounds.l},${pill.bounds.t}-${pill.bounds.r},${pill.bounds.b}`, { soft: false, evidence: file });
+}
+
 await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   await tapNode(tab('Herd'));
   await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
@@ -595,6 +641,7 @@ await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   const names = ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].filter((a) => find(n, [{ text: a }, { any: a }]));
   expect(names.length >= 3, `only ${names.length} of 5 animals visible: ${names.join(', ')}`);
   await assertWordsWhole('the Herd screen (tab labels, filters)', n);
+  await assertPillCorners('nav-pill-herd', 'Herd tab selected after a switch: the pill has round corners');
   return { detail: `visible: ${names.join(', ')}`, shot: 'herd' };
 }, { needs: ['login'] });
 
@@ -613,6 +660,7 @@ await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await tapNode(tab('Alerts'));
   const a = await waitUntil((n) => find(n, [{ any: /Бота|Жұлдыз|QA-ALERT/ }]), { timeout: 40000, what: 'an alert row (animal name or message)' });
   await assertWordsWhole('the Alerts screen', a.nodes);
+  await assertPillCorners('nav-pill-alerts', 'Alerts tab selected after a switch: the pill has round corners');
   return { shot: 'alerts' };
 }, { needs: ['login'] });
 
@@ -620,6 +668,7 @@ await step('nav-collars', 'Collars tab shows mock collars', async () => {
   await tapNode(tab('Collars'));
   const c = await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
   await assertWordsWhole('the Collars screen', c.nodes);
+  await assertPillCorners('nav-pill-collars', 'Collars tab selected after a switch: the pill has round corners');
   return { shot: 'collars' };
 }, { needs: ['login'] });
 

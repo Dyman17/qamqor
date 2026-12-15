@@ -21,8 +21,10 @@ export const Banner: React.FC<{
   actionTestID?: string;
   /** announced at once by a screen reader (default: yes for a warning and an error, no for a neutral one) */
   alert?: boolean;
-}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, alert }) => {
-  const { colors, typography, radius } = useTheme();
+  /** a card over a map: white, radius 16, the e2 shadow (system.md 5: the map banner) */
+  floating?: boolean;
+}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, alert, floating }) => {
+  const { colors, typography, radius, elevation } = useTheme();
   const danger = kind === 'danger';
   const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
   const fg = danger ? colors.onDangerContainer : colors.ink;
@@ -38,7 +40,8 @@ export const Banner: React.FC<{
         paddingVertical: 8,
         paddingLeft: 16,
         paddingRight: 4,
-        backgroundColor: danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
+        backgroundColor: floating ? colors.surface0 : danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
+        ...(floating ? { borderRadius: radius.lg, boxShadow: elevation.e2 } : null),
       }}
     >
       <Glyph size={24} color={fg} weight="regular" />

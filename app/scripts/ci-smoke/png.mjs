@@ -165,3 +165,18 @@ export function nameInk(img, centres, index, k) {
   }
   return { dark, cols: cols.size, drawn: dark >= 15 * k * k && cols.size >= 10 * k };
 }
+
+/**
+ * The selected tab's pill must be ROUNDED: its four outer corners show the bar's background, its body the fill colour. `rect` = the pill's
+ * bounds in px, `k` = px per dp. A square-cornered pill (a background colour that lost its radius on an update) has the fill colour in the
+ * corners. Corner probes lie 1.5 dp inside each corner of the box, outside a 16 dp radius arc; body probes 8 dp in from the left and right
+ * edge at mid height (clear of the icon).
+ */
+export function pillCorners(img, rect, k, bg = [255, 255, 255], fill = [0xd1, 0xf0, 0xd8], tol = 12) {
+  const at = (x, y) => { const i = (Math.round(y) * img.width + Math.round(x)) * img.bpp; return [img.px[i], img.px[i + 1], img.px[i + 2]]; };
+  const is = (c, rgb) => Math.abs(c[0] - rgb[0]) <= tol && Math.abs(c[1] - rgb[1]) <= tol && Math.abs(c[2] - rgb[2]) <= tol;
+  const e = 1.5 * k, m = 8 * k, midY = (rect.t + rect.b) / 2;
+  const corners = [[rect.l + e, rect.t + e], [rect.r - e, rect.t + e], [rect.l + e, rect.b - e], [rect.r - e, rect.b - e]].map(([x, y]) => is(at(x, y), bg));
+  const body = [[rect.l + m, midY], [rect.r - m, midY]].map(([x, y]) => is(at(x, y), fill));
+  return { rounded: corners.every(Boolean), filled: body.every(Boolean), corners, body };
+}

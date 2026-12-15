@@ -29,12 +29,21 @@ import { useHardwareBack } from '../state/useHardwareBack';
 import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, ListRow, SearchField, TopBar } from '../ui';
 import { majorityPen, showPen, visibleHerd } from './herdRows';
 
-export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
   const { colors, typography } = useTheme();
   const { t: tr, fmt } = useI18n();
   const topPad = useTopPad(0);
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
   const [search, setSearch] = useState('');
+  // the map's "outside the pen" row opens the herd with this filter (`stamp` makes a second tap count again)
+  const asked: string | undefined = route?.params?.filter;
+  const askedAt = route?.params?.stamp;
+  useEffect(() => {
+    if (asked === 'danger' || asked === 'warning' || asked === 'offline' || asked === 'ok') {
+      setFilter(asked);
+      setSearch('');
+    }
+  }, [asked, askedAt]);
   const { canEditBoundaries, user, farmId } = useSession();
   const layout = useLayout();
   const two = layout.panes !== null;
@@ -138,7 +147,7 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               blurOnSubmit
             />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, minHeight: 56 }}>
             {(['all', 'ok', 'danger', 'warning', 'offline'] as const).map((st) => (
               <Chip key={st} selected={filter === st} onPress={() => setFilter(st)} label={st === 'all' ? tr('herd.chip.all') : statusOf(st)} />
             ))}
@@ -228,7 +237,8 @@ export const HerdScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       </View>
     ) : kind === 'animal' && shownId ? (
       <AnimalDetail key={`${user?.id ?? ''}|${farmId ?? ''}|${shownId}`} animalId={shownId} navigation={navigation} showBack={false} onChanged={() => void animals.reload()} focusHeading={!!sel.id && sel.focusId === sel.id} onFocused={sel.focusDone} />
-    ) : animals.loading && !animals.data ? (
+    ) : (animals.loading && !animals.data) || (!!animals.data && all.length === 0) ? (
+      // loading, or an empty herd (the list already says so with its own EmptyState): the right pane stays quiet
       <View style={{ flex: 1 }} />
     ) : (
       <View accessibilityLiveRegion="polite" style={{ flex: 1, justifyContent: 'center', paddingTop: topPad, paddingBottom: 48 }}>

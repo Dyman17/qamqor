@@ -6,6 +6,7 @@ import { Gear } from 'phosphor-react-native/lib/module/icons/Gear';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { useTopPad } from '../state/useTopPad';
+import { Fill } from '../ui/Fill';
 import { Touch } from '../ui/Touch';
 import { BAR, BAR_CELL, RAIL, RAIL_CELL, badgeText, tabAnnouncement, type Layout } from './layout';
 
@@ -42,7 +43,8 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
         rail ? { width: RAIL_CELL.minWidth, minHeight: RAIL_CELL.minHeight } : { flex: 1, minWidth: BAR_CELL.minWidth, minHeight: BAR.height },
       ]}
     >
-      <View style={{ width: 56, height: 32, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: opts.focused ? colors.primaryContainer : 'transparent' }}>
+      <View testID={opts.focused ? 'tab-pill' : undefined} style={{ width: 56, height: 32, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' }}>
+        <Fill color={opts.focused ? colors.primaryContainer : null} radius={radius.lg} />
         {opts.icon}
         {opts.badge}
       </View>

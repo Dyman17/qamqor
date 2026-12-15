@@ -1,7 +1,10 @@
-import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { useTheme, Theme } from '../theme/scale';
+import React, { useRef, useEffect, useState } from 'react';
+import { View, Text, ScrollView } from 'react-native';
+import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
+import { SpeakerHigh } from 'phosphor-react-native/lib/module/icons/SpeakerHigh';
+import { BellRinging } from 'phosphor-react-native/lib/module/icons/BellRinging';
+import { Vibrate } from 'phosphor-react-native/lib/module/icons/Vibrate';
+import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
@@ -9,14 +12,17 @@ import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
-import { StateBox, statusLabel, connLabel, DemoBadge } from '../components';
+import { StateBox, StatusMark, statusLabel, connLabel, DemoBadge } from '../components';
 import { bindPanelState } from './bindPanel';
 import { useTopPad } from '../state/useTopPad';
-import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { columnStyle } from '../navigation/layout';
 import { focusNode } from '../state/focusNode';
 import { useLayout } from '../navigation/useLayout';
 import { useHerdSelection } from '../state/herdSelection';
 import { enteringTwoPane } from '../navigation/herdPane';
+import { Banner, Button, Divider, LabelValueRow, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
+import { MiniMap } from '../map/MiniMap';
+import { toMapFences } from '../map/convert';
 
 export interface AnimalDetailProps {
   animalId: string;
@@ -35,8 +41,7 @@ export interface AnimalDetailProps {
 export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation, showBack, onChanged, focusHeading, onFocused }) => {
   const t = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
-  const { colors, spacing, typography, hit, fs } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
+  const { colors, typography } = t;
   const topPad = useTopPad();
   const { canEditBoundaries } = useSession();
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
@@ -97,165 +102,122 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
       return tx(deviceId ? 'profile.bound' : 'profile.unbound');
     }, 'collarBound');
 
+  const margin = showBack ? 16 : 24;
+  const statusInk = a ? (a.status === 'danger' ? colors.danger : a.status === 'warning' ? colors.warning : a.status === 'ok' ? colors.ok : colors.offline) : colors.ink;
+  const pen = a?.penId ? toMapFences((pens.data ?? []).filter((p) => p.id === a.penId), (p) => p.name)[0] ?? null : null;
+  const tests = [
+    { signal: 'SPEAKER' as const, icon: SpeakerHigh, title: 'profile.speaker' as const, label: 'profile.testSpeaker' as const },
+    { signal: 'BUZZER' as const, icon: BellRinging, title: 'profile.buzzer' as const, label: 'profile.testBuzzer' as const },
+    { signal: 'VIBRATION' as const, icon: Vibrate, title: 'profile.motor' as const, label: 'profile.testVibro' as const },
+  ];
+
   return (
-    <ScrollView style={[styles.container, { paddingTop: topPad }]}>
-      {showBack && (
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-            <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-            <Text style={styles.backText}>{tr('profile.back')}</Text>
-          </View>
-        </TouchableOpacity>
-      )}
+    <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingTop: topPad, paddingBottom: 64 }, columnStyle('list')]}>
+        <TopBar title={a ? a.name : tr('profile.back')} headingRef={headingRef} margin={margin} onBack={showBack ? () => navigation.goBack() : undefined} backLabel={tr('profile.back')} />
 
-      <StateBox loading={animal.loading && !a} error={animal.error} onRetry={animal.reload} />
+        <StateBox loading={animal.loading && !a} error={animal.error} onRetry={animal.reload} />
+        {feedback?.error ? <Banner kind="danger" text={txt(feedback.text)} /> : null}
 
-      {a && (
-        <>
-          <View style={styles.card}>
-            <View style={styles.headerRow}>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <Text ref={headingRef} accessibilityRole="header" {...({ tabIndex: -1 } as object)} style={[typography.title1, { flexShrink: 1 }]}>{a.name}</Text>
+        {a && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', columnGap: 16, paddingHorizontal: margin, paddingVertical: 8 }}>
+              <View style={{ paddingTop: 0 }}>
+                <StatusMark status={a.status} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[typography.bodyL, { fontWeight: '500', color: statusInk }]}>{statusLabel(tr, a.status)}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
                   {a.isDemo && <DemoBadge />}
+                  <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>
+                    {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })} · ${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}
+                  </Text>
                 </View>
-                <Text style={[typography.caption, { color: colors.ink2 }]}>
-                  {a.breed ? `${a.breed} · ` : ''}{tr('profile.tag', { tag: a.tag })}
-                </Text>
-              </View>
-              <View style={styles.badgeDanger}>
-                <Text style={[styles.badgeText, a.status === 'ok' && { color: colors.ok }]}>{statusLabel(tr, a.status)}</Text>
               </View>
             </View>
 
-            <View style={styles.grid}>
-              <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>{tr('profile.pen')}</Text>
-                <Text style={styles.gridVal}>{penName}</Text>
+            {a.lat != null && a.lng != null ? (
+              <View style={{ paddingHorizontal: margin, paddingTop: 8 }}>
+                <MiniMap
+                  testID="profile-minimap"
+                  fence={pen}
+                  animal={{ status: a.status, lat: a.lat, lng: a.lng }}
+                  buttonLabel={tr('profile.onMap')}
+                  accessibilityLabel={tr('profile.onMap.a11y', { name: a.name })}
+                  onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { focusAnimalId: a.id } })}
+                />
               </View>
-              <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>{tr('profile.collar')}</Text>
-                <Text style={styles.gridVal}>
-                  {a.collarId ? `${a.collarId}${collar ? ` (${connLabel(tr, collar.status)})` : ''}` : tr('common.unbound')}
-                </Text>
-              </View>
-              <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>{tr('profile.coords')}</Text>
-                <Text style={styles.gridVal}>
-                  {a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')}
-                </Text>
-              </View>
-              <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>{tr('profile.pulse')}</Text>
-                <Text style={styles.gridVal}>
-                  {a.lastHeartRate != null ? tr('profile.bpm', { n: a.lastHeartRate }) : tr('common.noData')}
-                </Text>
-              </View>
-              <View style={styles.gridItem}>
-                <Text style={styles.gridLabel}>{tr('profile.link')}</Text>
-                <Text style={styles.gridVal}>{fmt.ago(a.lastSeenAt)}</Text>
-              </View>
-            </View>
+            ) : null}
 
             {canEditBoundaries && (
-              <TouchableOpacity
-                style={styles.btnMap}
-               
-                disabled={busy}
-                accessibilityRole="button"
-                onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })}
-              >
-                <Text style={styles.btnMapText}>{tr('profile.steer')}</Text>
-              </TouchableOpacity>
+              <View style={{ paddingHorizontal: margin, paddingTop: 16 }}>
+                <Button block label={tr('profile.steer')} icon={ArrowsLeftRight} disabled={busy} onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })} />
+              </View>
             )}
 
-            {a.collarId && (
-              <TouchableOpacity style={styles.btnMap} disabled={busy} onPress={() => assign(null)}>
-                <Text style={styles.btnMapText}>{tr('profile.unbind')}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+            <View style={{ paddingTop: 8 }}>
+              <LabelValueRow margin={margin} label={tr('profile.pen')} value={penName} />
+              <LabelValueRow margin={margin} divider label={tr('profile.collar')} value={a.collarId ? `${a.collarId}${collar ? ` · ${connLabel(tr, collar.status)}` : ''}` : tr('common.unbound')} />
+              <LabelValueRow margin={margin} divider label={tr('profile.coords')} value={a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')} />
+              <LabelValueRow margin={margin} divider label={tr('profile.pulse')} value={a.lastHeartRate != null ? tr('profile.bpm', { n: a.lastHeartRate }) : tr('common.noData')} />
+            </View>
 
-          {!a.collarId && (
-            <View style={styles.panel}>
-              <Text style={typography.title2}>{tr('profile.bindTitle')}</Text>
-              {bindPanel.kind === 'loading' ? (
-                <StateBox loading />
-              ) : bindPanel.kind === 'error' ? (
-                <StateBox error={collars.error ?? tr('err.generic')} onRetry={collars.reload} />
-              ) : bindPanel.kind === 'empty' ? (
-                <Text style={[typography.caption, { color: colors.ink2, marginTop: spacing.xs }]}>
-                  {tr('profile.noFree')}
-                </Text>
-              ) : (
-                <View style={[styles.triggerList, { marginTop: spacing.sm }]}>
-                  {freeCollars.map((c) => (
-                    <View key={c.deviceId} style={styles.triggerItem}>
-                      <Text style={[styles.triggerTitle, { flex: 1 }]}>{c.deviceId}</Text>
-                      <TouchableOpacity
-                        style={[styles.triggerActionBtn, bindPanel.disabled && { opacity: 0.5 }]}
-                       
-                        disabled={busy || bindPanel.disabled}
-                        onPress={() => assign(c.deviceId)}
+            {!a.collarId && (
+              <View>
+                <SectionTitle margin={margin}>{tr('profile.bindTitle')}</SectionTitle>
+                {bindPanel.kind === 'loading' ? (
+                  <StateBox loading />
+                ) : bindPanel.kind === 'error' ? (
+                  <StateBox error={collars.error ?? tr('err.generic')} onRetry={collars.reload} />
+                ) : bindPanel.kind === 'empty' ? (
+                  <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: margin }]}>{tr('profile.noFree')}</Text>
+                ) : (
+                  freeCollars.map((c, i) => (
+                    <View key={c.deviceId}>
+                      {i > 0 ? <Divider inset={margin} /> : null}
+                      <ListRow
+                        single
+                        margin={margin}
+                        trailing={<Button variant="tonal" size="sm" label={tr('profile.bind')} disabled={busy || bindPanel.disabled} onPress={() => assign(c.deviceId)} />}
                       >
-                        <Text style={styles.triggerActionText}>{tr('profile.bind')}</Text>
-                      </TouchableOpacity>
+                        <Text style={[typography.bodyL, typography.tabular]}>{c.deviceId}</Text>
+                      </ListRow>
                     </View>
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
+                  ))
+                )}
+              </View>
+            )}
 
-          <View style={styles.panel}>
-            <View style={styles.panelHeader}>
-              <Text style={typography.title2}>{tr('profile.testTitle')}</Text>
-            </View>
-            <Text style={[typography.caption, { color: colors.ink2, marginBottom: spacing.md }]}>
-              {tr('profile.testHint')}
-            </Text>
+            <SectionTitle margin={margin}>{tr('profile.testTitle')}</SectionTitle>
+            <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: margin, paddingBottom: 8 }]}>{tr('profile.testHint')}</Text>
+            {a.collarId ? (
+              tests.map((x, i) => (
+                <View key={x.signal}>
+                  {i > 0 ? <Divider inset={margin + 40} /> : null}
+                  <ListRow
+                    single
+                    margin={margin}
+                    leading={<x.icon size={24} color={colors.ink2} weight="regular" />}
+                    trailing={<Button variant="tonal" size="sm" label={tr('profile.check')} accessibilityLabel={tr(x.label)} disabled={busy} onPress={() => sendTest(x.signal)} />}
+                  >
+                    <Text style={typography.bodyL}>{tr(x.title)}</Text>
+                  </ListRow>
+                </View>
+              ))
+            ) : (
+              <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: margin }]}>{tr('profile.needBind')}</Text>
+            )}
 
             {a.collarId ? (
-              <View style={styles.triggerList}>
-                <View style={styles.triggerItem}>
-                  <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>{tr('profile.speaker')}</Text>
-                  </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('SPEAKER')}>
-                    <Text style={styles.triggerActionText}>{tr('profile.testSpeaker')}</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.triggerItem}>
-                  <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>{tr('profile.buzzer')}</Text>
-                  </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('BUZZER')}>
-                    <Text style={styles.triggerActionText}>{tr('profile.testBuzzer')}</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.triggerItem}>
-                  <View style={styles.triggerInfo}>
-                    <Text style={styles.triggerTitle}>{tr('profile.motor')}</Text>
-                  </View>
-                  <TouchableOpacity style={styles.triggerActionBtn} disabled={busy} onPress={() => sendTest('VIBRATION')}>
-                    <Text style={styles.triggerActionText}>{tr('profile.testVibro')}</Text>
-                  </TouchableOpacity>
-                </View>
+              <View style={{ paddingHorizontal: margin - 8, paddingTop: 32 }}>
+                <Button variant="danger" label={tr('profile.unbind')} disabled={busy} onPress={() => assign(null)} />
               </View>
-            ) : (
-              <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('profile.needBind')}</Text>
-            )}
-          </View>
-        </>
-      )}
-
-      {feedback && (
-        <View style={[styles.feedbackBox, { marginBottom: spacing.x12 }, feedback.error && { borderLeftColor: colors.signal }]}>
-          <Text style={[styles.feedbackText, feedback.error && { color: colors.signal }]}>{txt(feedback.text)}</Text>
-        </View>
-      )}
-      <View style={{ height: spacing.x12 }} />
-    </ScrollView>
+            ) : null}
+          </>
+        )}
+      </ScrollView>
+      {feedback && !feedback.error ? <Snackbar message={txt(feedback.text)} onDone={() => setFeedback(null)} bottom={16} margin={margin} testID="profile-toast" /> : null}
+    </View>
   );
 };
 
@@ -274,176 +236,4 @@ export const AnimalProfileScreen: React.FC<{ route: any; navigation: any }> = ({
   }, [two, fromHerd, animalId]);
   return <AnimalDetail animalId={animalId} navigation={navigation} showBack />;
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
-  StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-    ...columnStyle('list'),
-    paddingHorizontal: spacing.lg,
-  },
-  backButton: {
-    marginBottom: spacing.md,
-    minHeight: sizes.touch, minWidth: sizes.touch,
-    justifyContent: 'center',
-  },
-  backText: {
-    ...typography.body,
-    color: colors.primary,
-  },
-  card: {
-    backgroundColor: colors.surface1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  badgeDanger: {
-    backgroundColor: colors.surface2,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-  },
-  badgeText: {
-    ...typography.caption,
-    color: colors.signal,
-    fontWeight: '700',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  gridItem: {
-    width: '48%',
-    backgroundColor: colors.surface0,
-    padding: spacing.md,
-    borderRadius: radius.md,
-  },
-  gridLabel: {
-    ...typography.caption,
-    color: colors.ink2,
-  },
-  gridVal: {
-    ...typography.body,
-    fontWeight: '600',
-    marginTop: sz(2),
-  },
-  btnMap: {
-    ...mainButtonStyle(scale.w), // the main action: up to 320 dp on tablets, full width on phones
-    backgroundColor: colors.surface2,
-    minHeight: sizes.btn, minWidth: sizes.touch,
-    borderRadius: radius.btn,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnMapText: {
-    ...typography.bodyL,
-    fontSize: fs(14),
-    color: colors.ink,
-  },
-  panel: {
-    backgroundColor: colors.surface1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    marginBottom: spacing.x12,
-  },
-  panelHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.xs,
-  },
-  badgeOk: {
-    backgroundColor: colors.surface2,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: sz(2),
-    borderRadius: radius.pill,
-  },
-  badgeOkText: {
-    ...typography.caption,
-    color: colors.ok,
-    fontWeight: '700',
-  },
-  triggerList: {
-    gap: spacing.sm,
-  },
-  triggerItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface0,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    gap: spacing.sm,
-  },
-  triggerIconBox: {
-    width: sz(38),
-    height: sz(38),
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  triggerIconBoxDanger: {
-    backgroundColor: colors.surface2White,
-  },
-  triggerIcon: {
-    fontSize: fs(18),
-  },
-  triggerInfo: {
-    flex: 1,
-  },
-  triggerTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  triggerSub: {
-    ...typography.caption,
-    color: colors.ink2,
-  },
-  triggerActionBtn: {
-    minHeight: sizes.btnCompact, minWidth: sizes.touch,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface2,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  triggerActionBtnDanger: {
-    backgroundColor: colors.signal,
-    borderColor: colors.danger,
-  },
-  triggerActionText: {
-    ...typography.caption,
-    fontWeight: '600',
-    color: colors.ink,
-  },
-  feedbackBox: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface2,
-    borderLeftWidth: sz(3),
-    borderLeftColor: colors.primary,
-  },
-  feedbackText: {
-    ...typography.caption,
-    color: colors.primary,
-  },
-});
 

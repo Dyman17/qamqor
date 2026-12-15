@@ -22,8 +22,9 @@ const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
  * not proven). Every animal is therefore drawn as its own icon (outside animals on top); the totals are in the sheet.
  */
 const NATIVE_CLUSTERING = false;
-const ICON_SCALE = 0.42;
-/** the finger target around a drawn animal (dp): 24 each side of the centre, so a 27 dp icon is still a 48 dp target */
+/** every marker image is a 128 px canvas = 48 dp (scripts/gen-map-icons.mjs), the shape centred in it */
+const ICON_SCALE = 0.375;
+/** the finger target around a drawn animal (dp): 24 each side of the centre, a 48 dp target for the 24 dp marker */
 const HITBOX = { top: 24, right: 24, bottom: 24, left: 24 };
 
 // MapLibre RN turns EVERY array whose first element is a string into an expression (MLRNStyleValue.kt), so a plain
@@ -37,7 +38,7 @@ const ICONS = {
   'animal-circle': require('../../assets/map/animal-circle.png'),
   'animal-diamond': require('../../assets/map/animal-diamond.png'),
   'animal-triangle': require('../../assets/map/animal-triangle.png'),
-  'animal-square': require('../../assets/map/animal-square.png'),
+  'animal-ring': require('../../assets/map/animal-ring.png'),
 };
 
 export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function MapSurface(props, ref) {
@@ -181,11 +182,17 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         fit(400);
       },
       zoomBy(delta: number) {
+        const moved = fitState.current.userMoved;
         fitState.current.userMoved = true; // the buttons are the user's own move: a later resize does not refit
         // the zoom is the one we last heard of (or started at): asking the native map before it is ready can crash it
         const z = lastCam.current?.zoom ?? initialRef.current.zoom ?? DEFAULT_ZOOM;
+        // zoom about the selected animal; with none, about the middle of the herd while the camera is still the fitted one (zooming about
+        // the screen centre slid the herd out of view), and about where the user left the camera once they have moved it
+        const sel = live.current.selectedId ? live.current.positions[live.current.selectedId] : undefined;
+        const centre = sel ?? (!moved && live.current.herdCentre ? live.current.herdCentre : undefined);
         try {
-          cameraRef.current?.zoomTo(clampZoom(z + delta), { duration: 250 });
+          if (centre) cameraRef.current?.easeTo({ center: centre, zoom: clampZoom(z + delta), duration: 250 });
+          else cameraRef.current?.zoomTo(clampZoom(z + delta), { duration: 250 });
         } catch {
           // a camera that is not ready yet ignores the tap
         }
@@ -204,8 +211,10 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const initialRef = useRef<{ zoom?: number }>({});
 
   // ---- taps --------------------------------------------------------------------------------------------------
-  const live = useRef({ placing, selectedId, draggableIds, onPlace, onSelectAnimal });
-  live.current = { placing, selectedId, draggableIds, onPlace, onSelectAnimal };
+  const positions = useMemo(() => Object.fromEntries(gj.collection.features.map((f) => [f.properties.id, [f.geometry.coordinates[0], f.geometry.coordinates[1]] as [number, number]])) as Record<string, [number, number]>, [gj.collection]);
+  const herdCentre = useMemo<[number, number] | null>(() => (bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : null), [bounds]);
+  const live = useRef({ placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre });
+  live.current = { placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre };
   // placement only in the explicit "place here" mode: neither a long press nor a plain tap can place an animal by accident
   const placeTarget = () => live.current.placing;
 
@@ -249,11 +258,13 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fenceLayers = useMemo(
     () => (
       <GeoJSONSource id="fences" data={fj.collection as never}>
-        <Layer id="fence-fill" type="fill" paint={{ 'fill-color': colors.primary, 'fill-opacity': 0.14 }} />
-        <Layer id="fence-line" type="line" paint={{ 'line-color': colors.ink, 'line-width': 2.5 }} />
+        <Layer id="fence-fill" type="fill" paint={{ 'fill-color': colors.fenceFill }} />
+        {/* the line lies on a white underlay (5 over 2.5) so it reads on any ground */}
+        <Layer id="fence-line-under" type="line" layout={{ 'line-join': 'round' }} paint={{ 'line-color': colors.surface0, 'line-width': 5 }} />
+        <Layer id="fence-line" type="line" layout={{ 'line-join': 'round' }} paint={{ 'line-color': colors.mapLine, 'line-width': 2.5 }} />
       </GeoJSONSource>
     ),
-    [fj.collection, colors.primary, colors.ink],
+    [fj.collection, colors.fenceFill, colors.surface0, colors.mapLine],
   );
   const fenceNames = useMemo(
     () =>
@@ -263,11 +274,11 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             id="fence-name"
             type="symbol"
             layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'symbol-placement': 'point', 'text-optional': true }}
-            paint={{ 'text-color': colors.ink, 'text-halo-color': colors.surface2White, 'text-halo-width': 1.5 }}
+            paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
       ) : null,
-    [fj.collection, textOk, colors.ink, colors.surface2White],
+    [fj.collection, textOk, colors.mapLine, colors.surface0],
   );
 
   const clusterProps = { cluster, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { outside: ['max', ['get', 'out']] as ['max', ['get', string]] } };
@@ -287,19 +298,20 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           id="cluster-ring"
           type="circle"
           filter={['all', ['has', 'point_count'], ['==', ['get', 'outside'], 1]]}
-          paint={{ 'circle-radius': 25, 'circle-color': colors.signalMap, 'circle-stroke-color': colors.ink, 'circle-stroke-width': 2 }}
+          paint={{ 'circle-radius': 25, 'circle-color': colors.danger, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 2 }}
         />
         <Layer
           id="cluster"
           type="circle"
           filter={['has', 'point_count']}
-          paint={{ 'circle-radius': 20, 'circle-color': colors.primary, 'circle-stroke-color': colors.surface2White, 'circle-stroke-width': 2 }}
+          paint={{ 'circle-radius': 20, 'circle-color': colors.ok, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 3 }}
         />
+        {/* the selected animal: a 56 dp halo, --ok at 18 % with a 2 dp outline */}
         <Layer
           id="animal-selected"
           type="circle"
           filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], selectedId ?? '']]}
-          paint={{ 'circle-radius': 24, 'circle-color': colors.surface2White, 'circle-opacity': 0.85, 'circle-stroke-color': colors.ink, 'circle-stroke-width': 3 }}
+          paint={{ 'circle-radius': 28, 'circle-color': colors.okHalo, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 2 }}
         />
         <Layer
           id="animal-icon"
@@ -319,35 +331,47 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     ),
     // onAnimalPress reads everything through `live`, so it is deliberately not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gj.collection, cluster, selectedId, colors.primary, colors.ink, colors.signalMap, colors.surface2White],
+    [gj.collection, cluster, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
   );
-  // names: not with many animals (clustered) and not without glyphs; of overlapping names the one outside the fence is placed first
+  // names only for an animal outside the pen (white text on a danger halo, the nearest a text layer comes to the plaque of the design) and for the
+  // selected one (ink on white); never for the rest, so 50 animals are not 50 words. Without glyphs no text layer is mounted at all.
+  const NAME_OFFSET = ['case', ['==', ['get', 'out'], 1], ['literal', [0, 1.9]], ['literal', [0, 1.35]]] as never;
+  const nameLayout = {
+    'text-field': ['get', 'label'],
+    'text-font': ['case', ['==', ['get', 'uncertain'], 1], FONT_ITALIC, FONT_BOLD] as never,
+    'text-size': 14,
+    'text-anchor': 'top',
+    'text-offset': NAME_OFFSET,
+    'text-optional': true,
+    'text-allow-overlap': true,
+  } as never;
   const animalNames = useMemo(
     () =>
       textOk && !cluster ? (
         <GeoJSONSource id="animal-labels" data={gj.collection as never}>
           <Layer
-            id="animal-name"
+            id="animal-name-selected"
             type="symbol"
-            layout={{
-              'text-field': ['get', 'label'],
-              'text-font': ['case', ['==', ['get', 'uncertain'], 1], FONT_ITALIC, FONT_REGULAR] as never,
-              'text-size': 12,
-              'text-anchor': 'top',
-              'text-offset': [0, 1.1],
-              'text-optional': true,
-              'text-allow-overlap': false,
-              'symbol-sort-key': ['case', ['==', ['get', 'out'], 1], 0, 1], // placement priority: a LOWER key wins
-            }}
-            paint={{ 'text-color': colors.ink, 'text-halo-color': colors.surface2White, 'text-halo-width': 1.5, 'text-opacity': ['case', ['==', ['get', 'uncertain'], 1], 0.75, 1] }}
+            filter={['all', ['==', ['get', 'id'], selectedId ?? ''], ['!=', ['get', 'out'], 1]]}
+            layout={nameLayout}
+            paint={{ 'text-color': colors.ink, 'text-halo-color': colors.surface0, 'text-halo-width': 3 }}
+          />
+          <Layer
+            id="animal-name-out"
+            type="symbol"
+            filter={['==', ['get', 'out'], 1]}
+            layout={nameLayout}
+            paint={{ 'text-color': colors.onPrimary, 'text-halo-color': colors.danger, 'text-halo-width': 4 }}
           />
         </GeoJSONSource>
       ) : null,
-    [gj.collection, cluster, textOk, colors.ink, colors.surface2White],
+    // nameLayout is a constant of the render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gj.collection, cluster, textOk, selectedId, colors.ink, colors.surface0, colors.onPrimary, colors.danger],
   );
 
   const nativeInset = useMemo(() => ({ top: Math.round(insets.top), right: Math.round(insets.right), bottom: Math.round(insets.bottom), left: Math.round(insets.left) }), [insets.top, insets.right, insets.bottom, insets.left]);
-  const mapStyle = useMemo(() => (fallback ? fallbackStyle(colors.surface1) : STYLE_URL), [fallback, colors.surface1]);
+  const mapStyle = useMemo(() => (fallback ? fallbackStyle(colors.mapLand) : STYLE_URL), [fallback, colors.mapLand]);
   const initial = useMemo(
     () => (lastCam.current ? { center: lastCam.current.center, zoom: lastCam.current.zoom } : { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }),
     // a new key means a new native map: take the camera we left at that moment
@@ -376,7 +400,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         scaleBar={false}
         // the attribution button is the provider's required credit: kept above the sheet, never covered by it
         attribution
-        attributionPosition={{ bottom: Math.round(insets.bottom + 8), right: 8 }}
+        attributionPosition={{ bottom: Math.round(insets.bottom + 8), left: Math.round(insets.left + 8) }}
         touchRotate={false}
         touchPitch={false}
         onDidFinishLoadingStyle={onStyleLoaded}

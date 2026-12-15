@@ -167,7 +167,6 @@ export const kk: KkDict = {
   'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
   'map.emptyFarm': 'Фермада әзірге жануарлар мен қоралар жоқ. Олар пайда болғанда, осында көрінеді.', // Н draft
-  'map.pill.stale': 'ескірген', // Н draft
   'gw.readFailed': 'Базалардың күйін оқу мүмкін болмады: байланыс туралы мәліметтер толық болмауы мүмкін.', // Н draft
   'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
   'map.hint.drag': 'Жануарды сүйреңіз', // С draft
@@ -177,9 +176,13 @@ export const kk: KkDict = {
   'map.sheet.expand': 'Қорытындыны жаю', // Н draft
   'map.sheet.collapse': 'Қорытындыны жию', // Н draft
   'map.unplaced': 'Картада жоқ (таңдаңыз, сосын картаға тиіңіз)', // Н draft
-  'map.tile.out': 'Аймақтан тыс', // В glossary
-  'map.tile.noPen': 'Шекарасыз', // С site
-  'map.tile.offline': 'Байланыс жоқ', // В glossary
+  'map.sum.online': 'Байланыста: {n}/{total}', // Н draft
+  'map.sum.out': 'Аймақтан тыс: {n}', // Н draft
+  'map.more': '+{n}',
+  'map.sum.noPen': 'Шекарасыз: {n}', // Н draft
+  'map.sum.offline': 'Байланыс жоқ: {n}', // Н draft
+  'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
+  'map.openHerd.a11y': 'Табынды ашу: {status}, {n}', // Н draft
   'map.base.unavailable': 'Карта фоны қолжетімсіз. Жануарлар мен шекаралар фонсыз көрсетілген.', // Н draft
   'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
@@ -216,6 +219,9 @@ export const kk: KkDict = {
   'profile.coords': 'Координаттар', // С draft
   'profile.pulse': 'Тамыр соғуы', // С site
   'profile.link': 'Байланыс', // В site
+  'profile.onMap': 'Картада', // Н draft
+  'profile.onMap.a11y': 'Картада көрсету: {name}', // Н draft
+  'profile.check': 'Тексеру', // Н draft
   'profile.bpm': '{n} соғу/мин', // С site
   'profile.steer': 'Ауыстыру', // С glossary
   'profile.unbind': 'Қарғыбауды ажырату', // С site

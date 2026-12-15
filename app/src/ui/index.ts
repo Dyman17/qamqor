@@ -8,3 +8,4 @@ export { TopBar } from './TopBar';
 export { Banner, EmptyState, Skeleton, Snackbar } from './Feedback';
 export { Dialog } from './Dialog';
 export { useReducedMotion, motion } from './motion';
+export { useFontScale } from './useFontScale';

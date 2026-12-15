@@ -1,5 +1,6 @@
 // Status = a SHAPE as well as a colour (brief A3: not colour alone). One mapping for the list mark, the map icons and their generator.
-export type StatusShape = 'circle' | 'diamond' | 'triangle' | 'square';
+// Design v5: ok = circle, attention = diamond, outside the pen = triangle, no connection = ring.
+export type StatusShape = 'circle' | 'diamond' | 'triangle' | 'ring';
 
 export function statusShape(status: string): StatusShape {
   switch (status) {
@@ -10,13 +11,8 @@ export function statusShape(status: string): StatusShape {
     case 'danger':
       return 'triangle';
     case 'offline':
-      return 'square';
+      return 'ring';
     default:
-      return 'square'; // a status this version does not know looks like "no data", never like "ok"
+      return 'ring'; // a status this version does not know looks like "no data", never like "ok"
   }
-}
-
-/** points of a shape in a 0..100 box (polygon shapes), for an SVG mark */
-export function shapePoints(shape: Exclude<StatusShape, 'circle'>): string {
-  return shape === 'diamond' ? '50,6 94,50 50,94 6,50' : shape === 'triangle' ? '50,8 94,90 6,90' : '10,10 90,10 90,90 10,90';
 }

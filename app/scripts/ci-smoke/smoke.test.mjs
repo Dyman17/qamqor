@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen } from './uia.mjs';
 import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
-import { blobs, countWhiteInCircle, countColour, nameInk } from './png.mjs';
+import { blobs, countWhiteInCircle, countColour, nameInk, pillCorners } from './png.mjs';
+import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
 import { route, EMAIL, PASSWORD } from './mock-api.mjs';
 
@@ -281,4 +282,27 @@ test('nameInk: phone (swiftshader_indirect: blue blocks instead of text) has no 
   const k = 220 / 160;
   const c = [{ x: 493, y: 165 }, { x: 136, y: 521 }, { x: 247, y: 506 }, { x: 185, y: 583 }, { x: 158, y: 568 }];
   assert.deepEqual(NAMES.map((_, i) => nameInk(img, c, i, k).drawn), [false, false, false, false, false]);
+});
+
+test('pillCorners: a round pill has the bar colour in its corners, a square one does not', () => {
+  const W = 160, H = 120, k = 2;
+  const make = (round) => {
+    const px = Buffer.alloc(W * H * 4, 255);
+    for (let y = 20; y < 20 + 64; y++) for (let x = 20; x < 20 + 112 && x < W; x++) {
+      const dx = Math.min(x - 20, 20 + 112 - 1 - x), dy = Math.min(y - 20, 20 + 64 - 1 - y);
+      const out = round && dx < 32 && dy < 32 && Math.hypot(32 - dx, 32 - dy) > 32;
+      if (out) continue;
+      const i = (y * W + x) * 4; px[i] = 0xd1; px[i + 1] = 0xf0; px[i + 2] = 0xd8;
+    }
+    return { width: W, height: H, bpp: 4, px };
+  };
+  const rect = { l: 20, t: 20, r: 20 + 112, b: 20 + 64 };
+  assert.deepEqual(pillCorners(make(true), rect, k).rounded, true);
+  assert.equal(pillCorners(make(false), rect, k).rounded, false);
+});
+test('adb: only "device offline" / "no devices" count as infrastructure, an app error never does', () => {
+  assert.equal(isOffline(new Error('error: device offline')), true);
+  assert.equal(isOffline({ message: 'x', stderr: 'adb: no devices/emulators found' }), true);
+  assert.equal(isOffline(new Error('Activity not started')), false);
+  assert.equal(isOffline(new Error('java.lang.NullPointerException')), false);
 });

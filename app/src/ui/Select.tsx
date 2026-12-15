@@ -4,6 +4,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { Check } from 'phosphor-react-native/lib/module/icons/Check';
 import { useTheme } from '../theme/scale';
 import { Touch } from './Touch';
+import { Fill } from './Fill';
 import { GLYPH_ROOM } from './Button';
 
 /** Filter chip (system.md 4.3): 32 high, radius 8, a 48 touch zone through hitSlop. Selected = the container colour + a check mark, not colour alone. */
@@ -108,11 +109,11 @@ export const CheckboxMark: React.FC<{ checked: boolean; disabled?: boolean }> = 
         borderRadius: radius.xs,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: checked ? (disabled ? colors.line : colors.primary) : 'transparent',
         borderWidth: checked ? 0 : 2,
         borderColor: disabled ? colors.borderSubtle : colors.line,
       }}
     >
+      <Fill color={checked ? (disabled ? colors.line : colors.primary) : null} radius={radius.xs} />
       {checked ? <Check size={18} color={colors.onPrimary} weight="bold" /> : null}
     </View>
   );
@@ -147,11 +148,11 @@ export const SwitchMark: React.FC<{ on: boolean }> = ({ on }) => {
         alignItems: 'center',
         justifyContent: on ? 'flex-end' : 'flex-start',
         paddingHorizontal: on ? 4 : 8,
-        backgroundColor: on ? colors.primary : 'transparent',
         borderWidth: on ? 0 : 2,
         borderColor: colors.line,
       }}
     >
+      <Fill color={on ? colors.primary : null} radius={16} />
       <View style={{ width: on ? 24 : 16, height: on ? 24 : 16, borderRadius: 12, backgroundColor: on ? colors.onPrimary : colors.line }} />
     </View>
   );

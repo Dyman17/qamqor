@@ -1,8 +1,9 @@
 import React, { forwardRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '../theme/scale';
 import { stateLayer } from '../theme/tokens';
+import { Fill } from './Fill';
 
 /** colour of the state layer: on-surface over light surfaces, white over a filled one, primary over an outlined one */
 export type Layer = 'dark' | 'light' | 'primary';
@@ -24,6 +25,8 @@ export const Touch = forwardRef<View, TouchProps>(({ radius = 0, layer = 'dark',
   const { colors } = useTheme();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
+  // the background is drawn by a mounted Fill (see Fill.tsx): a colour set on an update of a transparent view can lose its corners on Android
+  const { backgroundColor, ...flat } = StyleSheet.flatten(style) ?? {};
   return (
     <Pressable
       ref={ref}
@@ -46,7 +49,7 @@ export const Touch = forwardRef<View, TouchProps>(({ radius = 0, layer = 'dark',
         onBlur?.(e);
       }}
       style={[
-        style,
+        flat,
         { borderRadius: radius },
         focus ? { outlineWidth: 3, outlineStyle: 'solid', outlineColor: colors.focusOuter, outlineOffset: 2 } : null,
       ]}
@@ -54,6 +57,7 @@ export const Touch = forwardRef<View, TouchProps>(({ radius = 0, layer = 'dark',
     >
       {({ pressed }) => (
         <>
+          <Fill color={typeof backgroundColor === 'string' ? backgroundColor : null} radius={radius} />
           {children}
           {!disabled && (pressed || hover) ? (
             <View

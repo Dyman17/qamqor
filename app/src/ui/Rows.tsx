@@ -1,8 +1,9 @@
 import React from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { Text, View } from 'react-native';
 import type { AccessibilityRole, AccessibilityState, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '../theme/scale';
 import { Touch } from './Touch';
+import { useFontScale } from './useFontScale';
 
 /** from this system font scale a time or a value moves under the text instead of beside it (system.md section 2) */
 export const BIG_FONT = 1.5;
@@ -39,7 +40,7 @@ export interface ListRowProps {
 /** List row of design v5 (system.md 4.4): on the plain surface, a divider from the text edge, never a card. The name is never cut. */
 export const ListRow: React.FC<ListRowProps> = ({ leading, children, trailing, onPress, onLongPress, single, selected, margin = 16, testID, accessibilityRole, accessibilityLabel, accessibilityState, style, ...aria }) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   const big = fontScale >= BIG_FONT;
   const body = (
     <>
@@ -81,7 +82,7 @@ export const ListRow: React.FC<ListRowProps> = ({ leading, children, trailing, o
  *  characters) or a 150 % font puts the label over the value. */
 export const LabelValueRow: React.FC<{ label: string; value: string; margin?: number; divider?: boolean; testID?: string; children?: React.ReactNode }> = ({ label, value, margin = 16, divider, testID, children }) => {
   const { colors, typography } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   const stack = label.length > 16 || fontScale >= BIG_FONT;
   return (
     <View testID={testID} accessible={!children} accessibilityLabel={children ? undefined : `${label}: ${value}`} style={divider ? { borderTopWidth: 1, borderTopColor: colors.borderSubtle, marginLeft: margin } : { marginLeft: margin }}>

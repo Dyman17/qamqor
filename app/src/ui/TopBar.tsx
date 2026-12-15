@@ -21,14 +21,16 @@ export const TopBar: React.FC<{
   end?: React.ReactNode;
   margin?: number;
   testID?: string;
-}> = ({ title, count, onBack, backLabel, backIcon, end, margin = 16, testID }) => {
+  /** the heading, for a screen that moves screen-reader focus to it (a detail pane) */
+  headingRef?: React.Ref<Text>;
+}> = ({ title, count, onBack, backLabel, backIcon, end, margin = 16, testID, headingRef }) => {
   const { colors, typography, sizes } = useTheme();
   const { t } = useI18n();
   return (
     <View testID={testID} style={{ minHeight: sizes.bar, flexDirection: 'row', alignItems: 'center', paddingLeft: 4, columnGap: 4 }}>
       {onBack ? <IconButton icon={backIcon ?? ArrowLeft} label={backLabel ?? t('common.back')} onPress={onBack} color={colors.ink} /> : null}
       <View style={{ flex: 1, minWidth: 0, paddingLeft: onBack ? 0 : margin - 4, paddingVertical: 8 }}>
-        <Text accessibilityRole="header" style={typography.title1}>
+        <Text ref={headingRef} accessibilityRole="header" {...({ tabIndex: -1 } as object)} style={typography.title1}>
           {title}
           {count ? <Text style={{ color: colors.ink2 }}>{` ${count}`}</Text> : null}
         </Text>

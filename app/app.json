@@ -8,7 +8,7 @@
     },
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "kz.qamqor.app"
@@ -37,7 +37,7 @@
       [
         "./plugins/withSplashBackground",
         {
-          "backgroundColor": "#0d1f14"
+          "backgroundColor": "#FFFFFF"
         }
       ]
     ]

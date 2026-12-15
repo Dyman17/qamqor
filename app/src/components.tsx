@@ -46,29 +46,73 @@ export const DemoBadge: React.FC = () => {
   );
 };
 
-/** The status mark of a list row, 24 dp: circle (in the zone), triangle (outside), diamond (attention), ring (no connection). Shape + colour,
- *  never colour alone; decorative for a screen reader: the row says the status in words. */
-export const StatusMark: React.FC<{ status: string; size?: number }> = ({ status, size = 24 }) => {
+/** The status mark, 24 dp in a list: circle (in the zone), triangle (outside), diamond (attention), ring (no connection). Shape + colour,
+ *  never colour alone; decorative for a screen reader: the row or the marker says the status in words. `map` draws the marker of the map
+ *  (system.md section 5): a dark casing and a white ring around the shape so it reads on any ground; the sizes there are 24 / 40 / 30 / 24. */
+export const StatusMark: React.FC<{ status: string; size?: number; map?: boolean }> = ({ status, size = 24, map = false }) => {
   const { colors } = useTheme();
   const c = size / 2;
-  let body: React.ReactNode;
-  if (status === 'ok') {
-    body = <Circle cx={c} cy={c} r={size * 0.25} fill={colors.ok} />;
-  } else if (status === 'danger') {
-    const r = size * 0.36;
+  const w = map ? Math.max(2, size / 11) : 0;
+  const tri = (r: number) => {
     const h = r * 1.5;
     const b = r * 0.866;
-    body = <Path d={`M${c} ${c - r * 1.05} L${c + b * 1.1} ${c + h * 0.5} L${c - b * 1.1} ${c + h * 0.5} Z`} fill={colors.danger} stroke={colors.danger} strokeWidth={size / 12} strokeLinejoin="round" />;
+    return `M${c} ${c - r * 1.05} L${c + b * 1.1} ${c + h * 0.5} L${c - b * 1.1} ${c + h * 0.5} Z`;
+  };
+  const dia = (r: number) => `M${c} ${c - r} L${c + r} ${c} L${c} ${c + r} L${c - r} ${c} Z`;
+  let body: React.ReactNode;
+  if (status === 'ok') {
+    const r = map ? c - 1 : size * 0.25;
+    body = map ? (
+      <>
+        <Circle cx={c} cy={c} r={r} fill={colors.markerCasing} opacity={0.55} />
+        <Circle cx={c} cy={c} r={r - 1} fill={colors.surface0} />
+        <Circle cx={c} cy={c} r={r - 1 - w} fill={colors.ok} />
+      </>
+    ) : (
+      <Circle cx={c} cy={c} r={r} fill={colors.ok} />
+    );
+  } else if (status === 'danger') {
+    const r = map ? c * 0.78 : size * 0.36;
+    body = (
+      <>
+        {map ? (
+          <>
+            <Path d={tri(r)} fill="none" stroke={colors.markerCasing} strokeOpacity={0.55} strokeWidth={2 * w + 2} strokeLinejoin="round" />
+            <Path d={tri(r)} fill="none" stroke={colors.surface0} strokeWidth={2 * w} strokeLinejoin="round" />
+          </>
+        ) : null}
+        <Path d={tri(r)} fill={colors.danger} stroke={colors.danger} strokeWidth={size / 12} strokeLinejoin="round" />
+      </>
+    );
   } else if (status === 'warning') {
-    const r = size * 0.3;
-    body = <Path d={`M${c} ${c - r} L${c + r} ${c} L${c} ${c + r} L${c - r} ${c} Z`} fill={colors.warningFill} stroke={colors.warning} strokeWidth={1.5} strokeLinejoin="round" />;
+    const r = map ? c * 0.72 : size * 0.3;
+    body = (
+      <>
+        {map ? (
+          <>
+            <Path d={dia(r)} fill="none" stroke={colors.markerCasing} strokeOpacity={0.55} strokeWidth={2 * w + 2} strokeLinejoin="round" />
+            <Path d={dia(r)} fill="none" stroke={colors.surface0} strokeWidth={2 * w} strokeLinejoin="round" />
+          </>
+        ) : null}
+        <Path d={dia(r)} fill={colors.warningFill} stroke={colors.warning} strokeWidth={map ? 1 : 1.5} strokeLinejoin="round" />
+      </>
+    );
   } else {
     // offline, and a status this version does not know: a ring, never the "ok" circle
-    body = <Circle cx={c} cy={c} r={size * 0.25 - 1} fill="none" stroke={colors.offline} strokeWidth={2} />;
+    const r = map ? c - 1 : size * 0.25;
+    body = map ? (
+      <>
+        <Circle cx={c} cy={c} r={r} fill={colors.markerCasing} opacity={0.55} />
+        <Circle cx={c} cy={c} r={r - 1} fill={colors.surface0} />
+        <Circle cx={c} cy={c} r={r - 1 - w * 0.75} fill="none" stroke={colors.offline} strokeWidth={w * 1.5} />
+      </>
+    ) : (
+      <Circle cx={c} cy={c} r={r - 1} fill="none" stroke={colors.offline} strokeWidth={2} />
+    );
   }
   return (
     <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ width: size, height: size }}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={map ? { overflow: 'visible' } : undefined}>
         {body}
       </Svg>
     </View>

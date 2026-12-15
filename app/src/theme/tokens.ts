@@ -51,8 +51,10 @@ export const colors = {
 
   // Map overlays
   markerCasing: 'rgba(25, 28, 26, 0.55)',
+  mapLand: '#EFEEE8', // --map-land: the quiet ground of the drawn scheme and the mini-map (no tiles, no invented terrain)
   mapLine: '#00461F', // --fence: the pen line and its name
   fenceFill: 'rgba(0, 70, 31, 0.07)', // fill of a pen: --fence at 7 %
+  okHalo: 'rgba(1, 109, 53, 0.18)', // the halo of the selected marker: --ok at 18 %
 
   scrim: 'rgba(25, 28, 26, 0.32)',
 

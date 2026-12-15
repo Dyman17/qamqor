@@ -4,7 +4,7 @@
 // solid colour, as before: it sets `splashscreen_background` and points the splash theme at it.
 const { withAndroidColors, withAndroidStyles } = require('expo/config-plugins');
 
-const DEFAULT_COLOR = '#0d1f14';
+const DEFAULT_COLOR = '#FFFFFF'; // design v5: a white splash (app.json passes the same value)
 
 module.exports = function withSplashBackground(config, props = {}) {
   const color = props.backgroundColor || DEFAULT_COLOR;

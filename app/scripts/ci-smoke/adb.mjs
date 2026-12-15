@@ -14,23 +14,49 @@ export function run(cmd, args, { timeout = 60000, binary = false, input } = {}) 
   });
 }
 
+/** only these two infrastructure failures are ever retried; an error from the app or from a command is never masked */
+export const OFFLINE_RE = /device offline|no devices\/emulators found|no devices found/i;
+export const isOffline = (e) => OFFLINE_RE.test(`${e?.message ?? ''} ${e?.stderr ?? ''}`);
+/** a tap / key / swipe / text could not be delivered because the device was offline: the device is back, the STEP must be run again */
+export class DeviceOffline extends Error {}
+
 export class Adb {
   constructor(serial) { this.serial = serial; }
   base() { return this.serial ? ['-s', this.serial] : []; }
-  adb(args, o) { return run('adb', [...this.base(), ...args], o); }
-  shell(cmd, o) { return this.adb(['shell', cmd], o); }
+  /** waits until the device answers and has booted (a restart of adbd on the emulator takes a few seconds) */
+  async waitForDevice(timeout = 120000) {
+    await run('adb', [...this.base(), 'wait-for-device'], { timeout });
+    const end = Date.now() + 60000;
+    while (Date.now() < end) {
+      try { if ((await run('adb', [...this.base(), 'shell', 'getprop sys.boot_completed'], { timeout: 10000 })).trim() === '1') return; } catch { /* still coming back */ }
+      await sleep(1000);
+    }
+  }
+  /** read-only commands and screenshots: on "device offline" wait for the device and run the command once more. `action` (taps and keys):
+   *  wait for the device, then throw DeviceOffline so the caller re-runs the whole step once (a tap may or may not have been delivered). */
+  async adb(args, o, action = false) {
+    try {
+      return await run('adb', [...this.base(), ...args], o);
+    } catch (e) {
+      if (!isOffline(e)) throw e;
+      await this.waitForDevice();
+      if (action) { const d = new DeviceOffline(`adb ${args.join(' ').slice(0, 60)}: ${String(e.message).split('\n')[0]}`); d.cause = e; throw d; }
+      return run('adb', [...this.base(), ...args], o);
+    }
+  }
+  shell(cmd, o, action = false) { return this.adb(['shell', cmd], o, action); }
   async screenshot(file) {
     const buf = await this.adb(['exec-out', 'screencap', '-p'], { binary: true, timeout: 30000 });
     if (!buf.length || buf[0] !== 0x89) throw new Error('screencap returned no PNG');
     fs.writeFileSync(file, buf);
   }
-  tap(x, y) { return this.shell(`input tap ${x} ${y}`); }
-  key(code) { return this.shell(`input keyevent ${code}`); }
-  swipe(x1, y1, x2, y2, ms = 300) { return this.shell(`input swipe ${x1} ${y1} ${x2} ${y2} ${ms}`); }
+  tap(x, y) { return this.shell(`input tap ${x} ${y}`, undefined, true); }
+  key(code) { return this.shell(`input keyevent ${code}`, undefined, true); }
+  swipe(x1, y1, x2, y2, ms = 300) { return this.shell(`input swipe ${x1} ${y1} ${x2} ${y2} ${ms}`, undefined, true); }
   /** ASCII only (adb input text cannot type other scripts). Spaces become %s. */
   text(s) {
     if (/[^\x20-\x7e]/.test(s)) throw new Error('adb input text is ASCII only');
-    return this.shell(`input text '${s.replace(/ /g, '%s').replace(/'/g, "'\\''")}'`);
+    return this.shell(`input text '${s.replace(/ /g, '%s').replace(/'/g, "'\\''")}'`, undefined, true);
   }
   /** XML of the current window, retried: uiautomator fails while the UI is not idle. */
   async dump(tries = 4) {
