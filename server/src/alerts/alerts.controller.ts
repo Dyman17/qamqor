@@ -43,6 +43,11 @@ export class AlertsController {
     return this.alertsService.getAlertStats(user.id, farmId);
   }
 
+  @Get(':id')
+  async getAlert(@FarmId() farmId: string, @Param('id', ParseUUIDPipe) alertId: string) {
+    return this.alertsService.getAlert(farmId, alertId);
+  }
+
   @Post('read-all')
   @HttpCode(HttpStatus.OK)
   async readAll(@CurrentUser() user: AuthenticatedUser, @FarmId() farmId: string) {

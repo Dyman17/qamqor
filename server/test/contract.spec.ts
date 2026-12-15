@@ -30,6 +30,7 @@ import { forbiddenFarm, forbiddenRole } from '../src/common/errors';
 import { routesOf } from './helpers/routes';
 import { FakePrisma } from './helpers/fake-prisma';
 import { GatewayHeartbeatController } from '../src/gateways/gateway-heartbeat.controller';
+import { PushController } from '../src/push/push.controller';
 
 const V = '/api/v1';
 const EXPECTED_ROUTES = [
@@ -53,7 +54,9 @@ const EXPECTED_ROUTES = [
   `POST ${V}/devices/:id/commands`, `GET ${V}/devices/:id/commands/:commandId`,
   `GET ${V}/gateways`, `GET ${V}/gateways/:id`, `POST ${V}/gateways`, `PATCH ${V}/gateways/:id`,
   `POST ${V}/gateways/:id/rotate-key`, `DELETE ${V}/gateways/:id`,
-  `GET ${V}/alerts`, `GET ${V}/alerts/stats`, `POST ${V}/alerts/read-all`, `PATCH ${V}/alerts/:id/status`,
+  `GET ${V}/alerts`, `GET ${V}/alerts/stats`, `POST ${V}/alerts/read-all`, `PATCH ${V}/alerts/:id/status`, `GET ${V}/alerts/:id`,
+  // push (10a): subscriptions and availability
+  `PUT ${V}/push/installations/:id`, `DELETE ${V}/push/installations/:id`, `GET ${V}/push/status`,
   `GET ${V}/analytics/overview`,
   `POST ${V}/device/telemetry`,
   `GET ${V}/device/telemetry`,
@@ -68,7 +71,7 @@ describe('route inventory matches the contract', () => {
     const actual = [
       AppController, AuthController, FarmsController, AnimalsController, GeofenceController,
       DevicesController, CollarControlController, AlertsController, AnalyticsController, TelemetryController, SimulationController,
-      GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController,
+      GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController, PushController,
     ].flatMap(routesOf);
     expect(actual.sort()).toEqual([...EXPECTED_ROUTES].sort());
   });

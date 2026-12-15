@@ -127,6 +127,8 @@ export class FarmsService {
       throw new ConflictException('Владельца хозяйства убрать нельзя');
     }
     await this.prisma.farmMember.delete({ where: { id: target.id } });
+    // No more pushes of this farm for the removed member (the dispatcher re-checks membership before every send as well).
+    await this.prisma.pushInstallation.deleteMany({ where: { userId: targetUserId, farmId } });
   }
 
   async getSignalLimits(userId: string, farmId: string): Promise<SignalLimitDto[]> {

@@ -112,6 +112,7 @@ model User {
   ownedFarms   Farm[]       @relation("FarmOwner")
   sentInvitations Invitation[]
   passwordResetTokens PasswordResetToken[]
+  pushInstallations PushInstallation[]
 
   @@map("users")
 }
@@ -137,6 +138,7 @@ model Farm {
 
   members         FarmMember[]
   animals         Animal[]
+  pushInstallations PushInstallation[]
   devices         Device[]
   geofences       Geofence[]
   geofenceOps     GeofenceOperation[]
@@ -387,6 +389,7 @@ model Alert {
   // Prisma cannot express partial indexes; do not let `migrate dev` drop it.
   dedupeKey   String?
   createdAt   DateTime      @default(now())
+  pushOutbox  PushOutbox[]
 
   @@index([farmId, status])
   @@index([farmId, createdAt(sort: Desc)])
@@ -546,4 +549,52 @@ model Gateway {
 
   @@index([farmId])
   @@map("gateways")
+}
+
+// Push subscriptions (migration 0025). One row per app installation; the owner (userId) and the farm come from the token and the
+// x-farm-id header, never from the body. `token` (FCM) is unique: one device token is delivered to once, whichever installation id
+// holds it. The token is never logged and never returned.
+model PushInstallation {
+  id           String   @id            // client-generated installation id (UUID)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farmId       String
+  farm         Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  token        String   @unique
+  locale       String                  // ru | kk
+  consent      Boolean  @default(false)
+  expiresAt    DateTime
+  // When this binding (user, farm, token) was last written. A password change after it ends the subscription.
+  registeredAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  outbox       PushOutbox[]
+
+  @@index([farmId])
+  @@index([userId])
+  @@map("push_installations")
+}
+
+// Outbox of urgent pushes (migration 0025): rows are written in the SAME transaction that creates a new real GEOFENCE_BREACH alert.
+// status: PENDING | SENDING | SENT | SKIPPED | FAILED. `expiresAt` = event time + the relevance window; nothing is sent after it.
+model PushOutbox {
+  id             String           @id @default(uuid())
+  alertId        String
+  alert          Alert            @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  installationId String
+  installation   PushInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  status         String           @default("PENDING")
+  attempts       Int              @default(0)
+  nextAttemptAt  DateTime         @default(now())
+  claimedAt      DateTime?
+  expiresAt      DateTime
+  finishedAt     DateTime?
+  // A short machine code only (never a token or a provider message).
+  lastError      String?
+  createdAt      DateTime         @default(now())
+
+  @@unique([alertId, installationId])
+  @@index([status, nextAttemptAt])
+  @@index([finishedAt])
+  @@map("push_outbox")
 }

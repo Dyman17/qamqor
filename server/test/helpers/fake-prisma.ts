@@ -32,6 +32,8 @@ const DEFAULTS: Record<string, () => Row> = {
   signalEvent: () => ({}),
   deviceCommand: () => ({ status: 'PENDING', seq: null, expiresAt: null, sentAt: null, ackedAt: null, deliveryCount: 0 }),
   signalLimit: () => ({}),
+  pushInstallation: () => ({ consent: false, registeredAt: new Date(), updatedAt: new Date() }),
+  pushOutbox: () => ({ status: 'PENDING', attempts: 0, nextAttemptAt: new Date(), claimedAt: null, finishedAt: null, lastError: null }),
   farmMember: () => ({ role: 'WORKER' }),
 };
 
@@ -86,7 +88,7 @@ export class FakePrisma {
   [k: string]: any;
 
   constructor() {
-    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand', 'gateway']) {
+    for (const t of ['user', 'farm', 'farmMember', 'animal', 'device', 'geofence', 'telemetry', 'alert', 'signalEvent', 'signalLimit', 'deviceCommand', 'gateway', 'pushInstallation', 'pushOutbox']) {
       this.tables[t] = [];
       this[t] = this.model(t);
     }
@@ -196,6 +198,9 @@ export class FakePrisma {
       this.tables.deviceCommand = this.tables.deviceCommand.filter((x) => !dev.has(x.deviceId));
       for (const x of this.tables.alert) if (dev.has(x.deviceId)) x.deviceId = null;
     }
+    // push (0025): the foreign keys cascade
+    if (table === 'pushInstallation') this.tables.pushOutbox = this.tables.pushOutbox.filter((x) => !ids.has(x.installationId));
+    if (table === 'alert') this.tables.pushOutbox = this.tables.pushOutbox.filter((x) => !ids.has(x.alertId));
     if (table === 'geofence') {
       for (const x of this.tables.animal) if (ids.has(x.activeGeofenceId)) x.activeGeofenceId = null;
     }
@@ -211,6 +216,9 @@ export class FakePrisma {
       if (table === 'gateway' && rows().some((r) => r !== existing && r.keyHash === data.keyHash)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['keyHash'] } });
       // hardware-v1: UNIQUE (deviceId, bootId, seq); NULLs never collide (as in PostgreSQL)
       if (table === 'telemetry' && data.seq != null && data.bootId != null && rows().some((r) => r !== existing && r.deviceId === data.deviceId && r.bootId === data.bootId && r.seq === data.seq)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId', 'bootId', 'seq'] } });
+      // push (0025)
+      if (table === 'pushInstallation' && rows().some((r) => r !== existing && r.token === data.token)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['token'] } });
+      if (table === 'pushOutbox' && rows().some((r) => r !== existing && r.alertId === data.alertId && r.installationId === data.installationId)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['alertId', 'installationId'] } });
       // hardware-v1 (0017): UNIQUE (deviceId, seq); NULLs never collide
       if (table === 'deviceCommand' && data.seq != null && rows().some((r) => r !== existing && r.deviceId === data.deviceId && r.seq === data.seq)) throw Object.assign(new Error('P2002'), { code: 'P2002', meta: { target: ['deviceId', 'seq'] } });
       // 0007: at most one ACTIVE alert per dedupeKey (partial unique index)
@@ -252,9 +260,15 @@ export class FakePrisma {
         rows().push(row);
         return { ...row };
       }),
-      createMany: ({ data }: Row) => op(() => {
-        for (const d of data) rows().push({ id: self.newId(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d });
-        return { count: data.length };
+      createMany: ({ data, skipDuplicates }: Row) => op(() => {
+        let n = 0;
+        for (const d of data) {
+          const row = { id: self.newId(), createdAt: new Date(), ...(DEFAULTS[table]?.() ?? {}), ...d };
+          try { unique(row); } catch (e) { if (skipDuplicates) continue; throw e; }
+          rows().push(row);
+          n++;
+        }
+        return { count: n };
       }),
       update: ({ where, data, include }: Row) => op(() => {
         const r = find(where)[0];

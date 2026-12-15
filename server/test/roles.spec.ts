@@ -130,6 +130,7 @@ describe('FarmsService', () => {
         delete: jest.fn(),
         create: jest.fn(),
       },
+      pushInstallation: { deleteMany: jest.fn(async () => ({ count: 0 })) },
       farm: {
         create: jest.fn(async ({ data }: any) => ({ id: 'F', workerCanEditBoundaries: false, timezone: 'Asia/Aqtau', ...data })),
         update: jest.fn(),
@@ -195,6 +196,7 @@ describe('FarmsService', () => {
       .mockResolvedValueOnce({ id: 'm2', role: 'WORKER' });
     await svc.removeMember('o', 'F', 'w');
     expect(prisma.farmMember.delete).toHaveBeenCalledWith({ where: { id: 'm2' } });
+    expect(prisma.pushInstallation.deleteMany).toHaveBeenCalledWith({ where: { userId: 'w', farmId: 'F' } });
   });
 });
 

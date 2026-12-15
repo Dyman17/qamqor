@@ -70,8 +70,12 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 
 Оповещения и аналитика (W):
 
-- `GET /api/v1/alerts`, `GET /api/v1/alerts/stats`, `POST /api/v1/alerts/read-all`, `PATCH /api/v1/alerts/:id/status`
+- `GET /api/v1/alerts`, `GET /api/v1/alerts/stats`, `POST /api/v1/alerts/read-all`, `PATCH /api/v1/alerts/:id/status`, `GET /api/v1/alerts/:id`
 - `GET /api/v1/analytics/overview`
+
+Push (срочное оповещение о выходе, Android FCM; без данных FCM выключено, см. docs/architecture/push-delivery.md):
+
+- `PUT /api/v1/push/installations/:id`, `DELETE /api/v1/push/installations/:id`, `GET /api/v1/push/status`
 
 Режимы данных «Реальный / Ручной (пилот) / Авто (симуляция)», все с `:id` фермы (во всех окружениях; выключатель `DEMO_MODES_ENABLED`):
 

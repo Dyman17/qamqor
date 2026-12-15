@@ -164,6 +164,7 @@ describe('password reset', () => {
           return { count: rows.length };
         }),
       },
+      pushInstallation: { deleteMany: jest.fn(async (_a?: any) => ({ count: 0 })) },
       $transaction: jest.fn(async (fn: any) => fn(prisma)),
     };
     return { prisma, tokens, user };
@@ -191,6 +192,8 @@ describe('password reset', () => {
     await svc.confirmPasswordReset({ token: raw, newPassword: 'new-password-1' });
     expect(user.passwordChangedAt).toBeInstanceOf(Date);
     expect(user.passwordHash).not.toBe('old');
+    // push (10a): the password change ends the user's push subscriptions in the same transaction
+    expect(prisma.pushInstallation.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     await expect(svc.confirmPasswordReset({ token: raw, newPassword: 'another-pass-2' })).rejects.toThrow(BadRequestException);
   });
 

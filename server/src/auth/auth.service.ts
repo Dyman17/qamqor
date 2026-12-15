@@ -166,6 +166,8 @@ export class AuthService {
       });
       if (claimed.count !== 1) throw new BadRequestException(INVALID_LINK);
       await tx.user.update({ where: { id: row.userId }, data: { passwordHash, passwordChangedAt: now } });
+      // Every session of the user ends with the password change, and so do their push subscriptions.
+      await tx.pushInstallation.deleteMany({ where: { userId: row.userId } });
       await tx.passwordResetToken.updateMany({ where: { userId: row.userId, usedAt: null }, data: { usedAt: now } });
     });
   }

@@ -14,6 +14,7 @@ import { SimulationModule } from './simulation/simulation.module';
 import { MailModule } from './mail/mail.module';
 import { GatewaysModule } from './gateways/gateways.module';
 import { CollarConfigModule } from './collar-config/collar-config.module';
+import { PushModule } from './push/push.module';
 import { validateEnv } from './config/env.validation';
 
 // CameraModule is intentionally not mounted: there is no camera hardware yet (owner decision 2026-11-08).
@@ -37,6 +38,7 @@ import { validateEnv } from './config/env.validation';
     SimulationModule,
     CollarConfigModule,
     GatewaysModule,
+    PushModule,
   ],
   controllers: [AppController],
 })

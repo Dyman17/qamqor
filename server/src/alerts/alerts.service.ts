@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  Optional,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -9,6 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertType, AlertSeverity, AlertStatus } from '@qamqor/shared';
 import { ALERT_INCLUDE, AlertDto, toAlertDto } from './mappers';
 import { Page, PAGE_DEFAULT_LIMIT } from '../common/pagination';
+import { PushGate } from '../push/push-gate';
+import { enqueueBreachPush } from '../push/push-outbox';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY_CURSOR_RE = /^k1\.([0-9a-z]{1,10})\.([0-9A-Za-z_-]{1,40})$/;
@@ -50,7 +53,8 @@ export async function resolveCollarAlerts(db: any, animalId: string): Promise<vo
 export class AlertsService {
   private readonly logger = new Logger(AlertsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  /** `push` is absent in tests and wherever push is not wired: the alert path then behaves exactly as before. */
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly push?: PushGate) {}
 
   // ==========================================
   // INGESTION EVENT HANDLERS
@@ -134,7 +138,7 @@ export class AlertsService {
 
     this.logger.warn(`ALERT: Animal ${data.animalName} (${data.animalId}) exited geofence at [${data.latitude}, ${data.longitude}]`);
 
-    return this.createActiveOnce({
+    const alertData = {
       farmId: data.farmId,
       animalId: data.animalId,
       deviceId: data.deviceId,
@@ -146,7 +150,31 @@ export class AlertsService {
       dedupeKey,
       isDemo: data.isDemo,
       ...(data.occurredAt && { createdAt: data.occurredAt }),
-    });
+    };
+
+    // An urgent push only for a NEW, real, just-happened breach: an explicit fresh flag, not a demo animal, not a queued (history) sample,
+    // and push configured. A repeat (the animal is still outside), an existing open alert and a cooldown skip never reach this point
+    // with freshBreach, and the code above already returned for them.
+    if (this.push?.enabled && data.freshBreach === true && !data.isDemo && !data.occurredAt) {
+      try {
+        const out = await this.prisma.$transaction(async (tx: any) => {
+          // Re-checked inside the transaction: two writers cannot both create the alert and both queue pushes.
+          const open = await tx.alert.findFirst({ where: { dedupeKey, status: { in: OPEN_STATUSES } } });
+          if (open) return { alert: open, queued: 0 };
+          const alert = await tx.alert.create({ data: { ...alertData, isDemo: false, status: AlertStatus.ACTIVE } });
+          const queued = await enqueueBreachPush(tx, alert, alert.createdAt ?? new Date());
+          return { alert, queued };
+        });
+        if (out.queued > 0) this.push.wake(); // after the commit; not awaited, never blocks the telemetry answer
+        return out.alert;
+      } catch (e: any) {
+        // The loser of the partial unique index race: the winner's alert (and its pushes) is the one that exists.
+        if (e?.code === 'P2002') return this.prisma.alert.findFirst({ where: { dedupeKey, status: AlertStatus.ACTIVE } });
+        throw e;
+      }
+    }
+
+    return this.createActiveOnce(alertData);
   }
 
   /**
@@ -564,6 +592,13 @@ export class AlertsService {
     const page = rows.slice(0, limit);
     const items = page.map(toAlertDto);
     return { items, nextCursor: hasMore && page.length ? encodeAlertCursor(page[page.length - 1]) : null };
+  }
+
+  /** One alert of the caller's farm. 404 for a missing or a foreign one (same answer, nothing revealed). */
+  async getAlert(farmId: string, alertId: string): Promise<AlertDto> {
+    const row = await this.prisma.alert.findFirst({ where: { id: alertId, farmId }, include: ALERT_INCLUDE });
+    if (!row) throw new NotFoundException('Оповещение не найдено');
+    return toAlertDto(row);
   }
 
   async updateAlertStatus(
