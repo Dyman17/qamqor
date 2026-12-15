@@ -919,7 +919,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
-  await waitUntil(onMain, { timeout: 90000, what: 'main screen after the resume' });
+  await sleep(2000);
+  // the app restores the screen it was on (Settings): go back to the tabs ourselves
   await backToTabs();
   await tapNode(tab('Alerts'));
   const b = await waitFor([{ id: 'alerts-push-banner' }, { any: /Сервер пока не отправляет/ }], { timeout: 40000 });
@@ -994,7 +995,7 @@ await step('home-resume', 'HOME then resume keeps the screen', async () => {
   const ev = await shot('home');
   await adb.shell(`am start -n ${component}`);
   // the SCREEN, not one element below the fold: after a resume the list is at its top again, and taller labels push the sign-out button out of the dump
-  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'settings screen after resume (title and language section)' });
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'settings screen after resume (title and a section heading)' });
   return { detail: `home shot ${ev}`, shot: 'resumed' };
 }, { needs: ['nav-settings'] });
 

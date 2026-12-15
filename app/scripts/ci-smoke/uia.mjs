@@ -103,4 +103,5 @@ export function brokenWords(nodes) {
 export const describeBroken = (list) => list.map((b) => `${JSON.stringify(b.text)} ${b.w}x${b.h} at [${b.bounds.l},${b.bounds.t}]`).join('; ');
 
 /** The Settings screen itself (its title and its first section heading, both at the top): not one element that may be below the fold. */
-export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: 'Язык' }]);
+// the title and ANY section heading: the list may be scrolled, and a longer list (Уведомления) pushes the first sections out of the dump
+export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: /^(Язык|Доступ|Уведомления|Режим|Аккаунт|Ферма)$/ }]);
