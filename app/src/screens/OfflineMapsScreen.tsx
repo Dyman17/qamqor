@@ -13,7 +13,7 @@ import { columnStyle } from '../navigation/layout';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { STYLE_URL } from '../map/baseMap';
-import { Banner, Button, Divider, ListRow, SectionTitle, TopBar } from '../ui';
+import { Banner, Button, Divider, SectionTitle, TopBar } from '../ui';
 import { boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
 import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from '../offline/packState';
 import { decideStart } from '../offline/refresh';
@@ -90,10 +90,6 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
     setLive((l) => (l && l.id === id ? { ...l, errored: true } : l));
   };
 
-  const ready = (rows ?? []).filter((r) => r.ui === 'ready' && !(live && live.id === r.id));
-  const decision = area ? decideStart(area, ready.map((r) => ({ id: r.id, bounds: r.bounds, ready: true }))) : { kind: 'save' as const };
-  const updating = decision.kind === 'update';
-
   const start = async () => {
     if (!plan || !plan.ok || starting || live) return;
     setStarting(true);
@@ -120,6 +116,9 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
   const shown: Row[] = (rows ?? []).map((r) => (live && live.id === r.id ? toRow({ id: r.id, meta: { app: 'qamqor', name: r.name, createdAt: r.createdAt ?? '' }, bounds: r.bounds, status: live.status }, { errored: live.errored, paused: live.paused }) ?? r : r));
   const busy = !!live && !shown.some((r) => r.id === live.id && r.ui === 'ready');
+  // a pack counts as saved by what it is NOW (shown merges the live status): the one that just finished in this session too
+  const decision = area ? decideStart(area, shown.map((r) => ({ id: r.id, bounds: r.bounds, ready: r.ui === 'ready' }))) : { kind: 'save' as const };
+  const updating = decision.kind === 'update';
   const word = (ui: PackUi) => t(`offline.state.${ui}` as const);
   const secondary = (text: string, testID?: string) => <Text testID={testID} style={[typography.bodySm, { color: colors.ink2 }]}>{text}</Text>;
 
@@ -145,19 +144,17 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
             {shown.map((r, i) => (
               <View key={r.id}>
                 {i > 0 ? <Divider /> : null}
-                <ListRow
-                  testID="offline-row"
-                  leading={<MapTrifold size={24} color={colors.ink2} weight="regular" />}
-                  trailing={
-                    live && live.id === r.id && r.ui === 'downloading'
-                      ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} />
-                      : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} />
-                  }
-                >
-                  <Text style={typography.bodyL}>{r.name}</Text>
-                  {secondary([word(r.ui), r.bytes > 0 ? t('offline.mb', { n: mb(r.bytes) }) : null, r.createdAt ? fmt.stamp(r.createdAt) : null].filter(Boolean).join(' · '), 'offline-row-meta')}
-                  {live && live.id === r.id && r.ui === 'downloading' ? <Text testID="offline-progress" accessibilityLiveRegion="polite" style={typography.bodySm}>{t('offline.progress', { pct: Math.round(live.status.percentage), tiles: live.status.completedTileCount })}</Text> : null}
-                </ListRow>
+                <View testID="offline-row" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 16, minHeight: 64, paddingVertical: 8, paddingHorizontal: 16 }}>
+                  <MapTrifold size={24} color={colors.ink2} weight="regular" />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={typography.bodyL}>{r.name}</Text>
+                    {secondary([word(r.ui), r.bytes > 0 ? t('offline.mb', { n: mb(r.bytes) }) : null, r.createdAt ? fmt.stamp(r.createdAt) : null].filter(Boolean).join(' · '), 'offline-row-meta')}
+                    {live && live.id === r.id && r.ui === 'downloading' ? <Text testID="offline-progress" accessibilityLiveRegion="polite" style={typography.bodySm}>{t('offline.progress', { pct: Math.round(live.status.percentage), tiles: live.status.completedTileCount })}</Text> : null}
+                  </View>
+                  {live && live.id === r.id && r.ui === 'downloading'
+                    ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} />
+                    : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} />}
+                </View>
               </View>
             ))}
 

@@ -1239,6 +1239,9 @@ await step('offline-download', 'Offline area (blocking): "Сохранить о�
   expect(/^Готова · [\d.,]+ МБ · \S+/.test(meta), `the ready area does not show size and date: "${meta}"`);
   expect(find(n, [{ text: 'Тестовая ферма (Мангистау)' }]), 'the area has no name (the farm name)');
   expect(!find(n, [{ any: /не готова/ }]), 'a not-ready area is listed');
+  // the area is saved: the button now UPDATES it instead of making a second copy
+  await waitUntil((x) => { const b = find(x, [{ id: 'offline-start' }]); return !!b && /Обновить область/.test(`${b.text} ${b.desc}`); }, { timeout: 20000, what: 'the button reading "Обновить область"' });
+  expect(!find(await ui(), [{ id: 'offline-start', desc: /Сохранить область фермы/ }]), 'the button still offers a second copy');
   const ev = await shot('offline-downloaded');
   const maxes = (await httpLines()).map((l) => (l.match(/inflight max=(\d+)/) || [])[1]).filter(Boolean).map(Number);
   expect(maxes.length > 0, 'no "inflight max" line in logcat after the download (fewer than 5 requests?)');
