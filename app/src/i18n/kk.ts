@@ -747,19 +747,20 @@ export const kk: KkDict = {
   'push.err.t': 'Оқиға жүктелмеді', // Н draft
   'push.err.body': 'Серверге байланыс жоқ. Журналда осы телефонда сақталған деректер көрсетілген.', // Н draft
   'push.loading': 'Оқиғаны ашып жатырмыз…', // Н draft
-  'motion.still': 'Тұр · екі нүкте бойынша бағалау', // Н draft
-  'motion.moving': 'Қозғалыста, бағыты: {dir} · {speed} · екі нүкте бойынша бағалау', // Н draft
+  'motion.still': 'Тұр (бағалау)', // Н draft
+  'motion.moving': 'Қозғалыста: {dir} · {speed} (бағалау)', // Н draft
   'motion.unknown': 'Қозғалыс белгісіз', // Н draft
+  'motion.a11y': 'Соңғы екі нүкте бойынша бағалау', // Н draft
   'motion.speed': '~{n} км/сағ', // Н draft
   'motion.speedLow': '1 км/сағ-тан аз', // Н draft
-  'motion.dir.N': 'солтүстік', // Н draft
-  'motion.dir.NE': 'солтүстік-шығыс', // Н draft
-  'motion.dir.E': 'шығыс', // Н draft
-  'motion.dir.SE': 'оңтүстік-шығыс', // Н draft
-  'motion.dir.S': 'оңтүстік', // Н draft
-  'motion.dir.SW': 'оңтүстік-батыс', // Н draft
-  'motion.dir.W': 'батыс', // Н draft
-  'motion.dir.NW': 'солтүстік-батыс', // Н draft
+  'motion.dir.N': 'солтүстікке', // Н draft
+  'motion.dir.NE': 'солтүстік-шығысқа', // Н draft
+  'motion.dir.E': 'шығысқа', // Н draft
+  'motion.dir.SE': 'оңтүстік-шығысқа', // Н draft
+  'motion.dir.S': 'оңтүстікке', // Н draft
+  'motion.dir.SW': 'оңтүстік-батысқа', // Н draft
+  'motion.dir.W': 'батысқа', // Н draft
+  'motion.dir.NW': 'солтүстік-батысқа', // Н draft
   'offline.section': 'Телефондағы карта', // Н draft
   'offline.title': 'Интернетсіз карта', // Н draft
   'offline.lead': 'Ферма аймағын телефонға сақтаңыз, карта байланыссыз ашылады. Бір жүктеу 50 МБ-тан аспайды.', // Н draft

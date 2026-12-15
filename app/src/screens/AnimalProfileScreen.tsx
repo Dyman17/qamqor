@@ -144,7 +144,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                     {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })} · ${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}
                   </Text>
                 </View>
-                {motionText ? <Text testID="profile-motion" style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
+                {motionText ? <Text testID="profile-motion" accessibilityLabel={motion?.kind === 'unknown' ? undefined : `${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
               </View>
             </View>
 

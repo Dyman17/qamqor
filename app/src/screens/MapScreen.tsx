@@ -312,7 +312,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           <Text style={[typography.bodyL, { fontWeight: '500' }]}>{demoName(selected.name, selected.isDemo)}</Text>
           <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${statusLabel(tr, selected.status)} · ${tr('map.sel.seen', { ago: ago(selected.lastSeenAt) })}`}</Text>
           {confidenceNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink }]}>{tr(confidenceNote)}</Text> : null}
-          {motionText && !confidenceNote ? <Text testID="map-selected-motion" style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
+          {motionText && !confidenceNote ? <Text testID="map-selected-motion" accessibilityLabel={`${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
         </View>
         <IconButton testID="map-selected-clear" icon={X} label={tr('map.sel.close')} onPress={clearSelection} color={colors.ink} style={{ marginTop: -8, marginRight: -8 }} />
       </View>
