@@ -48,5 +48,7 @@ test('the Kotlin sets 4 parallel requests per host and overall, and replaces the
   assert.match(k, /maxRequestsPerHost = MAX_PARALLEL/);
   assert.match(k, /header\("User-Agent", userAgent\)/);
   assert.match(k, /Qamqor\/\$version/);
-  assert.match(k, /setOkHttpClient/);
+  assert.match(k, /util\.methods\.firstOrNull \{ it\.name == "setOkHttpClient" && it\.parameterTypes\.size == 1 && it\.parameterTypes\[0\]\.isAssignableFrom\(OkHttpClient::class\.java\) \}/);
+  assert.ok(!k.includes('getMethod("setOkHttpClient"'), 'no exact-type lookup');
+  assert.match(k, /Log\.i\(TAG, "using " \+ setter\.toGenericString\(\)\)/);
 });

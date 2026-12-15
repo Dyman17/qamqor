@@ -10,6 +10,8 @@
 // The Kotlin also logs (tag QamqorHttp: installed / first 3 tile requests with the User-Agent / max requests in flight) and tells the JS side
 // (native module QamqorHttp.status()) whether the install worked; the emulator smoke checks both.
 // HttpRequestUtil is reached by reflection: the MapLibre SDK is an `implementation` dependency of the library, not visible to the app module.
+// The setter is looked up by name and by what its parameter accepts (the first try, getMethod("setOkHttpClient", OkHttpClient), threw NoSuchMethodException
+// on the emulator: the parameter type is a supertype), and the signature actually used is logged.
 const fs = require('node:fs');
 const path = require('node:path');
 const { withMainApplication, withDangerousMod } = require('expo/config-plugins');
@@ -73,7 +75,11 @@ object OfflineHttpPolicy {
                 }
                 .build()
             val util = Class.forName("org.maplibre.android.module.http.HttpRequestUtil")
-            util.getMethod("setOkHttpClient", OkHttpClient::class.java).invoke(null, client)
+            // the parameter is not necessarily an OkHttpClient (it may be okhttp3.Call.Factory): take the one-argument setOkHttpClient our client fits
+            val setter = util.methods.firstOrNull { it.name == "setOkHttpClient" && it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(OkHttpClient::class.java) }
+                ?: throw NoSuchMethodException("HttpRequestUtil.setOkHttpClient(<type our OkHttpClient fits>) among " + util.methods.filter { it.name == "setOkHttpClient" }.joinToString { it.toGenericString() })
+            setter.invoke(null, client)
+            Log.i(TAG, "using " + setter.toGenericString())
             installed = true
             Log.i(TAG, "installed ua=$userAgent maxPerHost=$MAX_PARALLEL max=$MAX_PARALLEL")
         } catch (e: Throwable) {

@@ -973,16 +973,16 @@ await step('push-open-link', 'Notification tap (simulated by qamqor://alert/<id>
   return { evidence: `${same}, ${other}, ${missing}`, detail: 'same farm, other farm (dialog), no access (not found)' };
 }, { needs: ['login'] });
 
-await step('offline-maps', 'Settings: "Карта без интернета" opens, shows the tile estimate of the farm area (at most 3000) and the 50 MB note; nothing is downloaded', async () => {
+await step('offline-maps', 'Settings: "Карта без интернета" opens, says the farm area fits in one download (tiles and zooms as a detail) and the 50 MB note; nothing is downloaded', async () => {
   await backToTabs();
   await openSettings();
   await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen' });
   await scrollTo([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
   await tapNode([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
   await waitFor([{ id: 'offline-screen' }, { text: 'Сохранённые области' }], { timeout: 30000 });
-  await waitFor([{ id: 'offline-estimate' }, { any: /плиток, масштабы/ }, { id: 'offline-noarea' }], { timeout: 30000 });
+  await waitFor([{ id: 'offline-estimate' }, { any: /помещается в одну загрузку/ }, { id: 'offline-noarea' }, { id: 'offline-toobig' }], { timeout: 30000 });
   const n = await ui();
-  expect(find(n, [{ any: /\d+ плиток, масштабы \d+–\d+/ }]), 'no tile estimate of the farm area');
+  expect(find(n, [{ any: /помещается в одну загрузку/ }]) && find(n, [{ any: /плит\S+ · масштабы \d+–\d+/ }]), 'no "fits in one download" line with the tiles and zooms as a detail');
   expect(find(n, [{ any: /50 МБ/ }]), 'the size limit is not stated');
   const ev = await shot('offline-maps');
   await adb.key(4);

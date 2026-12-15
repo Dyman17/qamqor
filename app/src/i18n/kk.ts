@@ -760,20 +760,22 @@ export const kk: KkDict = {
   'motion.dir.SW': 'оңтүстік-батыс', // Н draft
   'motion.dir.W': 'батыс', // Н draft
   'motion.dir.NW': 'солтүстік-батыс', // Н draft
-  'offline.section': 'Карта', // Н draft
+  'offline.section': 'Телефондағы карта', // Н draft
   'offline.title': 'Интернетсіз карта', // Н draft
-  'offline.lead': 'Ферма аймағын телефонға сақтаңыз: карта байланыссыз ашылады. Бір жүктеу 3000 тақтадан және 50 МБ-тан аспайды.', // Н draft
+  'offline.lead': 'Ферма аймағын телефонға сақтаңыз, карта байланыссыз ашылады. Бір жүктеу 50 МБ-тан аспайды.', // Н draft
   'offline.unavailable': 'Бұл терезеде интернетсіз карта қолжетімсіз. Ол Android қосымшасында жұмыс істейді.', // Н draft
   'offline.saved': 'Сақталған аймақтар', // Н draft
   'offline.none': 'Әзірге сақталған аймақ жоқ.', // Н draft
   'offline.loading': 'Жүктелуде…', // Н draft
   'offline.save': 'Аймақты сақтау', // Н draft
   'offline.noArea': 'Ферма аймағын анықтауға дерек жоқ: кемінде бір қора немесе орны бар жануар керек.', // Н draft
-  'offline.estimate': 'Ферма аймағы: {tiles} тақта, масштабтар {from}–{to}.', // Н draft
-  'offline.tooBig': 'Аймақ бір жүктеуге тым үлкен (ең ірі масштабта да {tiles} тақтадан көп). Кішірек аймақ сақтаңыз.', // Н draft
+  'offline.fits': 'Ферма аймағы бір жүктеуге сыяды.', // Н draft
+  'offline.detail': '{tiles} · масштабтар {from}–{to}', // Н draft
+  'offline.tiles': { one: '{n} тақта', other: '{n} тақта' }, // Н draft
+  'offline.tooBig': 'Ферма аймағы бір жүктеуге тым үлкен.', // Н draft
   'offline.sizeNote': 'Көлемі жүктеуден кейін ғана белгілі болады. Аймақ {mb} МБ-тан асса, жүктеу тоқтап, аймақ жойылады.', // Н draft
   'offline.start': 'Ферма аймағын сақтау', // Н draft
-  'offline.noPolicy': 'Бұл құрастырмада жүктеу өшірулі: қосымша карта сұрауларын жеткізушінің талабындай шектеп отырған жоқ.', // Н draft
+  'offline.noPolicy': 'Картаны жүктеу бұл телефонда әзірге қолжетімсіз.', // Н draft
   'offline.attribution': 'Карта деректері: OpenFreeMap, OpenMapTiles, OpenStreetMap.', // Н draft
   'offline.pause': 'Кідірту', // Н draft
   'offline.delete': 'Жою', // Н draft
@@ -785,6 +787,6 @@ export const kk: KkDict = {
   'offline.state.ready': 'Дайын', // Н draft
   'offline.state.failed': 'Жүктелмеді, дайын емес', // Н draft
   'offline.state.tooLarge': 'Тым үлкен, дайын емес', // Н draft
-  'offline.err.tooLarge': 'Аймақ жүктеу шегінен асты ({tiles} тақта, {mb} МБ). Жүктеу тоқтатылды, аймақ жойылды. Кішірегін таңдаңыз.', // Н draft
+  'offline.err.tooLarge': 'Аймақ тым үлкен болып шықты: бір жүктеу {mb} МБ-тан аспайды. Жүктеу тоқтатылды, аймақ жойылды.', // Н draft
   'offline.err.failed': 'Аймақты жүктеу мүмкін болмады. Байланысты тексеріп, қайта көріңіз.', // Н draft
 };

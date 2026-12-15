@@ -12,7 +12,7 @@ import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { STYLE_URL } from '../map/baseMap';
 import { Banner, Button, Divider, SectionTitle, TopBar } from '../ui';
-import { boundsOf, overrun, planPack, MAX_BYTES, MAX_TILES, type Bounds } from '../offline/limits';
+import { boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
 import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from '../offline/packState';
 import { createPack, deletePack, listPacks, offlineSupported, pausePack, type SavedPack } from '../offline/native';
 import { downloadAllowed } from '../offline/policy';
@@ -105,13 +105,15 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   const word = (ui: PackUi) => t(`offline.state.${ui}` as const);
 
   return (
-    <View testID="offline-screen" style={{ flex: 1, backgroundColor: colors.surface0 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingTop: topPad, paddingBottom: 32 }, columnStyle('form')]}>
+    <View testID="offline-screen" style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad }}>
+      <View style={columnStyle('form')}>
         <TopBar title={t('offline.title')} onBack={() => navigation.goBack()} backTestID="offline-back" />
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingBottom: 32 }, columnStyle('form')]}>
         <View style={{ paddingHorizontal: 16, rowGap: 16 }}>
           <Text style={typography.body}>{t('offline.lead')}</Text>
           {!offlineSupported() ? <Banner kind="neutral" text={t('offline.unavailable')} /> : null}
-          {notice === 'tooLarge' ? <Banner kind="danger" text={t('offline.err.tooLarge', { tiles: MAX_TILES, mb: MAX_BYTES / 1_000_000 })} /> : null}
+          {notice === 'tooLarge' ? <Banner kind="danger" text={t('offline.err.tooLarge', { mb: MAX_BYTES / 1_000_000 })} /> : null}
           {notice === 'failed' ? <Banner kind="danger" text={t('offline.err.failed')} /> : null}
         </View>
 
@@ -145,10 +147,13 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
               {!loaded ? <Text style={typography.body}>{t('offline.loading')}</Text> : null}
               {loaded && !plan ? <Text testID="offline-noarea" style={typography.body}>{t('offline.noArea')}</Text> : null}
               {plan && plan.ok ? (
-                <Text testID="offline-estimate" style={typography.body}>{t('offline.estimate', { tiles: plan.tiles, from: plan.minZoom, to: plan.maxZoom })}</Text>
+                <>
+                  <Text testID="offline-estimate" style={typography.bodyL}>{t('offline.fits')}</Text>
+                  <Text testID="offline-detail" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.detail', { tiles: t('offline.tiles', { n: plan.tiles }), from: plan.minZoom, to: plan.maxZoom })}</Text>
+                </>
               ) : null}
               {plan && !plan.ok ? (
-                <Text testID="offline-toobig" style={typography.body}>{plan.reason === 'tooBig' ? t('offline.tooBig', { tiles: MAX_TILES }) : t('offline.noArea')}</Text>
+                <Text testID="offline-toobig" style={typography.bodyL}>{plan.reason === 'tooBig' ? t('offline.tooBig') : t('offline.noArea')}</Text>
               ) : null}
               {plan && plan.ok ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.sizeNote', { mb: MAX_BYTES / 1_000_000 })}</Text> : null}
               {allowed ? (
