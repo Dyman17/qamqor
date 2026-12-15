@@ -760,4 +760,31 @@ export const kk: KkDict = {
   'motion.dir.SW': 'оңтүстік-батыс', // Н draft
   'motion.dir.W': 'батыс', // Н draft
   'motion.dir.NW': 'солтүстік-батыс', // Н draft
+  'offline.section': 'Карта', // Н draft
+  'offline.title': 'Интернетсіз карта', // Н draft
+  'offline.lead': 'Ферма аймағын телефонға сақтаңыз: карта байланыссыз ашылады. Бір жүктеу 3000 тақтадан және 50 МБ-тан аспайды.', // Н draft
+  'offline.unavailable': 'Бұл терезеде интернетсіз карта қолжетімсіз. Ол Android қосымшасында жұмыс істейді.', // Н draft
+  'offline.saved': 'Сақталған аймақтар', // Н draft
+  'offline.none': 'Әзірге сақталған аймақ жоқ.', // Н draft
+  'offline.loading': 'Жүктелуде…', // Н draft
+  'offline.save': 'Аймақты сақтау', // Н draft
+  'offline.noArea': 'Ферма аймағын анықтауға дерек жоқ: кемінде бір қора немесе орны бар жануар керек.', // Н draft
+  'offline.estimate': 'Ферма аймағы: {tiles} тақта, масштабтар {from}–{to}.', // Н draft
+  'offline.tooBig': 'Аймақ бір жүктеуге тым үлкен (ең ірі масштабта да {tiles} тақтадан көп). Кішірек аймақ сақтаңыз.', // Н draft
+  'offline.sizeNote': 'Көлемі жүктеуден кейін ғана белгілі болады. Аймақ {mb} МБ-тан асса, жүктеу тоқтап, аймақ жойылады.', // Н draft
+  'offline.start': 'Ферма аймағын сақтау', // Н draft
+  'offline.noPolicy': 'Бұл құрастырмада жүктеу өшірулі: қосымша карта сұрауларын жеткізушінің талабындай шектеп отырған жоқ.', // Н draft
+  'offline.attribution': 'Карта деректері: OpenFreeMap, OpenMapTiles, OpenStreetMap.', // Н draft
+  'offline.pause': 'Кідірту', // Н draft
+  'offline.delete': 'Жою', // Н draft
+  'offline.mb': '{n} МБ', // Н draft
+  'offline.progress': 'Жүктелді {pct}% · тақта: {tiles}', // Н draft
+  'offline.areaDefault': 'Ферма аймағы', // Н draft
+  'offline.state.downloading': 'Жүктелуде', // Н draft
+  'offline.state.paused': 'Кідіртілген, дайын емес', // Н draft
+  'offline.state.ready': 'Дайын', // Н draft
+  'offline.state.failed': 'Жүктелмеді, дайын емес', // Н draft
+  'offline.state.tooLarge': 'Тым үлкен, дайын емес', // Н draft
+  'offline.err.tooLarge': 'Аймақ жүктеу шегінен асты ({tiles} тақта, {mb} МБ). Жүктеу тоқтатылды, аймақ жойылды. Кішірегін таңдаңыз.', // Н draft
+  'offline.err.failed': 'Аймақты жүктеу мүмкін болмады. Байланысты тексеріп, қайта көріңіз.', // Н draft
 };

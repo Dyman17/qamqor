@@ -29,6 +29,7 @@ import { PenScreen } from '../screens/PenScreen';
 import { TrackScreen } from '../screens/TrackScreen';
 import { FenceEditorScreen } from '../screens/fence/FenceEditorScreen';
 import { PushExplainScreen } from '../screens/PushExplainScreen';
+import { OfflineMapsScreen } from '../screens/OfflineMapsScreen';
 import { AlertOpenScreen } from '../screens/AlertOpenScreen';
 import { PushOpener } from '../push/PushOpener';
 import { navRef } from './navRef';
@@ -163,6 +164,7 @@ export function AppNavigator() {
             <Stack.Screen name="Steer" component={SteerScreen} />
             <Stack.Screen name="Track" component={TrackScreen} />
             <Stack.Screen name="PushExplain" component={PushExplainScreen} />
+            <Stack.Screen name="OfflineMaps" component={OfflineMapsScreen} />
             <Stack.Screen name="AlertOpen" component={AlertOpenScreen} />
             <Stack.Screen name="FenceEditor" component={FenceEditorScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Settings" component={SettingsScreen} />

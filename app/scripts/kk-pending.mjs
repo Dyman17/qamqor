@@ -33,6 +33,8 @@ const SCREEN = [
   [/^alertType\./, 'оповещения: типы'],
   [/^collars\./, 'ошейники и базы'],
   [/^steer\./, 'перегон'],
+  [/^offline\./, 'карта без интернета'],
+  [/^motion\./, 'движение животного'],
 ];
 const screenOf = (k) => SCREEN.find(([re]) => re.test(k))?.[1] ?? '?';
 const cell = (v) => String(typeof v === 'string' ? v : Object.entries(v).map(([c, s]) => `${c}: ${s}`).join(' / ')).replace(/\|/g, '\\|').replace(/\n/g, ' ');

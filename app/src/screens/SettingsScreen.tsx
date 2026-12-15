@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { Barn } from 'phosphor-react-native/lib/module/icons/Barn';
 import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
+import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { PencilSimple } from 'phosphor-react-native/lib/module/icons/PencilSimple';
 import { UserCircle } from 'phosphor-react-native/lib/module/icons/UserCircle';
@@ -94,6 +95,11 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
 
           <SectionTitle>{tr('push.section')}</SectionTitle>
           <PushSettingsRow navigation={navigation} farmName={farm?.farmName ?? ''} />
+
+          <SectionTitle>{tr('offline.section')}</SectionTitle>
+          <ListRow single leading={<MapTrifold size={24} color={colors.ink2} weight="regular" />} trailing={<CaretRight size={24} color={colors.ink2} weight="regular" />} accessibilityRole="button" onPress={() => navigation.navigate('OfflineMaps')} testID="settings-offline">
+            <Text style={typography.bodyL}>{tr('offline.title')}</Text>
+          </ListRow>
 
           <ModeSection onToast={setToast} />
 

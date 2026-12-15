@@ -541,6 +541,19 @@ await step('map-fresh-line', 'Map: the sheet says "Обновлено тольк
   return { detail: `found "${line.text || line.desc}"`, evidence: ev };
 }, { needs: ['map-first-fit'] });
 
+await step('http-policy', 'Offline-map terms (blocking): MapLibre uses our HTTP client: the install line, our User-Agent on a real tile request, at most 4 requests in flight (logcat tag QamqorHttp)', async () => {
+  const lc = await adb.shell('logcat -d -s QamqorHttp', { timeout: 60000 });
+  const lines = String(lc).split('\n').filter((l) => /QamqorHttp/.test(l));
+  expect(!lines.some((l) => /failed:/.test(l)), `the policy did not install: ${lines.find((l) => /failed:/.test(l))}`);
+  const inst = lines.find((l) => /installed ua=/.test(l));
+  expect(inst && /maxPerHost=4 max=4/.test(inst) && /ua=Qamqor\/\S+ \(qamqor\.app; Android\)/.test(inst), `no install line with the Qamqor User-Agent and 4/4 in logcat (${lines.length} QamqorHttp lines)`);
+  const req = lines.find((l) => /req ua=.* host=tiles\.openfreemap\.org/.test(l));
+  expect(req && /req ua=Qamqor\//.test(req), 'no request to tiles.openfreemap.org with the Qamqor User-Agent in logcat (the map did not load tiles through our client, or it was offline)');
+  const maxes = lines.map((l) => (l.match(/inflight max=(\d+)/) || [])[1]).filter(Boolean).map(Number);
+  expect(maxes.every((n) => n <= 4), `more than 4 requests in flight: ${maxes.join(', ')}`);
+  return { detail: `${inst.trim().replace(/^.*QamqorHttp\S*:?\s*/, '')}; tile request ua ok; in-flight max ${maxes.length ? Math.max(...maxes) : 'not logged yet (fewer than 20 requests)'}` };
+}, { needs: ['map-first-fit'] });
+
 await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
   for (let i = 0; i < 2; i++) { await tapNode(MAP.zoomIn); await sleep(1500); }
   const a = await mapShot('map-zoomed-in');
@@ -959,6 +972,23 @@ await step('push-open-link', 'Notification tap (simulated by qamqor://alert/<id>
   await backToTabs();
   return { evidence: `${same}, ${other}, ${missing}`, detail: 'same farm, other farm (dialog), no access (not found)' };
 }, { needs: ['login'] });
+
+await step('offline-maps', 'Settings: "Карта без интернета" opens, shows the tile estimate of the farm area (at most 3000) and the 50 MB note; nothing is downloaded', async () => {
+  await backToTabs();
+  await openSettings();
+  await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen' });
+  await scrollTo([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
+  await tapNode([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
+  await waitFor([{ id: 'offline-screen' }, { text: 'Сохранённые области' }], { timeout: 30000 });
+  await waitFor([{ id: 'offline-estimate' }, { any: /плиток, масштабы/ }, { id: 'offline-noarea' }], { timeout: 30000 });
+  const n = await ui();
+  expect(find(n, [{ any: /\d+ плиток, масштабы \d+–\d+/ }]), 'no tile estimate of the farm area');
+  expect(find(n, [{ any: /50 МБ/ }]), 'the size limit is not stated');
+  const ev = await shot('offline-maps');
+  await adb.key(4);
+  await sleep(1000);
+  return { detail: 'estimate and limits shown, no download started', evidence: ev };
+}, { needs: ['push-explain'], soft: true });
 
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await backToTabs();

@@ -35,6 +35,7 @@
       "expo-secure-store",
       "expo-notifications",
       "./plugins/withTextAdvanceWidth",
+      "./plugins/withOfflineHttpPolicy",
       [
         "./plugins/withSplashBackground",
         {
