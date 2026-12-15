@@ -24,6 +24,9 @@ import { LoginScreen } from '../screens/LoginScreen';
 import { AddAnimalScreen } from '../screens/AddAnimalScreen';
 import { FarmSelectScreen } from '../screens/FarmSelectScreen';
 import { SteerScreen } from '../screens/SteerScreen';
+import { PensScreen } from '../screens/PensScreen';
+import { PenScreen } from '../screens/PenScreen';
+import { TrackScreen } from '../screens/TrackScreen';
 import { noticeShown } from '../state/topPad';
 import { ModeBanner } from './ModeBanner';
 import { HerdSelectionProvider } from '../state/herdSelection';
@@ -139,6 +142,9 @@ export function AppNavigator() {
             <Stack.Screen name="DeviceDetail" component={DeviceDetailScreen} />
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
             <Stack.Screen name="Steer" component={SteerScreen} />
+            <Stack.Screen name="Pens" component={PensScreen} />
+            <Stack.Screen name="Pen" component={PenScreen} />
+            <Stack.Screen name="Track" component={TrackScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
           </>
         )}

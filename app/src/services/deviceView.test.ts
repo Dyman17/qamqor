@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collarKey, gatewayKey, parseDeviceKey, deviceGone, voltageMv, batteryReading, confirmationOf, cleanCode } from './deviceView.ts';
+import { collarKey, gatewayKey, parseDeviceKey, deviceGone, voltageMv, batteryReading, cleanCode } from './deviceView.ts';
 
 test('keys keep a collar and a base apart', () => {
   assert.deepEqual(parseDeviceKey(collarKey('QAM-00001234')), { kind: 'collar', id: 'QAM-00001234' });
@@ -19,14 +19,6 @@ test('gone only after a successful read of the list the device would be in', () 
 test('voltage is a real number of millivolts or nothing', () => {
   assert.equal(voltageMv(3712.4), 3712);
   for (const bad of [undefined, null, 0, -5, Number.NaN, '3700', Infinity]) assert.equal(voltageMv(bad), null);
-});
-test('confirmation comes from the collar state, never from a saved request', () => {
-  assert.equal(confirmationOf(undefined), 'unknown');
-  assert.equal(confirmationOf({ state: 'SYNCED', configVersion: 2, appliedVersion: 2, appliedAt: null }), 'synced');
-  assert.equal(confirmationOf({ state: 'PENDING', configVersion: 3, appliedVersion: 2, appliedAt: null }), 'pending');
-  assert.equal(confirmationOf({ state: 'NOT_PREPARED', configVersion: null, appliedVersion: null, appliedAt: null }), 'notPrepared');
-  assert.equal(confirmationOf({ state: 'NO_FENCE', configVersion: null, appliedVersion: null, appliedAt: null, removal: 'PENDING' }), 'removalPending');
-  assert.equal(confirmationOf({ state: 'NO_FENCE', configVersion: null, appliedVersion: null, appliedAt: null }), 'noFence');
 });
 test('a typed code keeps its leading zero and its length', () => {
   assert.equal(cleanCode('0012 3456'), '00123456');

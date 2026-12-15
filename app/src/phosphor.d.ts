@@ -3,6 +3,13 @@
 declare module 'phosphor-react-native/lib/module/icons/*' {
   import type { Icon } from 'phosphor-react-native';
   export const Gear: Icon;
+  export const ClockCountdown: Icon;
+  export const WarningDiamond: Icon;
+  export const Cloud: Icon;
+  export const Question: Icon;
+  export const Polygon: Icon;
+  export const Clock: Icon;
+  export const PathIcon: Icon;
   export const CaretUp: Icon;
   export const CaretDown: Icon;
   export const ArrowLeft: Icon;

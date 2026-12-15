@@ -14,6 +14,7 @@ import {
   DataMode,
   MembershipDto,
   UserDto,
+  TrackPoint,
 } from '../types';
 import { ApiError, HttpCore } from './http';
 import { MAX_PAGES, loadAllPages, pagePath, type PageResult } from './paging';
@@ -120,6 +121,12 @@ class QamqorApiClient {
   }
   getAnimal(id: string) {
     return this.request<Animal>(`/animals/${id}`);
+  }
+  /** GET /animals/:id/track: the LAST `limit` (1-500) points in the window, ascending. The origin fields of a point are absent on an older server. */
+  async getTrack(id: string, q: { from: string; to?: string; limit: number }): Promise<TrackPoint[]> {
+    const qs = `?from=${encodeURIComponent(q.from)}${q.to ? `&to=${encodeURIComponent(q.to)}` : ''}&limit=${q.limit}`;
+    const r = await this.request<{ points?: TrackPoint[] }>(`/animals/${encodeURIComponent(id)}/track${qs}`);
+    return Array.isArray(r?.points) ? r.points : [];
   }
   getCollars() {
     return this.request<Collar[]>('/devices');

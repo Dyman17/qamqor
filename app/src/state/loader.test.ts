@@ -158,3 +158,31 @@ test('a completion is tagged with the scope captured when its request started, n
   await p;
   assert.equal(tags[tags.length - 1], 'u1|f1|a1', 'the data stays labelled with the animal it was loaded for');
 });
+
+test('okAt is the time of the last success; failedSince the first failure after it, kept while failures go on and cleared by a success', async () => {
+  let t = 1000;
+  const calls: ReturnType<typeof deferred<string>>[] = [];
+  const loader = createLoader(() => { const d = deferred<string>(); calls.push(d); return d.promise; }, () => {}, () => '', undefined, () => t);
+  assert.equal(loader.state().okAt, undefined, 'nothing known before the first answer');
+  const p1 = loader.reload();
+  calls[0].resolve('a');
+  await p1;
+  assert.deepEqual([loader.state().okAt, loader.state().failedSince], [1000, null]);
+  t = 5000;
+  const p2 = loader.reload();
+  calls[1].reject(new Error('down'));
+  await p2;
+  assert.deepEqual([loader.state().okAt, loader.state().failedSince, loader.state().data], [1000, 5000, 'a'], 'the old data stays, marked by its own time');
+  t = 9000;
+  const p3 = loader.reload();
+  calls[2].reject(new Error('down'));
+  await p3;
+  assert.equal(loader.state().failedSince, 5000, 'the first failure of the streak');
+  t = 12000;
+  const p4 = loader.reload();
+  calls[3].resolve('b');
+  await p4;
+  assert.deepEqual([loader.state().okAt, loader.state().failedSince], [12000, null]);
+  loader.reset();
+  assert.deepEqual([loader.state().okAt, loader.state().failedSince], [undefined, undefined], 'another scope starts without a time');
+});

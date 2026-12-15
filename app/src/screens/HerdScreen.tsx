@@ -26,7 +26,8 @@ import { useHerdSelection } from '../state/herdSelection';
 import { animalGone, detailKind, leavingTwoPane, paneAnimalId, rowTap } from '../navigation/herdPane';
 import { AnimalDetail } from './AnimalProfileScreen';
 import { useHardwareBack } from '../state/useHardwareBack';
-import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, ListRow, SearchField, TopBar } from '../ui';
+import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, FreshStrip, ListRow, SearchField, TopBar, useMinuteNow } from '../ui';
+import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
 import { majorityPen, showPen, visibleHerd } from './herdRows';
 
 export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
@@ -54,6 +55,10 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
   const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
   const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
+  const minuteNow = useMinuteNow();
+  const fresh = freshnessOf(combineMeta([animals.meta, pens.meta]), minuteNow);
+  const rel = relativeTimeAllowed(fresh);
+  const freshText = freshWords(fresh, tr, fmt, 'strip');
 
   const penName = (id: string | null) => (id ? pens.data?.find((p) => p.id === id)?.name ?? tr('pen.default') : tr('pen.none'));
   const all = animals.data ?? [];
@@ -130,6 +135,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
         />
       )}
 
+      {freshText ? <FreshStrip testID="herd-fresh" text={freshText} margin={16} onRetry={fresh.kind === 'lost' ? () => { animals.reload(); pens.reload(); } : undefined} retryLabel={tr('common.retry')} /> : null}
       <SnapshotNotice snapshots={[animals.snapshot, pens.snapshot, gateways.snapshot]} saveFailed={animals.snapshotSaveFailed || pens.snapshotSaveFailed || gateways.snapshotSaveFailed} />
       {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
 
@@ -159,7 +165,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
       <StateBox
         loading={animals.loading && !animals.data}
         rows={6}
-        error={animals.error}
+        error={animals.data ? null : animals.error}
         empty={emptyState ? tr(`herd.empty.${emptyState}` as const) : null}
         emptyIcon={emptyState === 'emptyHerd' ? Cow : emptyState ? MagnifyingGlass : undefined}
         emptyHint={emptyState === 'emptyHerd' ? tr('herd.empty.emptyHerdHint') : undefined}
@@ -179,12 +185,13 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
         keyExtractor={(item) => item.id}
         refreshing={animals.loading && !!animals.data}
         onRefresh={animals.reload}
+        extraData={rel}
         ItemSeparatorComponent={() => <Divider inset={56} />}
         contentContainerStyle={{ paddingBottom: selecting ? 0 : 88 }}
         renderItem={({ item }) => {
           const word = item.status === 'ok' ? null : statusOf(item.status);
           const sub = showPen(item, all, commonPen) ? tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) }) : tr('herd.rowTag', { tag: item.tag });
-          const ago = fmt.ago(item.lastSeenAt);
+          const ago = rel ? fmt.ago(item.lastSeenAt) : fmt.stamp(item.lastSeenAt);
           return (
             <ListRow
               selected={two && !selecting && shownId === item.id}

@@ -509,6 +509,21 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
   return { detail: statText(m), evidence: m.file };
 }, { needs: ['login'] });
 
+await step('map-fresh-line', 'Map: the sheet says "Обновлено только что" right after the data loaded (blocking: the mock answers at once)', async () => {
+  let n = await ui();
+  let opened = false;
+  if (!find(n, [{ any: 'Обновлено только что' }])) {
+    // the quiet line is the last one of the sheet: open the sheet to see it, and put it back afterwards
+    await tapNode(MAP.toggle);
+    opened = true;
+    await sleep(1200);
+  }
+  const line = await waitFor([{ any: 'Обновлено только что' }], { timeout: 20000 });
+  const ev = await shot('map-fresh-line');
+  if (opened) { await tapNode(MAP.toggle); await sleep(1000); }
+  return { detail: `found "${line.text || line.desc}"`, evidence: ev };
+}, { needs: ['map-first-fit'] });
+
 await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
   for (let i = 0; i < 2; i++) { await tapNode(MAP.zoomIn); await sleep(1500); }
   const a = await mapShot('map-zoomed-in');
@@ -666,6 +681,40 @@ await step('open-animal', 'An animal opens its profile', async () => {
   expect(findAll(await ui(), { any: ANIMAL1.tag }).length >= 1, 'animal tag not shown on the profile');
   return { shot: 'animal' };
 }, { needs: ['nav-herd'] });
+
+await step('track-screen', 'Animal profile: "Путь животного" opens the track: segments, a gap in words, the outside mark', async () => {
+  await tapNode([{ id: 'profile-track' }, { text: 'Путь животного' }, { any: 'Путь животного' }]);
+  await waitFor([{ id: 'track-summary' }, { any: /точек · /}], { timeout: 40000 });
+  const n = await ui();
+  expect(find(n, [{ any: /Нет точек \d/ }]) || find(await ui(), [{ id: 'track-gap' }]), 'no gap row ("Нет точек ...") in the track list');
+  await assertWordsWhole('the track screen', n);
+  const ev = await shot('track-day');
+  await adb.key(4);
+  await sleep(1500);
+  return { detail: 'segments and a gap are listed', evidence: ev };
+}, { needs: ['open-animal'] });
+
+await step('pens-list', 'Map sheet: the "Загоны" row opens the pen list, a pen shows the delivery of the border ("1 из 4", not green by itself)', async () => {
+  // back to the map from the profile
+  if (!find(await ui(), tab('Map'))) { await adb.key(4); await sleep(1500); }
+  await tapNode(tab('Map'));
+  await waitFor(MAP.surface, { timeout: 40000 });
+  if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
+  await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]);
+  await waitFor([{ any: 'Загон Степной' }], { timeout: 40000 });
+  const list = await shot('pens-list');
+  await tapNode([{ any: 'Загон Степной' }]);
+  const head = await waitFor([{ id: 'pen-head-title' }, { any: /Граница в ошейниках: \d+ из \d+/ }], { timeout: 40000 });
+  const txt = `${head.text || ''} ${head.desc || ''}`;
+  expect(/1 из 4/.test(txt), `the pen head is "${txt.trim()}", expected "... 1 из 4" (one confirmed collar of four)`);
+  const n = await ui();
+  expect(find(n, [{ any: 'Ещё не получили' }]), 'the "Ещё не получили" section is missing');
+  await assertWordsWhole('the pen screen', n);
+  const ev = await shot('pen-detail');
+  await adb.key(4); await sleep(1000);
+  await adb.key(4); await sleep(1000);
+  return { detail: txt.trim(), evidence: `${list}, ${ev}` };
+}, { needs: ['login'] });
 
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   if (!find(await ui(), tab('Alerts'))) { await adb.key(4); await sleep(1500); }

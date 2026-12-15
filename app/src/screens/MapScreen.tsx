@@ -6,6 +6,7 @@ import { Minus } from 'phosphor-react-native/lib/module/icons/Minus';
 import { Crosshair } from 'phosphor-react-native/lib/module/icons/Crosshair';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
+import { Polygon } from 'phosphor-react-native/lib/module/icons/Polygon';
 import { CloudSlash } from 'phosphor-react-native/lib/module/icons/CloudSlash';
 import { X } from 'phosphor-react-native/lib/module/icons/X';
 import { useTheme } from '../theme/scale';
@@ -32,7 +33,9 @@ import { toMapAnimals, toMapFences } from '../map/convert';
 import { positionConfidence } from '../map/confidence';
 import { isLngLat } from '../map/geojson';
 import type { BaseMapState, MapSurfaceHandle } from '../map/types';
-import { Banner, Button, Chip, Divider, IconButton, ListRow, Touch } from '../ui';
+import { Banner, Button, Chip, Divider, FreshLine, IconButton, ListRow, Touch } from '../ui';
+import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
+import { deviatingCollars, penDelivery } from '../services/delivery';
 import { nameList, outAnimals, summaryLine } from './mapSummary';
 import { sortHerd } from './herdRows';
 
@@ -68,6 +71,8 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases": getGateways itself answers null for an old server without the route
   const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
+  // the collars carry the delivery of the border; a failed read is never "all delivered"
+  const collars = useLoad(() => api.getCollars(), navigation);
   const layout = useLayout();
   const wide = layout.navKind === 'rail';
   const margin = wide ? PANEL_MARGIN : 16;
@@ -96,6 +101,14 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   }, []);
 
   const list = useMemo(() => animals.data ?? [], [animals.data]);
+  const fresh = freshnessOf(combineMeta([animals.meta, pens.meta]), now);
+  const rel = relativeTimeAllowed(fresh);
+  const ago = (iso: string | null) => (rel ? fmt.ago(iso) : fmt.stamp(iso));
+  const freshText = freshWords(fresh, tr, fmt, 'line');
+  const deviating = useMemo(() => {
+    if (!pens.data || !animals.data || !collars.data) return null;
+    return deviatingCollars(pens.data.map((p) => penDelivery(animals.data!.filter((a) => a.penId === p.id), collars.data, now)));
+  }, [pens.data, animals.data, collars.data, now]);
   // unknown is not zero: a dash until a successful response, "outdated" after a failed refresh
   const kind = countKind(animals);
   const cNote = countNote(kind);
@@ -202,6 +215,12 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
     [animals, clearSelection],
   );
 
+  const openPen = useCallback((id: string) => navigation.navigate('Pen', { penId: id }), [navigation]);
+  const reloadAll = () => {
+    animals.reload();
+    pens.reload();
+    collars.reload();
+  };
   const farmLabel = farm?.farmName ?? tr('map.farmDefault');
   const empty = !!pens.data && !!animals.data && mapFences.every((f) => f.ring.length === 0) && mapAnimals.every((a) => a.lat == null || a.lng == null);
   // nothing at all on the farm: said plainly, not as "no data"
@@ -237,6 +256,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
       onCapabilities: setCaps,
       onSkipped,
       labels: surfaceLabels,
+      onSelectFence: openPen,
     };
   }
 
@@ -248,7 +268,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const known = kind === 'known' || kind === 'outdated';
   const openHerd = () => navigation.navigate('Herd', { filter: 'danger', stamp: Date.now() });
   const outNames = nameList(out.map((a) => demoName(a.name, a.isDemo)));
-  const outSub = out.length === 1 ? `${outNames.shown[0]} · ${fmt.ago(out[0].lastSeenAt)}` : `${outNames.shown.join(', ')}${outNames.more ? ` ${tr('map.more', { n: outNames.more })}` : ''}`;
+  const outSub = out.length === 1 ? `${outNames.shown[0]} · ${ago(out[0].lastSeenAt)}` : `${outNames.shown.join(', ')}${outNames.more ? ` ${tr('map.more', { n: outNames.more })}` : ''}`;
   const summaryPairs = [
     tr('map.sum.online', { n: cnt(online), total: cnt(list.length) }),
     ...(counts.danger === 0 ? [tr('map.sum.out', { n: cnt(0) })] : []),
@@ -284,7 +304,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         </View>
         <View style={{ flex: 1, minWidth: 0, paddingTop: 0 }}>
           <Text style={[typography.bodyL, { fontWeight: '500' }]}>{demoName(selected.name, selected.isDemo)}</Text>
-          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${statusLabel(tr, selected.status)} · ${tr('map.sel.seen', { ago: fmt.ago(selected.lastSeenAt) })}`}</Text>
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${statusLabel(tr, selected.status)} · ${tr('map.sel.seen', { ago: ago(selected.lastSeenAt) })}`}</Text>
           {confidenceNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink }]}>{tr(confidenceNote)}</Text> : null}
         </View>
         <IconButton testID="map-selected-clear" icon={X} label={tr('map.sel.close')} onPress={clearSelection} color={colors.ink} style={{ marginTop: -8, marginRight: -8 }} />
@@ -319,6 +339,24 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           {cNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingVertical: 8 }]}>{tr(cNote)}</Text> : null}
         </>
       ) : null}
+      {!selected && pens.data ? (
+        <Touch
+          testID="map-pens-row"
+          radius={0}
+          onPress={() => navigation.navigate('Pens')}
+          accessibilityRole="button"
+          accessibilityLabel={`${tr('pens.sheetRow.a11y', { n: pens.data.length })}${deviating ? `. ${tr('pens.sheetDev', { n: deviating })}` : ''}`}
+          style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 8, paddingHorizontal: margin }}
+        >
+          <Polygon size={24} color={colors.ink} weight="regular" />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={typography.bodyL}>{tr('pens.sheetRow')}</Text>
+            {deviating ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDev', { n: deviating })}</Text> : null}
+          </View>
+          <Text style={[typography.bodyL, typography.tabular, { color: colors.ink2 }]}>{pens.data.length}</Text>
+          <CaretRight size={20} color={colors.ink2} weight="regular" />
+        </Touch>
+      ) : null}
       {notices}
       {skipped.animals + skipped.fences > 0 ? <Text style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingVertical: 8 }]}>{tr('map.skipped', { n: skipped.animals + skipped.fences })}</Text> : null}
       {troubleRows.length > 0 ? (
@@ -330,8 +368,8 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
               <ListRow
                 margin={margin}
                 leading={<StatusMark status={a.status} />}
-                trailing={<Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{fmt.ago(a.lastSeenAt)}</Text>}
-                accessibilityLabel={[demoName(a.name, a.isDemo), statusLabel(tr, a.status), fmt.ago(a.lastSeenAt)].join(', ')}
+                trailing={<Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{ago(a.lastSeenAt)}</Text>}
+                accessibilityLabel={[demoName(a.name, a.isDemo), statusLabel(tr, a.status), ago(a.lastSeenAt)].join(', ')}
                 onPress={() => {
                   onSelectAnimal(a.id);
                   setSheetRaw('peek');
@@ -359,6 +397,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           {note ? <Text style={[typography.bodySm, { color: note.error ? colors.danger : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text> : null}
         </View>
       ) : null}
+      {freshText ? <FreshLine testID="map-fresh" live={fresh.kind === 'live'} text={freshText} paddingLeft={margin} paddingRight={margin} /> : null}
     </>
   );
 
@@ -386,6 +425,10 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const baseNotice =
     baseState === 'unavailable' && caps.tiles ? (
       <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" alert />
+    ) : null;
+  const lostBanner =
+    fresh.kind === 'lost' ? (
+      <Banner floating icon={CloudSlash} testID="map-lost" text={tr('fresh.lostBanner')} actionLabel={tr('common.retry')} onAction={reloadAll} actionTestID="map-lost-retry" alert />
     ) : null;
   const pilotHint = pilot ? (
     !usable ? (
@@ -438,17 +481,15 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         {surface}
         <StateBox
           loading={(animals.loading && !animals.data) || (pens.loading && !pens.data)}
-          error={animals.error || pens.error}
-          onRetry={() => {
-            animals.reload();
-            pens.reload();
-          }}
+          error={!animals.data || !pens.data ? animals.error || pens.error : null}
+          onRetry={reloadAll}
         />
       </View>
 
       {/* the farm panel (and, in a wide window, the summary under it) */}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: topPad, left: margin, ...(wide ? { width: PANEL_W } : { right: margin }), rowGap: 8, zIndex: 10 }}>
         {farmPanel}
+        {lostBanner}
         {baseNotice}
         {pilotHint}
         {wide ? (

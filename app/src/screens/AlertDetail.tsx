@@ -89,7 +89,7 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
             <MiniMap
               testID="alert-minimap"
               fence={fence}
-              animal={{ status: mapStatus, lat: place.lat, lng: place.lng }}
+              animals={[{ status: mapStatus, lat: place.lat, lng: place.lng }]}
               buttonLabel={tr('profile.onMap')}
               accessibilityLabel={tr('alerts.onMap.a11y')}
               onOpen={() => navigation.navigate('Main', { screen: 'Map', params: item.animalId ? { focusAnimalId: item.animalId } : undefined })}

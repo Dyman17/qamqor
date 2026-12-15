@@ -333,7 +333,6 @@ export const kk: KkDict = {
   'collars.f.voltage': 'Кернеу', // Н draft
   'collars.f.volts': '{v} В, өлшенген уақыты: {when}', // Н draft
   'collars.lastPacketLine': 'Соңғы пакет: {when}', // Н draft
-  'collars.f.confirmation': 'Шекараны растау', // Н draft
   'collars.f.binding': 'Тіркеу', // Н draft
   'collars.f.firmware': 'Микробағдарлама', // Н draft
   'collars.f.transport': 'Арна', // Н draft
@@ -341,14 +340,6 @@ export const kk: KkDict = {
   'collars.f.interval': 'Күтілетін аралық', // Н draft
   'collars.f.sec': '{n} с', // Н draft
   'collars.f.none': 'дерек жоқ', // Н draft
-  'collars.sync.unknown': 'Дерек жоқ', // Н draft
-  'collars.sync.noFence': 'Жануардың шекарасы жоқ', // Н draft
-  'collars.sync.notPrepared': 'Шекара әлі дайындалмаған', // Н draft
-  'collars.sync.pending': 'Қарғыбаудың растауын күтуде', // Н draft
-  'collars.sync.synced': 'Расталған', // Н draft
-  'collars.sync.syncedAt': 'Расталған {when}', // Н draft
-  'collars.sync.removalPending': 'Шекараны жою әлі расталмаған', // Н draft
-  'collars.sync.rejected': 'Қарғыбау конфигурацияны қабылдамады', // Н draft
   'collars.tr.WIFI': 'Wi-Fi', // Н draft
   'collars.tr.LORA': 'LoRa, база арқылы', // Н draft
   'collars.tr.CELL': 'Ұялы желі', // Н draft
@@ -470,4 +461,134 @@ export const kk: KkDict = {
   'steer.knownOfflineNote': '{names}. Олар да қайта тағайындалады және қарғыбау байланысқа шыққанда жаңа шекараны алады.', // С draft
   'steer.failedRetry': 'Ауыстыру орындалмады, қайталауға болады. Себебі: {error}', // Н draft
   'steer.start': 'Ауыстыруды бастау', // Н draft
+
+  // --- next screens (N1): fence delivery, pens, freshness, track
+  'fresh.live': 'Жаңа ғана жаңартылды', // Н draft
+  'fresh.at': 'Деректер: {when}', // Н draft
+  'fresh.lostAt': 'Байланыс жоқ · деректер: {when}', // Н draft
+  'fresh.lostBanner': 'Серверпен байланыс жоқ.', // Н draft
+  'dur.d': '{n} күн', // Н draft
+  'dur.h': '{n} сағ', // Н draft
+  'dur.m': '{n} мин', // Н draft
+  'fence.w.synced': 'Шекара қарғыбауда', // Н draft
+  'fence.w.pending': 'Қарғыбауды күтуде', // Н draft
+  'fence.w.pendingPlain': 'Қарғыбауды күтуде', // Н draft
+  'fence.w.changed': 'Қарғыбауды күтуде', // Н draft
+  'fence.w.offline': 'Қарғыбауды күтуде: байланыс жоқ', // Н draft
+  'fence.w.notbuildable': 'Қарғыбауға сыймайды', // Н draft
+  'fence.w.expired': 'Шекараның мерзімі өтті', // Н draft
+  'fence.w.rejcrc': 'Қарғыбау шекараны қабылдамады', // Н draft
+  'fence.w.rejgeo': 'Қарғыбау шекараны қабылдамады', // Н draft
+  'fence.w.rejver': 'Қарғыбау шекараны қабылдамады', // Н draft
+  'fence.w.rejother': 'Қарғыбау шекараны қабылдамады', // Н draft
+  'fence.w.serveronly': 'Шекараны сервер тексереді', // Н draft
+  'fence.w.notprepared': 'Шекара әлі дайындалмаған', // Н draft
+  'fence.w.nofence': 'Шекарасыз', // Н draft
+  'fence.w.removal': 'Шекара алынды, қарғыбау растаған жоқ', // Н draft
+  'fence.w.removed': 'Шекара алынды', // Н draft
+  'fence.w.nodata': 'Шекара туралы дерек жоқ', // Н draft
+  'fence.d.synced': 'Қарғыбау оны {when} растады.', // Н draft
+  'fence.d.syncedNoTime': 'Қарғыбау оны растады.', // Н draft
+  'fence.d.until': '{when} дейін жарамды.', // Н draft
+  'fence.d.pending': 'Жаңа шекара берілді, қарғыбау оны әлі растаған жоқ. Расталғанға дейін онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.pendingPlain': 'Қарғыбау шекараны әлі растаған жоқ. Расталғанға дейін онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.changed': 'Шекара өзгертілді. Қарғыбау оны байланысқа шыққанда алады. Оған дейін онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.offline': 'Қарғыбау {span} байланыста жоқ. Шекараны байланысқа шыққанда алады.', // Н draft
+  'fence.d.offlineNoTime': 'Қарғыбау байланыста жоқ. Шекараны байланысқа шыққанда алады.', // Н draft
+  'fence.d.notbuildable': 'Бұл шекараны қарғыбауға жазу мүмкін емес. Онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.expired': 'Расталған шекара {when} дейін жарамды болды. Қарғыбау оны байланысқа шыққанда қайта алады.', // Н draft
+  'fence.d.expiredNoTime': 'Расталған шекараның мерзімі өтті. Қарғыбау оны байланысқа шыққанда қайта алады.', // Н draft
+  'fence.d.rejcrc': 'Деректер бүлініп жетті{at}. Сервер шекараны қайта ұсынады. Қарғыбауда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.rejgeo': 'Қарғыбау шекараның пішінін қабылдамады{at}. Қайта жіберілмейді. Онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.rejver': 'Қарғыбаудағы нұсқа берілген нұсқамен сәйкес келмеді{at}. Қайта жіберілмейді. Онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.rejother': 'Қарғыбау шекараны қабылдамады{at}. Онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'fence.d.serveronly': 'Бұл қарғыбау әлі станция арқылы байланысқа шыққан жоқ, шекара оған жазылмайды. Қарғыбау байланыста болғанда шекарадан шығуды сервер анықтайды.', // Н draft
+  'fence.d.notprepared': 'Сервер бұл қарғыбауға шекараны әлі берген жоқ.', // Н draft
+  'fence.d.nofence': 'Жануардың қорасы жоқ.', // Н draft
+  'fence.d.removal': 'Қарғыбау байланысқа шыққанша онда бұрынғы шекара қолданылуы мүмкін.', // Н draft
+  'fence.d.removed': 'Қарғыбау растады: онда шекара жоқ.', // Н draft
+  'fence.d.nodata': 'Сервер қарғыбауда шекара бар-жоғын хабарлаған жоқ.', // Н draft
+  'fence.row': 'Қарғыбаудағы шекара', // Н draft
+  'pens.title': 'Қоралар', // Н draft
+  'pens.back': 'Картаға оралу', // Н draft
+  'pens.sheetRow': 'Қоралар', // Н draft
+  'pens.sheetRow.a11y': 'Қоралар: {n}. Тізімді ашу', // Н draft
+  'pens.sheetDev': 'Шекара барлық қарғыбауда емес: {n}', // Н draft
+  'pens.animals': { one: '{n} жануар', other: '{n} жануар' }, // Н draft
+  'pens.noAnimals': 'Жануар жоқ', // Н draft
+  'pens.area': '{n} га', // Н draft
+  'pens.tally.count': 'Қарғыбауларда: {n}/{m}', // Н draft
+  'pens.tally.rej': 'Қарғыбау шекараны қабылдамады: {n}', // Н draft
+  'pens.tally.nb': 'Қарғыбауға сыймайды: {n}', // Н draft
+  'pens.tally.unknown': 'Қарғыбаулардағы шекара туралы дерек жоқ', // Н draft
+  'pens.tally.server': 'Сервер тексереді: {n}', // Н draft
+  'pens.empty': 'Фермада қоралар жоқ', // Н draft
+  'pen.gone': 'Бұл қора табылмады. Мүмкін, ол жойылған.', // Н draft
+  'pen.head.count': 'Шекара қарғыбауларда: {n}/{m}', // Н draft
+  'pen.head.unknown': 'Қарғыбаулардағы шекара туралы дерек жоқ', // Н draft
+  'pen.head.none': 'Қорада жануар жоқ', // Н draft
+  'pen.head.server': 'Шекараны сервер тексереді', // Н draft
+  'pen.sub.rest': 'Қалғандары шекараны байланысқа шыққанда алады. Оған дейін оларда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'pen.sub.saved': 'Шекара серверде сақталды, қарғыбауларда ол әзірге жоқ. Әрқайсысы оны байланысқа шыққанда алады; оған дейін онда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'pen.sub.all': 'Соңғы қарғыбау оны {when} растады.', // Н draft
+  'pen.sub.allNoTime': 'Барлық қарғыбау шекараны растады.', // Н draft
+  'pen.sub.bad': 'Қарғыбаулардың бір бөлігі шекараны қабылдамады. Оларда бұрынғысы қолданылуы мүмкін.', // Н draft
+  'pen.sub.unknown': 'Сервер қарғыбаулардың шекараны алғанын хабарлаған жоқ.', // Н draft
+  'pen.sub.unknownSome': 'Кейбір қарғыбау бойынша сервер шекара бар-жоғын хабарлаған жоқ.', // Н draft
+  'pen.sub.none': 'Қорада қарғыбауы бар жануарлар пайда болғанда, шекара оларға жеткені осында көрінеді.', // Н draft
+  'pen.sub.server': 'Бұл қарғыбаулар әлі станция арқылы байланысқа шыққан жоқ. Шекарадан шығуды сервер анықтайды.', // Н draft
+  'pen.waiting': 'Әлі алмағандар', // Н draft
+  'pen.noData': 'Дерек жоқ', // Н draft
+  'pen.confirmed': 'Растағандар: {n}', // Н draft
+  'pen.confirmed.toggle': 'Шекараны растаған қарғыбауларды көрсету', // Н draft
+  'pen.confirmed.hide': 'Шекараны растаған қарғыбауларды жасыру', // Н draft
+  'pen.rowLast': '{code} · соңғы пакет {when}', // Н draft
+  'pen.noCollarLine': 'Қарғыбаусыз: {n}', // Н draft
+  'pen.serverLine': 'Сервер тексереді: {n}', // Н draft
+  'pen.about': 'Қора туралы', // Н draft
+  'pen.f.animals': 'Жануарлар', // Н draft
+  'pen.f.area': 'Ауданы', // Н draft
+  'pen.f.points': 'Нүкте саны', // Н draft
+  'pen.collarOpen.a11y': '{name}, {state}. Қарғыбауды ашу', // Н draft
+  'profile.track': 'Жануардың жүрген жолы', // Н draft
+  'profile.fenceWaits': 'Жаңа шекара қарғыбауды күтуде', // Н draft
+  'profile.collar.open.a11y': '{code} қарғыбауын ашу', // Н draft
+  'track.title': 'Жүрген жолы', // Н draft
+  'track.range.a11y': 'Жол кезеңі', // Н draft
+  'track.range.day': '24 сағат', // Н draft
+  'track.range.week': '7 күн', // Н draft
+  'track.points': { one: '{n} нүкте', other: '{n} нүкте' }, // Н draft
+  'track.gaps': { one: '{n} үзіліс', other: '{n} үзіліс' }, // Н draft
+  'track.sum.range': '{points} · {from} – {to}', // Н draft
+  'track.sum.gaps': '{points} · {gaps}', // Н draft
+  'track.line.gps': '{points} · GPS', // Н draft
+  'track.line.manual': '{points} · орнын оператор белгілеген', // Н draft
+  'track.line.demo': '{points} · демо', // Н draft
+  'track.line.unknownSrc': '{points} · дереккөзі белгісіз', // Н draft
+  'track.line.unreliable': '{points} · қабылданған уақыт: қарғыбау нақты уақытты білмеген', // Н draft
+  'track.line.unlinked': '{points} · нүктелердің арасындағы байланыс белгісіз', // Н draft
+  'track.approx': '≈ {when}', // Н draft
+  'track.outSince': '{when}-ден бері шекара сыртында', // Н draft
+  'track.outRange': 'Шекара сыртында {from}–{to}', // Н draft
+  'track.outPoint': 'Шекара сыртында', // Н draft
+  'track.gap': '{span} нүкте жоқ', // Н draft
+  'track.backfill': 'Кейін жіберілген, қарғыбау жадынан', // Н draft
+  'track.accuracy': '± {n} м', // Н draft
+  'track.seg.toggle': 'Бөлік нүктелері', // Н draft
+  'track.seg.hide': 'Бөлік нүктелерін жасыру', // Н draft
+  'track.list.a11y': 'Жол бөліктерінің тізімі', // Н draft
+  'track.map.a11y': 'Жол картасы: {name}', // Н draft
+  'track.empty.day': '24 сағатта нүкте жоқ', // Н draft
+  'track.empty.week': '7 күнде нүкте жоқ', // Н draft
+  'track.empty.last': 'Жануардың соңғы орны {when} алынған.', // Н draft
+  'track.empty.noLast': 'Бұл жануардың орны әлі түскен жоқ.', // Н draft
+  'track.empty.more': '7 күнді көрсету', // Н draft
+  'track.one.note': 'Нүкте біреу, сондықтан сызық жоқ.', // Н draft
+  'track.limit': 'Соңғы 500 нүкте көрсетілген: {when} бастап.', // Н draft
+  'track.older': 'Ертерегін жүктеу', // Н draft
+  'track.olderFail': 'Ертерегі нүктелерді жүктеу мүмкін болмады.', // Н draft
+  'track.olderNone': 'Ертерегі нүкте жоқ.', // Н draft
+  'track.error': 'Жолды жүктеу мүмкін болмады.', // Н draft
+  'track.errorStale': 'Жолды жаңарту мүмкін болмады. {when} нәтижесі көрсетілген.', // Н draft
+  'track.noCollar': 'Жануардың қарғыбауы жоқ, сондықтан жол жоқ.', // Н draft
 };

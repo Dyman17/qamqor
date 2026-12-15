@@ -33,19 +33,5 @@ export function batteryReading(b: unknown): { volts: number; measuredAt: string 
   return { volts: v / 1000, measuredAt };
 }
 
-export type Confirmation = 'unknown' | 'noFence' | 'notPrepared' | 'pending' | 'synced' | 'removalPending' | 'rejected';
-/** the collar's own confirmation of the fence; "synced" only when the server says the collar confirmed it (never from a saved request) */
-export function confirmationOf(sync: Collar['geofenceSync']): Confirmation {
-  if (!sync) return 'unknown';
-  if (sync.rejection) return 'rejected';
-  switch (sync.state) {
-    case 'NO_FENCE': return sync.removal === 'PENDING' ? 'removalPending' : 'noFence';
-    case 'NOT_PREPARED': return 'notPrepared';
-    case 'PENDING': return 'pending';
-    case 'SYNCED': return 'synced';
-    default: return 'unknown';
-  }
-}
-
 /** the code of a typed field: digits only, at most 8, kept as a string so a leading zero survives */
 export const cleanCode = (v: string): string => v.replace(/[^0-9]/g, '').slice(0, 8);

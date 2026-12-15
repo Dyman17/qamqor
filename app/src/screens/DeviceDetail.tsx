@@ -7,7 +7,7 @@ import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { connLabel, DemoBadge, StatusMark } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
-import { batteryReading, confirmationOf, parseDeviceKey, type Confirmation } from '../services/deviceView';
+import { batteryReading, parseDeviceKey } from '../services/deviceView';
 import { focusNode } from '../state/focusNode';
 import { useTopPad } from '../state/useTopPad';
 import { useCollarSelection } from '../state/collarSelection';
@@ -15,13 +15,12 @@ import { enteringTwoPane } from '../navigation/herdPane';
 import { useLayout } from '../navigation/useLayout';
 import { columnStyle } from '../navigation/layout';
 import { sentence } from '../i18n/sentence';
+import { deliveryOf } from '../services/delivery';
+import { DeliveryGlyph, useDeliveryInk } from './DeliveryMark';
+import { deliveryText, deliveryUntil, deliveryWord } from '../services/deliveryText';
 import { Banner, Button, EmptyState, LabelValueRow, Skeleton, TopBar } from '../ui';
 import type { Animal, Collar, Gateway } from '../types';
 
-const SYNC_KEYS: Record<Confirmation, 'collars.sync.unknown' | 'collars.sync.noFence' | 'collars.sync.notPrepared' | 'collars.sync.pending' | 'collars.sync.synced' | 'collars.sync.removalPending' | 'collars.sync.rejected'> = {
-  unknown: 'collars.sync.unknown', noFence: 'collars.sync.noFence', notPrepared: 'collars.sync.notPrepared', pending: 'collars.sync.pending',
-  synced: 'collars.sync.synced', removalPending: 'collars.sync.removalPending', rejected: 'collars.sync.rejected',
-};
 const TRANSPORT_KEYS = { WIFI: 'collars.tr.WIFI', LORA: 'collars.tr.LORA', CELL: 'collars.tr.CELL' } as const;
 const MODE_KEYS = { AUTO: 'collars.mode.AUTO', MANUAL: 'collars.mode.MANUAL', GPS_MANUAL: 'collars.mode.GPS_MANUAL' } as const;
 
@@ -42,6 +41,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
   const { colors, typography } = useTheme();
   const { t: tr, fmt } = useI18n();
   const topPad = useTopPad(0);
+  const deliveryInk = useDeliveryInk();
   const p = parseDeviceKey(deviceKey);
   // the position time is the ANIMAL's, kept apart from the collar's own last packet
   const animals = useLoad(() => api.getAnimals(), navigation);
@@ -95,13 +95,26 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
           : when(animal.lastSeenAt);
     // volts WITH the time of the sample, never a percentage; no sample = no row
     const bat = batteryReading(collar.battery);
-    const conf = confirmationOf(collar.geofenceSync);
-    const confText = conf === 'synced' && collar.geofenceSync?.appliedAt ? tr('collars.sync.syncedAt', { when: fmt.dateTime(collar.geofenceSync.appliedAt) }) : tr(SYNC_KEYS[conf]);
-    const rows: Array<{ label: string; value: string }> = [
+    const nowMs = Date.now();
+    const dInfo = deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, nowMs);
+    const dUntil = deliveryUntil(tr, fmt, dInfo);
+    const dInk = deliveryInk(dInfo);
+    const confNode = (
+      <View testID="device-fence" accessible accessibilityLabel={`${tr('fence.row')}: ${deliveryWord(tr, dInfo)}. ${deliveryText(tr, fmt, dInfo, nowMs)}${dUntil ? `. ${dUntil}` : ''}`} style={{ marginLeft: margin, paddingRight: margin, paddingVertical: 16, rowGap: 4, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
+        <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('fence.row')}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
+          <DeliveryGlyph info={dInfo} />
+          <Text style={[typography.bodyL, { fontWeight: '500', color: dInk.word, flexShrink: 1 }]}>{deliveryWord(tr, dInfo)}</Text>
+        </View>
+        <Text style={[typography.body, { color: colors.ink }]}>{deliveryText(tr, fmt, dInfo, nowMs)}</Text>
+        {dUntil ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{dUntil}</Text> : null}
+      </View>
+    );
+    const rows: Array<{ label: string; value: string; node?: React.ReactNode }> = [
       { label: tr('collars.f.binding'), value: collar.animalName ? `${collar.animalName}${animal ? `\n${tr('herd.rowTag', { tag: animal.tag })}` : ''}` : tr('common.unbound') },
       ...(collar.transport ? [{ label: tr('collars.f.transport'), value: tr(TRANSPORT_KEYS[collar.transport]) }] : []),
       ...(collar.signalRssi != null ? [{ label: tr('collars.f.signal'), value: tr('gw.rssi', { n: collar.signalRssi }) }] : []),
-      { label: tr('collars.f.confirmation'), value: confText },
+      { label: tr('fence.row'), value: '', node: confNode },
       { label: tr('collars.f.lastPosition'), value: sentence(position) },
       ...(bat ? [{ label: tr('collars.f.voltage'), value: tr('collars.f.volts', { v: fmt.num(Math.round(bat.volts * 100) / 100), when: fmt.dateTime(bat.measuredAt) }) }] : []),
       ...(collar.expectedIntervalSec ? [{ label: tr('collars.f.interval'), value: tr('collars.f.sec', { n: collar.expectedIntervalSec }) }] : []),
@@ -115,9 +128,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
           {bar(collar.code ?? collar.deviceId)}
           {head(mark, connLabel(tr, collar.status), tr('collars.lastPacketLine', { when: when(collar.lastSeenAt) }), collar.status === 'OFFLINE' ? colors.offline : colors.ink, collar.isDemo)}
           <View testID="device-card" style={{ paddingTop: 8 }}>
-            {rows.map((r, i) => (
-              <LabelValueRow key={r.label} margin={margin} divider={i > 0} label={r.label} value={r.value} />
-            ))}
+            {rows.map((r, i) => (r.node ? <React.Fragment key={r.label}>{r.node}</React.Fragment> : <LabelValueRow key={r.label} margin={margin} divider={i > 0} label={r.label} value={r.value} />))}
           </View>
           {collar.animalId ? (
             <View style={{ paddingHorizontal: margin - 14, paddingTop: 24 }}>

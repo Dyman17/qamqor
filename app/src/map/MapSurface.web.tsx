@@ -5,10 +5,11 @@
 import { labelCollides } from './labelFit';
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, PanResponder, Pressable, LayoutChangeEvent } from 'react-native';
-import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Polygon, Polyline, Text as SvgText } from 'react-native-svg';
 import { useTheme } from '../theme/scale';
 import { buildProjection, project, unprojectSafe, type Area } from '../screens/mapGeometry';
 import { animalsToGeoJSON, fencesToGeoJSON } from './geojson';
+import { fenceAt, trackToGeoJSON } from './trackGeo';
 import { StatusMark } from '../components';
 import { markerSize, markerOrder, zoomedBounds, hasPlaque } from './markers';
 import type { MapSurfaceHandle, MapSurfaceProps } from './types';
@@ -101,7 +102,7 @@ const DraggableMarker: React.FC<MarkerProps> = (props) => {
 };
 
 export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function MapSurface(props, ref) {
-  const { animals, fences, selectedId, insets, placing, draggableIds, fixedView, onSelectAnimal, onPlace, onBaseState, onUsable, onCapabilities, onSkipped, labels } = props;
+  const { animals, fences, selectedId, insets, placing, draggableIds, fixedView, onSelectAnimal, onPlace, onBaseState, onUsable, onCapabilities, onSkipped, labels, track, onSelectFence } = props;
   const { colors } = useTheme();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [override, setOverride] = useState<Record<string, { x: number; y: number }>>({});
@@ -112,6 +113,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
 
   const gj = useMemo(() => animalsToGeoJSON(animals), [animals]);
   const fj = useMemo(() => fencesToGeoJSON(fences), [fences]);
+  const tg = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
   const byId = useMemo(() => new Map(animals.map((a) => [a.id, a])), [animals]);
   const posOf = useRef<Map<string, { lat: number; lng: number }>>(new Map());
   posOf.current = new Map(gj.collection.features.map((f) => [f.properties.id, { lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }]));
@@ -160,6 +162,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     // fixed view (pilot): the fences plus a margin, so markers do not jump after a drop
     const pts: { lat: number; lng: number }[] = [...fencePts];
     if (!(fixedView && fencePts.length > 0)) located.forEach((a) => pts.push({ lat: a.lat, lng: a.lng }));
+    // the track screen: the whole track is in view too
+    if (tg) for (const g of [tg.lines, tg.dots, tg.starts, tg.rings]) for (const f of g.features) for (const c of f.geometry.type === 'LineString' ? f.geometry.coordinates : [f.geometry.coordinates]) pts.push({ lat: (c as number[])[1], lng: (c as number[])[0] });
     if (pts.length === 0) {
       pts.push(
         { lat: DEFAULT_CENTER.lat - DEFAULT_HALF_LAT, lng: DEFAULT_CENTER.lng - DEFAULT_HALF_LNG },
@@ -180,13 +184,22 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     b = zoomedBounds(b, view.level, view.anchor);
     // no projection (too little room above the sheet): nothing is placed and no coordinate is ever computed
     const proj = buildProjection(b, area, PAD);
-    if (!proj) return { proj: null, fences: [], animals: [] };
+    if (!proj) return { proj: null, fences: [], animals: [], track: null };
+    const at = (c: number[]) => project(proj, c[1], c[0]);
     return {
       proj,
       fences: fenceRings.map((r) => ({ ...r, xy: r.ring.map((q) => project(proj, q.lat, q.lng)) })),
       animals: located.map((a) => ({ id: a.id, ...project(proj, a.lat, a.lng) })),
+      track: tg
+        ? {
+            lines: tg.lines.features.map((f) => ({ kind: f.properties.kind, xy: f.geometry.coordinates.map(at) })),
+            dots: tg.dots.features.map((f) => at(f.geometry.coordinates)),
+            starts: tg.starts.features.map((f) => at(f.geometry.coordinates)),
+            rings: tg.rings.features.map((f) => at(f.geometry.coordinates)),
+          }
+        : null,
     };
-  }, [fj, gj, box.w, area, fixedView, view]);
+  }, [fj, gj, tg, box.w, area, fixedView, view]);
 
   useEffect(() => {
     if (box.w > 0) onUsable(!!scene?.proj);
@@ -212,7 +225,11 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const onCanvasPress = (e: any) => {
     const target = placing ?? (selectedId && draggableIds.has(selectedId) ? selectedId : null);
     if (!target) {
-      if (selectedId) onSelectAnimal(null);
+      // an empty tap on a pen opens it; elsewhere it only clears the selection
+      const fx = e.nativeEvent.locationX - left;
+      const id = onSelectFence && scene?.proj ? fenceAt(scene.fences, fx, e.nativeEvent.locationY) : null;
+      if (id) onSelectFence?.(id);
+      else if (selectedId) onSelectAnimal(null);
       return;
     }
     place(target, e.nativeEvent.locationX - left, e.nativeEvent.locationY);
@@ -246,6 +263,25 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
               </React.Fragment>
             );
           })}
+          {(scene?.track?.lines ?? []).map((l, i) => {
+            const pts = l.xy.map((q) => `${q.x},${q.y}`).join(' ');
+            const out = l.kind === 'out';
+            return (
+              <React.Fragment key={`tl${i}`}>
+                <Polyline points={pts} fill="none" stroke={colors.surface0} strokeWidth={out ? 7 : 6} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={pts} fill="none" stroke={out ? colors.danger : colors.ink} strokeWidth={out ? 4 : 3} strokeLinecap="round" strokeLinejoin="round" />
+              </React.Fragment>
+            );
+          })}
+          {(scene?.track?.dots ?? []).map((q, i) => (
+            <Circle key={`td${i}`} cx={q.x} cy={q.y} r={3.5} fill={colors.offline} stroke={colors.surface0} strokeWidth={1} />
+          ))}
+          {(scene?.track?.starts ?? []).map((q, i) => (
+            <Circle key={`ts${i}`} cx={q.x} cy={q.y} r={5} fill={colors.surface0} stroke={colors.ink} strokeWidth={3} />
+          ))}
+          {(scene?.track?.rings ?? []).map((q, i) => (
+            <Circle key={`tr${i}`} cx={q.x} cy={q.y} r={5} fill={colors.surface0} stroke={colors.offline} strokeWidth={3} />
+          ))}
         </Svg>
         {ordered.map(({ id, x, y }) => {
           const a = byId.get(id);

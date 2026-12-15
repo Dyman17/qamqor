@@ -14,6 +14,8 @@ import { IconButton } from './Button';
 export const TopBar: React.FC<{
   title: string;
   count?: string | null;
+  /** a quiet second line under the title (body-m): the animal of the track screen */
+  sub?: string;
   onBack?: () => void;
   backLabel?: string;
   /** the arrow by default; a cross (X) for a mode that is left (a selection) */
@@ -24,7 +26,7 @@ export const TopBar: React.FC<{
   testID?: string;
   /** the heading, for a screen that moves screen-reader focus to it (a detail pane) */
   headingRef?: React.Ref<Text>;
-}> = ({ title, count, onBack, backLabel, backIcon, backTestID, end, margin = 16, testID, headingRef }) => {
+}> = ({ title, count, sub, onBack, backLabel, backIcon, backTestID, end, margin = 16, testID, headingRef }) => {
   const { colors, typography, sizes } = useTheme();
   const { t } = useI18n();
   return (
@@ -35,6 +37,7 @@ export const TopBar: React.FC<{
           {title}
           {count ? <Text style={{ color: colors.ink2 }}>{` ${count}`}</Text> : null}
         </Text>
+        {sub ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{sub}</Text> : null}
       </View>
       {end ? <View style={{ paddingRight: margin === 16 ? 8 : margin - 4 }}>{end}</View> : null}
     </View>

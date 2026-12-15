@@ -17,19 +17,19 @@ import type { MapFence } from './types';
  */
 export const MiniMap: React.FC<{
   fence: MapFence | null;
-  animal: { status: string; lat: number; lng: number };
+  /** the animals to show: one in a profile, the pen's herd on the pen screen */
+  animals: { status: string; lat: number; lng: number }[];
   buttonLabel: string;
   accessibilityLabel: string;
   onOpen: () => void;
   testID?: string;
-}> = ({ fence, animal, buttonLabel, accessibilityLabel, onOpen, testID }) => {
+}> = ({ fence, animals, buttonLabel, accessibilityLabel, onOpen, testID }) => {
   const { colors, typography, radius, elevation } = useTheme();
   const [box, setBox] = useState({ w: 0, h: 152 });
   const ring = fence?.ring ?? [];
-  const fit = useMemo(() => fitMini([...ring, { lat: animal.lat, lng: animal.lng }], box, { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animal.lat, animal.lng, box]);
-  const size = markerSize(animal.status);
+  const fit = useMemo(() => fitMini([...ring, ...animals.map((a) => ({ lat: a.lat, lng: a.lng }))], box, { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animals, box]);
   const pts = fit ? fit.xy.slice(0, ring.length) : [];
-  const a = fit ? fit.xy[fit.xy.length - 1] : null;
+  const marks = fit ? fit.xy.slice(ring.length).map((xy, i) => ({ xy, status: animals[i].status })) : [];
   return (
     <Touch
       testID={testID}
@@ -45,11 +45,14 @@ export const MiniMap: React.FC<{
           <Svg width={box.w} height={152} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
             {pts.length > 2 ? <Polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill={colors.fenceFill} stroke={colors.mapLine} strokeWidth={1.5} strokeLinejoin="round" /> : null}
           </Svg>
-          {a ? (
-            <View pointerEvents="none" style={{ position: 'absolute', left: a.x - size / 2, top: a.y - size / 2 }}>
-              <StatusMark status={animal.status} size={size} map />
-            </View>
-          ) : null}
+          {marks.map((m, i) => {
+            const size = markerSize(m.status);
+            return (
+              <View key={i} pointerEvents="none" style={{ position: 'absolute', left: m.xy.x - size / 2, top: m.xy.y - size / 2 }}>
+                <StatusMark status={m.status} size={size} map />
+              </View>
+            );
+          })}
         </>
       ) : null}
       <View

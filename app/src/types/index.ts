@@ -14,6 +14,33 @@ export interface CfgRejection { version: number; reason: CfgRejectReason; at: st
 export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'REJECTED';
 export type CommandRejectReason = 'INVALID_ARGUMENT' | 'UNKNOWN_COMMAND' | 'EXPIRED';
 
+/** Delivery of the pen border to a collar. `pendingReason` and `validUntil` (stage 7c) are ALWAYS present on a new server and ABSENT on the one deployed earlier:
+ *  without them SYNCED only means "the version number matches", which proves nothing about the current shape (docs/architecture/api-contract.md). */
+export interface GeofenceSync {
+  state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED';
+  configVersion: number | null;
+  appliedVersion: number | null;
+  appliedAt: string | null;
+  removal?: 'PENDING' | 'CONFIRMED' | null;
+  rejection?: CfgRejection | null;
+  serverOnly?: boolean;
+  pendingReason?: 'NEW_VERSION' | 'CONFIG_CHANGED' | 'NOT_BUILDABLE' | 'EXPIRED' | null;
+  validUntil?: string | null;
+}
+
+/** One point of GET /animals/:id/track. The last four fields are additive: an older server omits them, a row written before the migration has them all null. */
+export interface TrackPoint {
+  lat: number;
+  lng: number;
+  accuracyM: number | null;
+  at: string;
+  isOutside: boolean;
+  source?: 'GPS' | 'MANUAL' | 'DEMO' | null;
+  timeReliable?: boolean | null;
+  backfill?: boolean | null;
+  segmentId?: string | null;
+}
+
 export interface UserDto {
   id: string;
   email: string;
@@ -103,7 +130,7 @@ export interface Collar {
   controlModeSince: string | null;
   controlModeExpiresAt: string | null;
   /** hardware v1: absent on an old server */
-  geofenceSync?: { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejection | null; serverOnly?: boolean };
+  geofenceSync?: GeofenceSync;
   autonomousSignals?: boolean;
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;

@@ -35,6 +35,10 @@ export interface Fmt {
   dateTime(iso: string | null | undefined): string;
   /** "22:15" in the farm time zone; '' for an unparsable time */
   time(iso: string | null | undefined): string;
+  /** "14 дек." in the farm time zone (a day heading); '' for an unparsable time */
+  date(iso: string | null | undefined): string;
+  /** a moment for a line that must not tick: under a minute "только что", today "14:32", another day "14 дек., 18:40" (farm time zone); '' for an unparsable time */
+  stamp(iso: string | null | undefined): string;
   num(n: number, opts?: NumberOpts): string;
   coord(lat: number, lng: number): string;
 }
@@ -67,6 +71,19 @@ export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now:
     time(iso) {
       const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
       return w ? formatClock(w) + zoneNote(w) : '';
+    },
+    date(iso) {
+      const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
+      return w ? `${w.day} ${months()[w.month - 1] ?? ''}` : '';
+    },
+    stamp(iso) {
+      const w = iso ? wallClock(iso, timeZone, ...(intl ? [intl] : [])) : null;
+      if (!w || !iso) return '';
+      const at = new Date(iso).getTime();
+      if (Math.abs(now() - at) < 60000) return tt('ago.now');
+      const n = wallClock(new Date(now()).toISOString(), timeZone, ...(intl ? [intl] : []));
+      const sameDay = !!n && n.year === w.year && n.month === w.month && n.day === w.day;
+      return (sameDay ? formatClock(w) : formatDayTime(w, months()[w.month - 1] ?? '')) + zoneNote(w);
     },
     num: (n, opts) => formatNumber(n, opts),
     coord: formatCoord,

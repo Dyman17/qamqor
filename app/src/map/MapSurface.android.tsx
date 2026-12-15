@@ -6,6 +6,7 @@ import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-re
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
+import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { clampZoom, fitPadding, shouldFit } from './camera';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
@@ -41,7 +42,7 @@ const ICONS = {
 };
 
 export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function MapSurface(props, ref) {
-  const { animals, fences, selectedId, insets, scopeKey, placing, draggableIds, onSelectAnimal, onPlace, onBaseState, onCapabilities, onSkipped, onUsable, labels } = props;
+  const { animals, fences, selectedId, insets, scopeKey, placing, draggableIds, onSelectAnimal, onPlace, onBaseState, onCapabilities, onSkipped, onUsable, labels, track, onSelectFence } = props;
   const { colors } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const animalsSrc = useRef<GeoJSONSourceRef>(null);
@@ -50,7 +51,13 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fj = useMemo(() => fencesToGeoJSON(fences), [fences]);
   const fl = useMemo(() => fenceLabelPoints(fj.collection), [fj.collection]);
   const drawn = gj.collection.features.length;
-  const bounds = useMemo(() => herdBounds(gj.collection, fj.collection), [gj.collection, fj.collection]);
+  const tg = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
+  const bounds = useMemo(() => {
+    const b = herdBounds(gj.collection, fj.collection);
+    const tb = track ? trackBounds(track) : null;
+    if (!tb) return b;
+    return b ? ([Math.min(b[0], tb[0]), Math.min(b[1], tb[1]), Math.max(b[2], tb[2]), Math.max(b[3], tb[3])] as [number, number, number, number]) : tb;
+  }, [gj.collection, fj.collection, track]);
 
   // ---- what the screen is told -------------------------------------------------------------------------------
   useEffect(() => {
@@ -213,8 +220,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // ---- taps --------------------------------------------------------------------------------------------------
   const positions = useMemo(() => Object.fromEntries(gj.collection.features.map((f) => [f.properties.id, [f.geometry.coordinates[0], f.geometry.coordinates[1]] as [number, number]])) as Record<string, [number, number]>, [gj.collection]);
   const herdCentre = useMemo<[number, number] | null>(() => (bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : null), [bounds]);
-  const live = useRef({ placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre });
-  live.current = { placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre };
+  const penRings = useMemo(() => fj.collection.features.map((f) => ({ id: f.properties.id, xy: f.geometry.coordinates[0].map(([x, y]) => ({ x, y })) })), [fj.collection]);
+  const live = useRef({ placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre, onSelectFence, penRings });
+  live.current = { placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre, onSelectFence, penRings };
   // placement only in the explicit "place here" mode: neither a long press nor a plain tap can place an animal by accident
   const placeTarget = () => live.current.placing;
 
@@ -252,6 +260,16 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     live.current.onPlace(target, lat as number, lng as number);
   };
 
+  // a tap on empty ground: in "place here" mode a placement, otherwise the pen under the finger opens (an animal's own tap never gets here:
+  // its press stops propagating). The pen is found by the tapped coordinate (a pen is small: lng/lat are planar enough).
+  const onMapTap = (lngLat: unknown) => {
+    if (placeTarget()) return placeAt(lngLat);
+    const open = live.current.onSelectFence;
+    if (!open || !Array.isArray(lngLat) || !isLngLat(lngLat[0], lngLat[1])) return;
+    const id = fenceAt(live.current.penRings, lngLat[0] as number, lngLat[1] as number);
+    if (id) open(id);
+  };
+
   // ---- drawing -----------------------------------------------------------------------------------------------
   // SHAPES and TEXT are separate sources and layers: when the provider's glyphs cannot be loaded, only the names are lost. The icons,
   // the fence outlines and the cluster discs never wait for a font. With the plain fallback style no text layer is mounted at all.
@@ -265,6 +283,29 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
       </GeoJSONSource>
     ),
     [fj.collection, colors.fenceFill, colors.surface0, colors.mapLine],
+  );
+  // the track (the track screen): a white underlay keeps every line readable on any ground; the part outside is the danger colour
+  const trackLayers = useMemo(
+    () =>
+      tg ? (
+        <>
+          <GeoJSONSource id="track-lines" data={tg.lines as never}>
+            <Layer id="track-under" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.surface0, 'line-width': ['case', ['==', ['get', 'kind'], 'out'], 7, 6] as never }} />
+            <Layer id="track-in" type="line" filter={['==', ['get', 'kind'], 'in']} layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.ink, 'line-width': 3 }} />
+            <Layer id="track-out" type="line" filter={['==', ['get', 'kind'], 'out']} layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.danger, 'line-width': 4 }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="track-dots" data={tg.dots as never}>
+            <Layer id="track-dot" type="circle" paint={{ 'circle-radius': 3.5, 'circle-color': colors.offline, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 1 }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="track-starts" data={tg.starts as never}>
+            <Layer id="track-start" type="circle" paint={{ 'circle-radius': 5, 'circle-color': colors.surface0, 'circle-stroke-color': colors.ink, 'circle-stroke-width': 3 }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="track-rings" data={tg.rings as never}>
+            <Layer id="track-ring" type="circle" paint={{ 'circle-radius': 5, 'circle-color': colors.surface0, 'circle-stroke-color': colors.offline, 'circle-stroke-width': 3 }} />
+          </GeoJSONSource>
+        </>
+      ) : null,
+    [tg, colors.surface0, colors.ink, colors.danger, colors.offline],
   );
   const fenceNames = useMemo(
     () =>
@@ -417,13 +458,14 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           // only the user's own gesture stops the automatic fit; a camera move made by the app does not
           if (v.userInteraction) fitState.current.userMoved = true;
         }}
-        onPress={(e) => placeAt((e.nativeEvent as { lngLat?: unknown }).lngLat)}
+        onPress={(e) => onMapTap((e.nativeEvent as { lngLat?: unknown }).lngLat)}
         onLongPress={(e) => placeAt((e.nativeEvent as { lngLat?: unknown }).lngLat)}
       >
         <Camera ref={cameraRef} initialViewState={initial} minZoom={3} maxZoom={18} />
         <Images images={ICONS} />
         {fenceLayers}
         {fenceNames}
+        {trackLayers}
         {animalLayers}
         {animalNames}
       </Map>

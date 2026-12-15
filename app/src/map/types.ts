@@ -1,5 +1,6 @@
 // The platform-neutral contract between MapScreen (logic) and a map surface (drawing). Nothing here names MapLibre or SVG.
 import type { Ref } from 'react';
+import type { TrackModel } from '../track/segments.ts';
 
 export type MapStatus = 'ok' | 'warning' | 'danger' | 'offline';
 /** how far a position can be trusted: fresh = a collar reported inside its window; stale = it has gone quiet; unconfirmed = no collar or never reported */
@@ -66,5 +67,9 @@ export interface MapSurfaceProps {
   /** the number of records that could not be drawn (bad coordinates), for an honest note */
   onSkipped: (n: { animals: number; fences: number }) => void;
   labels: { zoomIn: string; zoomOut: string; showHerd: string; surface: string };
+  /** the track of one animal, drawn under the markers (the track screen); the camera then fits the track too */
+  track?: TrackModel | null;
+  /** a tap on a pen (and on no animal): its id. Optional: a surface without it ignores pen taps */
+  onSelectFence?: (id: string) => void;
   ref?: Ref<MapSurfaceHandle>;
 }

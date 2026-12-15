@@ -1,5 +1,5 @@
 // The map bottom sheet: three states, pure (brief A3 "Горизонт").
-//   collapsed: a 56 dp row (low windows, H < 480)      peek: up to 204 dp (normal windows)      expanded: up to 80 % of the height
+//   collapsed: a 56 dp row (low windows, H < 480)      peek: up to 252 dp (normal windows)      expanded: up to 80 % of the height
 // Expanding is a labelled button with an expanded state; the same button goes back.
 import { LOW_HEIGHT, SHEET } from './layout.ts';
 

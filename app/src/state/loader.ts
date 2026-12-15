@@ -6,6 +6,10 @@ export interface LoadState<T> {
   failure: unknown;
   failed: boolean;
   loading: boolean;
+  /** epoch ms (this device's clock) of the last SUCCESSFUL answer in this scope; absent until one arrives */
+  okAt?: number | null;
+  /** epoch ms of the first failure since that answer; null / absent = the last attempt succeeded */
+  failedSince?: number | null;
   /** present ONLY while `data` comes from the device snapshot of an earlier successful sync (not from the server now) */
   snapshot?: { syncedAt: number };
 }
@@ -40,7 +44,7 @@ export const loadScope = (userId: string | null, farmId: string | null, key?: st
 export const EMPTY_LOADING = Object.freeze({ data: null, failure: null, failed: false, loading: true }) as LoadState<never>;
 
 /** `scopeOf` names what a request is for; a state change is reported with the scope captured when its request STARTED. */
-export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>, scope: string) => void, scopeOf: () => string = () => '', snap?: LoaderSnapshot<T>): Loader<T> {
+export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>, scope: string) => void, scopeOf: () => string = () => '', snap?: LoaderSnapshot<T>, clock: () => number = Date.now): Loader<T> {
   let state: LoadState<T> = { data: null, failure: null, failed: false, loading: true };
   let seq = 0;
   let disposed = false;
@@ -59,7 +63,9 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
     },
     reset() {
       seq++; // a request still in flight belongs to the old scope: its completion is ignored
-      set({ data: null, failure: null, failed: false, loading: true, snapshot: null }, scopeOf());
+      if (disposed) return;
+      state = { data: null, failure: null, failed: false, loading: true }; // no time, no snapshot: it all belonged to the old scope
+      onState(state, scopeOf());
     },
     async reload() {
       const mine = ++seq;
@@ -74,7 +80,7 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
       try {
         const data = await fn();
         if (mine !== seq) return;
-        set({ data, failed: false, failure: null, loading: false, snapshot: null }, scope);
+        set({ data, failed: false, failure: null, loading: false, snapshot: null, okAt: clock(), failedSince: null }, scope);
         if (snap && token !== null) {
           try {
             snap.write(token, data); // only the newest request of this scope gets here; a failed write is the store's to report
@@ -94,11 +100,11 @@ export function createLoader<T>(fn: () => Promise<T>, onState: (s: LoadState<T>,
           }
           if (mine !== seq) return; // the scope changed or a newer request started while the snapshot was read
           if (saved) {
-            set({ data: saved.data, failure: e, failed: true, loading: false, snapshot: { syncedAt: saved.syncedAt } }, scope);
+            set({ data: saved.data, failure: e, failed: true, loading: false, snapshot: { syncedAt: saved.syncedAt }, failedSince: state.failedSince ?? clock() }, scope);
             return;
           }
         }
-        set({ failure: e, failed: true, loading: false }, scope);
+        set({ failure: e, failed: true, loading: false, failedSince: state.failedSince ?? clock() }, scope);
       }
     },
   };

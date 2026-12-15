@@ -73,6 +73,64 @@ const devices = baseAnimals.map((a, i) => ({
   deviceId: `dev-${i + 1}`, status: i === 3 ? 'OFFLINE' : 'ONLINE', animalId: a.id, animalName: a.name, signalRssi: -70 - i, firmwareVersion: '1.0.0',
   lastSeenAt: null, code: `4100000${i + 1}`, isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
 }));
+// The delivery of the pen border to each collar (api-contract.md, geofenceSync). dev-1: confirmed (the new fields are present). dev-2: the collar holds an
+// older version (NEW_VERSION). dev-3: a confirmed state WITHOUT the stage-7c fields, as the older production server sends it: the app must say "no data",
+// never green. dev-4: waiting and OFFLINE. dev-5: no pen, no fence.
+const H = 3600000;
+// test control for the pictures and the unit test: delivery 'mixed' (default) | 'saved' (nobody confirmed) | 'all' | 'problem' (one collar refused);
+// oldServer drops the stage-7c fields and the origin fields of track points, as the older production server does.
+let deliveryMode = 'mixed';
+let oldServer = false;
+let trackFail = false;
+const syncOf = (id) => {
+  const r = syncMode(id);
+  if (oldServer) { const { pendingReason, validUntil, ...old } = r; return old; }
+  return r;
+};
+const syncMode = (id) => {
+  if (deliveryMode !== 'mixed' && id !== 'dev-5') {
+    const base = { configVersion: 7, appliedAt: new Date(now - 2 * H).toISOString(), removal: null, rejection: null, serverOnly: false, validUntil: new Date(now + 72 * H).toISOString() };
+    if (deliveryMode === 'all') return { state: 'SYNCED', ...base, appliedVersion: 7, pendingReason: null };
+    if (deliveryMode === 'saved') return { state: 'PENDING', ...base, appliedVersion: 6, appliedAt: null, pendingReason: 'NEW_VERSION' };
+    if (deliveryMode === 'problem') return id === 'dev-3' ? { state: 'PENDING', ...base, appliedVersion: 6, pendingReason: 'NEW_VERSION', rejection: { version: 7, reason: 'GEOMETRY', at: new Date(now - H).toISOString() } } : { state: 'SYNCED', ...base, appliedVersion: 7, pendingReason: null };
+  }
+  return syncMixed(id);
+};
+const syncMixed = (id) => {
+  const base = { configVersion: 7, appliedVersion: 7, appliedAt: new Date(now - 2 * H).toISOString(), removal: null, rejection: null, serverOnly: false };
+  switch (id) {
+    case 'dev-1': return { state: 'SYNCED', ...base, pendingReason: null, validUntil: new Date(now + 72 * H).toISOString() };
+    case 'dev-2': return { state: 'PENDING', ...base, appliedVersion: 6, appliedAt: new Date(now - 30 * H).toISOString(), pendingReason: 'NEW_VERSION', validUntil: new Date(now + 40 * H).toISOString() };
+    case 'dev-3': return { state: 'SYNCED', ...base };
+    case 'dev-4': return { state: 'PENDING', ...base, appliedVersion: 6, appliedAt: new Date(now - 30 * H).toISOString(), pendingReason: 'NEW_VERSION', validUntil: new Date(now + 40 * H).toISOString() };
+    default: return { state: 'NO_FENCE', configVersion: null, appliedVersion: null, appliedAt: null, removal: null, rejection: null, serverOnly: false, pendingReason: null, validUntil: null };
+  }
+};
+// GET /animals/:id/track: an-1 has two segments with a 2 h 14 min hole between them, an unreliable-time point, an operator-set point and two points outside
+// the pen (a "day" with everything the screen draws); an-2 has points from an older server (no origin fields); an-3 has none. Times are relative to the request.
+const trackOf = (id, fromMs, toMs, limit) => {
+  const t = Date.now();
+  const P = (minAgo, lat, lng, extra = {}) => ({ lat, lng, accuracyM: 6, at: new Date(t - minAgo * 60000).toISOString(), isOutside: false, source: 'GPS', timeReliable: true, backfill: false, segmentId: 'seg-a', ...extra });
+  let pts = [];
+  if (id === 'an-1') {
+    pts = [
+      P(480, 43.8990, 51.5990, { segmentId: 'seg-a' }), P(470, 43.8994, 51.5996, { segmentId: 'seg-a' }), P(460, 43.8998, 51.6002, { segmentId: 'seg-a' }), P(450, 43.8996, 51.6008, { segmentId: 'seg-a', backfill: true }),
+      P(300, 43.8985, 51.6010, { segmentId: 'seg-b' }), P(290, 43.8988, 51.6016, { segmentId: 'seg-b' }),
+      P(160, 43.9040, 51.6070, { segmentId: 'seg-b', isOutside: true }), P(150, 43.9046, 51.6080, { segmentId: 'seg-b', isOutside: true }),
+      P(120, 43.8992, 51.6001, { segmentId: 'seg-c', source: 'MANUAL' }),
+      P(60, 43.8990, 51.5998, { segmentId: 'seg-d', timeReliable: false }),
+      P(30, 43.8987, 51.6003, { segmentId: 'seg-e' }), P(20, 43.8989, 51.6006, { segmentId: 'seg-e' }), P(10, 43.8991, 51.6009, { segmentId: 'seg-e' }),
+    ];
+  } else if (id === 'an-4') {
+    pts = [P(40, 43.9010, 51.6040, { segmentId: 'seg-z' })];
+  } else if (id === 'an-2') {
+    pts = [P(90, 43.8985, 51.6012, {}), P(80, 43.8986, 51.6014, {}), P(70, 43.8987, 51.6016, {})].map(({ source, timeReliable, backfill, segmentId, ...old }) => old);
+  }
+  if (oldServer) pts = pts.map(({ source, timeReliable, backfill, segmentId, ...old }) => old);
+  const lo = fromMs ?? 0, hi = toMs ?? Infinity;
+  pts = pts.filter((q) => Date.parse(q.at) >= lo && Date.parse(q.at) <= hi);
+  return pts.slice(-limit);
+};
 const alerts = [
   { id: 'al-1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'an-5', animalName: 'Бота', penName: null, message: 'QA-ALERT-1', lat: 43.912, lng: 51.615, createdAt: new Date(now - 60000).toISOString(), isRead: false, isDemo: false },
   { id: 'al-2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'an-4', animalName: 'Жұлдыз', penName: 'Загон Степной', message: 'QA-ALERT-2', lat: null, lng: null, createdAt: new Date(now - 600000).toISOString(), isRead: false, isDemo: false },
@@ -93,12 +151,18 @@ const send = (res, code, body, extra = {}) => {
 const readBody = (req) => new Promise((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => r(s)); });
 const logLine = (o) => { const LOG = logFile(); if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { /* the log is best effort */ } } };
 
-export function route(method, p, headers, bodyText) {
+export function route(method, p, headers, bodyText, qs = '') {
   const authed = headers.authorization === `Bearer ${TOKEN}`;
   if (p === '/__health') return [200, { ok: true }];
   // test control (no auth, loopback only): {"dataset":"default"|"herd50"}
   if (method === 'POST' && p === '/__ctl') {
-    try { setDataset(JSON.parse(bodyText || '{}').dataset); } catch (e) { return [400, { code: 'VALIDATION', message: String(e.message) }]; }
+    try {
+      const c = JSON.parse(bodyText || '{}');
+      if (c.dataset !== undefined) setDataset(c.dataset);
+      if (c.delivery !== undefined) deliveryMode = c.delivery;
+      if (c.oldServer !== undefined) oldServer = !!c.oldServer;
+      if (c.trackFail !== undefined) trackFail = !!c.trackFail;
+    } catch (e) { return [400, { code: 'VALIDATION', message: String(e.message) }]; }
     return [200, { dataset }];
   }
   if (method === 'POST' && p === '/auth/login') {
@@ -118,7 +182,13 @@ export function route(method, p, headers, bodyText) {
     const a = animals.find((x) => x.id === m[1]);
     return a ? [200, fresh(a)] : [404, { code: 'NOT_FOUND', message: 'nf' }];
   }
-  if (method === 'GET' && p === '/devices') return [200, devices.map((d, i) => ({ ...d, lastSeenAt: new Date(Date.now() - (AGE.get(`an-${i + 1}`) ?? 0)).toISOString() }))];
+  if (method === 'GET' && p === '/devices') return [200, devices.map((d, i) => ({ ...d, geofenceSync: syncOf(d.deviceId), lastSeenAt: new Date(Date.now() - (AGE.get(`an-${i + 1}`) ?? 0)).toISOString() }))];
+  if (method === 'GET' && (m = p.match(/^\/animals\/([\w-]+)\/track$/))) {
+    if (trackFail) return [500, { code: 'MOCK', message: 'track failed on purpose' }];
+    const q = new URL('http://x' + (qs || '')).searchParams;
+    const from = q.get('from') ? Date.parse(q.get('from')) : null, to = q.get('to') ? Date.parse(q.get('to')) : null;
+    return [200, { points: trackOf(m[1], from, to, Math.min(500, Number(q.get('limit')) || 500)) }];
+  }
   if (method === 'GET' && p === '/geofences') return [200, dataset === 'empty' ? [] : [pen]];
   if (method === 'GET' && p === '/alerts') return [200, alerts];
   if (method === 'GET' && p === '/alerts/stats') return [200, { activeTotal: alerts.filter((a) => a.status === 'ACTIVE').length, activeBreaches: 1, offline: 1 }];
@@ -140,7 +210,7 @@ export function start() {
     const p = u.pathname.replace(/^\/api\/v1/, '');
     const text = req.method === 'GET' ? '' : await readBody(req);
     let out;
-    try { out = route(req.method, p, req.headers, text); } catch (e) { out = [500, { code: 'MOCK', message: String(e) }]; }
+    try { out = route(req.method, p, req.headers, text, u.search); } catch (e) { out = [500, { code: 'MOCK', message: String(e) }]; }
     logLine({ t: new Date().toISOString(), method: req.method, path: p, status: out[0] });
     send(res, out[0], out[1]);
   });

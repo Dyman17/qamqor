@@ -6,9 +6,9 @@ test('base state: collapsed row at low height, peek otherwise', () => {
   assert.equal(baseSheetState(true), 'collapsed');
   assert.equal(baseSheetState(false), 'peek');
 });
-test('heights: 56 collapsed, 204 peek, 80 % expanded', () => {
+test('heights: 56 collapsed, 252 peek, 80 % expanded', () => {
   assert.equal(sheetMaxHeight('collapsed', 280), 56);
-  assert.equal(sheetMaxHeight('peek', 800), 204);
+  assert.equal(sheetMaxHeight('peek', 800), 252);
   assert.equal(sheetMaxHeight('peek', 200), 160, 'peek never exceeds 80 % of a tiny window');
   assert.equal(sheetMaxHeight('expanded', 280), 224);
   assert.equal(sheetMaxHeight('expanded', 900), 720);

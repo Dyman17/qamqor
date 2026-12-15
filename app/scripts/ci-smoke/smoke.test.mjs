@@ -87,6 +87,25 @@ test('mock api: login, auth, data', () => {
   assert.equal(route('GET', '/alerts', h, '')[1].length, 3);
   assert.equal(route('GET', '/nope', h, '')[0], 404);
 });
+test('mock api: pen delivery states and the track (new fields, and one collar without them)', () => {
+  const [, b] = route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }));
+  const h = { authorization: `Bearer ${b.token}` };
+  const d = Object.fromEntries(route('GET', '/devices', h, '')[1].map((x) => [x.deviceId, x.geofenceSync]));
+  assert.equal(d['dev-1'].state, 'SYNCED');
+  assert.ok('pendingReason' in d['dev-1'] && 'validUntil' in d['dev-1']);
+  assert.equal(d['dev-2'].pendingReason, 'NEW_VERSION');
+  assert.equal(d['dev-3'].state, 'SYNCED');
+  assert.ok(!('pendingReason' in d['dev-3']) && !('validUntil' in d['dev-3']), 'the older server sends neither field');
+  const day = new Date(Date.now() - 86400000).toISOString();
+  const t1 = route('GET', '/animals/an-1/track', h, '', `?from=${encodeURIComponent(day)}&limit=500`)[1].points;
+  assert.ok(t1.length > 5 && new Set(t1.map((p) => p.segmentId)).size >= 4);
+  assert.ok(t1.some((p) => p.isOutside) && t1.some((p) => p.source === 'MANUAL') && t1.some((p) => p.timeReliable === false));
+  const t2 = route('GET', '/animals/an-2/track', h, '', `?from=${encodeURIComponent(day)}&limit=500`)[1].points;
+  assert.ok(t2.length > 0 && t2.every((p) => !('segmentId' in p) && !('source' in p)), 'an older server: no origin fields');
+  assert.deepEqual(route('GET', '/animals/an-3/track', h, '', `?from=${encodeURIComponent(day)}&limit=500`)[1].points, []);
+  const cut = route('GET', '/animals/an-1/track', h, '', `?from=${encodeURIComponent(day)}&limit=3`)[1].points;
+  assert.equal(cut.length, 3);
+});
 
 import os from 'node:os';
 import path from 'node:path';

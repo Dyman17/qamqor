@@ -5,6 +5,7 @@ import { useSession } from './session';
 import { createLoader, EMPTY_LOADING, loadScope, type LoadState, type Loader, type LoaderSnapshot } from './loader';
 import { offline } from './offline';
 import { writeTarget, type Ident, type SnapshotKind } from './offlineSnapshot';
+import type { LoadMeta } from './freshness';
 
 /** Loads data on mount and on every screen focus (pass navigation); exposes loading/error/reload.
  *  Data, failure and loading move together, only for the newest request (see loader.ts).
@@ -67,5 +68,7 @@ export function useLoad<T>(fn: () => Promise<T>, navigation?: any, key?: string 
   const s: LoadState<T> = held.scope === scope ? held.s : (EMPTY_LOADING as LoadState<T>);
   // the raw error is kept and turned into text at render time, so a language switch re-words it
   const error = s.failed ? errorText(s.failure, t) : null;
-  return { data: s.data, error, loading: s.loading, reload, snapshot: s.snapshot ?? null, snapshotSaveFailed: saveFailed };
+  // what the screen may say about how fresh the data is (state/freshness.ts)
+  const meta: LoadMeta = { okAt: s.okAt ?? null, failedSince: s.failedSince ?? null, snapshotAt: s.snapshot?.syncedAt ?? null, hasData: s.data !== null };
+  return { data: s.data, error, loading: s.loading, reload, snapshot: s.snapshot ?? null, snapshotSaveFailed: saveFailed, meta };
 }

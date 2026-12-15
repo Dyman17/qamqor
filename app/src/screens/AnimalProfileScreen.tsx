@@ -21,6 +21,12 @@ import { useLayout } from '../navigation/useLayout';
 import { useHerdSelection } from '../state/herdSelection';
 import { enteringTwoPane } from '../navigation/herdPane';
 import { Banner, Button, Divider, LabelValueRow, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
+import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
+import { Broadcast } from 'phosphor-react-native/lib/module/icons/Broadcast';
+import { PathIcon as Path } from 'phosphor-react-native/lib/module/icons/Path';
+import { deliveryOf } from '../services/delivery';
+import { profileFenceLine } from '../services/deliveryText';
+import { collarKey } from '../services/deviceView';
 import { MiniMap } from '../map/MiniMap';
 import { toMapFences } from '../map/convert';
 
@@ -68,6 +74,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   }, [a?.id, focusHeading]); // never the detail of another animal
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
+  const fenceLine = a?.penId && collar && collars.data ? profileFenceLine(tr, fmt, deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, Date.now()), Date.now()) : null;
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
 
   const bindPanel = bindPanelState({ loading: collars.loading, hasData: collars.data !== null, failed: !!collars.error, freeCount: freeCollars.length });
@@ -141,7 +148,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                 <MiniMap
                   testID="profile-minimap"
                   fence={pen}
-                  animal={{ status: a.status, lat: a.lat, lng: a.lng }}
+                  animals={[{ status: a.status, lat: a.lat, lng: a.lng }]}
                   buttonLabel={tr('profile.onMap')}
                   accessibilityLabel={tr('profile.onMap.a11y', { name: a.name })}
                   onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { focusAnimalId: a.id } })}
@@ -156,10 +163,35 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
             )}
 
             <View style={{ paddingTop: 8 }}>
-              <LabelValueRow margin={margin} label={tr('profile.pen')} value={penName} />
+              <LabelValueRow margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />
               <LabelValueRow margin={margin} divider label={tr('profile.collar')} value={a.collarId ? `${a.collarId}${collar ? ` · ${connLabel(tr, collar.status)}` : ''}` : tr('common.unbound')} />
               <LabelValueRow margin={margin} divider label={tr('profile.coords')} value={a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')} />
               <LabelValueRow margin={margin} divider label={tr('profile.pulse')} value={a.lastHeartRate != null ? tr('profile.bpm', { n: a.lastHeartRate }) : tr('common.noData')} />
+            </View>
+            <View style={{ paddingTop: 8 }}>
+              {collar ? (
+                <ListRow
+                  single
+                  margin={margin}
+                  testID="profile-collar-open"
+                  leading={<Broadcast size={24} color={colors.ink} weight="regular" />}
+                  trailing={<CaretRight size={20} color={colors.ink2} weight="regular" />}
+                  accessibilityLabel={tr('profile.collar.open.a11y', { code: collar.code ?? collar.deviceId })}
+                  onPress={() => navigation.navigate('DeviceDetail', { deviceKey: collarKey(collar.deviceId) })}
+                >
+                  <Text style={typography.bodyL}>{tr('profile.collar')}: {collar.code ?? collar.deviceId}</Text>
+                </ListRow>
+              ) : null}
+              <ListRow
+                single
+                margin={margin}
+                testID="profile-track"
+                leading={<Path size={24} color={colors.ink} weight="regular" />}
+                trailing={<CaretRight size={20} color={colors.ink2} weight="regular" />}
+                onPress={() => navigation.navigate('Track', { animalId: a.id })}
+              >
+                <Text style={typography.bodyL}>{tr('profile.track')}</Text>
+              </ListRow>
             </View>
 
             {!a.collarId && (

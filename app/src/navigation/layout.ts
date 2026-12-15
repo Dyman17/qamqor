@@ -17,7 +17,7 @@ export const BAR = { height: 64 } as const;
 export const RAIL = { width: 96, total: 96, cellHeight: 64, icon: 24, label: 12 } as const;
 /** content column limits on tablets (dp) */
 export const COLUMN = { list: 640, form: 480, button: 320 } as const;
-export const SHEET = { peek: 204, collapsedRow: 56, maxFraction: 0.8, maxWidth: 480 } as const;
+export const SHEET = { peek: 252, collapsedRow: 56, maxFraction: 0.8, maxWidth: 480 } as const;
 
 export interface Insets {
   top: number;
