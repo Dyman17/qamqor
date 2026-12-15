@@ -309,6 +309,24 @@ describe('manual input', () => {
     expect(bad.zone).toBe('UNKNOWN');
   });
 
+  it('a collar id collision (P2002) rolls the whole create back: no orphan animal counts toward the 20 limit', async () => {
+    const { c } = await manual();
+    const crypto = require('crypto');
+    const real = crypto.randomBytes;
+    // The first two draws of the 2-byte collar suffix are identical -> the 2nd animal hits P2002 once, then retries.
+    let fixed = 2; // only the 2-byte draws are the collar suffix; other callers (secrets) keep real randomness
+    const spy = jest.spyOn(crypto, 'randomBytes').mockImplementation(((n: number) =>
+      n === 2 && fixed-- > 0 ? Buffer.from([1, 2]) : real(n)) as any);
+    try {
+      await c.sim.createAnimal(OWNER, c.farm.id, {});
+      await c.sim.createAnimal(OWNER, c.farm.id, {});
+    } finally {
+      spy.mockRestore();
+      expect(crypto.randomBytes).toBe(real);
+    }
+    expect(c.prisma.tables.animal.filter((a) => a.isDemo)).toHaveLength(3); // 1 from manual() + 2 here, no orphan from the failed attempt
+  });
+
   it('at most 20 demo animals; 60 manual calls per minute per user (429)', async () => {
     const { c, animal } = await manual();
     for (let i = 0; i < 19; i++) await c.sim.createAnimal(OWNER, c.farm.id, {});

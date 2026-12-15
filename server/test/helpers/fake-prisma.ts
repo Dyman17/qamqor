@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
 
 /**
  * Minimal in-memory stand-in for PrismaService, enough for the telemetry pipeline, alerts, the
@@ -94,8 +95,22 @@ export class FakePrisma {
     }
   }
 
+  /** Rows created inside the current interactive transaction (per async context), to undo them on failure. */
+  private txCreated = new AsyncLocalStorage<Array<{ table: string; row: Row }>>();
+
   async $transaction(arg: any, _opts?: any) {
-    return typeof arg === 'function' ? arg(this) : Promise.all(arg);
+    if (typeof arg !== 'function') return Promise.all(arg);
+    const log: Array<{ table: string; row: Row }> = [];
+    try {
+      return await this.txCreated.run(log, () => arg(this));
+    } catch (e) {
+      // Like PostgreSQL: a failed transaction leaves none of its inserts (e.g. animal created, then device P2002).
+      for (const { table, row } of log.reverse()) {
+        const i = this.tables[table].indexOf(row);
+        if (i >= 0) this.tables[table].splice(i, 1);
+      }
+      throw e;
+    }
   }
   async $queryRaw() {
     return [{ locked: true }];
@@ -258,6 +273,7 @@ export class FakePrisma {
         for (const k of Object.keys(row)) if (row[k] === undefined) delete row[k];
         unique(row);
         rows().push(row);
+        self.txCreated.getStore()?.push({ table, row });
         return { ...row };
       }),
       createMany: ({ data, skipDuplicates }: Row) => op(() => {
