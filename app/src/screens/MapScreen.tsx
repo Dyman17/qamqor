@@ -39,7 +39,7 @@ import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 import { Banner, Button, Chip, Divider, FreshLine, IconButton, ListRow, Touch } from '../ui';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
 import { deviatingCollars, penDelivery } from '../services/delivery';
-import { nameList, outAnimals, summaryLine } from './mapSummary';
+import { nameList, outAnimals, summaryCounts, summaryLine } from './mapSummary';
 import { sortHerd } from './herdRows';
 
 // The map surface is loaded only when this screen is shown, so the native map module is not evaluated at startup. If it is
@@ -118,13 +118,9 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const cNote = countNote(kind);
   const cnt = (n: number) => countText(kind, n);
   const out = useMemo(() => outAnimals(list), [list]);
-  const counts = {
-    danger: out.length,
-    noPen: list.filter((a) => !a.penId).length,
-    // "no connection" = the server says offline OR the collar has gone quiet beyond its window: the sheet says one thing
-    offline: list.filter((a) => a.status === 'offline' || positionConfidence(a, now) === 'stale').length,
-  };
-  const online = list.length - counts.offline;
+  const sc = useMemo(() => summaryCounts(list, now), [list, now]);
+  const counts = { danger: sc.out, noPen: sc.noPen, offline: sc.offline };
+  const online = sc.online;
   const pilot = dataMode === 'MANUAL' && isOwner;
   const unplaced = pilot ? list.filter((a) => a.isDemo && (a.lat == null || a.lng == null)) : [];
   const selected: Animal | undefined = list.find((a) => a.id === selectedId);
@@ -431,7 +427,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
 
   const baseNotice =
     baseState === 'unavailable' && caps.tiles ? (
-      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" alert />
+      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" action2Label={tr('map.ctl.toHerd')} onAction2={() => surfaceRef.current?.showHerd()} action2TestID="map-base-herd" alert />
     ) : null;
   const lostBanner =
     fresh.kind === 'lost' ? (
@@ -453,14 +449,14 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
 
   // one column on the right: the zoom plaque (two zones 56 x 48 in one white plate, radius 16), below it "show the herd" 56 x 56, a 16 gap
   const controls = caps.zoom ? (
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: margin, bottom: wide ? 24 : sheetH + 16, rowGap: 16, alignItems: 'flex-end', zIndex: 5 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: margin, bottom: wide ? 24 : sheetH + 16, rowGap: 12, alignItems: 'flex-end', zIndex: 5 }}>
       <View style={{ width: 56, borderRadius: radius.lg, backgroundColor: colors.surface0, boxShadow: elevation.e2 }}>
         <View style={{ borderRadius: radius.lg, overflow: 'hidden' }}>
-          <Touch testID="map-zoom-in" onPress={() => surfaceRef.current?.zoomBy(1)} accessibilityRole="button" accessibilityLabel={tr('map.ctl.zoomIn')} style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Touch testID="map-zoom-in" onPress={() => surfaceRef.current?.zoomBy(1)} accessibilityRole="button" accessibilityLabel={tr('map.ctl.zoomIn')} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
             <Plus size={24} color={colors.ink} weight="regular" />
           </Touch>
           <View importantForAccessibility="no" style={{ height: 1, backgroundColor: colors.borderSubtle }} />
-          <Touch testID="map-zoom-out" onPress={() => surfaceRef.current?.zoomBy(-1)} accessibilityRole="button" accessibilityLabel={tr('map.ctl.zoomOut')} style={{ width: 56, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Touch testID="map-zoom-out" onPress={() => surfaceRef.current?.zoomBy(-1)} accessibilityRole="button" accessibilityLabel={tr('map.ctl.zoomOut')} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
             <Minus size={24} color={colors.ink} weight="regular" />
           </Touch>
         </View>

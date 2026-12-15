@@ -19,11 +19,15 @@ export const Banner: React.FC<{
   icon?: Icon;
   testID?: string;
   actionTestID?: string;
+  /** a second quiet action under the first (e.g. "retry" and "to the herd") */
+  action2Label?: string;
+  onAction2?: () => void;
+  action2TestID?: string;
   /** announced at once by a screen reader (default: yes for a warning and an error, no for a neutral one) */
   alert?: boolean;
   /** a card over a map: white, radius 16, the e2 shadow (system.md 5: the map banner) */
   floating?: boolean;
-}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, alert, floating }) => {
+}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, action2Label, onAction2, action2TestID, alert, floating }) => {
   const { colors, typography, radius, elevation } = useTheme();
   const danger = kind === 'danger';
   const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
@@ -39,13 +43,15 @@ export const Banner: React.FC<{
         columnGap: 16, // the icon in the 16..40 column, the text on the 56 edge like every list row
         paddingVertical: 8,
         paddingLeft: 16,
-        paddingRight: actionLabel && onAction ? 4 : 16,
+        paddingRight: (actionLabel && onAction) || (action2Label && onAction2) ? 4 : 16,
         backgroundColor: floating ? colors.surface0 : danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
         ...(floating ? { borderRadius: radius.lg, boxShadow: elevation.e2 } : null),
       }}
     >
       <Glyph size={24} color={fg} weight="regular" />
       <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: 8 }]}>{text}</Text>
+      {(actionLabel && onAction) || (action2Label && onAction2) ? (
+        <View style={{ alignItems: 'flex-end' }}>
       {actionLabel && onAction ? (
         <Touch
           radius={radius.btnSm}
@@ -57,6 +63,20 @@ export const Banner: React.FC<{
         >
           <Text style={[typography.labelL, { color: fg, paddingHorizontal: GLYPH_ROOM }]}>{actionLabel}</Text>
         </Touch>
+      ) : null}
+          {action2Label && onAction2 ? (
+            <Touch
+              radius={radius.btnSm}
+              onPress={onAction2}
+              testID={action2TestID}
+              accessibilityRole="button"
+              hitSlop={{ top: 4, bottom: 4 }}
+              style={{ minHeight: 40, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 }}
+            >
+              <Text style={[typography.labelL, { color: fg, paddingHorizontal: GLYPH_ROOM }]}>{action2Label}</Text>
+            </Touch>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );

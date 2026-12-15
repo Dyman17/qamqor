@@ -1,10 +1,10 @@
 // The native surface: MapLibre (@maplibre/maplibre-react-native 11.5.2). Read-only: no location, no offline packs, no editing.
 // Animals and fences are local GeoJSON built by the pure converters; the tile provider receives only the style/tile/glyph requests.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-react-native';
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
-import { Touch } from '../ui/Touch';
+import { AttributionChip } from './AttributionChip';
 import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, farOutsiders, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
@@ -45,7 +45,7 @@ const ICONS = {
 
 export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function MapSurface(props, ref) {
   const { animals, fences, selectedId, insets, scopeKey, placing, draggableIds, onSelectAnimal, onPlace, onBaseState, onCapabilities, onSkipped, onUsable, labels, track, onSelectFence } = props;
-  const { colors, typography } = useTheme();
+  const { colors } = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const animalsSrc = useRef<GeoJSONSourceRef>(null);
 
@@ -358,12 +358,22 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           filter={['has', 'point_count']}
           paint={{ 'circle-radius': 20, 'circle-color': colors.ok, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 3 }}
         />
+        {/* a cluster always shows how many animals it holds */}
+        {textOk ? (
+          <Layer
+            id="cluster-count"
+            type="symbol"
+            filter={['has', 'point_count']}
+            layout={{ 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT_REGULAR, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': true } as never}
+            paint={{ 'text-color': colors.surface0 }}
+          />
+        ) : null}
         {/* the selected animal: a 56 dp halo, --ok at 18 % with a 2 dp outline */}
         <Layer
           id="animal-selected"
           type="circle"
           filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], selectedId ?? '']]}
-          paint={{ 'circle-radius': 28, 'circle-color': colors.okHalo, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 2 }}
+          paint={{ 'circle-radius': 28, 'circle-color': colors.okHalo, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 3 }}
         />
         <Layer
           id="animal-icon"
@@ -384,7 +394,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     ),
     // onAnimalPress reads everything through `live`, so it is deliberately not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gj.collection, cluster, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
+    [gj.collection, cluster, textOk, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
   );
   // names only for an animal outside the pen (white text on a danger halo, the nearest a text layer comes to the plaque of the design) and for the
   // selected one (ink on white); never for the rest, so 50 animals are not 50 words. Without glyphs no text layer is mounted at all.
@@ -476,14 +486,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {animalLayers}
         {animalNames}
       </Map>
-      <Touch
-        accessibilityRole="link"
-        accessibilityLabel={labels.attribution}
-        onPress={() => { Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {}); }}
-        style={{ position: 'absolute', left: Math.round(insets.left + 8), bottom: Math.round(insets.bottom + 8), minHeight: 24, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 8, backgroundColor: colors.surface0, borderWidth: 1, borderColor: colors.borderSubtle }}
-      >
-        <Text style={[typography.caption, { color: colors.ink2 }]}>{labels.attribution}</Text>
-      </Touch>
+      <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />
       {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={insets} onFly={flyTo} />}
     </View>
   );

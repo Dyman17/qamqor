@@ -165,15 +165,15 @@ test('midnight is 00, never 24', () => {
 test('createT returns the text of the chosen language and interpolates', () => {
   assert.equal(createT('ru')('nav.alerts'), 'Оповещения');
   assert.equal(createT('kk')('nav.alerts'), kk['nav.alerts']);
-  assert.equal(createT('ru')('ago.min', { n: 5 }), '5 мин назад');
-  assert.equal(createT('kk')('ago.min', { n: 5 }), '5 мин бұрын');
+  assert.equal(createT('ru')('ago.min', { n: 5 }), '5\u00A0мин\u00A0назад');
+  assert.equal(createT('kk')('ago.min', { n: 5 }), '5\u00A0мин\u00A0бұрын');
   assert.notEqual(dictionaries.ru['nav.map'], undefined);
 });
 
 test('Tx kept in state renders in the language at render time', () => {
   const x = tx('ago.min', { n: 7 });
-  assert.equal(txText(createT('ru'), x), '7 мин назад');
-  assert.equal(txText(createT('kk'), x), '7 мин бұрын');
+  assert.equal(txText(createT('ru'), x), '7\u00A0мин\u00A0назад');
+  assert.equal(txText(createT('kk'), x), '7\u00A0мин\u00A0бұрын');
   assert.deepEqual(tx('nav.map'), { k: 'nav.map' });
 });
 
@@ -183,8 +183,8 @@ test('fmt.ago and fmt.dateTime in both languages, farm time zone', () => {
   const iso = (min: number) => new Date(now - min * 60000).toISOString();
   const ruF = createFmt(createT('ru'), 'Asia/Aqtau', undefined, clock);
   const kkF = createFmt(createT('kk'), 'Asia/Aqtau', undefined, clock);
-  assert.equal(ruF.ago(iso(3)), '3 мин назад');
-  assert.equal(kkF.ago(iso(3)), '3 мин бұрын');
+  assert.equal(ruF.ago(iso(3)), '3\u00A0мин\u00A0назад');
+  assert.equal(kkF.ago(iso(3)), '3\u00A0мин\u00A0бұрын');
   assert.equal(ruF.ago(null), 'нет данных');
   assert.equal(kkF.ago(undefined), 'дерек жоқ');
   assert.equal(ruF.dateTime('2026-12-14T20:30:00Z'), '15 дек., 01:30');

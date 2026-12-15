@@ -18,9 +18,9 @@ export const kk: KkDict = {
   'format.deviceZone': '(құрылғы уақыты)', // С draft
   'ago.none': 'дерек жоқ', // С site
   'ago.now': 'дәл қазір', // С draft
-  'ago.min': '{n} мин бұрын', // С draft
-  'ago.h': '{n} сағ бұрын', // С draft
-  'ago.d': '{n} күн бұрын', // С draft
+  'ago.min': '{n} мин бұрын', // С draft
+  'ago.h': '{n} сағ бұрын', // С draft
+  'ago.d': '{n} күн бұрын', // С draft
 
   // --- errors by server code
   'err.UNAUTHENTICATED': 'Email немесе құпиясөз қате, не болмаса сессия мерзімі өтті', // С draft
@@ -183,10 +183,11 @@ export const kk: KkDict = {
   'map.far.a11y': 'Картадан тыс: {name}, {dist}. Картада көрсету', // Н draft
   'map.far.m': 'м', // Н draft
   'map.far.km': 'км', // Н draft
-  'map.sum.noPen': 'Қорада емес: {n}', // Н draft
+  'map.sum.noPen': 'Қорасыз: {n}', // Н draft
   'map.sum.offline': 'Байланыс жоқ: {n}', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
   'map.openHerd.a11y': 'Табынды ашу: {status}, {n}', // Н draft
+  'map.ctl.toHerd': 'Табынға', // Н draft
   'map.base.unavailable': 'Карта фоны қолжетімсіз. Жануарлар мен шекаралар фонсыз көрсетілген.', // Н draft
   'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
@@ -260,7 +261,7 @@ export const kk: KkDict = {
 
   // --- alerts
   'alerts.filter.a11y': 'Ескерту түрі', // С site
-  'map.attribution': '© OpenFreeMap © OpenMapTiles OpenStreetMap деректері', // Н draft
+  'map.attribution': '© OpenFreeMap · OpenMapTiles · OpenStreetMap',
   'alerts.chip.return': 'Оралды', // Н draft
   'alerts.filter.all': 'Барлығы', // В site
   'alerts.filter.other': 'Басқа', // С draft
@@ -519,7 +520,7 @@ export const kk: KkDict = {
   'pens.back': 'Картаға оралу', // Н draft
   'pens.sheetRow': 'Қоралар', // Н draft
   'pens.sheetRow.a11y': 'Қоралар: {n}. Тізімді ашу', // Н draft
-  'pens.sheetDev': 'Шекара барлық қарғыбауға жеткен жоқ. Қора саны: {n}', // Н draft
+  'pens.sheetDev': { one: 'Шекара {n} қарғыбауға әлі жеткен жоқ', few: 'Шекара {n} қарғыбауға әлі жеткен жоқ', many: 'Шекара {n} қарғыбауға әлі жеткен жоқ', other: 'Шекара {n} қарғыбауға әлі жеткен жоқ' }, // Н draft
   'pens.animals': { one: '{n} жануар', other: '{n} жануар' }, // Н draft
   'pens.noAnimals': 'Жануар жоқ', // Н draft
   'pens.area': '{n} га', // Н draft
@@ -548,7 +549,7 @@ export const kk: KkDict = {
   'pen.confirmed': 'Растағандар: {n}', // Н draft
   'pen.confirmed.toggle': 'Шекараны растаған қарғыбауларды көрсету', // Н draft
   'pen.confirmed.hide': 'Шекараны растаған қарғыбауларды жасыру', // Н draft
-  'pen.rowLast': '{code} · соңғы сигнал {when}', // Н draft
+  'pen.rowLast': 'Соңғы сигнал {when}', // Н draft
   'pen.noCollarLine': 'Қарғыбаусыз: {n}', // Н draft
   'pen.serverLine': 'Сервер тексереді: {n}', // Н draft
   'pen.about': 'Қора туралы', // Н draft

@@ -141,9 +141,10 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
                   {a.isDemo && <DemoBadge />}
                   <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>
-                    {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })} · ${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}
+                    {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })}`}
                   </Text>
                 </View>
+                <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}</Text>
                 {motionText ? <Text testID="profile-motion" accessibilityLabel={motion?.kind === 'unknown' ? undefined : `${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
               </View>
             </View>
@@ -169,9 +170,11 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
 
             <View style={{ paddingTop: 8 }}>
               <LabelValueRow margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />
-              <LabelValueRow margin={margin} divider label={tr('profile.collar')} value={a.collarId ? `${a.collarId}${collar ? ` · ${connLabel(tr, collar.status)}` : ''}` : tr('common.unbound')} />
+              {/* the collar is shown once: as the row with the 8-digit code below; here only "not bound" */}
+              {!a.collarId ? <LabelValueRow margin={margin} divider label={tr('profile.collar')} value={tr('common.unbound')} /> : null}
               <LabelValueRow margin={margin} divider label={tr('profile.coords')} value={a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')} />
-              <LabelValueRow margin={margin} divider label={tr('profile.pulse')} value={a.lastHeartRate != null ? tr('profile.bpm', { n: a.lastHeartRate }) : tr('common.noData')} />
+              {/* the v1 collar has no pulse sensor: a row that says "no data" forever is hidden, shown only when the server really sent a value */}
+              {a.lastHeartRate != null ? <LabelValueRow margin={margin} divider label={tr('profile.pulse')} value={tr('profile.bpm', { n: a.lastHeartRate })} /> : null}
             </View>
             <View style={{ paddingTop: 8 }}>
               {collar ? (

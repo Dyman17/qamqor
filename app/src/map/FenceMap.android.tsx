@@ -9,6 +9,7 @@ import { useTheme } from '../theme/scale';
 import { clampZoom, fitCam, type Cam } from '../fence/camera';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { FenceCanvas } from './FenceCanvas';
+import { AttributionChip } from './AttributionChip';
 import type { BaseMapState } from './types';
 import type { FenceMapHandle, FenceMapProps } from './fenceMapTypes';
 
@@ -130,8 +131,7 @@ export const FenceMap = forwardRef<FenceMapHandle, FenceMapProps>(function Fence
         logo={false}
         compass={false}
         scaleBar={false}
-        attribution
-        attributionPosition={{ bottom: 8, left: 8 }}
+        attribution={false}
         touchRotate={false}
         touchPitch={false}
         onDidFinishLoadingStyle={onLoaded}
@@ -146,6 +146,7 @@ export const FenceMap = forwardRef<FenceMapHandle, FenceMapProps>(function Fence
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         <FenceCanvas {...props} cam={cam} />
       </View>
+      <AttributionChip left={8} bottom={8} maxWidth={Math.max(120, box.w - 16 - 80)} />
     </View>
   );
 });

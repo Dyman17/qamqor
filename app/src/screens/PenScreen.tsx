@@ -88,7 +88,8 @@ export const PenScreen: React.FC<{ route: any; navigation: any }> = ({ route, na
         >
           <Text style={[typography.bodyL, { fontWeight: '500' }]}>{r.animalName}</Text>
           {withWord ? <Text style={[typography.bodySm, { fontWeight: '500', color: c.word }]}>{state}</Text> : null}
-          <Text style={[typography.bodySm, typography.tabular, { color: colors.ink2 }]}>{tr('pen.rowLast', { code: r.code ?? r.deviceId, when: when(r.lastSeenAt) })}</Text>
+          <Text style={[typography.bodySm, typography.tabular, { color: colors.ink2 }]}>{r.code ?? r.deviceId}</Text>
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pen.rowLast', { when: when(r.lastSeenAt) })}</Text>
         </ListRow>
       </View>
     );

@@ -27,12 +27,12 @@ export const Chip: React.FC<{ label: string; selected?: boolean; onPress: () => 
         minHeight: 32,
         flexDirection: 'row',
         alignItems: 'center',
-        // 1 dp border always: the box does not change size when selected (8 left with the check, 16 right, as the border is inside)
+        // 1 dp border always: the box does not change size when selected (8 left with the check, 12 right, as the border is inside)
         borderWidth: 1,
         borderColor: selected ? colors.primaryContainer : colors.borderSubtle,
         backgroundColor: selected ? colors.primaryContainer : 'transparent',
-        paddingLeft: selected ? 7 : 15,
-        paddingRight: 15,
+        paddingLeft: selected ? 7 : 11,
+        paddingRight: 11,
         paddingVertical: 3,
       }}
     >

@@ -39,12 +39,13 @@ const mk = (i, name, species, lat, lng, status, pen_, collar) => ({
   penId: pen_, collarId: collar, lat, lng, accuracyM: 6, lastSeenAt: null, status,
   isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null,
 });
-const mkAged = (...a) => { const r = mk(...a); AGE.set(r.id, (a[0] % 5) * 20000); return r; };
+// an OFFLINE collar has been silent for a while (the open DEVICE_OFFLINE alert is 10 minutes old): never "1 min ago" next to "no connection"
+const mkAged = (...a) => { const r = mk(...a); AGE.set(r.id, a[5] === 'offline' ? 11 * 60000 : (a[0] % 5) * 20000); return r; };
 const baseAnimals = [
   mkAged(1, 'Ақбота', 'CATTLE', 43.8990, 51.6000, 'ok', PEN_ID, 'dev-1'),
   mkAged(2, 'Сарыала', 'CATTLE', 43.8985, 51.6012, 'ok', PEN_ID, 'dev-2'),
   mkAged(3, 'Қарашолақ', 'SHEEP', 43.9005, 51.5990, 'warning', PEN_ID, 'dev-3'),
-  mkAged(4, 'Жұлдыз', 'CAMEL', 43.9010, 51.6040, 'ok', PEN_ID, 'dev-4'),
+  mkAged(4, 'Жұлдыз', 'CAMEL', 43.9010, 51.6040, 'offline', PEN_ID, 'dev-4'),
   mkAged(5, 'Бота', 'CAMEL', 43.9120, 51.6150, 'danger', null, 'dev-5'),
 ];
 // Second dataset for the clustering screenshot: the same 5 animals plus 45 generated ones around the paddock (invented points).
