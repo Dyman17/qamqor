@@ -67,6 +67,8 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     [a, name],
   );
   const two = !!layout.panes;
+  // the sheet below overlaps the map by its corner radius: the credit sits above that edge
+  const mapInsets = useMemo(() => (two ? ZERO_INSETS : { ...ZERO_INSETS, bottom: radius.sheet }), [two, radius.sheet]);
   const mapH = two ? undefined : Math.round(Math.max(220, height * 0.4));
 
   const onSelectAnimal = React.useCallback(() => {}, []);
@@ -77,7 +79,7 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
         animals={mapAnimals}
         fences={fences}
         selectedId={null}
-        insets={ZERO_INSETS}
+        insets={mapInsets}
         scopeKey={`${animalId}:${range}`}
         placing={null}
         draggableIds={NO_IDS}

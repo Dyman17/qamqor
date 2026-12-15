@@ -130,11 +130,12 @@ async function openSettings() {
 }
 const describeMatchers = (m) => JSON.stringify([].concat(m), (_k, v) => (v instanceof RegExp ? String(v) : v));
 const screenSig = (nodes) => nodes.filter((n) => n.text || n.desc).map((n) => `${n.text}|${n.desc}|${n.bounds.t}`).join(';');
-async function scrollTo(matchers, tries = 8) {
+async function scrollTo(matchers, tries = 8, minHpx = 0) {
   for (let i = 0; i < tries; i++) {
     const nodes = await ui();
     const n = find(nodes, matchers);
-    if (n) return n;
+    // a node cut by the edge of the scroll view is in the dump with a 1 px box: with minHpx it counts only when it is whole on screen
+    if (n && n.bounds.b - n.bounds.t >= minHpx) return n;
     const s = screenSize(nodes) || { w: 540, h: 1170 };
     await adb.swipe(Math.round(s.w / 2), Math.round(s.h * 0.78), Math.round(s.w / 2), Math.round(s.h * 0.25), 600);
     await sleep(900);
@@ -1016,8 +1017,11 @@ await step('nav-settings', 'Settings opens with the sign-out button', async () =
   // the language buttons and the section headings are at the top: check them before scrolling to the sign-out button
   await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen (title and language section)' });
   await assertWordsWhole('the Settings screen (language buttons, mode buttons)');
-  await scrollTo(LOGOUT);
-  return { shot: 'settings' };
+  const k = (await density()) / 160;
+  const lo = await scrollTo(LOGOUT, 8, Math.round(48 * k));
+  const hDp = Math.round((lo.bounds.b - lo.bounds.t) / k);
+  expect(hDp >= 48, `the sign-out row is ${hDp} dp high (needs at least 48)`);
+  return { detail: `sign-out row ${hDp} dp high`, shot: 'settings' };
 }, { needs: ['login'] });
 
 await step('rotate', 'Rotation swaps the window and the app survives', async () => {
@@ -1316,14 +1320,17 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   // both must be tappable with the keyboard open: tapNode refuses a centre under the keyboard ("covered by the keyboard")
   const submit = await waitFor([{ id: 'collar-submit' }, { text: /Привязать|Добавить ошейник|Зарегистрировать/ }], { timeout: 20000 });
   await assertNotCovered(submit, 'collar-submit');
+  // the WHOLE button above the keyboard, not only its centre
+  const ime = imeFrame(await adb.shell('dumpsys window', { timeout: 60000 }).catch(() => ''));
+  if (ime) expect(submit.bounds.b <= ime.top + 1, `the submit button is partly under the keyboard: its bottom y=${submit.bounds.b}, keyboard top y=${ime.top}`);
   const field = await waitFor([{ id: 'collar-code' }, { cls: /EditText$/ }], { timeout: 20000 });
   await assertNotCovered(field, 'collar-code');
   return { detail: `keyboard ${shown}; field y=${field.bounds.cy}, submit y=${submit.bounds.cy}`, evidence: ev };
-}, { needs: ['restart-signed-in'], soft: true, after: closeCollarForm });
+}, { needs: ['restart-signed-in'], after: closeCollarForm });
 
 await step('sign-out', 'Sign out reaches the login screen', async () => {
   await openSettings();
-  const b = await scrollTo(LOGOUT);
+  const b = await scrollTo(LOGOUT, 8, Math.round(48 * ((await density()) / 160)));
   await adb.tap(b.bounds.cx, b.bounds.cy);
   let confirmed = false;
   await waitUntil(async (n) => {

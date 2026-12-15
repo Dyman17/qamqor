@@ -43,10 +43,17 @@ export const KeyboardShell: React.FC<{ style?: StyleProp<ViewStyle>; children: R
   const measure = useCallback(() => {
     ref.current?.measureInWindow((_x, y, _w, h) => setBottom(y + h));
   }, []);
+  // the window may resize a moment after the keyboard event: measure again when it has settled, so a stale edge is never used
   useEffect(() => {
     measure();
+    if (kb <= 0) return;
+    const ids = [120, 400].map((ms) => setTimeout(measure, ms));
+    return () => ids.forEach(clearTimeout);
   }, [kb, winH, measure]);
-  const navInset = Platform.OS === 'ios' ? 0 : insets.bottom;
+  // the navigation-bar inset as it was while no keyboard was shown: while the IME is up the system may report 0 for it, and the keyboard height excludes it
+  const baseInset = useRef(insets.bottom);
+  if (kb === 0) baseInset.current = insets.bottom;
+  const navInset = Platform.OS === 'ios' ? 0 : Math.max(insets.bottom, baseInset.current);
   const overlap = kb > 0 && bottom !== null ? keyboardOverlap({ bottom, windowH: baseH.current, kbHeight: kb, navInset }) : 0;
   return (
     <ShellContext.Provider value={{ keyboardHeight: kb }}>
