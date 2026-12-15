@@ -1,11 +1,14 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
+import type { Icon } from 'phosphor-react-native';
 import { Check } from 'phosphor-react-native/lib/module/icons/Check';
 import { useTheme } from '../theme/scale';
 import { Touch } from './Touch';
 import { Fill } from './Fill';
-import { GLYPH_ROOM } from './Button';
+import { GLYPH_ROOM, Button } from './Button';
+import { Dialog } from './Dialog';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 
 /** Filter chip (system.md 4.3): 32 high, radius 8, a 48 touch zone through hitSlop. Selected = the container colour + a check mark, not colour alone. */
 export const Chip: React.FC<{ label: string; selected?: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string }> = ({ label, selected, onPress, testID, accessibilityLabel }) => {
@@ -134,7 +137,7 @@ export const RadioMark: React.FC<{ checked: boolean }> = ({ checked }) => {
 };
 
 /** Switch, 52 x 32. */
-export const SwitchMark: React.FC<{ on: boolean }> = ({ on }) => {
+export const SwitchMark: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) => {
   const { colors } = useTheme();
   return (
     <View
@@ -149,11 +152,11 @@ export const SwitchMark: React.FC<{ on: boolean }> = ({ on }) => {
         justifyContent: on ? 'flex-end' : 'flex-start',
         paddingHorizontal: on ? 4 : 8,
         borderWidth: on ? 0 : 2,
-        borderColor: colors.line,
+        borderColor: disabled ? colors.borderSubtle : colors.line,
       }}
     >
-      <Fill color={on ? colors.primary : null} radius={16} />
-      <View style={{ width: on ? 24 : 16, height: on ? 24 : 16, borderRadius: 12, backgroundColor: on ? colors.onPrimary : colors.line }} />
+      <Fill color={on ? (disabled ? colors.line : colors.primary) : null} radius={16} />
+      <View style={{ width: on ? 24 : 16, height: on ? 24 : 16, borderRadius: 12, backgroundColor: on ? colors.onPrimary : disabled ? colors.borderSubtle : colors.line }} />
     </View>
   );
 };
@@ -167,9 +170,11 @@ export const ChoiceRow: React.FC<{
   onPress: () => void;
   disabled?: boolean;
   testID?: string;
-}> = ({ kind, checked, label, description, onPress, disabled, testID }) => {
+  /** a quiet 24 icon in the left column (a switch row of the settings) */
+  icon?: Icon;
+}> = ({ kind, checked, label, description, onPress, disabled, testID, icon: Glyph }) => {
   const { colors, typography } = useTheme();
-  const mark = kind === 'check' ? <CheckboxMark checked={checked} disabled={disabled} /> : kind === 'radio' ? <RadioMark checked={checked} /> : <SwitchMark on={checked} />;
+  const mark = kind === 'check' ? <CheckboxMark checked={checked} disabled={disabled} /> : kind === 'radio' ? <RadioMark checked={checked} /> : <SwitchMark on={checked} disabled={disabled} />;
   const text = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text style={[typography.body, { color: disabled ? colors.disabledText : colors.ink }]}>{label}</Text>
@@ -188,6 +193,7 @@ export const ChoiceRow: React.FC<{
     >
       {kind === 'switch' ? (
         <>
+          {Glyph ? <Glyph size={24} color={disabled ? colors.line : colors.ink2} weight="regular" /> : null}
           {text}
           {mark}
         </>
@@ -198,5 +204,57 @@ export const ChoiceRow: React.FC<{
         </>
       )}
     </Touch>
+  );
+};
+
+/**
+ * A choice of one from a list, shown as a field (system.md section 8, "Новое животное": the pen is a drop-down field). The label is over
+ * the box, the box shows the chosen option and a caret; a tap opens a dialog of radio rows (the platform's picker has no room for a
+ * long pen name). The dialog closes on the choice.
+ */
+export const SelectField: React.FC<{
+  label: string;
+  value: string;
+  options: ReadonlyArray<{ key: string; label: string }>;
+  onChange: (key: string) => void;
+  /** the title of the dialog (default: the label) */
+  pickTitle?: string;
+  cancelLabel: string;
+  testID?: string;
+}> = ({ label, value, options, onChange, pickTitle, cancelLabel, testID }) => {
+  const { colors, typography, radius } = useTheme();
+  const [open, setOpen] = React.useState(false);
+  const shown = options.find((o) => o.key === value)?.label ?? '';
+  return (
+    <View style={{ rowGap: 8 }}>
+      <Text style={[typography.labelL, { color: colors.ink }]}>{label}</Text>
+      <Touch
+        radius={radius.sm}
+        onPress={() => setOpen(true)}
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${shown}`}
+        style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 8, borderWidth: 1, borderColor: colors.line, paddingVertical: 14, paddingHorizontal: 15 }}
+      >
+        <Text style={[typography.body, { flex: 1, minWidth: 0 }]}>{shown}</Text>
+        <CaretDown size={24} color={colors.ink2} weight="regular" />
+      </Touch>
+      <Dialog visible={open} title={pickTitle ?? label} onClose={() => setOpen(false)} actions={<Button variant="text" label={cancelLabel} onPress={() => setOpen(false)} />}>
+        <ScrollView style={{ maxHeight: 320, marginHorizontal: -16 }}>
+          {options.map((o) => (
+            <ChoiceRow
+              key={o.key}
+              kind="radio"
+              checked={o.key === value}
+              label={o.label}
+              onPress={() => {
+                onChange(o.key);
+                setOpen(false);
+              }}
+            />
+          ))}
+        </ScrollView>
+      </Dialog>
+    </View>
   );
 };

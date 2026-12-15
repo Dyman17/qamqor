@@ -32,12 +32,6 @@ export interface Theme {
   radius: Record<keyof typeof radiusBase, number>;
   sizes: Record<keyof typeof sizesBase, number>;
   typography: Record<TypeRole, TextStyleToken> & { tabular: { fontVariant: 'tabular-nums'[] } };
-  /** scale any design px value (icons, marker diameters, one-off sizes) */
-  sz: Scale['sz'];
-  fs: Scale['fs'];
-  lh: Scale['lh'];
-  /** DO NOT use for tappable controls: it reaches into neighbours. Give the control a real minimum size (sizes.touch) instead. */
-  hit: Scale['hit'];
   hairline: 1;
   /** compact (limit) mode: w < 337.5 */
   compact: boolean;
@@ -73,10 +67,6 @@ export function makeTheme(w: number): Theme {
     radius: scaleRecord(radiusBase, scale.sz),
     sizes,
     typography: typo,
-    sz: scale.sz,
-    fs: scale.fs,
-    lh: scale.lh,
-    hit: scale.hit,
     hairline: 1,
     compact: scale.compact,
   };

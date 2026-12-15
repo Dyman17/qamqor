@@ -13,8 +13,6 @@ export const colors = {
   // Surfaces. White screens and lists; one step darker for the search field, a selected row and a neutral banner.
   surface0: '#FFFFFF',
   surface1: '#F3F4F3', // --surface-dim
-  surface2: '#FFFFFF',
-  surface2White: '#FFFFFF',
   tonalPressed: '#E7E9E7', // --surface-high: tonal button, disabled button, skeleton
 
   // The one accent: "act here" and "selected"
@@ -27,16 +25,12 @@ export const colors = {
   // Ink
   ink: '#191C1A', // --on-surface
   ink2: '#404942', // --on-surface-variant: secondary text, quiet icons
-  ink3: '#404942', // same step as ink2 (one step instead of two)
   disabledText: '#5B5F5C', // = offline: the label of a disabled button, 5.3:1
 
   // Status. Danger is the only red, and the same red on the map.
   ok: '#016D35',
-  okDot: '#016D35',
   warning: '#714B00', // text and outline of the diamond
   warningFill: '#E09F34', // fill of the diamond, never text
-  signal: '#B91C1E', // --danger
-  signalMap: '#B91C1E',
   danger: '#B91C1E',
   dangerContainer: '#FFE9E6',
   onDangerContainer: '#690005',
@@ -92,7 +86,6 @@ export const sizes = {
   touch: 48,
   btn: 56,
   btnSm: 40,
-  btnCompact: 48, // legacy: the small buttons of screens that are not redesigned yet get the full touch height
   fab: 56,
   bar: 64, // top app bar
   nav: 64, // bottom bar

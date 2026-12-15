@@ -356,7 +356,6 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
               </ScrollView>
             </>
           ) : null}
-          <Button variant="tonal" size="sm" label={tr('herd.add')} onPress={() => navigation.navigate('AddAnimal')} />
           {note ? <Text style={[typography.bodySm, { color: note.error ? colors.danger : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text> : null}
         </View>
       ) : null}

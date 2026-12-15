@@ -209,7 +209,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
             )}
 
             {a.collarId ? (
-              <View style={{ paddingHorizontal: margin - 8, paddingTop: 32 }}>
+              <View style={{ paddingHorizontal: margin - 14, paddingTop: 32 }}>
                 <Button variant="danger" label={tr('profile.unbind')} disabled={busy} onPress={() => assign(null)} />
               </View>
             ) : null}

@@ -24,6 +24,15 @@ export function voltageMv(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
 }
 
+/** the voltage of the last sample WITH the time it was taken (CollarDto.battery); null hides the row. The old `batteryMv` alone has no time, so it is not shown. */
+export function batteryReading(b: unknown): { volts: number; measuredAt: string } | null {
+  if (!b || typeof b !== 'object') return null;
+  const { mv, measuredAt } = b as { mv?: unknown; measuredAt?: unknown };
+  const v = voltageMv(mv);
+  if (v == null || typeof measuredAt !== 'string' || !measuredAt || Number.isNaN(Date.parse(measuredAt))) return null;
+  return { volts: v / 1000, measuredAt };
+}
+
 export type Confirmation = 'unknown' | 'noFence' | 'notPrepared' | 'pending' | 'synced' | 'removalPending' | 'rejected';
 /** the collar's own confirmation of the fence; "synced" only when the server says the collar confirmed it (never from a saved request) */
 export function confirmationOf(sync: Collar['geofenceSync']): Confirmation {

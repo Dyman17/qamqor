@@ -417,7 +417,7 @@ await step('login-screen', 'Login screen has email, password and submit', async 
 async function closeCollarForm() {
   try {
     if (keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }))) { await adb.key(4); await sleep(1000); }
-    const cancel = find(await ui(), [{ id: 'collar-add' }]);
+    const cancel = find(await ui(), [{ id: 'collar-form-close' }]);
     const code = find(await ui(), [{ id: 'collar-code' }]);
     if (cancel && code) { await adb.tap(cancel.bounds.cx, cancel.bounds.cy); await sleep(800); }
   } catch { /* best effort */ }
@@ -879,7 +879,7 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
   await tapNode(tab('Collars'));
   await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
-  await tapNode([{ id: 'collar-add' }, { text: /Добавить|Привязать/ }]);
+  await tapNode([{ id: 'collar-add' }, { text: /Добавить ошейник|Привязать/ }]);
   await tapNode([{ id: 'collar-code' }, { cls: /EditText$/ }]);
   await sleep(1500);
   const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));

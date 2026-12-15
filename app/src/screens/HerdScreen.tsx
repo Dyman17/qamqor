@@ -112,7 +112,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
   const hasData = !!animals.data && all.length > 0;
   const statusInk = (st: string) => (st === 'danger' ? colors.danger : st === 'warning' ? colors.warning : colors.offline);
   const statusOf = (st: string) => statusLabel(tr, st);
-  const headerCount = `${countText(herdKind, all.length)}${herdNote ? ` · ${tr(herdNote)}` : ''}`;
+  const headerCount = herdKind === 'unavailable' && herdNote ? tr(herdNote) : `${countText(herdKind, all.length)}${herdNote ? ` · ${tr(herdNote)}` : ''}`;
 
   // two panes: the detail shows the chosen animal, or until one is chosen the first row (derived, see paneAnimalId)
   const shownId = paneAnimalId(two, selecting, sel.id, sel.gone, filtered[0]?.id ?? null);

@@ -96,11 +96,12 @@ export const LabelValueRow: React.FC<{ label: string; value: string; margin?: nu
 };
 
 /** Section heading: title-m, 32 over it (8 when it is the first thing on the screen), 8 under it. */
-export const SectionTitle: React.FC<{ children: string; first?: boolean; margin?: number }> = ({ children, first, margin = 16 }) => {
-  const { typography } = useTheme();
+export const SectionTitle: React.FC<{ children: string; first?: boolean; margin?: number; /** a number after the title in the secondary colour ("Базы 1") */ count?: string | number }> = ({ children, first, margin = 16, count }) => {
+  const { colors, typography } = useTheme();
   return (
     <Text accessibilityRole="header" style={[typography.title2, { paddingTop: first ? 8 : 32, paddingBottom: 8, paddingHorizontal: margin }]}>
       {children}
+      {count !== undefined && count !== '' ? <Text style={{ color: colors.ink2 }}>{` ${count}`}</Text> : null}
     </Text>
   );
 };

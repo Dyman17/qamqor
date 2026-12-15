@@ -10,6 +10,7 @@ export const kk: KkDict = {
   'lang.label': 'Тіл', // В site
   'common.back': 'Артқа', // С draft
   'common.cancel': 'Бас тарту', // В glossary
+  'common.close': 'Жабу', // Н draft
   'common.retry': 'Қайталау', // В glossary
 
   // --- formats
@@ -143,7 +144,6 @@ export const kk: KkDict = {
   'herd.detail.goneTitle': 'Жануар қолжетімсіз', // Н draft
   'herd.detail.gone': 'Бұл жануар енді қолжетімсіз: тізімде жоқ. Басқасын таңдаңыз.', // Н draft
   'herd.select': 'Таңдау', // С draft
-  'herd.add': '+ Жануар', // С glossary
   'herd.fab': 'Жануар', // С glossary
   'herd.empty.add': 'Жануар қосу', // Н draft
   'herd.search.placeholder': 'Лақап аты немесе бирка', // С site
@@ -245,15 +245,17 @@ export const kk: KkDict = {
   'add.title': 'Жануар қосу', // С glossary
   'add.name': 'Лақап аты', // С site
   'add.tag': 'Сырға нөмірі', // С draft
-  'add.breed': 'Тұқымы (міндетті емес)', // С site
-  'add.breed.a11y': 'Тұқымы', // С site
+  'add.breed': 'Тұқымы', // Н draft
   'add.species': 'Түрі', // С site
-  'add.pen': 'Қора (міндетті емес)', // С site
+  'add.optional': 'Міндетті емес', // Н draft
+  'add.pen.pick': 'Қораны таңдаңыз', // Н draft
+  'add.err.name': 'Жануардың атын көрсетіңіз', // Н draft
+  'add.err.tag': 'Сырға нөмірін көрсетіңіз', // Н draft
+  'add.pen': 'Қора', // Н draft
   'add.save': 'Сақтау', // В glossary
-  'add.err.required': 'Лақап атын және бирка нөмірін көрсетіңіз', // С draft
 
   // --- alerts
-  'alerts.urgencyNotice': 'Қосымша әзірге push-хабарламалар жібермейді. Шұғыл ескерту қарғыбау немесе станция сервермен байланыста болғанда және телефонда не планшетте интернет болғанда ғана мүмкін. Желі болмаса, оқиғалар кешірек пайда болуы мүмкін. Қазір журналды қолмен тексеріңіз', // Н draft
+  'alerts.urgencyNotice': 'Push-хабарламалар әзірге жоқ. Журналды қолмен тексеріңіз.', // Н draft
   'alerts.filter.a11y': 'Ескерту түрі', // С site
   'alerts.filter.all': 'Барлығы', // В site
   'alerts.filter.other': 'Басқа', // С draft
@@ -266,10 +268,15 @@ export const kk: KkDict = {
   'alerts.moreFailed': 'Жалғасын жүктеу мүмкін болмады', // С draft
   'alerts.loadMore': 'Тағы жүктеу', // С draft
   'alerts.stale': 'Жаңарту мүмкін болмады, тізім ескірген болуы мүмкін', // С draft
-  'alerts.ack': 'Қабылдау', // С site
-  'alerts.close': 'Жабу', // В glossary
+  'alerts.ack': 'Қабылдау', // Н draft
+  'alerts.close': 'Ескертуді жабу', // Н draft
   'alerts.err.closed': 'Ескерту бұрын жабылған', // С draft
   'alerts.detail.empty': 'Тізімнен оқиғаны таңдаңыз', // Н draft
+  'alerts.detail.emptyTitle': 'Оқиға таңдалмаған', // Н draft
+  'alerts.empty.hint': 'Жануар шекарадан шықса немесе қарғыбау байланысын жоғалтса, оқиға осы жерде пайда болады.', // Н draft
+  'alerts.gw.name': 'Станция «{name}»', // Н draft
+  'alerts.onMap.a11y': 'Оқиға орнын картада көрсету', // Н draft
+  'profile.open': 'Жануар профилі', // Н draft
   'alerts.detail.stale': 'Бұл оқиға тізімнің соңғы жаңартуында жоқ. Оның соңғы белгілі көшірмесі көрсетілген; ол қайта шыққанша әрекеттер өшірулі.', // Н draft
   'alerts.f.time': 'Уақыты', // Н draft
   'alerts.f.kind': 'Түрі', // Н draft
@@ -304,18 +311,21 @@ export const kk: KkDict = {
   'alertType.other': 'Басқа оқиға', // С site
 
   // --- collars and bases
-  'collars.title': 'Қарғыбаулар ({n})', // Н site
-  'collars.add': '+ Қосу', // С draft
-  'collars.codeHint': 'Қарғыбаудың 8 таңбалы цифрлық кодын енгізіңіз (микробағдарламада көрсетілген)', // С site
+  'collars.title': 'Қарғыбаулар', // Н draft
+  'collars.fab': 'Қарғыбау', // Н draft
   'collars.code.a11y': 'Қарғыбау коды, 8 сан', // С site
+  'collars.code.label': 'Қарғыбау коды', // Н draft
+  'collars.code.help': '8 цифр', // Н draft
   'collars.err.code': 'Қарғыбау коды 8 цифрдан тұруы керек', // С draft
   'collars.addSubmit': 'Қарғыбау қосу', // С site
   'collars.added': '{code} қарғыбауы сәтті қосылды', // С site
   'collars.empty': 'Қарғыбаулар әзірге жоқ', // С site
+  'collars.empty.hint': 'Қарғыбауды 8 таңбалы код бойынша қосыңыз.', // Н draft
+  'collars.detail.emptyTitle': 'Құрылғы таңдалмаған', // Н draft
   'collars.detail.empty': 'Тізімнен қарғыбау немесе базаны таңдаңыз', // Н draft
   'collars.detail.gone': 'Бұл құрылғы енді қолжетімсіз', // Н draft
   'collars.form.title': 'Жаңа қарғыбау', // Н draft
-  'collars.code.count': '8 цифрдың {n} енгізілді', // Н draft
+  'collars.code.count': '{n}/8', // Н draft
   'collars.f.code': 'Код', // Н draft
   'collars.f.connection': 'Байланыс', // Н draft
   'collars.f.lastPacket': 'Қарғыбаудан соңғы пакет', // Н draft
@@ -323,8 +333,8 @@ export const kk: KkDict = {
   'collars.f.lastPositionNone': 'орны жоқ', // Н draft
   'collars.f.lastPositionUnbound': 'қарғыбау жануарға тіркелмеген', // Н draft
   'collars.f.voltage': 'Кернеу', // Н draft
-  'collars.f.voltageNone': 'дерек жоқ', // Н draft
-  'collars.f.mv': '{n} мВ', // Н draft
+  'collars.f.volts': '{v} В, өлшенген уақыты: {when}', // Н draft
+  'collars.lastPacketLine': 'Соңғы пакет: {when}', // Н draft
   'collars.f.confirmation': 'Шекараны растау', // Н draft
   'collars.f.binding': 'Тіркеу', // Н draft
   'collars.f.firmware': 'Микробағдарлама', // Н draft
@@ -358,7 +368,7 @@ export const kk: KkDict = {
   'gw.f.heard': 'Естіген қарғыбаулар', // Н draft
   'gw.f.heardNone': 'ешқайсысы', // Н draft
   'gw.f.heardRow': '{code}{animal}, {when}', // Н draft
-  'gw.title': 'Станциялар ({n})', // С site
+  'gw.title': 'Станциялар', // Н draft
   'gw.a11y': 'Станциялар', // С site
   'gw.link.ONLINE': 'Байланыста', // В site
   'gw.link.OFFLINE': 'Байланыс жоқ', // В site
@@ -369,10 +379,10 @@ export const kk: KkDict = {
   'gw.bh.ETHERNET': 'Кабель (Ethernet)', // С site
   'gw.bh.UNKNOWN': 'Анықталмаған', // С site
   'gw.rssi': '{n} дБм', // С site
+  'gw.rowSub': '{link} · {channel} · ести алатын қарғыбау: {heard}', // Н draft
   'gw.never': 'ешқашан', // С site
-  'gw.summary': 'Соңғы сигнал: {last} · Арна: {channel} · Кезек: {queue} · Сигналы қабылданған қарғыбаулар: {heard}', // С draft
   'gw.offlineNote': 'Станция байланыста емес: оның қарғыбауларының деректері келмейді және ескірген болуы мүмкін.', // С draft
-  'gw.unknownOwner': 'Белгісіз кодтар естіледі: {codes}. Бұл сіздің қарғыбауыңыз болса, оны «+ Қосу» батырмасымен қосыңыз.', // Н draft
+  'gw.unknownOwner': 'Белгісіз кодтар естіледі: {codes}. Бұл сіздің қарғыбауыңыз болса, оны «Қарғыбау» батырмасымен қосыңыз.', // Н draft
   'gw.unknownWorker': 'Белгісіз кодтар естіледі: {codes}. Кодты тек ферма иесі қабылдай алады.', // Н draft
   'mode.title': 'Режим', // С draft
   'mode.REAL': 'Нақты', // С draft
@@ -393,7 +403,7 @@ export const kk: KkDict = {
   'mode.start': 'Іске қосу', // В draft
   'mode.reset': 'Сценарийді қайта бастау', // С draft
   'mode.demoAnimal': 'Демо-жануар', // С draft
-  'mode.addDemo': '+ Демо-жануар қосу', // С draft
+  'mode.addDemo': 'Демо-жануар қосу', // Н draft
   'mode.position': 'Орны: {pos}', // С draft
   'mode.posUnset': 'берілмеген', // С draft
   'mode.lat': 'Ендік', // В draft
@@ -460,6 +470,6 @@ export const kk: KkDict = {
   'steer.someThere': '{animals} «{pen}» қорасында, оларға тиіспейміз.', // С draft
   'steer.knownOffline': 'Тізім деректері бойынша байланыссыз: {n}', // Н draft
   'steer.knownOfflineNote': '{names}. Олар да қайта тағайындалады және қарғыбау байланысқа шыққанда жаңа шекараны алады.', // С draft
-  'steer.failedRetry': '{error} Ауыстыру орындалмады, қайталауға болады.', // С draft
+  'steer.failedRetry': 'Ауыстыру орындалмады, қайталауға болады. Себебі: {error}', // Н draft
   'steer.start': 'Ауыстыруды бастау', // Н draft
 };

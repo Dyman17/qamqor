@@ -32,7 +32,6 @@ const HITBOX = { top: 24, right: 24, bottom: 24, left: 24 };
 // (which the provider does not have) produced no text at all. A font stack must be a literal.
 const FONT_BOLD = ['literal', ['Noto Sans Bold']] as never;
 const FONT_REGULAR = ['literal', ['Noto Sans Regular']] as never;
-const FONT_ITALIC = ['literal', ['Noto Sans Italic']] as never;
 
 const ICONS = {
   'animal-circle': require('../../assets/map/animal-circle.png'),
@@ -273,7 +272,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           <Layer
             id="fence-name"
             type="symbol"
-            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'symbol-placement': 'point', 'text-optional': true }}
+            // the layer is BELOW the animals and has no overlap permission: the animal icons take part in the collision (see 'animal-icon'), so
+            // a name that an animal would cover is hidden instead of being drawn under it and cut
+            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'symbol-placement': 'point', 'text-optional': true, 'text-allow-overlap': false, 'text-padding': 6 }}
             paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
@@ -338,7 +339,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const NAME_OFFSET = ['case', ['==', ['get', 'out'], 1], ['literal', [0, 1.9]], ['literal', [0, 1.35]]] as never;
   const nameLayout = {
     'text-field': ['get', 'label'],
-    'text-font': ['case', ['==', ['get', 'uncertain'], 1], FONT_ITALIC, FONT_BOLD] as never,
+    // upright always; an uncertain position is already told by the half-transparent icon (an italic name read as a rendering fault)
+    'text-font': FONT_REGULAR,
     'text-size': 14,
     'text-anchor': 'top',
     'text-offset': NAME_OFFSET,
@@ -361,13 +363,13 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             type="symbol"
             filter={['==', ['get', 'out'], 1]}
             layout={nameLayout}
-            paint={{ 'text-color': colors.onPrimary, 'text-halo-color': colors.danger, 'text-halo-width': 4 }}
+            paint={{ 'text-color': colors.danger, 'text-halo-color': colors.surface0, 'text-halo-width': 2.5 }}
           />
         </GeoJSONSource>
       ) : null,
     // nameLayout is a constant of the render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gj.collection, cluster, textOk, selectedId, colors.ink, colors.surface0, colors.onPrimary, colors.danger],
+    [gj.collection, cluster, textOk, selectedId, colors.ink, colors.surface0, colors.danger],
   );
 
   const nativeInset = useMemo(() => ({ top: Math.round(insets.top), right: Math.round(insets.right), bottom: Math.round(insets.bottom), left: Math.round(insets.left) }), [insets.top, insets.right, insets.bottom, insets.left]);

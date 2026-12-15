@@ -1,8 +1,8 @@
-import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
-import React, { useMemo, useRef, useState } from 'react';
-import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useTheme, Theme } from '../theme/scale';
+import React, { useRef, useState } from 'react';
+import { View, TextInput, Text } from 'react-native';
+import { X } from 'phosphor-react-native/lib/module/icons/X';
+import { KeyboardShell, FormScroll } from '../keyboard';
+import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
@@ -11,16 +11,18 @@ import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { Animal } from '../types';
 import { useTopPad } from '../state/useTopPad';
-import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { columnStyle } from '../navigation/layout';
+import { Banner, Button, Chip, Field, SelectField, TopBar } from '../ui';
 
 const SPECIES = ['CATTLE', 'HORSE', 'CAMEL', 'SHEEP', 'GOAT'] as const satisfies readonly Animal['species'][];
 
+/** which field an error belongs to: its own message under the field, anything else (the network, a limit) a banner over the button */
+const errorField = (e: Tx | null): 'name' | 'tag' | 'form' | null => (!e ? null : e.k === 'add.err.name' ? 'name' : e.k === 'add.err.tag' || e.k === 'err.conflict.tag' ? 'tag' : 'form');
+
 export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const t = useTheme();
+  const { colors, typography } = useTheme();
   const { t: tr, tx: txt } = useI18n();
-  const { colors, spacing, typography, hit, fs } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
-  const topPad = useTopPad();
+  const topPad = useTopPad(0);
   const pens = useLoad(() => api.getGeofences());
   const tagRef = useRef<TextInput>(null);
   const breedRef = useRef<TextInput>(null);
@@ -33,7 +35,8 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const [error, setError] = useState<Tx | null>(null);
 
   const submit = async () => {
-    if (!name.trim() || !tag.trim()) return setError(tx('add.err.required'));
+    if (!name.trim()) return setError(tx('add.err.name'));
+    if (!tag.trim()) return setError(tx('add.err.tag'));
     setBusy(true);
     setError(null);
     try {
@@ -52,86 +55,67 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
     }
   };
 
-  const Chip = ({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) => (
-    <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress} accessibilityRole="button">
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </TouchableOpacity>
-  );
+  const where = errorField(error);
+  const penList = pens.data ?? [];
 
   return (
     <KeyboardShell>
-    <FormScroll style={[styles.container, { paddingTop: topPad }]}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: spacing.md, minHeight: 48, minWidth: 48, justifyContent: 'center' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          <ArrowLeft color={colors.primary} size={fs(18)} weight="regular" />
-          <Text style={[typography.body, { color: colors.primary }]}>{tr('common.back')}</Text>
-        </View>
-      </TouchableOpacity>
-      <Text accessibilityRole="header" style={[typography.title1, { marginBottom: spacing.lg }]}>{tr('add.title')}</Text>
-
-      <Text style={styles.label}>{tr('add.name')}</Text>
-      <FormInput style={styles.input} value={name} onChangeText={setName} returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => tagRef.current?.focus()} accessibilityLabel={tr('add.name')} />
-      <Text style={styles.label}>{tr('add.tag')}</Text>
-      <FormInput ref={tagRef} style={styles.input} value={tag} onChangeText={setTag} autoCapitalize="characters" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => breedRef.current?.focus()} accessibilityLabel={tr('add.tag')} />
-      <Text style={styles.label}>{tr('add.breed')}</Text>
-      <FormInput ref={breedRef} style={styles.input} value={breed} onChangeText={setBreed} returnKeyType="done" accessibilityLabel={tr('add.breed.a11y')} />
-
-      <Text style={styles.label}>{tr('add.species')}</Text>
-      <View style={styles.chips}>
-        {SPECIES.map((s) => (
-          <Chip key={s} active={species === s} label={tr(`species.${s}` as const)} onPress={() => setSpecies(s)} />
-        ))}
-      </View>
-
-      {(pens.data ?? []).length > 0 && (
-        <>
-          <Text style={styles.label}>{tr('add.pen')}</Text>
-          <View style={styles.chips}>
-            <Chip active={penId === null} label={tr('pen.none')} onPress={() => setPenId(null)} />
-            {(pens.data ?? []).map((p) => (
-              <Chip key={p.id} active={penId === p.id} label={p.name} onPress={() => setPenId(p.id)} />
-            ))}
+      <View style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad }}>
+        <TopBar title={tr('add.title')} onBack={() => navigation.goBack()} backIcon={X} backLabel={tr('common.close')} />
+        <FormScroll keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={[{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, rowGap: 24 }, columnStyle('form')]}>
+          <Field
+            label={tr('add.name')}
+            error={where === 'name' && error ? txt(error) : null}
+            value={name}
+            onChangeText={(v) => {
+              setName(v);
+              if (where === 'name') setError(null);
+            }}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => tagRef.current?.focus()}
+          />
+          <Field
+            ref={tagRef}
+            label={tr('add.tag')}
+            error={where === 'tag' && error ? txt(error) : null}
+            value={tag}
+            onChangeText={(v) => {
+              setTag(v);
+              if (where === 'tag') setError(null);
+            }}
+            autoCapitalize="characters"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => breedRef.current?.focus()}
+          />
+          <View style={{ rowGap: 8 }}>
+            <Text accessibilityRole="header" style={[typography.labelL, { color: colors.ink }]}>
+              {tr('add.species')}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 16, paddingVertical: 8 }}>
+              {SPECIES.map((s) => (
+                <Chip key={s} selected={species === s} label={tr(`species.${s}` as const)} onPress={() => setSpecies(s)} />
+              ))}
+            </View>
           </View>
-        </>
-      )}
-
-      {error && <Text style={[typography.caption, { color: colors.signal, marginTop: spacing.md }]}>{txt(error)}</Text>}
-
-      <TouchableOpacity style={styles.btn} onPress={submit} disabled={busy} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnText}>{tr('add.save')}</Text>}
-      </TouchableOpacity>
-      <View style={{ height: spacing.x12 }} />
-    </FormScroll>
+          <Field ref={breedRef} label={tr('add.breed')} placeholder={tr('add.optional')} value={breed} onChangeText={setBreed} returnKeyType="done" />
+          {penList.length > 0 ? (
+            <SelectField
+              label={tr('add.pen')}
+              pickTitle={tr('add.pen.pick')}
+              cancelLabel={tr('common.cancel')}
+              value={penId ?? ''}
+              options={[{ key: '', label: tr('pen.none') }, ...penList.map((p) => ({ key: p.id, label: p.name }))]}
+              onChange={(k) => setPenId(k || null)}
+            />
+          ) : null}
+          {where === 'form' && error ? <Banner kind="danger" text={txt(error)} /> : null}
+        </FormScroll>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
+          <Button testID="add-save" block label={tr('add.save')} loading={busy} onPress={submit} />
+        </View>
+      </View>
     </KeyboardShell>
   );
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes, scale }: Theme) =>
-  StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('form'), paddingHorizontal: spacing.lg },
-    label: { ...typography.caption, color: colors.ink2, marginBottom: spacing.xs, marginTop: spacing.md },
-    input: {
-      backgroundColor: colors.surface2,
-      borderRadius: radius.md,
-      minHeight: sizes.touch, minWidth: sizes.touch,
-      paddingHorizontal: spacing.md,
-      color: colors.ink,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-    },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-    chip: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface1 },
-    chipActive: { backgroundColor: colors.primary },
-    chipText: { ...typography.caption, color: colors.ink2 },
-    chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
-    btn: {
-      ...mainButtonStyle(scale.w),
-      backgroundColor: colors.primary,
-      minHeight: sizes.btn, minWidth: sizes.touch,
-      borderRadius: radius.btn,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.xl,
-    },
-    btnText: { ...typography.bodyL, color: colors.onPrimary },
-  });

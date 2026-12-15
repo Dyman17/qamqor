@@ -1,6 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
-import { useTheme, Theme } from '../theme/scale';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, FlatList } from 'react-native';
+import { Broadcast } from 'phosphor-react-native/lib/module/icons/Broadcast';
+import { LinkBreak } from 'phosphor-react-native/lib/module/icons/LinkBreak';
+import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
+import { X } from 'phosphor-react-native/lib/module/icons/X';
+import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api, COLLAR_CODE_RE } from '../services/api';
 import { errorTx } from '../services/errors';
@@ -9,12 +13,12 @@ import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
 import { countKind, countNote, countText } from '../state/countState';
 import { useSession } from '../state/session';
-import { StateBox, connLabel, DemoBadge } from '../components';
+import { connLabel, DemoBadge, StatusMark } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
-import type { Gateway } from '../types';
+import type { Collar, Gateway } from '../types';
 import { useTopPad } from '../state/useTopPad';
-import { columnStyle, mainButtonStyle } from '../navigation/layout';
-import { KeyboardShell, FormScroll, FormInput } from '../keyboard';
+import { columnStyle } from '../navigation/layout';
+import { KeyboardShell, FormScroll } from '../keyboard';
 import { ListDetail } from '../navigation/ListDetail';
 import { useLayout } from '../navigation/useLayout';
 import { useCollarSelection } from '../state/collarSelection';
@@ -22,14 +26,20 @@ import { leavingTwoPane } from '../navigation/herdPane';
 import { listBack } from '../navigation/backLevels';
 import { useHardwareBack } from '../state/useHardwareBack';
 import { cleanCode, collarKey, deviceGone, gatewayKey } from '../services/deviceView';
+import { Banner, Button, Divider, EmptyState, Fab, Field, ListRow, SectionTitle, Skeleton, Snackbar, TopBar } from '../ui';
 import { DeviceDetail } from './DeviceDetail';
 
+/** the mark of a collar in a row: the status shape, or the broken link of a collar that belongs to no animal */
+const CollarMark: React.FC<{ status: Collar['status'] }> = ({ status }) => {
+  const { colors } = useTheme();
+  if (status === 'UNASSIGNED') return <LinkBreak size={24} color={colors.ink2} weight="regular" />;
+  return <StatusMark status={status === 'ONLINE' ? 'ok' : 'offline'} />;
+};
+
 export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const t = useTheme();
+  const { colors, typography } = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
-  const { colors, spacing, typography, radius, sizes, hit } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
-  const topPad = useTopPad();
+  const topPad = useTopPad(0);
   const { isOwner, user, farmId } = useSession();
   const layout = useLayout();
   const two = layout.panes !== null;
@@ -71,6 +81,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   const items = collars.data ?? [];
   const collarKind = countKind(collars);
   const collarNote = countNote(collarKind);
+  const validCode = COLLAR_CODE_RE.test(code);
 
   // the form and the selected device belong to this account + farm
   useEffect(() => {
@@ -83,14 +94,15 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   useEffect(() => {
     if (deviceGone(sel.id, collars.data, gateways.data)) sel.markGone();
   }, [sel.id, collars.data, gateways.data]);
+  // the form is a level of its own (a whole screen on a phone, the right pane on a tablet): back closes it first
   useHardwareBack(navigation, () => {
-    const d = listBack(adding && two, two && !!sel.id);
+    const d = listBack(adding, two && !!sel.id);
     if (d === 'leave') return false;
     if (d === 'closeForm') setAdding(false);
     else sel.close();
     return true;
   });
-  // 840 -> 839 with a device open: it becomes the stack screen (back returns here, to the list). With the form open the form stays in front, inline.
+  // 840 -> 839 with a device open: it becomes the stack screen (back returns here, to the list). With the form open the form stays in front.
   const prevTwo = useRef(two);
   useEffect(() => {
     const was = prevTwo.current;
@@ -100,122 +112,114 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
 
   const openDevice = (key: string) => (two ? (setAdding(false), sel.select(key)) : navigation.navigate('DeviceDetail', { deviceKey: key, from: 'collars' }));
 
-  const form = (
-    <View style={styles.addBox}>
-      <Text style={typography.caption}>{tr('collars.codeHint')}</Text>
-      <FormInput
-        testID="collar-code"
-        style={styles.codeInput}
-        value={code}
-        onChangeText={onCode}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        returnKeyType="done"
-        onSubmitEditing={() => COLLAR_CODE_RE.test(code) && !busy && submit()}
-        autoComplete="off"
-        autoCorrect={false}
-        maxLength={8}
-        placeholder="00000000"
-        placeholderTextColor={colors.ink3}
-        accessibilityLabel={tr('collars.code.a11y')}
-      />
-      <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('collars.code.count', { n: code.length })}</Text>
-      {formError && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal }]}>{txt(formError)}</Text>}
-      <TouchableOpacity
-        testID="collar-submit"
-        style={[styles.btnSubmit, !COLLAR_CODE_RE.test(code) && { opacity: 0.5 }]}
-        onPress={submit}
-        disabled={busy || !COLLAR_CODE_RE.test(code)}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy || !COLLAR_CODE_RE.test(code), busy }}
-      >
-        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.btnSubmitText}>{tr('collars.addSubmit')}</Text>}
-      </TouchableOpacity>
+  /** the registration form: a whole screen on a phone, the right pane on a tablet. The button is in the bottom bar, above the keyboard. */
+  const formView = (margin: number) => (
+    <KeyboardShell>
+      <View style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad }}>
+        <TopBar title={tr('collars.form.title')} onBack={() => setAdding(false)} backIcon={X} backLabel={tr('common.close')} backTestID="collar-form-close" margin={margin} />
+        <FormScroll keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingHorizontal: margin, paddingTop: 8, paddingBottom: 24 }, columnStyle('form')]} style={{ flex: 1 }}>
+          <Field
+            testID="collar-code"
+            label={tr('collars.code.label')}
+            accessibilityLabel={tr('collars.code.a11y')}
+            help={tr('collars.code.help')}
+            counter={tr('collars.code.count', { n: code.length })}
+            error={formError ? txt(formError) : null}
+            value={code}
+            onChangeText={onCode}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            returnKeyType="done"
+            onSubmitEditing={() => validCode && !busy && submit()}
+            autoComplete="off"
+            autoCorrect={false}
+            maxLength={8}
+            placeholder="00000000"
+            style={typography.tabular}
+          />
+        </FormScroll>
+        <View style={{ paddingHorizontal: margin, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>
+          <Button testID="collar-submit" block label={tr('collars.addSubmit')} disabled={!validCode} loading={busy} onPress={submit} />
+        </View>
+      </View>
+    </KeyboardShell>
+  );
+
+  const header = (
+    <View>
+      <TopBar title={tr('collars.title')} count={collarKind === 'unavailable' && collarNote ? tr(collarNote) : `${countText(collarKind, items.length)}${collarNote ? ` · ${tr(collarNote)}` : ''}`} />
+      {collars.error ? <Banner kind="danger" text={collars.error} actionLabel={tr('common.retry')} onAction={collars.reload} /> : null}
     </View>
   );
 
-  const list = (
-    <KeyboardShell>
-    <View style={[styles.container, { paddingTop: topPad }]}>
-      <View style={styles.headerRow}>
-        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.title', { n: countText(collarKind, items.length) })}{collarNote ? ` · ${tr(collarNote)}` : ''}</Text>
-        {isOwner && (
-          <TouchableOpacity testID="collar-add" style={styles.btnAdd} onPress={() => setAdding(!adding)} accessibilityRole="button" accessibilityState={{ expanded: adding }}>
-            <Text style={styles.btnAddText}>{adding ? tr('common.cancel') : tr('collars.add')}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* one pane: the form opens here as before; two panes: it is the right pane */}
-      {adding && !two && form}
-
-      {notice && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.ok, marginBottom: spacing.sm }]}>{txt(notice)}</Text>}
-
-      <StateBox
-        loading={collars.loading && !collars.data}
-        error={collars.error}
-        empty={!collars.loading && !collars.error && items.length === 0 ? tr('collars.empty') : null}
-        onRetry={collars.reload}
+  const empty =
+    collars.loading && !collars.data ? (
+      <Skeleton rows={5} label={tr('count.loading')} />
+    ) : !collars.loading && !collars.error && items.length === 0 ? (
+      <EmptyState
+        icon={Broadcast}
+        title={tr('collars.empty')}
+        text={tr('collars.empty.hint')}
+        action={isOwner ? <Button testID="collar-add" label={tr('collars.addSubmit')} icon={Plus} onPress={() => setAdding(true)} /> : undefined}
       />
+    ) : null;
 
+  const list = (
+    <View style={{ flex: 1, backgroundColor: colors.surface0, ...columnStyle('list'), paddingTop: topPad }}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.deviceId}
         extraData={two ? sel.id : null}
-        ListHeaderComponent={gateways.data || gateways.error ? <GatewaySection list={gateways.data ?? []} isOwner={isOwner} chosen={two && !adding ? sel.id : null} failed={!!gateways.error} onOpen={(g) => openDevice(gatewayKey(g.id))} /> : null}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        ListFooterComponent={
+          gateways.data || gateways.error ? (
+            <GatewaySection list={gateways.data ?? []} isOwner={isOwner} chosen={two && !adding ? sel.id : null} failed={!!gateways.error} onRetry={gateways.reload} onOpen={(g) => openDevice(gatewayKey(g.id))} />
+          ) : null
+        }
+        ItemSeparatorComponent={() => <Divider inset={56} />}
         refreshing={collars.loading && !!collars.data}
         onRefresh={collars.reload}
+        contentContainerStyle={{ paddingBottom: 96 }}
+        keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => {
           const key = collarKey(item.deviceId);
           // with the registration form in the pane no row may look selected
           const chosen = two && !adding && sel.id === key;
+          // online has no word (the norm has no colour); a deviation is said in words
+          const word = item.status === 'OFFLINE' ? connLabel(tr, item.status) : null;
+          const who = item.animalName ?? tr('common.unbound');
+          const ago = item.status !== 'UNASSIGNED' && item.lastSeenAt ? fmt.ago(item.lastSeenAt) : '';
+          const name = item.code ?? item.deviceId;
           return (
-            <View style={[styles.row, chosen && styles.rowChosen]}>
-              <TouchableOpacity
-                testID={`collar-row-${item.deviceId}`}
-                style={{ flex: 1 }}
-                accessibilityRole="button"
-                accessibilityState={two ? { selected: chosen } : undefined}
-                {...(two ? ({ 'aria-selected': chosen } as object) : {})}
-                onPress={() => openDevice(key)}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-                  <Text style={[typography.bodyL, typography.tabular]}>{item.code ?? item.deviceId}</Text>
-                  {item.isDemo && <DemoBadge />}
-                  <View style={[styles.badge, item.status === 'ONLINE' ? styles.badgeOk : item.status === 'UNASSIGNED' ? styles.badgeFree : styles.badgeOff]}>
-                    <Text style={styles.badgeText}>{connLabel(tr, item.status)}</Text>
-                  </View>
-                </View>
-                <Text style={styles.subText}>
-                  {item.animalName ?? tr('common.unbound')} · {fmt.ago(item.lastSeenAt)}
-                </Text>
-              </TouchableOpacity>
-
-              {item.animalId && (
-                <TouchableOpacity
-                  style={styles.btnAction}
-                  accessibilityRole="button"
-                  onPress={() => navigation.navigate('Profile', { animalId: item.animalId })}
-                >
-                  <Text style={styles.btnActionText}>{tr('common.profile')}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            <ListRow
+              testID={`collar-row-${item.deviceId}`}
+              selected={chosen}
+              leading={<CollarMark status={item.status} />}
+              trailing={ago ? <Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{ago}</Text> : undefined}
+              accessibilityRole="button"
+              accessibilityLabel={[name, word, who, ago].filter(Boolean).join(', ')}
+              accessibilityState={two ? { selected: chosen } : undefined}
+              {...(two ? { 'aria-selected': chosen } : {})}
+              onPress={() => openDevice(key)}
+            >
+              <Text style={[typography.bodyL, typography.tabular, { fontWeight: '500' }]}>{name}</Text>
+              {word ? <Text style={[typography.bodySm, { fontWeight: '500', color: colors.offline }]}>{word}</Text> : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+                {item.isDemo && <DemoBadge />}
+                <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>{who}</Text>
+              </View>
+            </ListRow>
           );
         }}
-        keyboardShouldPersistTaps="handled"
       />
+      {isOwner && !adding && items.length > 0 ? <Fab testID="collar-add" label={tr('collars.fab')} icon={Plus} onPress={() => setAdding(true)} style={{ position: 'absolute', right: 16, bottom: 16 }} /> : null}
+      <Snackbar message={notice ? txt(notice) : null} onDone={() => setNotice(null)} bottom={items.length > 0 && isOwner ? 88 : 16} testID="collar-toast" />
     </View>
-    </KeyboardShell>
   );
 
   const detail = adding ? (
-    <KeyboardShell>
-      <FormScroll contentContainerStyle={[styles.detailBox, { flex: undefined, flexGrow: 1, paddingTop: topPad }]}>
-        <Text accessibilityRole="header" style={typography.title1}>{tr('collars.form.title')}</Text>
-        {form}
-      </FormScroll>
-    </KeyboardShell>
+    formView(24)
   ) : sel.id ? (
     <DeviceDetail
       key={`${user?.id ?? ''}|${farmId ?? ''}|${sel.id}`}
@@ -228,140 +232,58 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       onFocused={sel.focusDone}
     />
   ) : (
-    <View style={[styles.detailBox, { paddingTop: topPad }]}>
-      <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink2 }]}>{tr(sel.gone ? 'collars.detail.gone' : 'collars.detail.empty')}</Text>
+    <View accessibilityLiveRegion="polite" style={{ flex: 1, justifyContent: 'center', paddingTop: topPad, paddingBottom: 48 }}>
+      <EmptyState icon={Broadcast} margin={24} title={tr(sel.gone ? 'collars.detail.gone' : 'collars.detail.emptyTitle')} text={sel.gone ? undefined : tr('collars.detail.empty')} />
     </View>
   );
 
-  return <ListDetail panes={layout.panes} list={list} detail={detail} />;
+  // one pane: the form takes the whole screen; two panes: it is the right pane
+  return adding && !two ? formView(16) : <ListDetail panes={layout.panes} list={list} detail={detail} />;
 };
 
-const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean; chosen: string | null; failed?: boolean; onOpen: (g: Gateway) => void }> = ({ list, isOwner, chosen, failed, onOpen }) => {
-  const t = useTheme();
+const GatewaySection: React.FC<{ list: Gateway[]; isOwner: boolean; chosen: string | null; failed?: boolean; onRetry: () => void; onOpen: (g: Gateway) => void }> = ({ list, isOwner, chosen, failed, onRetry, onOpen }) => {
+  const { colors, typography } = useTheme();
   const { t: tr, fmt } = useI18n();
-  const { colors, spacing, typography, radius } = t;
   const live = list.filter((g) => g.status !== 'REVOKED');
   if (!live.length && !failed) return null;
   return (
-    <View style={{ marginBottom: spacing.lg, gap: spacing.sm }} accessibilityLabel={tr('gw.a11y')}>
-      {failed && <Text accessibilityLiveRegion="polite" style={[typography.caption, { color: colors.signal }]}>{tr('gw.readFailed')}</Text>}
-      {live.length > 0 && <Text style={typography.bodyL}>{tr('gw.title', { n: live.length })}</Text>}
-      {live.map((g) => (
-        <TouchableOpacity
-          key={g.id}
-          testID={`gateway-row-${g.id}`}
-          accessibilityRole="button"
-          accessibilityState={chosen !== null ? { selected: chosen === gatewayKey(g.id) } : undefined}
-          {...(chosen !== null ? ({ 'aria-selected': chosen === gatewayKey(g.id) } as object) : {})}
-          onPress={() => onOpen(g)}
-          style={{ backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, borderWidth: chosen === gatewayKey(g.id) ? 2 : 1, borderColor: chosen === gatewayKey(g.id) ? colors.primary : colors.borderSubtle, gap: spacing.xs }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Text style={[typography.bodyL, { flexShrink: 1 }]}>{g.name}</Text>
-            <View style={{ backgroundColor: g.linkStatus === 'ONLINE' ? colors.surface2 : colors.surface0, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2, borderWidth: g.linkStatus === 'ONLINE' ? 0 : 1, borderColor: colors.signal }}>
-              <Text style={[typography.caption, { fontWeight: '700', color: g.linkStatus === 'OFFLINE' ? colors.signal : colors.ink }]}>{gatewayLinkLabel(tr, g.linkStatus)}</Text>
-            </View>
+    <View accessibilityLabel={tr('gw.a11y')}>
+      {failed ? (
+        <View style={{ paddingTop: 16 }}>
+          <Banner kind="danger" text={tr('gw.readFailed')} actionLabel={tr('common.retry')} onAction={onRetry} />
+        </View>
+      ) : null}
+      {live.length > 0 ? <SectionTitle count={live.length}>{tr('gw.title')}</SectionTitle> : null}
+      {live.map((g, i) => {
+        const on = chosen === gatewayKey(g.id);
+        const online = g.linkStatus === 'ONLINE';
+        const ago = g.lastHeartbeatAt ? fmt.ago(g.lastHeartbeatAt) : '';
+        const link = gatewayLinkLabel(tr, g.linkStatus);
+        const sub = tr('gw.rowSub', { link, channel: `${backhaulLabel(tr, g.backhaul)}${g.backhaulRssi != null ? ` ${tr('gw.rssi', { n: g.backhaulRssi })}` : ''}`, heard: g.collarsHeard.length });
+        return (
+          <View key={g.id}>
+            {i > 0 ? <Divider inset={56} /> : null}
+            <ListRow
+              testID={`gateway-row-${g.id}`}
+              selected={on}
+              leading={<StatusMark status={online ? 'ok' : 'offline'} />}
+              trailing={ago ? <Text style={[typography.caption, typography.tabular, { fontWeight: '400', color: colors.ink2 }]}>{ago}</Text> : undefined}
+              accessibilityRole="button"
+              accessibilityLabel={[g.name, sub, ago].filter(Boolean).join(', ')}
+              accessibilityState={chosen !== null ? { selected: on } : undefined}
+              {...(chosen !== null ? { 'aria-selected': on } : {})}
+              onPress={() => onOpen(g)}
+            >
+              <Text style={[typography.bodyL, { fontWeight: '500' }]}>{g.name}</Text>
+              <Text style={[typography.bodySm, { color: colors.ink2 }]}>{sub}</Text>
+              {!online && g.linkStatus === 'OFFLINE' ? <Text style={[typography.bodySm, { color: colors.ink, paddingTop: 4 }]}>{tr('gw.offlineNote')}</Text> : null}
+              {g.unknownHeard.length > 0 ? (
+                <Text style={[typography.bodySm, { color: colors.ink2, paddingTop: 4 }]}>{tr(isOwner ? 'gw.unknownOwner' : 'gw.unknownWorker', { codes: g.unknownHeard.map((u) => u.code).join(', ') })}</Text>
+              ) : null}
+            </ListRow>
           </View>
-          <Text style={[typography.caption, { color: colors.ink2 }]}>
-            {tr('gw.summary', {
-              last: g.lastHeartbeatAt ? fmt.ago(g.lastHeartbeatAt) : tr('gw.never'),
-              channel: `${backhaulLabel(tr, g.backhaul)}${g.backhaulRssi != null ? ` ${tr('gw.rssi', { n: g.backhaulRssi })}` : ''}`,
-              queue: g.queueDepth != null ? fmt.num(g.queueDepth) : '—',
-              heard: g.collarsHeard.length,
-            })}
-          </Text>
-          {g.linkStatus === 'OFFLINE' && (
-            <Text style={[typography.caption, { color: colors.ink }]}>{tr('gw.offlineNote')}</Text>
-          )}
-          {g.unknownHeard.length > 0 && (
-            <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {tr(isOwner ? 'gw.unknownOwner' : 'gw.unknownWorker', { codes: g.unknownHeard.map((u) => u.code).join(', ') })}
-            </Text>
-          )}
-        </TouchableOpacity>
-      ))}
+        );
+      })}
     </View>
   );
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, fs, lh, hairline, scale }: Theme) =>
-  StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.surface0,
-    ...columnStyle('list'),
-    paddingHorizontal: spacing.lg,
-  },
-  detailBox: { flex: 1, paddingHorizontal: spacing.lg, gap: spacing.md },
-  rowChosen: { borderColor: colors.primary, borderWidth: 2 },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  btnAdd: {
-    backgroundColor: colors.primary,
-    minHeight: sizes.touch, minWidth: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-  },
-  btnAddText: {
-    ...typography.caption,
-    color: colors.onPrimary,
-    fontWeight: '700',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.surface1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-  },
-  badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: sz(2),
-    borderRadius: radius.pill,
-  },
-  badgeOk: {
-    backgroundColor: colors.surface2,
-  },
-  badgeFree: {
-    backgroundColor: colors.surface1,
-  },
-  badgeOff: {
-    backgroundColor: colors.surface0,
-  },
-  badgeText: {
-    ...typography.caption,
-    fontSize: fs(11),
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  addBox: { ...columnStyle('form'), alignSelf: 'flex-start', backgroundColor: colors.surface1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle },
-  codeInput: { backgroundColor: colors.surface0, borderRadius: radius.md, minHeight: sizes.touch, minWidth: sizes.touch, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.borderSubtle, ...typography.bodyL, color: colors.ink, letterSpacing: sz(3) },
-  btnSubmit: { ...mainButtonStyle(scale.w), backgroundColor: colors.primary, minHeight: sizes.btn, minWidth: sizes.touch, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center' },
-  btnSubmitText: { ...typography.bodyL, color: colors.onPrimary },
-  subText: {
-    ...typography.caption,
-    color: colors.ink2,
-    marginTop: spacing.xs,
-  },
-  btnAction: {
-    backgroundColor: colors.surface2,
-    minHeight: sizes.touch, minWidth: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-  },
-  btnActionText: {
-    ...typography.caption,
-    color: colors.ink,
-  },
-});
-

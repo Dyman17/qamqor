@@ -1,17 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ArrowLeft } from 'phosphor-react-native/lib/module/icons/ArrowLeft';
-import { CheckSquare } from 'phosphor-react-native/lib/module/icons/CheckSquare';
-import { Square } from 'phosphor-react-native/lib/module/icons/Square';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, FlatList, ScrollView } from 'react-native';
 import { CheckCircle } from 'phosphor-react-native/lib/module/icons/CheckCircle';
-import { WarningCircle } from 'phosphor-react-native/lib/module/icons/WarningCircle';
-import { useTheme, Theme } from '../theme/scale';
+import { Warning } from 'phosphor-react-native/lib/module/icons/Warning';
+import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
 import { errorText } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { useSession } from '../state/session';
 import { StateBox } from '../components';
+import { Banner, Button, CheckboxMark, Chip, Divider, EmptyState, ListRow, RadioMark, Steps, TopBar } from '../ui';
+import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
 import {
   SteerGroup,
   addIds,
@@ -27,7 +26,7 @@ import {
   toggleId,
 } from './steerLogic';
 import { useTopPad } from '../state/useTopPad';
-import { columnStyle, mainButtonStyle } from '../navigation/layout';
+import { columnStyle } from '../navigation/layout';
 import { steerBack } from '../navigation/backLevels';
 import { useHardwareBack } from '../state/useHardwareBack';
 
@@ -60,9 +59,8 @@ interface Undo {
 export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, navigation }) => {
   const t = useTheme();
   const { t: tr } = useI18n();
-  const { colors, spacing, typography, hit, fs } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
-  const topPad = useTopPad();
+  const { colors, typography } = t;
+  const topPad = useTopPad(0);
   const { canEditBoundaries } = useSession();
 
   const animals = useLoad(() => api.getAnimals());
@@ -198,62 +196,46 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     else navigation.goBack();
   };
 
-  const check = (on: boolean) =>
-    on ? <CheckSquare color={colors.primary} size={fs(26)} weight="fill" /> : <Square color={colors.ink3} size={fs(26)} weight="regular" />;
-
-  const Button: React.FC<{ label: string; onPress: () => void; disabled?: boolean; secondary?: boolean; loading?: boolean }> = ({ label, onPress, disabled, secondary, loading }) => (
-    <TouchableOpacity
-      style={[styles.btn, secondary ? styles.btnSecondary : styles.btnPrimary, disabled && styles.btnDisabled]}
-      onPress={onPress}
-      disabled={disabled}
-     
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-    >
-      {loading ? <ActivityIndicator color={secondary ? colors.primary : colors.onPrimary} /> : (
-        <Text style={[styles.btnText, secondary && { color: colors.primary }, disabled && { color: colors.disabledText }]}>{label}</Text>
-      )}
-    </TouchableOpacity>
+  /** one screen of the flow: the top bar with the back arrow, the content, the bottom bar with the actions */
+  const screen = (title: string, content: React.ReactNode, footer?: React.ReactNode, step?: 1 | 2 | 3) => (
+    <View style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad, ...columnStyle('list') }}>
+      <TopBar title={title} onBack={back} />
+      {step ? (
+        <>
+          <Steps total={3} current={step} label={tr('steer.stepOf', { n: step })} />
+          <Text style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: 16, paddingTop: 16 }]}>{tr('steer.stepOf', { n: step })}</Text>
+          <Text accessibilityRole="header" style={[typography.title1, { paddingHorizontal: 16, paddingBottom: 8 }]}>
+            {step === 1 ? tr('steer.who') : step === 2 ? tr('steer.where') : tr('steer.review')}
+          </Text>
+        </>
+      ) : null}
+      {content}
+      {footer ? <View style={{ paddingHorizontal: 16, paddingVertical: 12, rowGap: 8, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>{footer}</View> : null}
+    </View>
   );
-
-  const header = (title: string, indicator?: string) => (
-    <View style={styles.header}>
-      <TouchableOpacity style={styles.backButton} onPress={back} disabled={busy} accessibilityRole="button" accessibilityLabel={tr('common.back')}>
-        <ArrowLeft color={colors.primary} size={fs(22)} weight="regular" />
-      </TouchableOpacity>
-      <View style={{ flex: 1 }}>
-        {indicator ? <Text style={[typography.caption, { color: colors.ink2 }]}>{indicator}</Text> : null}
-        <Text style={typography.title1}>{title}</Text>
+  /** a note in a result or a review: an icon, a first line in words, the details under it. Not a card, no coloured stripe. */
+  const note = (key: string, icon: React.ReactNode, head: string, body?: string, extra?: React.ReactNode) => (
+    <View key={key} style={{ flexDirection: 'row', columnGap: 16, paddingHorizontal: 16, paddingVertical: 12 }}>
+      {icon}
+      <View style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
+        <Text style={[typography.bodyL, { fontWeight: '500' }]}>{head}</Text>
+        {body ? <Text style={[typography.body, { color: colors.ink2 }]}>{body}</Text> : null}
+        {extra}
       </View>
     </View>
   );
+  const warn = <Warning size={24} color={colors.warning} weight="regular" />;
+  const okMark = <CheckCircle size={24} color={colors.ok} weight="regular" />;
 
   // --- gates: no right, loading, error, nothing to move ---
   if (!canEditBoundaries) {
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        {header(tr('steer.title'))}
-        <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.noRight')}</Text>
-      </View>
-    );
+    return screen(tr('steer.title'), <EmptyState icon={ArrowsLeftRight} title={tr('steer.title')} text={tr('steer.noRight')} />);
   }
   if (loadingAny || loadError) {
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        {header(tr('steer.title'))}
-        <StateBox loading={loadingAny} error={loadError} onRetry={reloadAll} />
-      </View>
-    );
+    return screen(tr('steer.title'), <StateBox loading={loadingAny} error={loadError} onRetry={reloadAll} />);
   }
   if (step !== 'result' && (herd.length === 0 || penList.length === 0)) {
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        {header(tr('steer.title'))}
-        <StateBox
-          empty={penList.length === 0 ? tr('steer.emptyNoPens') : tr('steer.emptyNoAnimals')}
-        />
-      </View>
-    );
+    return screen(tr('steer.title'), <EmptyState icon={ArrowsLeftRight} title={tr('steer.title')} text={penList.length === 0 ? tr('steer.emptyNoPens') : tr('steer.emptyNoAnimals')} />);
   }
 
   // --- result ---
@@ -262,261 +244,135 @@ export const SteerScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     const offlineNames = namesOf(result.skippedOffline, herd);
     const undoOfflineNames = namesOf(undo?.skippedOffline ?? [], herd);
     const canUndo = !!undo && !undo.finished && undo.pending.length > 0;
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        <ScrollView contentContainerStyle={styles.body}>
-          <View style={styles.resultHead}>
-            <CheckCircle color={colors.ok} size={fs(32)} weight="fill" />
-            <Text style={[typography.title1, { flexShrink: 1 }]}>
-              {tr('steer.moved', { animals: animalsWord(tr, result.sent.length), pen: penName(result.targetPenId) })}
-            </Text>
-          </View>
-          <Text style={[typography.body, { color: colors.ink2 }]}>
-            {tr('steer.savedNote')}
-          </Text>
-          {result.alreadyThere > 0 && (
-            <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {tr('steer.alreadyThere', { animals: animalsWord(tr, result.alreadyThere) })}
-            </Text>
-          )}
-          {offlineNames.length > 0 && (
-            <View style={styles.note}>
-              <Text style={[typography.bodyL, { color: colors.warning }]}>{tr('steer.offlineNow', { n: offlineNames.length })}</Text>
-              <Text style={[typography.body, { color: colors.ink2 }]}>
-                {tr('steer.offlineNames', { names: offlineNames.join(', ') })}
-              </Text>
-            </View>
-          )}
-          {result.error && (
-            <View style={[styles.note, { borderLeftColor: colors.signal }]}>
-              <Text style={[typography.bodyL, { color: colors.signal }]}>
-                {tr('steer.partFailed', { animals: animalsWord(tr, result.failed.reduce((n, g) => n + g.animalIds.length, 0)) })}
-              </Text>
-              <Text style={[typography.body, { color: colors.ink2 }]}>{errorText(result.error.e, tr)}</Text>
-              <Button label={tr('steer.retryThem')} onPress={retryFailed} disabled={busy} loading={busy} secondary />
-            </View>
-          )}
-
-          {undo?.finished && (
-            <View style={styles.note}>
-              <Text style={[typography.bodyL, { color: colors.ok }]}>{tr('steer.undone', { animals: animalsWord(tr, undo.done) })}</Text>
-              <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.undoneNote')}</Text>
-              {undoOfflineNames.length > 0 && (
-                <Text style={[typography.body, { color: colors.ink2 }]}>
-                  {tr('steer.undoOffline', { names: undoOfflineNames.join(', ') })}
-                </Text>
-              )}
-            </View>
-          )}
-          {undo?.error && (
-            <View style={[styles.note, { borderLeftColor: colors.signal }]}>
-              <WarningCircle color={colors.signal} size={fs(20)} weight="fill" />
-              <Text style={[typography.body, { color: colors.signal }]}>
-                {tr('steer.undoPartial', { error: errorText(undo.error.e, tr), animals: animalsWord(tr, undo.done) })}
-              </Text>
-            </View>
-          )}
-          {plan.unreturnable.length > 0 && !undo?.finished && (
-            <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {plan.groups.length === 0
-                ? tr('steer.noUndoAll')
-                : tr('steer.noUndoSome', { animals: animalsWord(tr, plan.unreturnable.length) })}
-            </Text>
-          )}
-          {plan.unreturnable.length > 0 && undo?.finished && (
-            <Text style={[typography.caption, { color: colors.ink2 }]}>
-              {tr('steer.noUndoDone', { animals: animalsWord(tr, plan.unreturnable.length) })}
-            </Text>
-          )}
-        </ScrollView>
-        <View style={styles.footer}>
-          {canUndo && (
-            <Button
-              label={undo!.error ? tr('steer.retryUndo') : tr('steer.undo')}
-              onPress={goBack}
-              disabled={busy}
-              loading={busy}
-              secondary
+    const quiet = (text: string) => <Text key={text} style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: 16, paddingVertical: 8 }]}>{text}</Text>;
+    return screen(
+      tr('steer.title'),
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
+        {note('moved', okMark, tr('steer.moved', { animals: animalsWord(tr, result.sent.length), pen: penName(result.targetPenId) }), tr('steer.savedNote'))}
+        {result.alreadyThere > 0 ? quiet(tr('steer.alreadyThere', { animals: animalsWord(tr, result.alreadyThere) })) : null}
+        {offlineNames.length > 0 ? note('offline', warn, tr('steer.offlineNow', { n: offlineNames.length }), tr('steer.offlineNames', { names: offlineNames.join(', ') })) : null}
+        {result.error ? (
+          <>
+            <Banner
+              kind="danger"
+              text={`${tr('steer.partFailed', { animals: animalsWord(tr, result.failed.reduce((n, g) => n + g.animalIds.length, 0)) })}. ${errorText(result.error.e, tr)}`}
+              actionLabel={tr('steer.retryThem')}
+              onAction={busy ? undefined : retryFailed}
             />
-          )}
-          <Button label={tr('steer.done')} onPress={finish} disabled={busy} />
-        </View>
-      </View>
+          </>
+        ) : null}
+        {undo?.finished
+          ? note('undone', okMark, tr('steer.undone', { animals: animalsWord(tr, undo.done) }), tr('steer.undoneNote'), undoOfflineNames.length > 0 ? <Text style={[typography.body, { color: colors.ink2 }]}>{tr('steer.undoOffline', { names: undoOfflineNames.join(', ') })}</Text> : null)
+          : null}
+        {undo?.error ? <Banner kind="danger" text={tr('steer.undoPartial', { error: errorText(undo.error.e, tr), animals: animalsWord(tr, undo.done) })} /> : null}
+        {plan.unreturnable.length > 0 && !undo?.finished ? quiet(plan.groups.length === 0 ? tr('steer.noUndoAll') : tr('steer.noUndoSome', { animals: animalsWord(tr, plan.unreturnable.length) })) : null}
+        {plan.unreturnable.length > 0 && undo?.finished ? quiet(tr('steer.noUndoDone', { animals: animalsWord(tr, plan.unreturnable.length) })) : null}
+      </ScrollView>,
+      <>
+        <Button testID="steer-done" block label={tr('steer.done')} disabled={busy} onPress={finish} />
+        {canUndo ? <Button variant="outlined" block label={undo!.error ? tr('steer.retryUndo') : tr('steer.undo')} loading={busy} disabled={busy} onPress={goBack} /> : null}
+      </>,
     );
   }
 
   // --- step 1: who ---
   if (step === 1) {
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        {header(tr('steer.who'), tr('steer.stepOf', { n: 1 }))}
-        <View style={{ marginBottom: spacing.sm }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {([['all', tr('steer.filterAll')], ...penList.map((p) => [p.id, p.name]), ['none', tr('steer.noPen')]] as [string, string][]).map(([key, label]) => (
-              <TouchableOpacity
-                key={key}
-                style={[styles.chip, penFilter === key && styles.chipActive]}
-               
-                onPress={() => setPenFilter(key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: penFilter === key }}
-              >
-                <Text style={[styles.chipText, penFilter === key && styles.chipTextActive]} numberOfLines={1}>{label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-        <View style={styles.toolRow}>
-          <TouchableOpacity style={styles.toolBtn} onPress={() => setSelected((s) => addIds(s, visible.map((a) => a.id)))} accessibilityRole="button">
-            <Text style={styles.toolBtnText}>{penFilter === 'all' ? tr('steer.selectHerd') : tr('steer.selectShown')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.toolBtn} onPress={() => setSelected([])} disabled={selected.length === 0} accessibilityRole="button">
-            <Text style={[styles.toolBtnText, selected.length === 0 && { color: colors.disabledText }]}>{tr('steer.clear')}</Text>
-          </TouchableOpacity>
+    const filters: [string, string][] = [['all', tr('steer.filterAll')], ...penList.map((p): [string, string] => [p.id, p.name]), ['none', tr('steer.noPen')]];
+    return screen(
+      tr('steer.title'),
+      <>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingVertical: 8, minHeight: 56 }}>
+          {filters.map(([key, label]) => (
+            <Chip key={key} selected={penFilter === key} onPress={() => setPenFilter(key)} label={label} />
+          ))}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 4 }}>
+          <Button variant="text" label={penFilter === 'all' ? tr('steer.selectHerd') : tr('steer.selectShown')} onPress={() => setSelected((s) => addIds(s, visible.map((a) => a.id)))} />
+          <Button variant="text" label={tr('steer.clear')} disabled={selected.length === 0} onPress={() => setSelected([])} />
         </View>
         <FlatList
           style={{ flex: 1 }}
           data={visible}
           keyExtractor={(a) => a.id}
-          ListEmptyComponent={<Text style={[typography.body, { color: colors.ink2, textAlign: 'center', padding: spacing.lg }]}>{tr('steer.penEmpty')}</Text>}
+          ItemSeparatorComponent={() => <Divider inset={56} />}
+          ListEmptyComponent={<Text style={[typography.body, { color: colors.ink2, padding: 16 }]}>{tr('steer.penEmpty')}</Text>}
           renderItem={({ item }) => {
             const on = selected.includes(item.id);
             return (
-              <TouchableOpacity
-                style={[styles.row, on && styles.rowOn]}
-                onPress={() => setSelected((s) => toggleId(s, item.id))}
+              <ListRow
+                leading={<CheckboxMark checked={on} />}
                 accessibilityRole="checkbox"
+                accessibilityLabel={`${item.name}, ${tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}`}
                 accessibilityState={{ checked: on }}
+                onPress={() => setSelected((s) => toggleId(s, item.id))}
               >
-                {check(on)}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={typography.bodyL} numberOfLines={1}>{item.name}</Text>
-                  <Text style={[typography.caption, { color: colors.ink2 }]} numberOfLines={1}>{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
-                </View>
-              </TouchableOpacity>
+                <Text style={[typography.bodyL, { fontWeight: '500' }]}>{item.name}</Text>
+                <Text style={[typography.bodySm, typography.tabular, { color: colors.ink2 }]}>{tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) })}</Text>
+              </ListRow>
             );
           }}
         />
-        <View style={styles.footer}>
-          <Text style={[typography.caption, { color: colors.ink2 }]}>
-            {moving.length === 0 ? tr('steer.selectOne', { n: 0 }) : tr('steer.selected', { n: moving.length })}
-          </Text>
-          <Button label={tr('steer.next')} onPress={() => setStep(2)} disabled={moving.length === 0} />
-        </View>
-      </View>
+      </>,
+      <>
+        <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2 }]}>
+          {moving.length === 0 ? tr('steer.selectOne', { n: 0 }) : tr('steer.selected', { n: moving.length })}
+        </Text>
+        <Button testID="steer-next" block label={tr('steer.next')} disabled={moving.length === 0} onPress={() => setStep(2)} />
+      </>,
+      1,
     );
   }
 
   // --- step 2: where ---
   if (step === 2) {
-    return (
-      <View style={[styles.container, { paddingTop: topPad }]}>
-        {header(tr('steer.where'), tr('steer.stepOf', { n: 2 }))}
-        <ScrollView contentContainerStyle={styles.body}>
-          {penList.map((p) => {
-            const on = target === p.id;
-            return (
-              <TouchableOpacity
-                key={p.id}
-                style={[styles.row, on && styles.rowOn]}
-                onPress={() => setTarget(p.id)}
+    return screen(
+      tr('steer.title'),
+      <ScrollView style={{ flex: 1 }} accessibilityRole="radiogroup">
+        {penList.map((p, i) => {
+          const on = target === p.id;
+          return (
+            <View key={p.id}>
+              {i > 0 ? <Divider inset={56} /> : null}
+              <ListRow
+                leading={<RadioMark checked={on} />}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${p.name}, ${tr('steer.nowInPen', { n: p.animalsCount })}`}
+                accessibilityState={{ checked: on, selected: on }}
+                onPress={() => setTarget(p.id)}
               >
-                <View style={[styles.swatch, { backgroundColor: p.color }]} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={typography.bodyL} numberOfLines={1}>{p.name}</Text>
-                  <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('steer.nowInPen', { n: p.animalsCount })}</Text>
-                </View>
-                {on && <CheckCircle color={colors.primary} size={fs(24)} weight="fill" />}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-        <View style={styles.footer}>
-          {!target && <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('steer.pickPen')}</Text>}
-          <Button label={tr('steer.next')} onPress={() => setStep(3)} disabled={!target} />
-          <Button label={tr('common.back')} onPress={() => setStep(1)} secondary />
-        </View>
-      </View>
+                <Text style={[typography.bodyL, { fontWeight: '500' }]}>{p.name}</Text>
+                <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('steer.nowInPen', { n: p.animalsCount })}</Text>
+              </ListRow>
+            </View>
+          );
+        })}
+      </ScrollView>,
+      <>
+        {!target ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('steer.pickPen')}</Text> : null}
+        <Button testID="steer-next" block label={tr('steer.next')} disabled={!target} onPress={() => setStep(3)} />
+      </>,
+      2,
     );
   }
 
   // --- step 3: review ---
-  return (
-    <View style={[styles.container, { paddingTop: topPad }]}>
-      {header(tr('steer.review'), tr('steer.stepOf', { n: 3 }))}
-      <ScrollView contentContainerStyle={styles.body}>
-        {toMove.length > 0 ? (
-          <Text style={typography.title2}>
-            {tr('steer.summary', { animals: animalsWord(tr, toMove.length), sources: describeSources(tr, toMove, (id) => penName(id)), pen: targetName })}
-          </Text>
-        ) : (
-          <Text style={[typography.body, { color: colors.ink2 }]}>
-            {tr('steer.allThere', { pen: targetName })}
-          </Text>
-        )}
-        {alreadyThere > 0 && toMove.length > 0 && (
-          <Text style={[typography.caption, { color: colors.ink2 }]}>
-            {tr('steer.someThere', { animals: animalsWord(tr, alreadyThere), pen: targetName })}
-          </Text>
-        )}
-        {knownOffline.length > 0 && (
-          <View style={styles.note}>
-            <Text style={[typography.bodyL, { color: colors.warning }]}>{tr('steer.knownOffline', { n: knownOffline.length })}</Text>
-            <Text style={[typography.body, { color: colors.ink2 }]}>
-              {tr('steer.knownOfflineNote', { names: knownOffline.map((a) => a.name).join(', ') })}
-            </Text>
-          </View>
-        )}
-        {error && (
-          <View style={[styles.note, { borderLeftColor: colors.signal }]}>
-            <Text style={[typography.body, { color: colors.signal }]}>{tr('steer.failedRetry', { error: errorText(error.e, tr) })}</Text>
-          </View>
-        )}
-      </ScrollView>
-      <View style={styles.footer}>
-        <Button label={tr('steer.start')} onPress={start} disabled={busy || toMove.length === 0} loading={busy} />
-        <Button label={tr('common.back')} onPress={() => setStep(2)} disabled={busy} secondary />
-      </View>
-    </View>
+  return screen(
+    tr('steer.title'),
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
+      {toMove.length > 0 ? (
+        <Text style={[typography.title2, { paddingHorizontal: 16, paddingVertical: 8 }]}>
+          {tr('steer.summary', { animals: animalsWord(tr, toMove.length), sources: describeSources(tr, toMove, (id) => penName(id)), pen: targetName })}
+        </Text>
+      ) : (
+        <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: 16, paddingVertical: 8 }]}>{tr('steer.allThere', { pen: targetName })}</Text>
+      )}
+      {alreadyThere > 0 && toMove.length > 0 ? (
+        <Text style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: 16, paddingVertical: 8 }]}>{tr('steer.someThere', { animals: animalsWord(tr, alreadyThere), pen: targetName })}</Text>
+      ) : null}
+      {knownOffline.length > 0 ? note('offline', warn, tr('steer.knownOffline', { n: knownOffline.length }), tr('steer.knownOfflineNote', { names: knownOffline.map((a) => a.name).join(', ') })) : null}
+      {error ? <Banner kind="danger" text={tr('steer.failedRetry', { error: errorText(error.e, tr) })} /> : null}
+    </ScrollView>,
+    <Button testID="steer-start" block label={tr('steer.start')} icon={ArrowsLeftRight} disabled={busy || toMove.length === 0} loading={busy} onPress={start} />,
+    3,
   );
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes, sz, scale }: Theme) =>
-  StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.surface0, ...columnStyle('list'), paddingHorizontal: spacing.lg },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
-    backButton: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
-    body: { gap: spacing.md, paddingBottom: spacing.lg },
-    footer: { gap: spacing.sm, paddingTop: spacing.md, paddingBottom: spacing.lg },
-    chipRow: { flexDirection: 'row', gap: spacing.sm },
-    chip: { paddingHorizontal: spacing.md, minHeight: sizes.btnCompact, minWidth: sizes.touch, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface1, maxWidth: sz(200) },
-    chipActive: { backgroundColor: colors.primary },
-    chipText: { ...typography.caption, color: colors.ink2 },
-    chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
-    toolRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.sm },
-    toolBtn: { minHeight: sizes.btnCompact, minWidth: sizes.touch, justifyContent: 'center' },
-    toolBtnText: { ...typography.bodyL, color: colors.primary },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      backgroundColor: colors.surface1,
-      borderRadius: radius.md,
-      padding: spacing.md,
-      minHeight: sizes.touch, minWidth: sizes.touch,
-      marginBottom: spacing.sm,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-    },
-    rowOn: { borderColor: colors.primary, borderWidth: 2 },
-    swatch: { width: sz(16), height: sz(16), borderRadius: sz(8), borderWidth: 1, borderColor: colors.line },
-    btn: { ...mainButtonStyle(scale.w), minHeight: sizes.btnSm, minWidth: sizes.touch, borderRadius: radius.btn, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
-    btnPrimary: { backgroundColor: colors.primary },
-    btnSecondary: { backgroundColor: colors.surface1, borderWidth: 1, borderColor: colors.line },
-    btnDisabled: { backgroundColor: colors.surface1, borderColor: colors.borderSubtle },
-    btnText: { ...typography.bodyL, color: colors.onPrimary, fontWeight: '700', textAlign: 'center' },
-    resultHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    note: { backgroundColor: colors.surface1, borderRadius: radius.md, borderLeftWidth: 4, borderLeftColor: colors.warning, padding: spacing.md, gap: spacing.sm },
-  });

@@ -34,4 +34,9 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const SpeakerHigh: Icon;
   export const BellRinging: Icon;
   export const Vibrate: Icon;
+  export const LinkBreak: Icon;
+  export const PencilSimple: Icon;
+  export const Database: Icon;
+  export const UserCircle: Icon;
+  export const CaretLeft: Icon;
 }

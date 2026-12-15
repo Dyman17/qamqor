@@ -57,7 +57,7 @@ export const AdaptiveBar: React.FC<BottomTabBarProps & { layout: Layout; bottomI
           fontSize: typography.nav.fontSize,
           lineHeight: typography.nav.lineHeight,
           fontWeight: opts.focused ? '700' : '500',
-          paddingHorizontal: 4,
+          paddingHorizontal: 1,
         }}
       >
         {opts.label}

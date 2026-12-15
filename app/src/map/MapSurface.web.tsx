@@ -2,6 +2,7 @@
 // Everything it draws goes through the same validated GeoJSON converters as the native surface, so a bad record is skipped here too.
 // Design v5 (system.md section 5): a quiet ground, the pen as a dark line on a white underlay, the marker of each status in its own
 // shape (the animal outside the pen is the largest and drawn last), a name only for an animal in trouble and for the selected one.
+import { labelCollides } from './labelFit';
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, PanResponder, Pressable, LayoutChangeEvent } from 'react-native';
 import Svg, { Polygon, Text as SvgText } from 'react-native-svg';
@@ -229,7 +230,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         <Svg width={area.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none">
           {(scene?.fences ?? []).map((p) => {
             const pts = p.xy.map((q) => `${q.x},${q.y}`).join(' ');
-            const lp = labelPoint(p.xy);
+            const lp0 = labelPoint(p.xy);
+            // the name is under the animals and hides when one would cover it (labelFit.ts)
+            const lp = lp0 && !labelCollides(lp0, p.label, (scene?.animals ?? []).map((a) => override[a.id] ?? a)) ? lp0 : null;
             return (
               <React.Fragment key={p.id}>
                 <Polygon points={pts} fill="none" stroke={colors.surface0} strokeWidth={5} strokeLinejoin="round" />

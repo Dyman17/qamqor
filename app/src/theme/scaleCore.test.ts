@@ -69,7 +69,7 @@ test('hairline is the literal 1', () => {
 
 test('liftSizes: touch sizes >= 48 and the main button >= 56; the 40 small button stays 40', async () => {
   const { liftSizes } = await import('./scaleCore.ts');
-  const lifted = liftSizes({ touch: 43, fab: 40, btnCompact: 43, btn: 50, btnSm: 40, other: 10 });
-  assert.deepEqual(lifted, { touch: 48, fab: 48, btnCompact: 48, btn: 56, btnSm: 40, other: 10 });
+  const lifted = liftSizes({ touch: 43, fab: 40, btn: 50, btnSm: 40, other: 10 });
+  assert.deepEqual(lifted, { touch: 48, fab: 48, btn: 56, btnSm: 40, other: 10 });
   assert.equal(liftSizes({ btn: 60, touch: 50 }).btn, 60, 'bigger values stay');
 });

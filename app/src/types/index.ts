@@ -109,6 +109,8 @@ export interface Collar {
   expectedIntervalSec?: number | null;
   /** Battery voltage in mV. The API does not return it today (the server stores it only when COLLAR_BATTERY_ENABLED): shown only when a real number arrives, never as a percentage. */
   batteryMv?: number | null;
+  /** Voltage with the time of the SAMPLE and the channel it came by; null = no sample. `percent` is always null: no discharge curve, never shown as a percentage. Optional: an older server omits it. */
+  battery?: { mv: number; measuredAt: string; source: 'WIFI' | 'LORA' | 'CELL'; percent: null } | null;
 }
 
 export interface Gateway {

@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FormInput } from '../keyboard';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { useTheme, Theme } from '../theme/scale';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text } from 'react-native';
+import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
+import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { tx } from '../i18n/translate';
 import type { MsgKey, Tx } from '../i18n/types';
@@ -10,6 +10,7 @@ import { errorTx } from '../services/errors';
 import { responseDetails } from '../services/simText';
 import { useSession } from '../state/session';
 import { useLoad } from '../state/useLoad';
+import { Banner, Button, Chip, ChoiceRow, Dialog, Field, SectionTitle } from '../ui';
 import { Animal, CollarResponseDto, DataMode, GeofencePen, SimEvent, SimulationDto } from '../types';
 
 const MODES = [
@@ -52,15 +53,14 @@ function nearestBorderInside(pen: GeofencePen, lat: number, lng: number, insideM
   return { lat: (best.y + uy * insideM) / ky, lng: (best.x + ux * insideM) / kx };
 }
 
-export const ModeSection: React.FC = () => {
-  const t = useTheme();
+export const ModeSection: React.FC<{ /** a confirmation of what was done goes to the screen's message (snackbar) */ onToast: (m: Tx) => void }> = ({ onToast }) => {
+  const { colors, typography } = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
-  const { colors, spacing, typography, hit } = t;
-  const styles = useMemo(() => createStyles(t), [t]);
   const { farmId, isOwner, dataMode, modeState, beginModeWrite, refreshMode } = useSession();
   const [sim, setSim] = useState<SimulationDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tx: Tx; error?: boolean } | null>(null);
+  const [confirmReal, setConfirmReal] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [latS, setLatS] = useState('');
   const [lngS, setLngS] = useState('');
@@ -104,7 +104,7 @@ export const ModeSection: React.FC = () => {
     setMsg(null);
     try {
       const done = await fn();
-      if (done) setMsg({ tx: done });
+      if (done) onToast(done);
     } catch (e) {
       setMsg({ tx: errorTx(e), error: true });
     } finally {
@@ -129,22 +129,15 @@ export const ModeSection: React.FC = () => {
     pens.reload();
   };
 
+  const applyMode = (m: DataMode) =>
+    run(async () => {
+      await mutateSim(() => (m === 'AUTO' ? api.startSimulation(farmId!, { speed }) : api.setDataMode(farmId!, m)));
+    });
+  // going back to REAL deletes the demo data: asked first, in a dialog
   const changeMode = (m: DataMode) => {
     if (m === dataMode) return;
-    const go = () =>
-      run(async () => {
-        await mutateSim(() => (m === 'AUTO' ? api.startSimulation(farmId!, { speed }) : api.setDataMode(farmId!, m)));
-      });
-    if (m === 'REAL') {
-      Alert.alert(
-        tr('mode.confirm.title'),
-        tr('mode.confirm.body'),
-        [
-          { text: tr('common.cancel'), style: 'cancel' },
-          { text: tr('mode.confirm.ok'), style: 'destructive', onPress: go },
-        ],
-      );
-    } else go();
+    if (m === 'REAL') setConfirmReal(true);
+    else applyMode(m);
   };
 
   const sendTelemetry = (lat: number, lng: number) =>
@@ -196,63 +189,47 @@ export const ModeSection: React.FC = () => {
       return tx('mode.added', { name: a.name });
     });
 
-  const chip = (key: string, active: boolean, label: string, onPress: () => void, disabled?: boolean) => (
-    <TouchableOpacity
-      key={key}
-      style={[styles.chip, active && styles.chipActive, disabled && { opacity: 0.5 }]}
-     
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-    >
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </TouchableOpacity>
-  );
-
-  const btn = (label: string, onPress: () => void, secondary?: boolean) => (
-    <TouchableOpacity
-      style={[styles.btn, secondary && styles.btnSecondary]}
-     
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-    >
-      <Text style={[styles.btnText, secondary && { color: colors.ink }]}>{label}</Text>
-    </TouchableOpacity>
-  );
-
   const modeKey = MODES.find((m) => m.v === dataMode)?.label;
   const lastExtra = last?.distanceToBorderMeters != null ? [tr('mode.distance', { m: fmt.num(Math.round(last.distanceToBorderMeters)) })] : [];
+  const group = { paddingHorizontal: 16, rowGap: 16 } as const;
+  const chips = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 16, paddingVertical: 8 } as const;
+  const buttons = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 8 } as const;
+  const label = (text: string) => <Text style={[typography.labelL, { color: colors.ink }]}>{text}</Text>;
 
   return (
-    <View style={styles.card}>
-      <Text style={[typography.caption, { color: colors.ink2 }]}>{tr('mode.title')}</Text>
+    <View>
+      <SectionTitle>{tr('mode.title')}</SectionTitle>
 
       {dataMode === null ? (
-        // not confirmed: no mode chips and no demo controls, never a guess
-        <View style={{ gap: spacing.sm }}>
+        // not confirmed: no mode choice and no demo controls, never a guess
+        <View style={group}>
           <Text style={typography.body}>{tr(modeState.kind === 'error' ? 'notice.mode.failed' : 'notice.mode.checking')}</Text>
-          {modeState.kind === 'error' && btn(tr('common.retry'), refreshMode, true)}
+          {modeState.kind === 'error' ? <Button variant="tonal" size="sm" label={tr('common.retry')} onPress={refreshMode} /> : null}
         </View>
       ) : !isOwner ? (
-        <Text style={typography.body}>{tr('mode.current', { mode: modeKey ? tr(modeKey) : '' })}</Text>
+        <View style={group}>
+          <Text style={typography.body}>{tr('mode.current', { mode: modeKey ? tr(modeKey) : '' })}</Text>
+        </View>
       ) : (
         <>
-          {sim && !sim.enabled && (
-            <Text style={[typography.caption, { color: colors.signal }]}>{tr('mode.simDisabled')}</Text>
-          )}
-          <View style={styles.chips}>
-            {MODES.map((m) =>
-              chip(m.v, dataMode === m.v, tr(m.label), () => changeMode(m.v), busy || (!!sim && !sim.enabled && m.v !== 'REAL')),
-            )}
+          {sim && !sim.enabled ? <Banner kind="danger" text={tr('mode.simDisabled')} /> : null}
+          <View accessibilityRole="radiogroup" accessibilityLabel={tr('mode.title')}>
+            {MODES.map((m) => (
+              <ChoiceRow
+                key={m.v}
+                kind="radio"
+                checked={dataMode === m.v}
+                label={tr(m.label)}
+                description={m.v === 'REAL' ? tr('mode.realHint') : undefined}
+                disabled={busy || (!!sim && !sim.enabled && m.v !== 'REAL')}
+                onPress={() => changeMode(m.v)}
+                testID={`mode-${m.v}`}
+              />
+            ))}
           </View>
 
-          {dataMode === 'REAL' && (
-            <Text style={typography.caption}>{tr('mode.realHint')}</Text>
-          )}
-
           {dataMode === 'AUTO' && (
-            <View style={{ gap: spacing.sm }}>
+            <View style={[group, { paddingTop: 8 }]}>
               <Text style={typography.body}>
                 {tr('mode.simStats', {
                   state: sim?.running ? tr('mode.running') : tr('mode.stopped'),
@@ -260,84 +237,80 @@ export const ModeSection: React.FC = () => {
                   alerts: sim?.demo.alerts ?? '…',
                 })}
               </Text>
-              {sim?.until && (
-                <Text style={typography.caption}>{tr('mode.until', { time: fmt.time(sim.until) })}</Text>
-              )}
-              <Text style={styles.label}>{tr('mode.speed')}</Text>
-              <View style={styles.chips}>
-                {SPEEDS.map((s) =>
-                  chip(
-                    String(s),
-                    speed === s,
-                    `x${s}`,
-                    () =>
-                      run(async () => {
-                        setSpeed(s);
-                        if (sim?.running) await mutateSim(() => api.setSimulationSpeed(farmId!, s));
-                      }),
-                    busy,
-                  ),
-                )}
+              {sim?.until ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('mode.until', { time: fmt.time(sim.until) })}</Text> : null}
+              <View style={{ rowGap: 8 }}>
+                {label(tr('mode.speed'))}
+                <View style={chips}>
+                  {SPEEDS.map((s) => (
+                    <Chip
+                      key={s}
+                      selected={speed === s}
+                      label={`x${s}`}
+                      onPress={() =>
+                        busy ||
+                        run(async () => {
+                          setSpeed(s);
+                          if (sim?.running) await mutateSim(() => api.setSimulationSpeed(farmId!, s));
+                        })
+                      }
+                    />
+                  ))}
+                </View>
               </View>
-              <View style={styles.chips}>
-                {sim?.running
-                  ? btn(tr('mode.stop'), () => run(() => mutateSim(() => api.stopSimulation(farmId!))), true)
-                  : btn(tr('mode.start'), () => run(() => mutateSim(() => api.startSimulation(farmId!, { speed }))))}
-                {btn(tr('mode.reset'), () => run(() => mutateSim(() => api.resetSimulation(farmId!))), true)}
+              <View style={buttons}>
+                {sim?.running ? (
+                  <Button variant="tonal" size="sm" label={tr('mode.stop')} disabled={busy} onPress={() => run(() => mutateSim(() => api.stopSimulation(farmId!)))} />
+                ) : (
+                  <Button size="sm" label={tr('mode.start')} disabled={busy} onPress={() => run(() => mutateSim(() => api.startSimulation(farmId!, { speed })))} />
+                )}
+                <Button variant="tonal" size="sm" label={tr('mode.reset')} disabled={busy} onPress={() => run(() => mutateSim(() => api.resetSimulation(farmId!)))} />
               </View>
             </View>
           )}
 
           {dataMode === 'MANUAL' && (
-            <View style={{ gap: spacing.sm }}>
-              <Text style={styles.label}>{tr('mode.demoAnimal')}</Text>
-              <View style={styles.chips}>
-                {demoAnimals.map((a) => chip(a.id, selected === a.id, a.name, () => setSelected(a.id)))}
-                {btn(tr('mode.addDemo'), addAnimal, true)}
+            <View style={[group, { paddingTop: 8 }]}>
+              <View style={{ rowGap: 8 }}>
+                {label(tr('mode.demoAnimal'))}
+                <View style={chips}>
+                  {demoAnimals.map((a) => (
+                    <Chip key={a.id} selected={selected === a.id} label={a.name} onPress={() => setSelected(a.id)} />
+                  ))}
+                </View>
+                <View style={buttons}>
+                  <Button variant="tonal" size="sm" icon={Plus} label={tr('mode.addDemo')} disabled={busy} onPress={addAnimal} />
+                </View>
               </View>
 
               {current && (
                 <>
-                  <Text style={typography.caption}>
+                  <Text style={[typography.bodySm, { color: colors.ink2 }]}>
                     {tr('mode.position', {
                       pos: current.lat != null && current.lng != null ? fmt.coord(current.lat, current.lng) : tr('mode.posUnset'),
                     })}
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                    <FormInput
-                      style={[styles.input, { flex: 1 }]}
-                      returnKeyType="next"
-                      blurOnSubmit={false}
-                      value={latS}
-                      onChangeText={setLatS}
-                      placeholder={tr('mode.lat')}
-                      placeholderTextColor={colors.ink3}
-                      keyboardType="numbers-and-punctuation"
-                      accessibilityLabel={tr('mode.lat')}
-                    />
-                    <FormInput
-                      style={[styles.input, { flex: 1 }]}
-                      returnKeyType="done"
-                      value={lngS}
-                      onChangeText={setLngS}
-                      placeholder={tr('mode.lng')}
-                      placeholderTextColor={colors.ink3}
-                      keyboardType="numbers-and-punctuation"
-                      accessibilityLabel={tr('mode.lng')}
-                    />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 24 }}>
+                    <View style={{ flexGrow: 1, flexBasis: 140 }}>
+                      <Field label={tr('mode.lat')} returnKeyType="next" blurOnSubmit={false} value={latS} onChangeText={setLatS} keyboardType="numbers-and-punctuation" />
+                    </View>
+                    <View style={{ flexGrow: 1, flexBasis: 140 }}>
+                      <Field label={tr('mode.lng')} returnKeyType="done" value={lngS} onChangeText={setLngS} keyboardType="numbers-and-punctuation" />
+                    </View>
                   </View>
-                  <View style={styles.chips}>
-                    {btn(tr('mode.sendPos'), manualPos)}
-                    {btn(tr('mode.toBorder'), toBorder, true)}
-                    {btn(tr('mode.beyond'), () => fireEvent('BREACH'), true)}
+                  <View style={buttons}>
+                    <Button size="sm" label={tr('mode.sendPos')} disabled={busy} onPress={manualPos} />
+                    <Button variant="tonal" size="sm" label={tr('mode.toBorder')} disabled={busy} onPress={toBorder} />
+                    <Button variant="tonal" size="sm" label={tr('mode.beyond')} disabled={busy} onPress={() => fireEvent('BREACH')} />
                   </View>
-                  <Text style={styles.label}>{tr('mode.events')}</Text>
-                  <View style={styles.chips}>{EVENTS.map((e) => chip(e.v, false, tr(e.label), () => fireEvent(e.v), busy))}</View>
-                  {last && (
-                    <Text style={typography.caption}>
-                      {tr('mode.response', { details: responseDetails(tr, last, lastExtra) })}
-                    </Text>
-                  )}
+                  <View style={{ rowGap: 8 }}>
+                    {label(tr('mode.events'))}
+                    <View style={buttons}>
+                      {EVENTS.map((e) => (
+                        <Button key={e.v} variant="outlined" size="sm" label={tr(e.label)} disabled={busy} onPress={() => fireEvent(e.v)} />
+                      ))}
+                    </View>
+                  </View>
+                  {last ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('mode.response', { details: responseDetails(tr, last, lastExtra) })}</Text> : null}
                 </>
               )}
             </View>
@@ -345,45 +318,34 @@ export const ModeSection: React.FC = () => {
         </>
       )}
 
-      {msg && <Text style={[typography.caption, { color: msg.error ? colors.signal : colors.ok }]}>{txt(msg.tx)}</Text>}
+      {msg?.error ? (
+        <View style={{ paddingTop: 8 }}>
+          <Banner kind="danger" text={txt(msg.tx)} />
+        </View>
+      ) : null}
+
+      <Dialog
+        visible={confirmReal}
+        title={tr('mode.confirm.title')}
+        onClose={() => setConfirmReal(false)}
+        actions={
+          <>
+            <Button variant="text" size="sm" label={tr('common.cancel')} onPress={() => setConfirmReal(false)} />
+            <Button
+              variant="dangerFilled"
+              size="sm"
+              testID="mode-confirm-real"
+              label={tr('mode.confirm.ok')}
+              onPress={() => {
+                setConfirmReal(false);
+                applyMode('REAL');
+              }}
+            />
+          </>
+        }
+      >
+        <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('mode.confirm.body')}</Text>
+      </Dialog>
     </View>
   );
 };
-
-const createStyles = ({ colors, spacing, radius, typography, sizes }: Theme) =>
-  StyleSheet.create({
-    card: {
-      backgroundColor: colors.surface1,
-      borderRadius: radius.md,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-      marginBottom: spacing.md,
-      gap: spacing.sm,
-    },
-    label: { ...typography.caption, color: colors.ink2 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
-    chip: { minHeight: sizes.touch, minWidth: sizes.touch, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface2 },
-    chipActive: { backgroundColor: colors.primary },
-    chipText: { ...typography.caption, color: colors.ink },
-    chipTextActive: { color: colors.onPrimary, fontWeight: '700' },
-    input: {
-      backgroundColor: colors.surface2,
-      borderRadius: radius.md,
-      minHeight: sizes.touch, minWidth: sizes.touch,
-      paddingHorizontal: spacing.md,
-      color: colors.ink,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle,
-    },
-    btn: {
-      minHeight: sizes.btnCompact, minWidth: sizes.touch,
-      paddingHorizontal: spacing.md,
-      backgroundColor: colors.primary,
-      borderRadius: radius.sm,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    btnSecondary: { backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.borderSubtle },
-    btnText: { ...typography.caption, color: colors.onPrimary, fontWeight: '600' },
-  });

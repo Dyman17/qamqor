@@ -21,7 +21,7 @@ export const MIN_PRIMARY = 56;
  *  keeps its 40: its touch zone is 48 through hitSlop) */
 export function liftSizes<T extends Record<string, number>>(sizes: T): T {
   const out: Record<string, number> = { ...sizes };
-  for (const k of ['touch', 'fab', 'btnCompact']) if (k in out) out[k] = Math.max(MIN_TOUCH, out[k]);
+  for (const k of ['touch', 'fab']) if (k in out) out[k] = Math.max(MIN_TOUCH, out[k]);
   if ('btn' in out) out.btn = Math.max(MIN_PRIMARY, out.btn);
   return out as T;
 }

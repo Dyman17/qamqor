@@ -16,6 +16,7 @@ import { api } from '../services/api';
 import { MapScreen } from '../screens/MapScreen';
 import { HerdScreen } from '../screens/HerdScreen';
 import { AlertsScreen } from '../screens/AlertsScreen';
+import { AlertDetailScreen } from '../screens/AlertDetail';
 import { CollarsScreen } from '../screens/CollarsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { AnimalProfileScreen } from '../screens/AnimalProfileScreen';
@@ -134,6 +135,7 @@ export function AppNavigator() {
           <>
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Profile" component={AnimalProfileScreen} />
+            <Stack.Screen name="Alert" component={AlertDetailScreen} />
             <Stack.Screen name="DeviceDetail" component={DeviceDetailScreen} />
             <Stack.Screen name="AddAnimal" component={AddAnimalScreen} />
             <Stack.Screen name="Steer" component={SteerScreen} />
