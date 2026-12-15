@@ -50,10 +50,14 @@ export const KeyboardShell: React.FC<{ style?: StyleProp<ViewStyle>; children: R
     const ids = [120, 400].map((ms) => setTimeout(measure, ms));
     return () => ids.forEach(clearTimeout);
   }, [kb, winH, measure]);
-  // the navigation-bar inset as it was while no keyboard was shown: while the IME is up the system may report 0 for it, and the keyboard height excludes it
+  // The navigation-bar inset as it was while no keyboard was shown (while the IME is up the system may report another value).
+  // Measured on the SDK 56 / API 36 emulators (CI smoke dumps, edge-to-edge window): the keyboard height RN reports is smaller than the
+  // real IME by TWICE the navigation-bar inset, so a button placed with one inset was still that inset (33 px on a phone, 12 px on a
+  // tablet) under the keyboard: phone shell bottom 1048, keyboard top 814, bar bottom 847 = window 1170 - reported height 323.
+  // Two insets are therefore taken off the window; a window that already resized is not offset twice (the edge is measured, not assumed).
   const baseInset = useRef(insets.bottom);
   if (kb === 0) baseInset.current = insets.bottom;
-  const navInset = Platform.OS === 'ios' ? 0 : Math.max(insets.bottom, baseInset.current);
+  const navInset = Platform.OS === 'ios' ? 0 : 2 * Math.max(insets.bottom, baseInset.current);
   const overlap = kb > 0 && bottom !== null ? keyboardOverlap({ bottom, windowH: baseH.current, kbHeight: kb, navInset }) : 0;
   return (
     <ShellContext.Provider value={{ keyboardHeight: kb }}>

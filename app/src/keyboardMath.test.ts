@@ -29,3 +29,9 @@ test('reveal with the keyboard open: the field goes to the top so what follows i
   assert.equal(revealOffset({ fieldY: 250, fieldH: 48, scrollY: 0, viewportH: 370, margin: 24, toTop: true }), 226);
   assert.equal(revealOffset({ fieldY: 250, fieldH: 48, scrollY: 226, viewportH: 370, margin: 24, toTop: true }), null);
 });
+
+test('overlap: the phone smoke dump (edge-to-edge, reported height 2 insets short): the bar ends at the keyboard top', () => {
+  // dp at 1.5: shell bottom 1048 px = 698.7, window 780, true keyboard top 814 px = 542.7, reported height 193, nav inset 22 (taken twice)
+  const o = keyboardOverlap({ bottom: 1048 / 1.5, windowH: 780, kbHeight: 193, navInset: 44 });
+  assert.ok(Math.abs(698.7 - o - 542.7) <= 1, `bar bottom ${698.7 - o}`);
+});
