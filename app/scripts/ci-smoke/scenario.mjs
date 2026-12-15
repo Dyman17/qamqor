@@ -923,7 +923,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   // the app restores the screen it was on (Settings): go back to the tabs ourselves
   await backToTabs();
   await tapNode(tab('Alerts'));
-  const b = await waitFor([{ id: 'alerts-push-banner' }, { any: /Сервер пока не отправляет/ }], { timeout: 40000 });
+  // the banner View has no text of its own: wait for its text child
+  const b = await waitFor([{ any: /Сервер пока не отправляет/ }], { timeout: 40000 });
   expect(/Сервер пока не отправляет/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   await ctlRaw({ pushRoutes: true });
   return { shot: 'push-no-routes' };
