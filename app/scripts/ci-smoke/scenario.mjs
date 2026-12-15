@@ -699,6 +699,14 @@ await step('open-animal', 'An animal opens its profile', async () => {
   return { shot: 'animal' };
 }, { needs: ['nav-herd'] });
 
+await step('profile-motion', 'Animal profile: the motion line is an estimate from two points (north-east, about 1 km/h), never bare', async () => {
+  await waitFor([{ id: 'profile-motion' }, { any: /оценка по двум точкам/ }], { timeout: 30000 });
+  const n = await ui();
+  expect(find(n, [{ any: /Идёт, курс: северо-восток · ~?\d? ?(км\/ч|меньше 1 км\/ч)/ }]) || find(n, [{ any: /северо-восток/ }]), 'the motion line does not say north-east');
+  expect(find(n, [{ any: /оценка по двум точкам/ }]), 'the motion line is not labelled as an estimate');
+  return { detail: 'estimate line shown' };
+}, { needs: ['open-animal'], soft: true });
+
 await step('track-screen', 'Animal profile: "Путь животного" opens the track: segments, a gap in words, the outside mark', async () => {
   await tapNode([{ id: 'profile-track' }, { text: 'Путь животного' }, { any: 'Путь животного' }]);
   await waitFor([{ id: 'track-summary' }, { any: /точек · /}], { timeout: 40000 });

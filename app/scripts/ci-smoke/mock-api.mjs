@@ -186,7 +186,7 @@ const trackOf = (id, fromMs, toMs, limit) => {
       P(160, 43.9040, 51.6070, { segmentId: 'seg-b', isOutside: true }), P(150, 43.9046, 51.6080, { segmentId: 'seg-b', isOutside: true }),
       P(120, 43.8992, 51.6001, { segmentId: 'seg-c', source: 'MANUAL' }),
       P(60, 43.8990, 51.5998, { segmentId: 'seg-d', timeReliable: false }),
-      P(30, 43.8987, 51.6003, { segmentId: 'seg-e' }), P(20, 43.8989, 51.6006, { segmentId: 'seg-e' }), P(10, 43.8991, 51.6009, { segmentId: 'seg-e' }),
+      P(30, 43.8987, 51.6003, { segmentId: 'seg-e' }), P(14, 43.8989, 51.6006, { segmentId: 'seg-e' }), P(8, 43.8989, 51.6006, { segmentId: 'seg-e' }), P(4, 43.8993, 51.6014, { segmentId: 'seg-e' }), // the last pair: ~78 m north-east in 4 min (about 1 km/h) for the motion line
     ];
   } else if (id === 'an-4') {
     pts = [P(40, 43.9010, 51.6040, { segmentId: 'seg-z' })];

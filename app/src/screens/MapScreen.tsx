@@ -12,6 +12,8 @@ import { X } from 'phosphor-react-native/lib/module/icons/X';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { api } from '../services/api';
+import { useMotion } from '../track/useMotion';
+import { motionLine } from '../services/motionText';
 import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { usePolling } from '../state/usePolling';
@@ -263,6 +265,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   }
 
   const selConf = selected ? mapAnimals.find((a) => a.id === selected.id)?.confidence : undefined;
+  const selMotion = useMotion(selected && selected.lat != null && selected.lng != null ? selected.id : null, selected?.lastSeenAt);
   const confidenceNote = selected ? (selected.lat == null || selected.lng == null ? 'map.sel.noPosition' : selConf === 'stale' ? 'map.sel.stale' : selConf === 'unconfirmed' ? 'map.sel.unconfirmed' : null) : null;
   const statusInk = (s: string) => (s === 'danger' ? colors.danger : s === 'warning' ? colors.warning : colors.ink2);
 
@@ -298,6 +301,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
     ) : null;
   const summaryText = known ? summaryLine(summaryPairs) : null;
 
+  const motionText = motionLine(tr, selMotion);
   const selectedBlock = selected ? (
     <View testID="map-selected" style={{ paddingHorizontal: margin, paddingBottom: 16, rowGap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', columnGap: 16 }}>
@@ -308,6 +312,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           <Text style={[typography.bodyL, { fontWeight: '500' }]}>{demoName(selected.name, selected.isDemo)}</Text>
           <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${statusLabel(tr, selected.status)} · ${tr('map.sel.seen', { ago: ago(selected.lastSeenAt) })}`}</Text>
           {confidenceNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink }]}>{tr(confidenceNote)}</Text> : null}
+          {motionText && !confidenceNote ? <Text testID="map-selected-motion" style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
         </View>
         <IconButton testID="map-selected-clear" icon={X} label={tr('map.sel.close')} onPress={clearSelection} color={colors.ink} style={{ marginTop: -8, marginRight: -8 }} />
       </View>

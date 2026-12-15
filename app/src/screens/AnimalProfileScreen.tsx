@@ -29,6 +29,8 @@ import { profileFenceLine } from '../services/deliveryText';
 import { collarKey } from '../services/deviceView';
 import { MiniMap } from '../map/MiniMap';
 import { toMapFences } from '../map/convert';
+import { useMotion } from '../track/useMotion';
+import { motionLine } from '../services/motionText';
 
 export interface AnimalDetailProps {
   animalId: string;
@@ -75,6 +77,8 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
   const fenceLine = a?.penId && collar && collars.data ? profileFenceLine(tr, fmt, deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, Date.now()), Date.now()) : null;
+  const motion = useMotion(a && a.lat != null && a.lng != null ? a.id : null, a?.lastSeenAt);
+  const motionText = motionLine(tr, motion, true);
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
 
   const bindPanel = bindPanelState({ loading: collars.loading, hasData: collars.data !== null, failed: !!collars.error, freeCount: freeCollars.length });
@@ -140,6 +144,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                     {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })} · ${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}
                   </Text>
                 </View>
+                {motionText ? <Text testID="profile-motion" style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
               </View>
             </View>
 

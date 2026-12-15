@@ -178,7 +178,7 @@ export const kk: KkDict = {
   'map.unplaced': 'Картада жоқ (таңдаңыз, сосын картаға тиіңіз)', // Н draft
   'map.sum.online': 'Байланыста: {n}/{total}', // Н draft
   'map.sum.out': 'Аймақтан тыс: {n}', // Н draft
-  'map.more': '+{n}',
+  'map.more': '+{n}', // Н draft
   'map.sum.noPen': 'Шекарасыз: {n}', // Н draft
   'map.sum.offline': 'Байланыс жоқ: {n}', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
@@ -747,4 +747,17 @@ export const kk: KkDict = {
   'push.err.t': 'Оқиға жүктелмеді', // Н draft
   'push.err.body': 'Серверге байланыс жоқ. Журналда осы телефонда сақталған деректер көрсетілген.', // Н draft
   'push.loading': 'Оқиғаны ашып жатырмыз…', // Н draft
+  'motion.still': 'Тұр · екі нүкте бойынша бағалау', // Н draft
+  'motion.moving': 'Қозғалыста, бағыты: {dir} · {speed} · екі нүкте бойынша бағалау', // Н draft
+  'motion.unknown': 'Қозғалыс белгісіз', // Н draft
+  'motion.speed': '~{n} км/сағ', // Н draft
+  'motion.speedLow': '1 км/сағ-тан аз', // Н draft
+  'motion.dir.N': 'солтүстік', // Н draft
+  'motion.dir.NE': 'солтүстік-шығыс', // Н draft
+  'motion.dir.E': 'шығыс', // Н draft
+  'motion.dir.SE': 'оңтүстік-шығыс', // Н draft
+  'motion.dir.S': 'оңтүстік', // Н draft
+  'motion.dir.SW': 'оңтүстік-батыс', // Н draft
+  'motion.dir.W': 'батыс', // Н draft
+  'motion.dir.NW': 'солтүстік-батыс', // Н draft
 };
