@@ -17,6 +17,8 @@ import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 const DEFAULT_CENTER: [number, number] = [51.157, 43.65];
 const DEFAULT_ZOOM = 13;
 /** an animal icon is a 64 px image drawn at this scale */
+/** cluster radius in dp from the map's size: at least 48, 9 % of the short side beyond that */
+export const clusterRadiusDp = (w: number, h: number): number => Math.max(48, Math.round(0.09 * Math.min(w || 0, h || 0)));
 /** the attribution chip: 8 dp from the sheet and up to two lines (38 dp): the fit keeps the pen above it */
 export const CHIP_RESERVE = 46;
 /** the control column on the right: 56 dp and a 16 dp margin */
@@ -338,12 +340,14 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     [fl, textOk, colors.mapLine, colors.surface0],
   );
 
-  const clusterProps = { cluster, clusterRadius: 48, clusterMaxZoom: 16, clusterProperties: { outside: ['max', ['get', 'out']] as ['max', ['get', string]] } };
+  // the radius is in dp and follows the size of the map, so the same herd clusters alike on a phone and a tablet (48 dp on a 393 dp wide phone, 72 at 800 dp)
+  const clusterRadius = clusterRadiusDp(box.w, box.h);
+  const clusterProps = { cluster, clusterRadius, clusterMaxZoom: 16, clusterProperties: { outside: ['max', ['get', 'out']] as ['max', ['get', string]] } };
   const animalLayers = useMemo(
     () => (
       <GeoJSONSource
         // the source is rebuilt only when clustering is switched on or off, never on a plain refresh
-        key={cluster ? 'animals-clustered' : 'animals-plain'}
+        key={cluster ? `animals-clustered-${clusterRadius}` : 'animals-plain'}
         ref={animalsSrc}
         id="animals"
         data={gj.collection as never}
@@ -369,7 +373,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             id="cluster-count"
             type="symbol"
             filter={['has', 'point_count']}
-            layout={{ 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT_REGULAR, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': true } as never}
+            layout={{ 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT_REGULAR, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': false, 'text-padding': 12 } as never}
             paint={{ 'text-color': colors.surface0 }}
           />
         ) : null}
@@ -399,7 +403,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     ),
     // onAnimalPress reads everything through `live`, so it is deliberately not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gj.collection, cluster, textOk, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
+    [gj.collection, cluster, clusterRadius, textOk, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
   );
   // names only for an animal outside the pen (white text on a danger halo, the nearest a text layer comes to the plaque of the design) and for the
   // selected one (ink on white); never for the rest, so 50 animals are not 50 words. Without glyphs no text layer is mounted at all.

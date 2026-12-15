@@ -7,6 +7,7 @@ import path from 'node:path';
 import { Adb, DeviceOffline, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
+import { clusterDiscs } from './clusters.mjs';
 import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
@@ -1095,20 +1096,9 @@ await step('map-cluster', 'Map: 50 animals (clustering screenshot, visual eviden
     const pr50 = await projector();
     if (pr50 && m.img) {
       const area = { l: pr50.rect.l, t: pr50.rect.t + 140 * pr50.k, r: pr50.rect.r - 70 * pr50.k, b: pr50.rect.b }; // the map between the top bar and the sheet (the tab bar is the same dark green)
-      const discs = blobs(m.img, area, COL.primary, 24, 2, Math.round(900 * pr50.k * pr50.k));
-      // every big dark-green disc is a cluster and holds its number: light (white) glyph pixels in the middle of the disc. A disc with none is the old defect.
-      const lightIn = (rc) => {
-        let n = 0;
-        for (let y = Math.max(0, Math.round(rc.t)); y < Math.min(m.img.height, Math.round(rc.b)); y++) {
-          for (let x = Math.max(0, Math.round(rc.l)); x < Math.min(m.img.width, Math.round(rc.r)); x++) {
-            const i = (y * m.img.width + x) * m.img.bpp;
-            if (m.img.px[i] >= 200 && m.img.px[i + 1] >= 200 && m.img.px[i + 2] >= 200) n++;
-          }
-        }
-        return n;
-      };
-      const bare = discs.filter((d) => { const h = 0.5 * Math.sqrt(d.area / Math.PI); return lightIn({ l: d.cx - h, t: d.cy - h, r: d.cx + h, b: d.cy + h }) < 6; });
-      report.add('map-50-no-discs', '50 animals: every large primary disc (a cluster) contains its number (light glyph pixels); none without', bare.length === 0 ? 'pass' : 'fail', `${discs.length} large primary-colour discs in the map area, ${bare.length} without a number${bare.length ? ` (at ${bare.map((d) => `${Math.round(d.cx)},${Math.round(d.cy)}`).join(' ')})` : ''}`, { evidence: m.file });
+      const cd = clusterDiscs(m.img, area, pr50.k);
+      const discs = cd.discs, bare = cd.bare;
+      report.add('map-50-no-discs', '50 animals: every large primary disc (a cluster) contains its number (light glyph pixels); none without', bare.length === 0 ? 'pass' : 'fail', `${discs.length} large primary-colour discs in the map area, ${bare.length} without a number (light px per disc: ${discs.map((d) => d.light).join(',')}; need ${cd.need})${bare.length ? ` at ${bare.map((d) => `${Math.round(d.cx)},${Math.round(d.cy)}`).join(' ')}` : ''}`, { evidence: m.file });
     }
     return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. clusters must hold numbers (map-50-no-discs)`, evidence: m.file };
   } finally { await ctl('default'); }
