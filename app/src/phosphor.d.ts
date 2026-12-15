@@ -37,6 +37,7 @@ declare module 'phosphor-react-native/lib/module/icons/*' {
   export const Info: Icon;
   export const Warning: Icon;
   export const CloudSlash: Icon;
+  export const SignOut: Icon;
   export const GearSix: Icon;
   export const SpeakerHigh: Icon;
   export const BellRinging: Icon;

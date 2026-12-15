@@ -53,6 +53,17 @@ test('bounds cover animals and fences; one animal gets a sane minimum view; noth
   assert.ok(one[2] - one[0] >= 0.004 && one[3] - one[1] >= 0.004);
   assert.equal(herdBounds({ type: 'FeatureCollection', features: [] }, { type: 'FeatureCollection', features: [] }), null);
 });
+test('an outlier far from the pens does not stretch the first fit; a near one does', () => {
+  const f = fencesToGeoJSON([fence('f', [[43.8985, 51.599], [43.8985, 51.6016], [43.904, 51.6016], [43.904, 51.599]])]).collection;
+  const inside = an('in', 43.900, 51.600), far = an('far', 43.912, 51.615), near = an('near', 43.9055, 51.6005);
+  const withFar = herdBounds(animalsToGeoJSON([inside, far]).collection, f)!;
+  assert.ok(withFar[3] === 43.904 && withFar[2] < 51.61, 'the far animal is left out of the fit');
+  const withNear = herdBounds(animalsToGeoJSON([inside, near]).collection, f)!;
+  assert.ok(withNear[3] > 43.904, 'an animal just outside the pen is inside the fit');
+  assert.deepEqual(herdBounds(animalsToGeoJSON([far]).collection, f), withFar, 'only an outlier: the pens alone');
+  const noPens = herdBounds(animalsToGeoJSON([inside, far]).collection, { type: 'FeatureCollection', features: [] })!;
+  assert.ok(noPens[2] >= 51.615, 'without pens every animal counts');
+});
 test('clusters only above 30 drawn animals', () => {
   assert.equal(shouldCluster(CLUSTER_ABOVE), false);
   assert.equal(shouldCluster(CLUSTER_ABOVE + 1), true);

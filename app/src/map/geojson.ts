@@ -82,17 +82,32 @@ export function fencesToGeoJSON(fences: readonly MapFence[]): { collection: Feat
   return { collection: { type: 'FeatureCollection', features }, skipped };
 }
 
-/** [west, south, east, north] of the drawable herd and fences, or null when there is nothing to fit */
+/** how far from the pens an animal may stand and still count for the first fit: the size of the pens' own box, at least this (degrees, about 330 m) */
+export const OUTLIER_MIN_DEG = 0.003;
+
+/** The points the first fit has to show. With pens: the pens, plus the animals that stand near them (within one pen-box size). An animal far
+ *  away is an outlier: it must not shrink the pen into a corner of the screen (it is still drawn, the sheet names it). Without pens: every animal. */
+export function fitPoints(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): Position[] {
+  const pen: Position[] = [];
+  fences.features.forEach((f) => f.geometry.coordinates[0].forEach((p) => pen.push(p)));
+  const all = animals.features.map((f) => f.geometry.coordinates);
+  if (!pen.length) return all;
+  const xs = pen.map((p) => p[0]), ys = pen.map((p) => p[1]);
+  const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
+  const reach = Math.max(OUTLIER_MIN_DEG, e - w, n - s);
+  const near = all.filter((p) => p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach);
+  return [...pen, ...near];
+}
+
+/** [west, south, east, north] of the first fit (see fitPoints), or null when there is nothing to fit */
 export function herdBounds(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): [number, number, number, number] | null {
   let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
-  const add = (p: Position) => {
+  for (const p of fitPoints(animals, fences)) {
     w = Math.min(w, p[0]);
     e = Math.max(e, p[0]);
     s = Math.min(s, p[1]);
     n = Math.max(n, p[1]);
-  };
-  animals.features.forEach((f) => add(f.geometry.coordinates));
-  fences.features.forEach((f) => f.geometry.coordinates[0].forEach(add));
+  }
   if (!Number.isFinite(w)) return null;
   // one animal (or all on one spot): a view about 400 m across, not an infinite zoom
   const MIN_SPAN = 0.004;

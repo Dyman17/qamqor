@@ -8,10 +8,11 @@ import { useFontScale } from './useFontScale';
 /** from this system font scale a time or a value moves under the text instead of beside it (system.md section 2) */
 export const BIG_FONT = 1.5;
 
-/** Hairline divider. `inset` is the left edge: 56 (the text edge of a row, 16 + 40) on a phone, 64 on a tablet pane; 0 = full width. */
-export const Divider: React.FC<{ inset?: number; style?: StyleProp<ViewStyle> }> = ({ inset = 0, style }) => {
+/** Hairline divider, inset like a Material list divider: `inset` is the left edge (56 = the text edge of a row, 16 + 40; 0 = from the screen edge),
+ *  and the right end stops 16 short of the edge, where the rows' own right margin is (design audit 2026-12-16, TOP-2: one right edge). */
+export const Divider: React.FC<{ inset?: number; right?: number; style?: StyleProp<ViewStyle> }> = ({ inset = 0, right = 16, style }) => {
   const { colors } = useTheme();
-  return <View importantForAccessibility="no" style={[{ height: 1, marginLeft: inset, backgroundColor: colors.borderSubtle }, style]} />;
+  return <View importantForAccessibility="no" style={[{ height: 1, marginLeft: inset, marginRight: right, backgroundColor: colors.borderSubtle }, style]} />;
 };
 
 export interface ListRowProps {
@@ -78,7 +79,7 @@ export const ListRow: React.FC<ListRowProps> = ({ leading, children, trailing, o
   );
 };
 
-/** "label: value" row (profile, details): the label column is 128 wide, all values start at one edge. A long label (over 16
+/** "label: value" row (profile, details): the label column is 112 wide, all values start at one edge, label and value on one baseline. A long label (over 16
  *  characters) or a 150 % font puts the label over the value. */
 export const LabelValueRow: React.FC<{ label: string; value: string; margin?: number; divider?: boolean; testID?: string; children?: React.ReactNode }> = ({ label, value, margin = 16, divider, testID, children }) => {
   const { colors, typography } = useTheme();
@@ -86,8 +87,8 @@ export const LabelValueRow: React.FC<{ label: string; value: string; margin?: nu
   const stack = label.length > 16 || fontScale >= BIG_FONT;
   return (
     <View testID={testID} accessible={!children} accessibilityLabel={children ? undefined : `${label}: ${value}`} style={divider ? { borderTopWidth: 1, borderTopColor: colors.borderSubtle, marginLeft: margin } : { marginLeft: margin }}>
-      <View style={{ minHeight: 56, flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'flex-start', columnGap: 16, rowGap: 4, paddingVertical: 16, paddingRight: margin }}>
-        <Text style={[typography.bodySm, { color: colors.ink2, width: stack ? undefined : 128 * Math.max(1, fontScale) }]}>{label}</Text>
+      <View style={{ minHeight: 56, flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'baseline', columnGap: 16, rowGap: 4, paddingVertical: 16, paddingRight: margin }}>
+        <Text style={[typography.bodySm, { color: colors.ink2, width: stack ? undefined : 112 * Math.max(1, fontScale) }]}>{label}</Text>
         <Text style={[typography.body, typography.tabular, { flex: stack ? undefined : 1, minWidth: 0, color: colors.ink }]}>{value}</Text>
         {children}
       </View>

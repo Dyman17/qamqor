@@ -25,3 +25,13 @@ export function fitProjection(bounds, box, pad) {
   const ox = pad.left + aw / 2, oy = pad.top + ah / 2;
   return { zoom, project: (lng, lat) => ({ x: ox + (mercX(lng) - cx) * scale, y: oy + (mercY(lat) - cy) * scale }) };
 }
+
+/** the points the app's first fit shows (src/map/geojson.ts fitPoints): the pen, and the animals within one pen-box size of it (at least 0.003 deg); an outlier is left out */
+export function fitPointsOf(animals, ring) {
+  const all = animals.filter((a) => a.lat != null && a.lng != null).map((a) => [a.lng, a.lat]);
+  if (!ring?.length) return all;
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+  const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
+  const reach = Math.max(0.003, e - w, n - s);
+  return [...ring, ...all.filter((p) => p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach)];
+}

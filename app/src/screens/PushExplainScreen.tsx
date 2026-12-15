@@ -9,6 +9,7 @@ import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { Button, TopBar } from '../ui';
 import { usePush } from '../push/PushProvider';
+import { useLayout } from '../navigation/useLayout';
 
 export const PushExplainScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography, radius, elevation } = useTheme();
@@ -16,6 +17,7 @@ export const PushExplainScreen: React.FC<{ navigation: any }> = ({ navigation })
   const { farm } = useSession();
   const { enable } = usePush();
   const topPad = useTopPad(0);
+  const wide = useLayout().w >= 840; // a wide screen: the buttons sit right under the text, in the same column (not at the bottom edge)
   const [busy, setBusy] = useState(false);
   const go = async () => {
     if (busy) return;
@@ -31,6 +33,12 @@ export const PushExplainScreen: React.FC<{ navigation: any }> = ({ navigation })
     <View key={id} style={{ flexDirection: 'row', columnGap: 12 }}>
       <View importantForAccessibility="no" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ink2, marginTop: 9 }} />
       <Text style={[typography.body, { flex: 1 }]}>{text}</Text>
+    </View>
+  );
+  const actions = (
+    <View style={{ paddingHorizontal: 16, rowGap: 8, ...(wide ? { paddingTop: 32 } : { paddingBottom: 16, ...columnStyle('form') }) }}>
+      <Button testID="push-explain-enable" block label={t('push.ex.enable')} loading={busy} onPress={() => void go()} />
+      <Button testID="push-explain-later" block variant="text" label={t('push.ex.later')} onPress={() => navigation.goBack()} />
     </View>
   );
   return (
@@ -52,11 +60,9 @@ export const PushExplainScreen: React.FC<{ navigation: any }> = ({ navigation })
             {fact(t('push.ex.f3'), 'f3')}
           </View>
         </View>
+        {wide ? actions : null}
       </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 16, rowGap: 8, ...columnStyle('form') }}>
-        <Button testID="push-explain-enable" block label={t('push.ex.enable')} loading={busy} onPress={() => void go()} />
-        <Button testID="push-explain-later" block variant="text" label={t('push.ex.later')} onPress={() => navigation.goBack()} />
-      </View>
+      {wide ? null : actions}
     </View>
   );
 };

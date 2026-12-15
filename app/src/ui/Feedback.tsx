@@ -36,10 +36,10 @@ export const Banner: React.FC<{
         minHeight: 56,
         flexDirection: 'row',
         alignItems: 'center',
-        columnGap: 12,
+        columnGap: 16, // the icon in the 16..40 column, the text on the 56 edge like every list row
         paddingVertical: 8,
         paddingLeft: 16,
-        paddingRight: 4,
+        paddingRight: actionLabel && onAction ? 4 : 16,
         backgroundColor: floating ? colors.surface0 : danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
         ...(floating ? { borderRadius: radius.lg, boxShadow: elevation.e2 } : null),
       }}

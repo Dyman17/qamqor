@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text } from 'react-native';
 import { Barn } from 'phosphor-react-native/lib/module/icons/Barn';
 import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
+import { SignOut } from 'phosphor-react-native/lib/module/icons/SignOut';
 import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { PencilSimple } from 'phosphor-react-native/lib/module/icons/PencilSimple';
@@ -20,7 +21,7 @@ import { PushSettingsRow } from '../push/PushControls';
 import { ModeSection } from './ModeSection';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
-import { Banner, Button, ChoiceRow, Divider, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
+import { Banner, ChoiceRow, Divider, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography } = useTheme();
@@ -109,8 +110,10 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             {secondary(user?.email ?? '')}
           </ListRow>
 
-          <View style={{ paddingHorizontal: 2, paddingTop: 32 }}>
-            <Button testID="settings-logout" variant="danger" label={tr('settings.logout')} onPress={signOut} />
+          <View style={{ paddingTop: 24 }}>
+            <ListRow single leading={<SignOut size={24} color={colors.danger} weight="regular" />} accessibilityRole="button" onPress={signOut} testID="settings-logout">
+              <Text style={[typography.bodyL, { color: colors.danger }]}>{tr('settings.logout')}</Text>
+            </ListRow>
           </View>
         </FormScroll>
         <Snackbar message={toast ? txt(toast) : null} onDone={() => setToast(null)} testID="settings-toast" />

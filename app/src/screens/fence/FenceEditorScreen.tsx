@@ -493,7 +493,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
     </View>
   );
   const miniMap = (theirs: Pt[] | null, testID: string) => (
-    <View testID={testID} style={{ height: 200, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.mapLand, marginHorizontal: 16 }} pointerEvents="none">
+    <View testID={testID} style={{ height: wide ? 240 : 200, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.mapLand, marginHorizontal: 16 }} pointerEvents="none">
       <LazyFenceMap
         {...mapProps}
         selected={null}
@@ -720,9 +720,11 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
     );
   }
 
+  // on a wide screen the steps that are not the map (review, conflict, coordinates, list) sit in ONE centred 560 dp column, not stretched over 1280
+  const column = wide && step !== 'draw';
   return (
     <View testID="fe-screen" style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: insets.top }}>
-      {body}
+      {column ? <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' }}>{body}</View> : body}
       {draftDialog ? <DraftDialog d={draftDialog} body={draftBody(draftDialog)} onChoose={chooseDraft} /> : null}
     </View>
   );

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Adb, DeviceOffline, sleep } from './adb.mjs';
 import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
-import { fitProjection, boundsOf } from './mapmath.mjs';
+import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
 import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
 import * as mock from './mock-api.mjs';
@@ -203,7 +203,7 @@ async function projector() {
   const k = (await density()) / 160;
   const cov = coverOf(nodes, s, k);
   if (!cov) return null;
-  const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
+  const pts = fitPointsOf(mock.getAnimals(), mock.getPen().polygon.coordinates[0]); // the app leaves a far outlier out of the first fit
   const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, cov.pad);
   const px = (lng, lat) => { const p = project(lng, lat); return { x: s.bounds.l + p.x * k, y: s.bounds.t + p.y * k }; };
   return { px, k, zoom, rect: { l: s.bounds.l, t: s.bounds.t, r: s.bounds.r, b: Math.min(s.bounds.b, cov.visibleBottom) } };
@@ -597,7 +597,7 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
   const cov = coverOf(nodes, s, k);
   if (!cov) throw new NotRun('farm panel not found: cannot compute the fit');
   const pad = cov.pad;
-  const pts = mock.getAnimals().map((a) => [a.lng, a.lat]).concat(mock.getPen().polygon.coordinates[0]);
+  const pts = fitPointsOf(mock.getAnimals(), mock.getPen().polygon.coordinates[0]);
   const { project, zoom } = fitProjection(boundsOf(pts), { w: s.bounds.w / k, h: s.bounds.h / k }, pad);
   const selectedName = async () => {
     const n = await ui();

@@ -85,9 +85,8 @@ export const Button: React.FC<ButtonProps> = ({ label, onPress, variant = 'fille
           paddingLeft: quiet ? 12 : Glyph ? 16 : small ? 16 : 24,
           paddingRight: quiet ? 12 : small ? 16 : 24,
           backgroundColor: bg,
-          alignSelf: block && !wide ? 'stretch' : 'flex-start',
+          alignSelf: block ? 'stretch' : 'flex-start', // a block button fills its column on every screen (a tablet button in the corner of a wide screen was the audit's TOP-3)
         },
-        block && wide && !small ? { minWidth: 200 } : null,
         variant === 'outlined' ? { borderWidth: 1, borderColor: off ? colors.borderSubtle : colors.line } : null,
         style,
       ]}

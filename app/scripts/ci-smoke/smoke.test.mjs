@@ -167,7 +167,7 @@ test('check-apk: abi, production host (ascii and utf-16), mock url', () => {
 
 import zlib from 'node:zlib';
 import { decodePng, colourStats, diffShare } from './png.mjs';
-import { fitProjection, boundsOf, mercX } from './mapmath.mjs';
+import { fitProjection, boundsOf, mercX, fitPointsOf } from './mapmath.mjs';
 import { parseMeminfo } from './parse.mjs';
 import * as mockApi from './mock-api.mjs';
 
@@ -420,4 +420,13 @@ test('analyzeLogcat reports a failed class initialiser (NoClassDefFoundError / E
   const r = analyzeLogcat(log, 'kz.qamqor.app');
   assert.equal(r.classInit.length, 2);
   assert.equal(analyzeLogcat('12-15 10:00:00.100  1000  1000 I Foo: bar\n', 'kz.qamqor.app').classInit.length, 0);
+});
+
+test('fitPointsOf: the pen and the animals near it; a far outlier is left out (the same rule as the app: src/map/geojson.ts fitPoints)', () => {
+  const ring = [[51.599, 43.8985], [51.6016, 43.8985], [51.6016, 43.904], [51.599, 43.904], [51.599, 43.8985]];
+  const animals = [{ lng: 51.6, lat: 43.9 }, { lng: 51.615, lat: 43.912 }, { lng: null, lat: null }];
+  const pts = fitPointsOf(animals, ring);
+  assert.ok(pts.some((p) => p[0] === 51.6 && p[1] === 43.9), 'the animal in the pen counts');
+  assert.ok(!pts.some((p) => p[0] === 51.615), 'the outlier does not');
+  assert.equal(fitPointsOf(animals, []).length, 2, 'without a pen every located animal counts');
 });
