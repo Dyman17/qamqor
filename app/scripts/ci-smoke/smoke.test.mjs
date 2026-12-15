@@ -422,11 +422,13 @@ test('analyzeLogcat reports a failed class initialiser (NoClassDefFoundError / E
   assert.equal(analyzeLogcat('12-15 10:00:00.100  1000  1000 I Foo: bar\n', 'kz.qamqor.app').classInit.length, 0);
 });
 
-test('fitPointsOf: the pen and the animals near it; a far outlier is left out (the same rule as the app: src/map/geojson.ts fitPoints)', () => {
+test('fitPointsOf: the pen, the animals near it and EVERY out-of-zone animal within 3 km; an in-zone wanderer and a far escaped animal stay out (the rule of src/map/geojson.ts fitPoints)', () => {
   const ring = [[51.599, 43.8985], [51.6016, 43.8985], [51.6016, 43.904], [51.599, 43.904], [51.599, 43.8985]];
-  const animals = [{ lng: 51.6, lat: 43.9 }, { lng: 51.615, lat: 43.912 }, { lng: null, lat: null }];
+  const animals = [{ lng: 51.6, lat: 43.9, status: 'ok' }, { lng: 51.65, lat: 43.93, status: 'ok' }, { lng: 51.615, lat: 43.912, status: 'danger' }, { lng: 51.7, lat: 43.98, status: 'danger' }, { lng: null, lat: null, status: 'offline' }];
   const pts = fitPointsOf(animals, ring);
   assert.ok(pts.some((p) => p[0] === 51.6 && p[1] === 43.9), 'the animal in the pen counts');
-  assert.ok(!pts.some((p) => p[0] === 51.615), 'the outlier does not');
-  assert.equal(fitPointsOf(animals, []).length, 2, 'without a pen every located animal counts');
+  assert.ok(pts.some((p) => p[0] === 51.615), 'the escaped animal within 3 km counts');
+  assert.ok(!pts.some((p) => p[0] === 51.65), 'an in-zone wanderer does not');
+  assert.ok(!pts.some((p) => p[0] === 51.7), 'an escaped animal beyond 3 km does not (an edge chip points at it)');
+  assert.equal(fitPointsOf(animals, []).length, 4, 'without a pen every located animal counts');
 });

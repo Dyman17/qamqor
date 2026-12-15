@@ -179,6 +179,10 @@ export const kk: KkDict = {
   'map.sum.online': 'Байланыста: {n}/{total}', // Н draft
   'map.sum.out': 'Аймақтан тыс: {n}', // Н draft
   'map.more': '+{n}', // Н draft
+  'map.far.chip': '{name} · {dist}', // Н draft
+  'map.far.a11y': 'Картадан тыс: {name}, {dist}. Картада көрсету', // Н draft
+  'map.far.m': 'м', // Н draft
+  'map.far.km': 'км', // Н draft
   'map.sum.noPen': 'Шекарасыз: {n}', // Н draft
   'map.sum.offline': 'Байланыс жоқ: {n}', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft

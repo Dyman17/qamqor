@@ -82,21 +82,56 @@ export function fencesToGeoJSON(fences: readonly MapFence[]): { collection: Feat
   return { collection: { type: 'FeatureCollection', features }, skipped };
 }
 
-/** how far from the pens an animal may stand and still count for the first fit: the size of the pens' own box, at least this (degrees, about 330 m) */
+/** how far from the pens an in-zone animal may stand and still count for the first fit: the size of the pens' own box, at least this (degrees, about 330 m) */
 export const OUTLIER_MIN_DEG = 0.003;
+/** an animal that is OUT of its zone is always shown at the first fit (it is what the farmer must see), unless it is farther than this from the pens: then the
+ *  pens keep the fit and the animal gets an edge indicator (EdgeChips) */
+export const FAR_OUTSIDE_M = 3000;
 
-/** The points the first fit has to show. With pens: the pens, plus the animals that stand near them (within one pen-box size). An animal far
- *  away is an outlier: it must not shrink the pen into a corner of the screen (it is still drawn, the sheet names it). Without pens: every animal. */
-export function fitPoints(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): Position[] {
+const rad = (d: number) => (d * Math.PI) / 180;
+/** metres between two points (haversine) */
+export function metresBetween(a: Position, b: Position): number {
+  const h = Math.sin(rad(b[1] - a[1]) / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(rad(b[0] - a[0]) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+interface Box { w: number; s: number; e: number; n: number }
+function penBox(fences: FeatureCollection<PolygonFeature>): Box | null {
   const pen: Position[] = [];
   fences.features.forEach((f) => f.geometry.coordinates[0].forEach((p) => pen.push(p)));
-  const all = animals.features.map((f) => f.geometry.coordinates);
-  if (!pen.length) return all;
+  if (!pen.length) return null;
   const xs = pen.map((p) => p[0]), ys = pen.map((p) => p[1]);
-  const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
-  const reach = Math.max(OUTLIER_MIN_DEG, e - w, n - s);
-  const near = all.filter((p) => p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach);
-  return [...pen, ...near];
+  return { w: Math.min(...xs), e: Math.max(...xs), s: Math.min(...ys), n: Math.max(...ys) };
+}
+/** metres from a point to the pens' box (0 inside it) */
+const distToBox = (p: Position, b: Box): number => metresBetween(p, [Math.min(b.e, Math.max(b.w, p[0])), Math.min(b.n, Math.max(b.s, p[1]))]);
+
+/** the animals that are OUT of their zone and farther than FAR_OUTSIDE_M from the pens: they are not in the fit, the screen points at them from the edge */
+export function farOutsiders(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): Array<{ id: string; label: string; position: Position; distanceM: number }> {
+  const box = penBox(fences);
+  if (!box) return [];
+  return animals.features
+    .filter((f) => f.properties.out === 1)
+    .map((f) => ({ id: f.properties.id, label: f.properties.label, position: f.geometry.coordinates, distanceM: distToBox(f.geometry.coordinates, box) }))
+    .filter((x) => x.distanceM > FAR_OUTSIDE_M)
+    .sort((a, b) => a.distanceM - b.distanceM);
+}
+
+/** The points the first fit has to show. With pens: the pens, EVERY out-of-zone animal (unless it is beyond FAR_OUTSIDE_M, see farOutsiders), and the in-zone
+ *  animals that stand near the pens (within one pen-box size): a far-wandering in-zone animal must not shrink the pen into a corner. Without pens: every animal. */
+export function fitPoints(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): Position[] {
+  const box = penBox(fences);
+  const all = animals.features;
+  if (!box) return all.map((f) => f.geometry.coordinates);
+  const pen: Position[] = [];
+  fences.features.forEach((f) => f.geometry.coordinates[0].forEach((p) => pen.push(p)));
+  const reach = Math.max(OUTLIER_MIN_DEG, box.e - box.w, box.n - box.s);
+  const keep = all.filter((f) => {
+    const p = f.geometry.coordinates;
+    if (f.properties.out === 1) return distToBox(p, box) <= FAR_OUTSIDE_M;
+    return p[0] >= box.w - reach && p[0] <= box.e + reach && p[1] >= box.s - reach && p[1] <= box.n + reach;
+  });
+  return [...pen, ...keep.map((f) => f.geometry.coordinates)];
 }
 
 /** [west, south, east, north] of the first fit (see fitPoints), or null when there is nothing to fit */

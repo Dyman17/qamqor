@@ -26,12 +26,19 @@ export function fitProjection(bounds, box, pad) {
   return { zoom, project: (lng, lat) => ({ x: ox + (mercX(lng) - cx) * scale, y: oy + (mercY(lat) - cy) * scale }) };
 }
 
-/** the points the app's first fit shows (src/map/geojson.ts fitPoints): the pen, and the animals within one pen-box size of it (at least 0.003 deg); an outlier is left out */
+const hav = (a, b) => { const r = (d) => d * Math.PI / 180; const h = Math.sin(r(b[1] - a[1]) / 2) ** 2 + Math.cos(r(a[1])) * Math.cos(r(b[1])) * Math.sin(r(b[0] - a[0]) / 2) ** 2; return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h))); };
+/** the points the app's first fit shows (src/map/geojson.ts fitPoints): the pen; EVERY animal out of its zone (status 'danger') within 3 km of the pen box; the
+ *  in-zone animals within one pen-box size of it (at least 0.003 deg). An in-zone wanderer and an out-of-zone animal beyond 3 km are left out. */
 export function fitPointsOf(animals, ring) {
-  const all = animals.filter((a) => a.lat != null && a.lng != null).map((a) => [a.lng, a.lat]);
-  if (!ring?.length) return all;
+  const located = animals.filter((a) => a.lat != null && a.lng != null);
+  if (!ring?.length) return located.map((a) => [a.lng, a.lat]);
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
   const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
   const reach = Math.max(0.003, e - w, n - s);
-  return [...ring, ...all.filter((p) => p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach)];
+  const keep = located.filter((a) => {
+    const p = [a.lng, a.lat];
+    if (a.status === 'danger') return hav(p, [Math.min(e, Math.max(w, p[0])), Math.min(n, Math.max(s, p[1]))]) <= 3000;
+    return p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach;
+  });
+  return [...ring, ...keep.map((a) => [a.lng, a.lat])];
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animalsToGeoJSON, CLUSTER_ABOVE, fencesToGeoJSON, herdBounds, iconName, isLngLat, nearestFeature, shouldCluster } from './geojson.ts';
+import { animalsToGeoJSON, CLUSTER_ABOVE, farOutsiders, fencesToGeoJSON, herdBounds, metresBetween, iconName, isLngLat, nearestFeature, shouldCluster } from './geojson.ts';
 import type { MapAnimal, MapFence } from './types.ts';
 
 const an = (id: string, lat: number | null, lng: number | null, over: Partial<MapAnimal> = {}): MapAnimal => ({ id, label: id, status: 'ok', lat, lng, confidence: 'fresh', a11y: id, ...over });
@@ -53,17 +53,37 @@ test('bounds cover animals and fences; one animal gets a sane minimum view; noth
   assert.ok(one[2] - one[0] >= 0.004 && one[3] - one[1] >= 0.004);
   assert.equal(herdBounds({ type: 'FeatureCollection', features: [] }, { type: 'FeatureCollection', features: [] }), null);
 });
-test('an outlier far from the pens does not stretch the first fit; a near one does', () => {
+test('first fit: pens, every out-of-zone animal within 3 km, in-zone animals near the pens; a far in-zone wanderer is left out', () => {
   const f = fencesToGeoJSON([fence('f', [[43.8985, 51.599], [43.8985, 51.6016], [43.904, 51.6016], [43.904, 51.599]])]).collection;
-  const inside = an('in', 43.900, 51.600), far = an('far', 43.912, 51.615), near = an('near', 43.9055, 51.6005);
-  const withFar = herdBounds(animalsToGeoJSON([inside, far]).collection, f)!;
-  assert.ok(withFar[3] === 43.904 && withFar[2] < 51.61, 'the far animal is left out of the fit');
-  const withNear = herdBounds(animalsToGeoJSON([inside, near]).collection, f)!;
-  assert.ok(withNear[3] > 43.904, 'an animal just outside the pen is inside the fit');
-  assert.deepEqual(herdBounds(animalsToGeoJSON([far]).collection, f), withFar, 'only an outlier: the pens alone');
-  const noPens = herdBounds(animalsToGeoJSON([inside, far]).collection, { type: 'FeatureCollection', features: [] })!;
-  assert.ok(noPens[2] >= 51.615, 'without pens every animal counts');
+  const inside = an('in', 43.900, 51.600);
+  const farInZone = an('wander', 43.93, 51.65); // ok, about 5 km away
+  const escaped = an('esc', 43.912, 51.615, { status: 'danger' }); // about 1.2 km away, out of the zone
+  const a = (...xs: MapAnimal[]) => animalsToGeoJSON(xs).collection;
+  const onlyPen = herdBounds(a(inside), f)!;
+  const withWander = herdBounds(a(inside, farInZone), f)!;
+  assert.deepEqual(withWander, onlyPen, 'an in-zone animal far from the pens is not in the fit');
+  const withEscaped = herdBounds(a(inside, escaped), f)!;
+  assert.ok(withEscaped[2] >= 51.615 && withEscaped[3] >= 43.912, 'the escaped animal within 3 km IS in the fit');
+  const near = herdBounds(a(inside, an('near', 43.9055, 51.6005)), f)!;
+  assert.ok(near[3] > 43.904, 'an animal just outside the pen is inside the fit');
+  assert.ok(herdBounds(a(inside, farInZone), { type: 'FeatureCollection', features: [] })![2] >= 51.65, 'without pens every animal counts');
 });
+test('an out-of-zone animal beyond 3 km is not in the fit and is named by farOutsiders, nearest first; none without pens', () => {
+  const f = fencesToGeoJSON([fence('f', [[43.8985, 51.599], [43.8985, 51.6016], [43.904, 51.6016], [43.904, 51.599]])]).collection;
+  const far = an('far', 43.95, 51.65, { status: 'danger', label: 'Бота' }); // about 6 km
+  const mid = an('mid', 43.935, 51.62, { status: 'danger' });
+  const ok = an('ok', 43.95, 51.65);
+  const col = animalsToGeoJSON([far, mid, ok]).collection;
+  const list = farOutsiders(col, f);
+  assert.deepEqual(list.map((x) => x.id), ['mid', 'far']);
+  assert.ok(list[1].distanceM > 3000 && list[0].distanceM > 3000);
+  assert.equal(list[1].label, 'Бота');
+  const b = herdBounds(col, f)!;
+  assert.ok(b[2] < 51.61 && b[3] < 43.91, 'the pens alone fill the fit');
+  assert.deepEqual(farOutsiders(col, { type: 'FeatureCollection', features: [] }), []);
+  assert.deepEqual(farOutsiders(animalsToGeoJSON([an('esc', 43.912, 51.615, { status: 'danger' })]).collection, f), [], 'within 3 km is in the fit instead');
+});
+test('metresBetween sanity: 0.001 deg of latitude is about 111 m', () => assert.ok(Math.abs(metresBetween([51, 43], [51, 43.001]) - 111.2) < 0.5));
 test('clusters only above 30 drawn animals', () => {
   assert.equal(shouldCluster(CLUSTER_ABOVE), false);
   assert.equal(shouldCluster(CLUSTER_ABOVE + 1), true);

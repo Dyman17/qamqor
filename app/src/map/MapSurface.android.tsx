@@ -5,10 +5,11 @@ import { StyleSheet, View } from 'react-native';
 import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-react-native';
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import { useTheme } from '../theme/scale';
-import { animalsToGeoJSON, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
+import { animalsToGeoJSON, farOutsiders, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { clampZoom, fitPadding, shouldFit } from './camera';
+import { EdgeChips, type FarAnimal } from './EdgeChips';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 
 // Aktau; shown only until the first data arrives
@@ -52,6 +53,11 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fl = useMemo(() => fenceLabelPoints(fj.collection), [fj.collection]);
   const drawn = gj.collection.features.length;
   const tg = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
+  const far = useMemo<FarAnimal[]>(() => farOutsiders(gj.collection, fj.collection).map((x) => ({ id: x.id, label: x.label, position: x.position, distanceM: x.distanceM })), [gj.collection, fj.collection]);
+  const flyTo = (a: FarAnimal) => {
+    fitState.current.userMoved = true; // the user's own choice: a later resize does not refit over it
+    try { cameraRef.current?.easeTo({ center: a.position, zoom: 14, duration: 600 }); } catch { /* the camera is not ready: the tap does nothing */ }
+  };
   const bounds = useMemo(() => {
     const b = herdBounds(gj.collection, fj.collection);
     const tb = track ? trackBounds(track) : null;
@@ -116,6 +122,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
 
   // the camera the user (or the first fit) left, kept so a style switch does not throw the view away
   const lastCam = useRef<{ center: [number, number]; zoom: number } | null>(null);
+  const [cam, setCam] = useState<{ center: [number, number]; zoom: number } | null>(null); // the same camera as a state: the edge chips follow it
   const fitState = useRef<{ fittedScope: string | null; userMoved: boolean }>({ fittedScope: null, userMoved: false });
   const lastScope = useRef(scopeKey);
   if (lastScope.current !== scopeKey) {
@@ -454,7 +461,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         onDidFailLoadingMap={onFailed}
         onRegionDidChange={(e) => {
           const v = e.nativeEvent;
-          if (isLngLat(v.center?.[0], v.center?.[1]) && Number.isFinite(v.zoom)) lastCam.current = { center: [v.center[0], v.center[1]], zoom: v.zoom };
+          if (isLngLat(v.center?.[0], v.center?.[1]) && Number.isFinite(v.zoom)) { lastCam.current = { center: [v.center[0], v.center[1]], zoom: v.zoom }; setCam(lastCam.current); }
           // only the user's own gesture stops the automatic fit; a camera move made by the app does not
           if (v.userInteraction) fitState.current.userMoved = true;
         }}
@@ -469,6 +476,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {animalLayers}
         {animalNames}
       </Map>
+      {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={insets} onFly={flyTo} />}
     </View>
   );
 });
