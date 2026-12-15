@@ -127,6 +127,8 @@ export const ru = {
   'headline.unknown': 'Положение животных неизвестно или устарело.',
   'headline.gatewayNamed': 'База «{name}» не на связи с {when}.',
   'headline.gateway': 'База не на связи.',
+  'headline.staleName': 'Нет свежих данных: {name}',
+  'headline.staleMany': { one: 'Нет свежих данных: {n}\u00A0животное', few: 'Нет свежих данных: {n}\u00A0животных', many: 'Нет свежих данных: {n}\u00A0животных', other: 'Нет свежих данных: {n}\u00A0животных' },
   'headline.stale': 'Нет свежих данных от ошейников: {n}.',
   'headline.critical': 'Есть активное критичное оповещение.',
   'headline.since': 'Данные устарели с {when}.',

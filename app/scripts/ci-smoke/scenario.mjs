@@ -527,6 +527,15 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
     if (att && tgn) report.add('map-attribution-above-sheet', 'Attribution is above the top edge of the sheet', att.bounds.b <= tgn.bounds.t + 2 ? 'pass' : 'fail', `attribution bottom ${att.bounds.b}, sheet top ${tgn.bounds.t}`, { evidence: m.file });
     if (tgn && zi && rc) report.add('map-controls-above-sheet', 'Zoom and "show the herd" are above the top edge of the sheet', Math.max(zi.bounds.b, rc.bounds.b) <= tgn.bounds.t + 2 ? 'pass' : 'fail', `controls bottom ${Math.max(zi.bounds.b, rc.bounds.b)}, sheet top ${tgn.bounds.t}`, { evidence: m.file });
   }
+  {
+    // nothing in the small sheet is cut: no text line is clipped by the edge of the sheet or reaches under the tab bar
+    const tgn2 = find(n, MAP.toggle), tabM = find(n, tab('Map'));
+    const sc = (await density()) / 160;
+    if (tgn2 && tabM) {
+      const cut = n.filter((x) => (x.text || '').trim() && x.bounds.t >= tgn2.bounds.t && x.bounds.t < tabM.bounds.t && (x.bounds.b > tabM.bounds.t + 1 || x.bounds.b - x.bounds.t < 14 * sc));
+      report.add('map-sheet-text-not-cut', 'Map: no text of the small sheet is clipped (by the sheet edge or the tab bar)', cut.length === 0 ? 'pass' : 'fail', cut.length ? `clipped: ${cut.map((x) => `"${String(x.text).slice(0, 40)}" ${x.bounds.t}..${x.bounds.b} (tab bar top ${tabM.bounds.t})`).join('; ')}` : `all text lines of the sheet end above the tab bar (top ${tabM.bounds.t})`, { evidence: m.file });
+    }
+  }
   expect(find(n, MAP.zoomIn) && find(n, MAP.zoomOut) && find(n, MAP.recenter), 'zoom or show-herd control missing: the native map did not report its capabilities');
   await assertDrawn(m, 'map-first-fit-drawn', 'Online first fit: markers (own colours at their fit positions) and the paddock border are drawn');
   await assertNamesDrawn(m, 'map-names-online', 'Online: animal names are drawn as text under the markers');
@@ -1082,14 +1091,26 @@ await step('map-cluster', 'Map: 50 animals (clustering screenshot, visual eviden
     await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
     await gotoMap();
     const m = await mapShot('map-50-animals');
-    await assertDrawn(m, 'map-50-drawn', '50 animals (clustering is off): marker colours are on the map in numbers, not a few discs', { mode: 'any' });
+    await assertDrawn(m, 'map-50-drawn', '50 animals: marker colours are on the map in numbers, not a few discs', { mode: 'any' });
     const pr50 = await projector();
     if (pr50 && m.img) {
       const area = { l: pr50.rect.l, t: pr50.rect.t + 140 * pr50.k, r: pr50.rect.r - 70 * pr50.k, b: pr50.rect.b }; // the map between the top bar and the sheet (the tab bar is the same dark green)
-      const discs = blobs(m.img, area, COL.primary, 24, 2, Math.round(900 * pr50.k * pr50.k)).length;
-      report.add('map-50-no-discs', '50 animals: no big dark-green disc (a cluster without a number must not appear)', discs === 0 ? 'pass' : 'fail', `${discs} large primary-colour discs in the map area`, { soft: true, evidence: m.file });
+      const discs = blobs(m.img, area, COL.primary, 24, 2, Math.round(900 * pr50.k * pr50.k));
+      // every big dark-green disc is a cluster and holds its number: light (white) glyph pixels in the middle of the disc. A disc with none is the old defect.
+      const lightIn = (rc) => {
+        let n = 0;
+        for (let y = Math.max(0, Math.round(rc.t)); y < Math.min(m.img.height, Math.round(rc.b)); y++) {
+          for (let x = Math.max(0, Math.round(rc.l)); x < Math.min(m.img.width, Math.round(rc.r)); x++) {
+            const i = (y * m.img.width + x) * m.img.bpp;
+            if (m.img.px[i] >= 200 && m.img.px[i + 1] >= 200 && m.img.px[i + 2] >= 200) n++;
+          }
+        }
+        return n;
+      };
+      const bare = discs.filter((d) => { const h = 0.5 * Math.sqrt(d.area / Math.PI); return lightIn({ l: d.cx - h, t: d.cy - h, r: d.cx + h, b: d.cy + h }) < 6; });
+      report.add('map-50-no-discs', '50 animals: every large primary disc (a cluster) contains its number (light glyph pixels); none without', bare.length === 0 ? 'pass' : 'fail', `${discs.length} large primary-colour discs in the map area, ${bare.length} without a number${bare.length ? ` (at ${bare.map((d) => `${Math.round(d.cx)},${Math.round(d.cy)}`).join(' ')})` : ''}`, { evidence: m.file });
     }
-    return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. Whether markers cluster is judged on the screenshot, not asserted`, evidence: m.file };
+    return { detail: `mock dataset herd50 (50 animals). ${statText(m)}. clusters must hold numbers (map-50-no-discs)`, evidence: m.file };
   } finally { await ctl('default'); }
 }, { needs: ['restart-signed-in'] });
 

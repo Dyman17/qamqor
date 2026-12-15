@@ -130,6 +130,8 @@ export const kk: KkDict = {
   'headline.unknown': 'Малдың орны белгісіз немесе ескірген.', // С site
   'headline.gatewayNamed': '«{name}» станциясымен байланыс үзілген уақыт: {when}.', // Н draft
   'headline.gateway': 'Станция байланыста емес.', // С site
+  'headline.staleName': 'Жаңа дерек жоқ: {name}', // Н draft
+  'headline.staleMany': { one: 'Жаңа дерек жоқ: {n} жануар', few: 'Жаңа дерек жоқ: {n} жануар', many: 'Жаңа дерек жоқ: {n} жануар', other: 'Жаңа дерек жоқ: {n} жануар' }, // Н draft
   'headline.stale': 'Қарғыбаулардан жаңа деректер жоқ: {n}.', // С site
   'headline.critical': 'Белсенді шұғыл хабарлама бар.', // С site
   'headline.since': 'Соңғы деректер алынған уақыт: {when}.', // Н draft
@@ -261,7 +263,7 @@ export const kk: KkDict = {
 
   // --- alerts
   'alerts.filter.a11y': 'Ескерту түрі', // С site
-  'map.attribution': '© OpenFreeMap · OpenMapTiles · OpenStreetMap',
+  'map.attribution': '© OpenFreeMap · OpenMapTiles · OpenStreetMap', // С draft
   'alerts.chip.return': 'Оралды', // Н draft
   'alerts.filter.all': 'Барлығы', // В site
   'alerts.filter.other': 'Басқа', // С draft
