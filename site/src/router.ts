@@ -147,7 +147,7 @@ async function render(moved: boolean): Promise<void> {
   if (moved) {
     if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
-    const h = rootEl.querySelector<HTMLElement>('h1');
+    const h = Array.from(rootEl.querySelectorAll<HTMLElement>('h1')).find((x) => x.getClientRects().length > 0 && !x.closest('[hidden]'));
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   }
 }

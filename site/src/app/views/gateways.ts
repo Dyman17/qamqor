@@ -4,7 +4,8 @@ import { openModal } from '../../ui/dialog';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
 import { gatewayApi, listGateways, type GatewayDto } from '../api';
-import { confirmDialog, copyText, emptyState, errText, errorState, offlineGuard, skeleton, statusBadge, timeEl, toast, withBusy } from '../common';
+import { confirmDialog, copyText, emptyState, errText, errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
+import { glyph } from '../glyph';
 import { formModal } from '../forms';
 import { startPolling } from '../poll';
 import { collarsTabs } from './collars';
@@ -13,28 +14,34 @@ const BACKHAUL = ['CELL', 'WIFI', 'ETHERNET', 'UNKNOWN'] as const;
 /** a future backhaul value is shown as "unknown", never as a raw enum */
 const backhaulLabel = (b: GatewayDto['backhaul']): string => (b && (BACKHAUL as readonly string[]).includes(b) ? t(`a.gw.bh.${b}` as 'a.gw.bh.CELL') : t('a.gw.bh.UNKNOWN'));
 
-function linkBadge(g: GatewayDto): Safe {
-  if (g.status === 'REVOKED') return statusBadge('none', t('a.gw.link.REVOKED'));
-  if (g.linkStatus === 'ONLINE') return statusBadge('online', t('a.gw.link.ONLINE'));
-  if (g.linkStatus === 'OFFLINE') return statusBadge('offline', t('a.gw.link.OFFLINE'));
-  return statusBadge('none', t('a.gw.link.NEVER_SEEN'));
+/** The status word of a base: only a deviation is written (a base on the air is the normal case); the shape comes with the word. */
+function linkWord(g: GatewayDto): string {
+  if (g.status === 'REVOKED') return t('a.gw.link.REVOKED');
+  if (g.linkStatus === 'ONLINE') return '';
+  return g.linkStatus === 'OFFLINE' ? t('a.gw.link.OFFLINE') : t('a.gw.link.NEVER_SEEN');
+}
+
+/** The opener may be gone (the list is drawn again after a key is made or rotated): keep the keyboard user on a control of the page, never on <body>. */
+function backToPage(): void {
+  const a = document.activeElement;
+  if (a && a !== document.body && a.isConnected) return;
+  document.querySelector<HTMLElement>('#gw-add, #gw-add-empty, .gw-list [data-act], .gw-list a')?.focus();
 }
 
 /** The key is shown exactly once: copy button, clear warning, no scrim-click dismissal. */
 function showKey(g: GatewayDto, key: string, opener: HTMLElement | null): void {
   const id = `gk-${Math.random().toString(36).slice(2, 8)}`;
   const wrap = document.createElement('div');
-  wrap.className = 'modal-scrim';
+  wrap.className = 'scrim';
   wrap.hidden = true;
-  wrap.innerHTML = html`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d">
-    <h2 class="title-2" id="${id}-t">${t('a.gw.keyTitle', { name: g.name })}</h2>
-    <div class="warn-box" id="${id}-d" role="alert">${raw(icon('warning-circle', 24))}<p><strong>${t('a.gw.keyWarn')}</strong></p></div>
-    <p class="label" id="${id}-l">${t('a.gw.keyLabel')}</p>
-    <code class="secret-val gw-key" id="${id}-k" aria-labelledby="${id}-l" tabindex="0">${key}</code>
-    <div class="modal-actions"><button type="button" class="btn btn-secondary" data-act="copy">${raw(icon('copy', 18))} ${t('a.gw.copy')}</button><button type="button" class="btn btn-primary" data-act="done">${t('a.gw.keyDone')}</button></div>
+  wrap.innerHTML = html`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d">
+    <h2 id="${id}-t">${t('a.gw.keyTitle', { name: g.name })}</h2>
+    <div class="banner warn" id="${id}-d" role="alert">${raw(icon('warning-circle', 24))}<span><b class="w-500">${t('a.gw.keyWarn')}</b></span></div>
+    <div class="field"><span class="fl" id="${id}-l">${t('a.gw.keyLabel')}</span><div class="keybox" id="${id}-k" role="group" aria-labelledby="${id}-l" tabindex="0"><span>${key}</span></div></div>
+    <div class="dbtns"><button type="button" class="btn text small" data-act="copy">${raw(icon('copy', 20))}<span>${t('a.gw.copy')}</span></button><button type="button" class="btn filled small" data-act="done">${t('a.gw.keyDone')}</button></div>
   </div>`.s;
   document.body.appendChild(wrap);
-  const handle = openModal(wrap, { opener, initialFocus: wrap.querySelector<HTMLElement>('[data-act="copy"]'), onClose: () => wrap.remove() });
+  const handle = openModal(wrap, { opener, initialFocus: wrap.querySelector<HTMLElement>('[data-act="copy"]'), onClose: () => { wrap.remove(); backToPage(); } });
   wrap.querySelector('[data-act="copy"]')!.addEventListener('click', async () => {
     toast((await copyText(key)) ? t('a.copied') : t('a.copy.fail'));
   });
@@ -43,62 +50,64 @@ function showKey(g: GatewayDto, key: string, opener: HTMLElement | null): void {
 
 export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.gw.title'));
-  ctx.setActions(ctx.isOwner ? html`<button type="button" class="btn btn-primary btn-sm" id="gw-add" data-write>${raw(icon('plus', 18))} ${t('a.gw.add')}</button>` : '');
+  ctx.setActions('');
+  el.classList.add('bases-page');
   const stopGuard = offlineGuard(document.body);
   const alive = () => el.isConnected;
   let list: GatewayDto[] = [];
   let lastHash = '';
 
-  setHtml(el, html`${collarsTabs('gateways')}<div id="gw-body" class="gw-list"></div>`);
+  setHtml(el, html`${collarsTabs('gateways')}<div class="in"><div id="gw-body" class="gw-list"></div></div>`);
   const body = $('#gw-body', el)!;
 
   const hashOf = (l: GatewayDto[]) => JSON.stringify(l.map((g) => [g.id, g.name, g.status, g.linkStatus, g.lastHeartbeatAt, g.backhaul, g.backhaulRssi, g.queueDepth, g.firmwareVersion, g.collarsHeard.map((c) => [c.code, c.rssi, c.lastHeardAt]), g.unknownHeard.map((u) => u.code)]));
 
-  function row(label: string, value: Safe | string): Safe { return html`<div><dt>${label}</dt><dd>${value}</dd></div>`; }
+  function line(label: string, value: Safe | string): Safe { return html`<span class="t-body-m c-variant">${label}: ${value}</span>`; }
 
   function card(g: GatewayDto): Safe {
     const revoked = g.status === 'REVOKED';
+    const offline = g.linkStatus === 'OFFLINE' && !revoked;
+    const word = linkWord(g);
     const heard = g.collarsHeard.length
-      ? html`<ul class="gw-heard">${g.collarsHeard.map((c) => html`<li><a class="font-mono num" href="/app/collars/${encodeURIComponent(c.deviceId)}">${c.code}</a>${c.animalName ? html` <span class="muted">${c.animalName}</span>` : ''} <span class="caption muted num">${c.rssi != null ? t('a.co.rssi', { n: c.rssi }) : ''}</span></li>`)}</ul>`
-      : html`<span class="muted">${t('a.gw.heardNone')}</span>`;
-    const unknown = g.unknownHeard.length ? html`
-      <div class="gw-unknown" role="group" aria-label="${t('a.gw.unknownTitle')}">
-        <p class="gw-unknown-head">${raw(icon('info', 18))}<strong>${t('a.gw.unknownTitle')}</strong></p>
-        <p class="caption muted">${t('a.gw.unknownHint')}</p>
-        <ul class="gw-unknown-list">${g.unknownHeard.map((u) => html`<li><span class="font-mono num">${u.code}</span> <span class="caption muted">${timeEl(u.lastHeardAt)}</span>
-          ${ctx.isOwner ? html`<a class="btn btn-secondary btn-sm" href="/app/collars/connect?code=${u.code}">${t('a.gw.claim')}</a>` : ''}</li>`)}</ul>
-        ${ctx.isOwner ? '' : html`<p class="caption muted">${t('a.gw.claimOwner')}</p>`}
-      </div>` : '';
+      ? html`${g.collarsHeard.map((c, i) => html`${i ? ', ' : ''}<a class="tlink tn" href="/app/collars/${encodeURIComponent(c.deviceId)}">${c.code}</a>${c.animalName ? html` (${c.animalName})` : ''}${c.rssi != null ? html` <span class="tn">${t('a.co.rssi', { n: c.rssi })}</span>` : ''}`)}`
+      : html`${t('a.gw.heardNone')}`;
+    const unknown = !revoked && g.unknownHeard.length ? html`
+      <div class="banner gw-unknown" role="group" aria-label="${t('a.gw.unknownTitle')}">${raw(icon('info', 24))}<span><b class="w-500">${t('a.gw.unknownTitle')}</b><span class="t2">${t('a.gw.unknownHint')}${ctx.isOwner ? '' : html` ${t('a.gw.claimOwner')}`}</span></span></div>
+      <ul class="list gw-unknown-list">${g.unknownHeard.map((u) => html`<li class="row one"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l"><span class="tn">${u.code}</span> <span class="t-body-m c-variant">${timeEl(u.lastHeardAt)}</span></span>${ctx.isOwner ? html`<span class="trail"><a class="btn text small t-label-l" href="/app/collars/connect?code=${u.code}">${t('a.gw.claim')}</a></span>` : ''}</li>`)}</ul>` : '';
     return html`
-      <section class="panel-block gw-card ${revoked ? 'gw-revoked' : ''}" data-id="${g.id}" aria-labelledby="gw-h-${g.id}">
-        <div class="gw-head"><h2 class="title-2" id="gw-h-${g.id}">${raw(icon('broadcast', 22))} ${g.name}</h2>${linkBadge(g)}</div>
-        <p class="caption muted">${t('a.gw.keyPrefix', { prefix: g.keyPrefix })}</p>
-        ${revoked ? html`<p class="muted">${t('a.gw.revokedNote')}</p>` : html`
-        <dl class="kv">
-          ${row(t('a.gw.lastHb'), g.lastHeartbeatAt ? timeEl(g.lastHeartbeatAt) : t('a.gw.never'))}
-          ${row(t('a.gw.backhaul'), g.backhaul || g.backhaulRssi != null ? `${backhaulLabel(g.backhaul)}${g.backhaulRssi != null ? ` · ${t('a.co.rssi', { n: g.backhaulRssi })}` : ''}` : '—')}
-          ${row(t('a.gw.queue'), g.queueDepth != null ? String(g.queueDepth) : '—')}
-          ${g.firmwareVersion ? row(t('a.co.fw'), g.firmwareVersion) : ''}
-          ${row(t('a.gw.heard', { n: g.collarsHeard.length }), heard)}
-        </dl>
-        ${g.linkStatus === 'OFFLINE' ? html`<div class="warn-box" role="note">${raw(icon('warning', 24))}<p>${t('a.gw.offlineNote')}</p></div>` : ''}
-        ${unknown}`}
-        ${ctx.isOwner && !revoked ? html`<div class="row-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-act="rename" data-write>${raw(icon('pencil-simple', 16))} ${t('a.gw.rename')}</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-act="rotate" data-write>${raw(icon('key', 16))} ${t('a.gw.rotate')}</button>
-          <button type="button" class="btn btn-danger btn-sm" data-act="revoke" data-write>${raw(icon('trash', 16))} ${t('a.gw.revoke')}</button></div>` : ''}
-      </section>`;
+      <li class="gw-card ${revoked ? 'gw-revoked' : ''}" data-id="${g.id}">
+        <div class="row" role="group" aria-labelledby="gw-h-${g.id}">
+          <span class="lead">${offline ? raw(glyph('offline', 24)) : raw(icon('cell-tower', 24))}</span>
+          <span class="main"><span class="t-body-l w-500" id="gw-h-${g.id}">${g.name}</span>${word ? html`<span class="t-label-l c-variant">${word}</span>` : ''}
+            <span class="t-body-m c-variant">${t('a.gw.keyPrefix', { prefix: g.keyPrefix })}</span>
+            ${revoked ? html`<span class="t-body-m">${t('a.gw.revokedNote')}</span>` : html`
+              ${line(t('a.gw.backhaul'), g.backhaul || g.backhaulRssi != null ? `${backhaulLabel(g.backhaul)}${g.backhaulRssi != null ? ` · ${t('a.co.rssi', { n: g.backhaulRssi })}` : ''}` : '—')}
+              ${line(t('a.gw.lastHb'), g.lastHeartbeatAt ? timeEl(g.lastHeartbeatAt) : t('a.gw.never'))}
+              ${g.queueDepth != null ? line(t('a.gw.queue'), String(g.queueDepth)) : ''}
+              ${g.firmwareVersion ? line(t('a.co.fw'), html`<span class="tn">${g.firmwareVersion}</span>`) : ''}
+              <span class="t-body-m c-variant">${t('a.gw.heard', { n: g.collarsHeard.length })}: ${heard}</span>
+              ${offline ? html`<span class="t-body-m pt-2">${t('a.gw.offlineNote')}</span>` : ''}`}
+          </span>
+          ${ctx.isOwner && !revoked ? html`<span class="acts">
+            <button type="button" class="btn text small has-icon t-label-l" data-act="rename" data-write>${raw(icon('pencil-simple', 20))}<span>${t('a.gw.rename')}</span></button>
+            <button type="button" class="btn text small has-icon t-label-l" data-act="rotate" data-write>${raw(icon('key', 20))}<span>${t('a.gw.rotate')}</span></button>
+            <button type="button" class="btn text danger small has-icon t-label-l" data-act="revoke" data-write>${raw(icon('trash', 20))}<span>${t('a.gw.revoke')}</span></button></span>` : ''}
+        </div>
+        ${unknown}
+      </li>`;
   }
 
   function draw(): void {
+    ctx.setActions(ctx.isOwner && list.length ? html`<button type="button" class="btn filled small has-icon t-label-l" id="gw-add" data-write>${raw(icon('plus', 20))}<span>${t('a.gw.add')}</span></button>` : '');
+    $('#gw-add')?.addEventListener('click', add);
     if (!list.length) {
       setHtml(body, emptyState(t('a.gw.empty'), ctx.isOwner ? t('a.gw.emptyHint') : t('a.gw.workerHint'),
-        ctx.isOwner ? html`<button type="button" class="btn btn-primary" id="gw-add-empty" data-write>${t('a.gw.add')}</button>` : undefined));
+        ctx.isOwner ? html`<button type="button" class="btn filled small has-icon t-label-l" id="gw-add-empty" data-write>${raw(icon('plus', 20))}<span>${t('a.gw.add')}</span></button>` : undefined, 'cell-tower'));
       $('#gw-add-empty', body)?.addEventListener('click', add);
     } else {
       const f = document.activeElement as HTMLElement | null;
       const keep = f && body.contains(f) ? { id: f.closest<HTMLElement>('[data-id]')?.dataset.id, act: f.dataset.act } : null;
-      setHtml(body, html`<p class="caption muted gw-intro">${t('a.gw.intro')}</p>${list.map(card)}`);
+      setHtml(body, html`<p class="sec-note t-body-m gw-intro">${t('a.gw.intro')}</p><ul class="list gw-list-rows">${list.map(card)}</ul>`);
       if (keep?.id && keep.act) body.querySelector<HTMLElement>(`[data-id="${CSS.escape(keep.id)}"] [data-act="${keep.act}"]`)?.focus({ preventScroll: true });
     }
     if (document.body.classList.contains('is-offline')) body.querySelectorAll<HTMLButtonElement>('[data-write]').forEach((b) => { b.disabled = true; b.title = t('a.offline.disabled'); });
@@ -114,7 +123,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     draw();
   }
   function renderUnsupported(): void {
-    setHtml(el, html`${emptyState(t('a.gw.unsupported'), t('a.gw.unsupportedHint'), html`<a class="btn btn-secondary" href="/app/collars">${t('a.co.back')}</a>`)}`);
+    setHtml(el, html`${emptyState(t('a.gw.unsupported'), t('a.gw.unsupportedHint'), html`<a class="btn tonal small t-label-l" href="/app/collars">${t('a.co.back')}</a>`)}`);
   }
 
   function add(): void {
@@ -163,10 +172,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
       });
     }
   });
-  $('#gw-add')?.addEventListener('click', add);
 
   async function firstLoad(): Promise<void> {
-    body.innerHTML = skeleton(3).s;
+    body.innerHTML = skeleton(3).s; ctx.setActions('');
     try { await refresh(); } catch (e) {
       if (!alive()) return;
       body.innerHTML = errorState(e).s;
@@ -176,7 +184,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   void firstLoad();
 
   const stopPoll = startPolling(async () => {
-    if (!alive() || body.querySelector('.state-block.error')) return;
+    if (!alive() || body.querySelector('.state-err')) return;
     const fresh = await listGateways();
     if (!alive() || fresh === null) return;
     const h = hashOf(fresh);

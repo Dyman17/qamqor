@@ -10,9 +10,9 @@ export function formModal(o: { title: string; body: Safe; submitLabel: string; o
   wrap.className = 'modal-scrim';
   wrap.hidden = true;
   wrap.innerHTML = html`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t">
-    <h2 class="title-2" id="${id}-t">${o.title}</h2>
+    <h2 class="t-title-l" id="${id}-t">${o.title}</h2>
     <form class="form" novalidate>${o.body}<p class="field-error" role="alert" data-err hidden></p>
-      <div class="modal-actions"><button type="button" class="btn btn-secondary" data-act="cancel">${t('cancel')}</button><button type="submit" class="btn btn-primary" data-write>${o.submitLabel}</button></div>
+      <div class="modal-actions"><button type="button" class="btn text t-title-m" data-act="cancel">${t('cancel')}</button><button type="submit" class="btn filled t-title-m" data-write>${o.submitLabel}</button></div>
     </form></div>`.s;
   document.body.appendChild(wrap);
   const form = wrap.querySelector('form')!;

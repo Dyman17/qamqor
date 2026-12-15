@@ -1,16 +1,16 @@
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 16px); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--header) + 16px); }
 /* data-motion is resolved in JS (src/motion.ts): "on" only if the system, the footer switch and the watchdog all allow motion. */
 html[data-motion="on"] { scroll-behavior: smooth; }
 body {
   margin: 0;
   font-family: var(--font);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  color: var(--ink);
-  background: var(--surface-0);
-  font-optical-sizing: auto;
-  font-feature-settings: "tnum" 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--on-surface);
+  background: var(--surface);
+  font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
   overflow-wrap: break-word;
   hyphens: manual;
@@ -19,24 +19,36 @@ body {
 h1, h2, h3, h4, p, ul, ol, figure, dl, dd { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 img, svg, canvas { display: block; max-width: 100%; }
+svg { flex: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-a { color: var(--primary); text-underline-offset: .18em; }
 table { border-collapse: collapse; }
-.num { font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
 html body [hidden] { display: none; }
 
-/* Visible focus on any background: double ring (A3 / site-brief 1.1). */
-:focus-visible {
-  outline: 2.5px solid var(--focus-outer);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-inner);
-}
-.on-night :focus-visible {
-  outline-color: var(--focus-night-outer);
-  box-shadow: 0 0 0 2px var(--focus-night-inner);
-}
-.btn-primary:focus-visible, .btn-dark:focus-visible { outline-color: var(--focus-outer); box-shadow: 0 0 0 2px var(--focus-inner); }
+/* Type roles (Material 3 scale, system-site.md 1.1). Same names as the app. */
+.t-display { font-size: var(--display); line-height: var(--display-lh); font-weight: 400; letter-spacing: -.01em; }
+.t-headline-l { font-size: var(--headline); line-height: var(--headline-lh); font-weight: 400; letter-spacing: -.01em; }
+.t-headline { font-size: 28px; line-height: 36px; font-weight: 400; }
+.t-title-l { font-size: 22px; line-height: 28px; font-weight: 400; }
+.t-title-m { font-size: 16px; line-height: 24px; font-weight: 500; }
+.t-body-l { font-size: 16px; line-height: 24px; font-weight: 400; }
+.t-body-m { font-size: 14px; line-height: 20px; font-weight: 400; }
+.t-label-l { font-size: 14px; line-height: 20px; font-weight: 500; }
+.t-label-m { font-size: 12px; line-height: 16px; font-weight: 500; }
+.c-variant { color: var(--on-surface-variant); } .c-danger { color: var(--danger); } .c-warning { color: var(--warning); } .c-primary { color: var(--primary); }
+.w-500 { font-weight: 500; }
+.num { font-variant-numeric: tabular-nums; }
+.nb { white-space: nowrap; }
+
+/* A link inside running text: the only underlined thing on the site (system-site.md 1.4). */
+a { color: inherit; text-decoration: none; }
+.tlink, .page p a:not(.btn):not(.row):not([class]) { color: var(--primary); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+@media (hover: hover) { .tlink:hover { text-decoration-thickness: 2px; } }
+
+/* One focus ring for the whole site: 3 px on-surface, 2 px gap. Only for the keyboard (system-site.md 1.3). */
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--on-surface); outline-offset: 2px; }
+.page:focus-visible, #main:focus-visible, h1:focus-visible { outline: none; } /* focus moves here after navigation for screen readers; no ring on a container */
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
@@ -44,9 +56,11 @@ html body [hidden] { display: none; }
 }
 .skip-link {
   position: fixed; left: 16px; top: -80px; z-index: 1000;
-  background: var(--surface-2); color: var(--ink); padding: 12px 20px; border-radius: var(--r-btn);
-  font-weight: 600; text-decoration: none;
-  transition: top 120ms;
+  display: inline-flex; align-items: center; min-height: 40px; padding: 8px 16px; border-radius: 20px;
+  background: var(--surface-high); color: var(--on-surface); font-size: 14px; line-height: 20px; font-weight: 500;
+  transition: top 100ms linear;
 }
-.skip-link:focus { top: 16px; }
+.skip-link:focus-visible { top: 8px; }
+@media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
 
+html [hidden] { display: none; }

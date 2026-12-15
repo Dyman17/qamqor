@@ -1,184 +1,128 @@
 /*
-  Qamqor site: design tokens. The ONLY file with raw colour values.
-  Light ladder: docs/frontend/app-design-brief.md section 2 (direction A3). Night ladder: docs/frontend/site-brief.md 1.1.
-  Web sizes are plain px (the phone --u scaling of the app does not apply to the web, site-brief 7).
+  Qamqor site: design tokens, v5. The ONLY file with raw colour values.
+  Source of truth: docs/frontend/design-v5/fable/mockups/tokens.css (the same role names as the app) and
+  docs/frontend/design-v5/site/system-site.md 1.1 (web type sizes, page grid).
+  Roboto is one self-hosted variable file (public/fonts/Roboto-wght.woff2: latin, cyrillic, cyrillic-ext incl. Kazakh ә ғ қ ң ө ұ ү һ і; OFL).
 */
 
 @font-face {
-  font-family: "Inter";
-  src: url("/fonts/Inter-wght.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Roboto";
+  src: url("/fonts/Roboto-wght.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
-/* Metric-matched fallback: no jump when Inter swaps in (site-brief 4.4) */
-@font-face {
-  font-family: "Inter Fallback";
-  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans");
-  size-adjust: 107.4%;
-  ascent-override: 90.2%;
-  descent-override: 22.5%;
-  line-gap-override: 0%;
-}
 
 :root {
-  /* ---- Light ladder (A3) ---- */
-  --primary: #0D4A2B;
-  --primary-pressed: #093820;
-  --primary-lift: #14603A;
+  /* ---- colour roles ---- */
+  --surface: #FFFFFF;            /* screens, lists, sheets, bars */
+  --surface-dim: #F3F4F3;        /* the step behind white panes, search field, pressed row */
+  --surface-high: #E7E9E7;       /* tonal button, disabled button, skeleton */
+  --on-surface: #191C1A;         /* main text */
+  --on-surface-variant: #404942; /* secondary text, quiet icons */
+  --outline: #707972;            /* field outline, control borders (4.6:1 on white) */
+  --outline-variant: #D5DCD7;    /* hairline dividers, chip outline */
+  --handle: #A4AEA6;             /* sheet handle */
+
+  --primary: #00602E;            /* the one accent: "act here" */
+  --primary-pressed: #015227;
   --on-primary: #FFFFFF;
-  --signal: #B52C08;
-  --signal-pressed: #8E2106;
-  --signal-map: #FF5A1F;
-  --marker-casing: #0F2A1C;
-  --ink: #0B1A12;
-  --ink-2: #31453A;
-  --ink-3: #46594D;
-  --offline: #46554C;
-  --ok: #0D6B3A;
-  --ok-dot: #14934F;
-  --warning: #7A4A00;
-  --danger: #B52C08;
-  --disabled-text: #586A5E;
-  --text-muted: #46594D;
-  --line: #5F7568;
-  --line-soft: rgba(11, 26, 18, .10);
-  --surface-0: #F6FAF4;
-  --surface-1: #E1EEDF;
-  --surface-2: #FDFEFB;
-  --surface-2-white: #FFFFFF;
-  --surface-3: #14603A;
-  --surface-3-a: #14603A;
-  --surface-3-b: #0D4A2B;
-  --surface-3-c: #0A3D24;
-  --surface-section: #CFE5D3;
-  --tonal-pressed: #D3E5D0;
-  --nav-text: #CDE3D2;
-  --row-hover: rgba(13, 74, 43, .07);
-  --dot-off: rgba(14, 26, 20, .55);
-  --scrim: rgba(11, 26, 18, .45);
-  --focus-inner: #F6FAF4;
-  --focus-outer: #0B1A12;
+  --primary-container: #D1F0D8;  /* selected chip, navigation indicator */
+  --on-primary-container: #003919;
 
-  /* ---- Night ladder (site-brief 1.1) ---- */
-  --night-0: #06140D;
-  --night-1: #0A2216;
-  --night-2: #0F2F1F;
-  --glow: #185A3A;
-  --snow: #F2F8F0;
-  --mist-2: #BFD3C4;
-  --mist-3: #9DB5A3;
-  --mint: #7FD6A0;
-  --rim: #7FD6A0;
-  --signal-night: #FF8A5C;
-  --edge: #2E5A44;
-  --edge-hot: #3F7F5C;
-  --edge-hover: #4E9A70;
-  --line-night: rgba(242, 248, 240, .12);
-  --night-lit: #1A402C;
-  --header-top: rgba(6, 20, 13, .86);
-  --card-night-shadow: inset 0 1px 0 rgba(242, 248, 240, .06), 0 20px 40px -24px rgba(0, 0, 0, .7);
-  --btn-light: #E4F3E4;
-  --btn-light-hover: #FFFFFF;
-  --btn-light-pressed: #C9E4CE;
-  --hair-night: rgba(255, 255, 255, .18);
-  --field-border-night: rgba(255, 255, 255, .55);
-  --btn2-border-night: rgba(255, 255, 255, .35);
-  --focus-night-inner: #06140D;
-  --focus-night-outer: #F6FAF4;
-  --scene-gradient: radial-gradient(60% 55% at 55% 58%, #185A3A 0%, #0F2F1F 45%, #06140D 100%);
-  --photo-scrim: linear-gradient(rgba(6, 20, 13, .82), rgba(6, 20, 13, .5) 45%, rgba(6, 20, 13, .72));
-  --photo-scrim-stage: linear-gradient(rgba(6, 20, 13, .5) 0%, rgba(6, 20, 13, .62) 55%, rgba(6, 20, 13, .9) 100%);
-  --photo-scrim-light: linear-gradient(rgba(6, 20, 13, .8), rgba(6, 20, 13, .9));
-  --fade-night-light: linear-gradient(#06140D, #F6FAF4);
-  --fade-light-night: linear-gradient(#F6FAF4, #06140D);
+  --danger: #B91C1E;             /* outside the fence, errors, destructive */
+  --danger-pressed: #93000C;
+  --danger-container: #FFE9E6;
+  --on-danger-container: #690005;
+  --warning: #714B00;            /* text and icons */
+  --warning-fill: #E09F34;       /* marker fill, never text */
+  --warning-container: #FEEBD3;
+  --offline: #5B5F5C;
+  --ok: #016D35;                 /* in-zone marker fill */
 
-  /* ---- Light cabinet surface (solid, no blur) ---- */
-  --glass-light-solid: #F6FAF4;
-  --glass-light-shadow: 0 0 0 1px rgba(11, 26, 18, .12), 0 10px 28px -14px rgba(8, 18, 12, .35);
+  --scrim: rgba(25, 28, 26, .32);
+  /* state layers (Material): hover 8 %, pressed 12 %; white on a filled button, on-surface on the rest, the accent on an outlined one */
+  --layer-hover: rgba(25, 28, 26, .08); --layer-press: rgba(25, 28, 26, .12);
+  --layer-fill-hover: rgba(255, 255, 255, .08); --layer-fill-press: rgba(255, 255, 255, .12);
+  --layer-primary-hover: rgba(0, 96, 46, .08); --layer-primary-press: rgba(0, 96, 46, .12);
+  --layer-danger-hover: rgba(185, 28, 30, .08);
+  --e-up: 0 -1px 3px rgba(25, 28, 26, .2), 0 -4px 8px 3px rgba(25, 28, 26, .1);
+  --snack: #2D312E;
+  --on-snack: #F3F4F3;
+  --on-fill: #FFFFFF;            /* text and rings on a saturated fill (danger label, marker ring, badge) */
 
-  /* ---- Space (step 4), radii (nested), sizes ---- */
+  /* ---- map ---- */
+  --map-land: #EFEEE8; --map-land-2: #E6E5DC; --map-water: #CFE0E6; --map-label: #5B5F5C; --map-pan: #F7F6F2; --map-track: #FFFFFF; --map-track-casing: #D9D7CC;
+  --fence: #00461F; --marker-casing: rgba(25, 28, 26, .55);
+
+  /* ---- shape: 4 steps used + full ---- */
+  --r-xs: 4px; --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-xl: 28px; --r-full: 999px;
+
+  /* ---- space: grid of 8, half step 4 ---- */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-6: 24px; --s-8: 32px; --s-12: 48px; --s-16: 64px;
+  --margin: 16px;
+
+  /* ---- elevation ---- */
+  --e1: 0 1px 2px rgba(25, 28, 26, .30), 0 1px 3px 1px rgba(25, 28, 26, .15);
+  --e2: 0 1px 2px rgba(25, 28, 26, .30), 0 2px 6px 2px rgba(25, 28, 26, .15);
+  --e3: 0 1px 3px rgba(25, 28, 26, .30), 0 4px 8px 3px rgba(25, 28, 26, .15);
+
+  /* ---- type ---- */
+  --font: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; /* only the collar key and code, to tell 0/O and 1/l */
+  --display: 45px; --display-lh: 52px; --headline: 32px; --headline-lh: 40px;
+
+  /* ---- sizes ---- */
+  --touch: 48px; --btn: 56px; --btn-s: 40px; --row-1: 56px; --row-2: 72px; --row-3: 88px;
+  --bar: 64px; --nav: 64px; --rail: 96px; --fab: 56px; --search: 56px; --chip: 32px; --field: 56px;
+  --side: 400px; --page-max: 1200px;
+  --page-pad: 16px; --gutter: 16px; --section: 48px; --header: 64px;
+
+  /* ---- motion ---- */
+  --ease-in-out: cubic-bezier(.2, 0, 0, 1); --ease-enter: cubic-bezier(.05, .7, .1, 1); --ease-exit: cubic-bezier(.3, 0, .8, .15);
+  --t-press: 100ms; --t-short: 200ms; --t-sheet: 300ms;
+}
+@media (min-width: 600px) { :root { --margin: 24px; --page-pad: 24px; --gutter: 24px; --section: 64px; } }
+@media (min-width: 1024px) { :root { --page-pad: 32px; --section: 96px; --display: 57px; --display-lh: 64px; } }
+@media (max-width: 599px) { :root { --display: 36px; --display-lh: 44px; --headline: 28px; --headline-lh: 36px; } }
+@media (max-width: 359px) { :root { --display: 32px; --display-lh: 40px; --headline: 24px; --headline-lh: 32px; } }
+
+/*
+  Legacy names (v4). Old screens that are not rebuilt yet (S4 to S6) and the old landing (S7) still read these.
+  Every colour points at a v5 role, so nothing here introduces a colour. Each name is deleted when its last user is
+  (S8, checked with scripts/check-css-vars.mjs and grep).
+*/
+:root {
+  --primary-lift: var(--primary);
+  --ink: var(--on-surface); --ink-2: var(--on-surface-variant); --ink-3: var(--on-surface-variant); --text-muted: var(--on-surface-variant);
+  --signal: var(--danger); --signal-pressed: var(--danger-pressed); --signal-map: var(--danger);
+  --ok-dot: var(--ok); --disabled-text: var(--offline); --dot-off: var(--offline);
+  --line: var(--outline); --line-soft: var(--outline-variant);
+  --surface-0: var(--surface); --surface-1: var(--surface-dim); --surface-2: var(--surface); --surface-2-white: var(--surface);
+  --surface-section: var(--surface-dim); --tonal-pressed: var(--surface-high);
+  --row-hover: rgba(25, 28, 26, .08);
+  --focus-outer: var(--on-surface); --focus-inner: var(--surface);
+  --warn-fill: var(--warning-fill);
+  --pill-ok-bg: var(--primary-container); --pill-warn-bg: var(--warning-container); --pill-danger-bg: var(--danger-container); --pill-off-bg: var(--surface-dim);
+  --halo-primary: rgba(0, 96, 46, .28); --halo-ok: rgba(1, 109, 53, .40); --halo-danger: rgba(185, 28, 30, .22);
+  --glass-light-solid: var(--surface);
+  --shadow-card: 0 0 0 1px var(--outline-variant); --shadow-pop: var(--e3); --glass-light-shadow: var(--e2);
+
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
   --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px; --space-24: 96px;
-  --r-block: 24px; --r-card: 20px; --r-btn: 20px; --r-field: 16px; --r-chip: 12px; --r-header: 28px; --r-pill: 999px; --r-lg: 20px; --r-md: 16px;
-  --btn-h: 56px;
-  --touch: 48px;
-  --page-gutter: 16px;
-  --content-max: 1200px;
-  --header-h: 64px;
+  --r-block: 24px; --r-card: 16px; --r-btn: 20px; --r-field: 8px; --r-chip: 8px; --r-header: 28px; --r-pill: 999px; --r-lg: 16px; --r-md: 16px; --r-status: 8px;
+  --btn-h: 56px; --btn-h-md: 56px; --btn-h-sm: 40px; --field-h: 56px;
+  --page-gutter: 16px; --content-max: 1200px; --header-h: 64px;
   --section-pad: clamp(72px, 9vw, 160px);
-
-  /* ---- Type ---- */
-  --font: "Inter", "Inter Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
-  --fs-hero: clamp(40px, 6.4vw + 20px, 112px);   --lh-hero: .93;
-  --fs-h2: clamp(34px, 3.57vw + 20.6px, 72px);   --lh-h2: 1.06;
-  --fs-h3: clamp(22px, .94vw + 18.5px, 32px);    --lh-h3: 1.22;
-  --fs-lead: clamp(18px, .56vw + 16px, 24px);    --lh-lead: 1.42;
-  --fs-body: clamp(16px, .2vw + 15.2px, 18px);   --lh-body: 1.55;
-  --fs-caption: 14px;                            --lh-caption: 1.43;
-  --fs-spec: clamp(40px, 5.26vw + 20px, 96px);
-  --fs-title-1: 26px; --fs-title-2: 20px; --fs-label: 17px;
-
-  /* ---- Motion ---- */
-  --ease-out: cubic-bezier(.2, .7, .1, 1);
-  --dur-press: 120ms;
-  --dur-color: 200ms;
-  --dur-1: 160ms;
-  --dur-2: 400ms;
-  --dur-3: 800ms;
-  --stagger: 40ms;
-  --hh: 56px;
-  --hh-s: 52px;
+  --ease-out: var(--ease-enter);
+  --dur-press: 100ms; --dur-color: 200ms; --dur-1: 160ms; --dur-2: 400ms; --dur-3: 800ms; --stagger: 40ms;
+  --hh: 56px; --hh-s: 52px;
+  --fs-body: 16px; --lh-body: 24px; --fs-caption: 14px; --lh-caption: 20px; --fs-label: 16px;
+  --fs-body-app: 16px; --lh-body-app: 24px; --fs-cell: 16px; --fs-th: 14px; --fs-nav-short: 12px;
+  --fs-title-1: 22px; --fs-title-2: 20px;
+  --fs-kpi: 32px; --lh-kpi: 40px;
+  --side-w: 96px; --topbar-h: 64px; --bottomnav-h: calc(64px + env(safe-area-inset-bottom, 0px));
 }
-
-/* v4 (docs/frontend/site-redesign-v4-brief.md 4.1-4.4): written from scratch; the six removed *-tint / *-ring tokens are NOT restored. */
-:root {
-  /* sidebar (flat) and focus ring on it */
-  --side: #0A3D24;
-  --side-active: #14603A;
-  --side-bar: #7FD6A0;
-  --side-hover: rgba(255, 255, 255, .08);
-  --side-pressed: rgba(255, 255, 255, .14);
-  --focus-side-inner: #0A3D24;
-  --focus-side-outer: #FFFFFF;
-  /* status pills and marker fill */
-  --warn-fill: #B26A00;
-  --pill-ok-bg: #DDF0E1;
-  --pill-warn-bg: #FBEBC8;
-  --pill-danger-bg: #FBE1D8;
-  --pill-off-bg: #E6EBE7;
-  /* decorative halos (drawing vertices, critical pulse badge); carry no meaning on their own */
-  --halo-primary: rgba(13, 74, 43, .28);
-  --halo-ok: rgba(13, 107, 58, .40);
-  --halo-danger: rgba(181, 44, 8, .22);
-  /* radii (v4: 12 / 16, flat) */
-  --r-btn: 12px; --r-field: 12px; --r-card: 16px; --r-lg: 16px; --r-md: 16px; --r-status: 8px;
-  /* shadows */
-  --shadow-card: 0 0 0 1px var(--line-soft), 0 1px 2px rgba(11, 26, 18, .06), 0 6px 20px -10px rgba(11, 26, 18, .18);
-  --shadow-pop: 0 12px 32px -12px rgba(11, 26, 18, .35);
-  /* control sizes */
-  --btn-h-md: 52px; --btn-h-sm: 44px; --field-h: 52px;
-  /* shell sizes */
-  --side-w: 256px;
-  --topbar-h: 56px;
-  --bottomnav-h: calc(64px + env(safe-area-inset-bottom, 0px));
-  /* cabinet type */
-  --fs-kpi: clamp(32px, 1.6vw + 26px, 40px); --lh-kpi: 1.1;
-  --fs-body-app: 17px; --lh-body-app: 26px;
-  --fs-cell: 16px; --fs-th: 14px; --fs-nav-short: 12px;
-  /* landing v4 */
-  --landing-fade-h: 160px;
-  --landing-dot: #123826;
-  --landing-beam: #185A3A;
-  --v4-fs-wordmark: clamp(48px, 7vw + 25.6px, 96px); --v4-lh-wordmark: 1;
-  --v4-fs-hero: clamp(34px, 2.679vw + 25.43px, 64px); --v4-lh-hero: 1.08;
-  --v4-fs-h2: clamp(26px, 1.25vw + 22px, 40px);       --v4-lh-h2: 1.15;
-  --v4-fs-h3: clamp(20px, .357vw + 18.86px, 24px);    --v4-lh-h3: 1.25;
-}
-@media (min-width: 768px) { :root { --topbar-h: 64px; } }
-@media (max-width: 767px) { .app-root { --fs-title-1: 24px; } }
-
 @media (min-width: 640px) { :root { --page-gutter: 32px; --hh: 64px; --hh-s: 56px; } }
 @media (min-width: 1024px) { :root { --page-gutter: 64px; --hh: 72px; --hh-s: 60px; } }
 @media (min-width: 1024px) and (max-width: 1279px) { :root { --page-gutter: 48px; } }

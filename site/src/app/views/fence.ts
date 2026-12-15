@@ -3,46 +3,50 @@ import { getLang, t } from '../../i18n';
 import { setLeaveGuard } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { del, get, net, onNet, patch, type PenDto } from '../api';
-import { confirmDialog, emptyState, errText, errorState, skeleton, toast } from '../common';
+import { del, get, net, onNet, patch, post, type AnimalDto, type PenDto } from '../api';
+import { confirmDialog, emptyState, errText, errorState, skeleton, speciesName, toast } from '../common';
+import { loadHerd } from '../paging';
 import { formModal } from '../forms';
 import { createFenceMap, type Vertex } from '../fence-map';
 import { cssVar } from '../map-shared';
 
+const NEW_ID = '__new__';
+
 export const mount: AppView['mount'] = (el, ctx) => {
   const canEdit = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
-  const addHref = '/app/map?draw=1&from=fence';
   ctx.setTitle(t('a.fence.title'));
-  ctx.setActions(canEdit ? html`<a class="btn btn-primary btn-sm" id="fence-new" href="${addHref}">${raw(icon('plus', 20))}${t('a.fence.new')}</a>` : '');
+  ctx.setBar(false);
+  el.classList.add('fence-page');
   setHtml(el, html`
-    <p class="fence-notice" id="fence-offline" role="status" hidden>${t('a.fence.offline')}</p>
-    ${!canEdit ? html`<p class="fence-notice" id="fence-readonly">${t('a.fence.readonly')}</p>` : ''}
-    <div class="fence-layout">
-      <section class="fence-map-panel" aria-label="${t('a.fence.map')}">
-        <div class="fence-map-frame">
-          <div class="fence-map" id="fence-map"></div>
-          <p class="fence-map-state" id="fence-map-loading" role="status">${t('a.map.loading')}</p>
-          <div class="fence-map-state" id="fence-map-error" hidden><p role="alert">${t('a.fence.mapError')}</p><button class="btn btn-secondary btn-sm" type="button" id="fence-map-retry">${t('a.state.retry')}</button></div>
-          <div class="fence-tools" id="fence-tools" hidden>
-            ${([['plus', 'a.map.zoomIn', 'in'], ['minus', 'a.map.zoomOut', 'out'], ['corners-out', 'a.fence.fit', 'fit'], ['crosshair-simple', 'a.map.locate', 'locate']] as const).map(([glyph, label, action]) => html`<button class="icon-btn" type="button" data-map-tool="${action}" aria-label="${t(label)}">${raw(icon(glyph, 22))}</button>`)}
-          </div>
+    <div class="fe-wrap">
+      <aside class="fe-side" aria-label="${t('a.fence.list')}">
+        <header class="bar fe-bar"><h1 class="title t-title-l" id="fence-list-title" tabindex="-1">${t('a.fence.title')}</h1>${canEdit ? html`<div class="acts"><button type="button" class="btn filled small has-icon t-label-l w-only" id="fence-new" data-fence-new>${raw(icon('plus', 20))}<span>${t('a.fence.new')}</span></button></div>` : ''}</header>
+        <div class="fe-scroll">
+          <div class="banner compact t-body-m" id="fence-offline" role="status" hidden>${raw(icon('cloud-slash', 24))}<span>${t('a.fence.offline')}</span></div>
+          ${!canEdit ? html`<div class="banner compact t-body-m" id="fence-readonly">${raw(icon('lock-simple', 24))}<span>${t('a.fence.readonly')}</span></div>` : ''}
+          <div id="fence-zones">${skeleton(4)}</div>
         </div>
-        <p class="fence-attribution caption muted">${t('a.map.attr')}</p>
-      </section>
-      <section class="panel-block fence-list" aria-labelledby="fence-list-title">
-        <h2 class="title-2" id="fence-list-title" tabindex="-1">${t('a.fence.list')}</h2>
-        <div id="fence-zones">${skeleton(4)}</div>
-      </section>
-    </div>
-    <div class="fence-edit panel-block" id="fence-edit" hidden>
-      <p id="fence-keys" class="caption muted">${t('a.fence.keys')}</p>
-      <p id="fence-minimum" class="caption muted">${t('a.fence.minimum')}</p>
-      <p id="fence-save-error" class="field-error" role="alert" hidden></p>
-      <div class="row-actions">
-        <button class="btn btn-primary btn-sm" id="fence-save" type="button">${t('a.fence.saveButton')}</button>
-        <button class="btn btn-secondary btn-sm" id="fence-discard" type="button">${t('cancel')}</button>
+      </aside>
+      <div class="fe-stage" role="region" aria-label="${t('a.fence.map')}">
+        <div class="fence-map" id="fence-map"></div>
+        <p class="empty t-body-l fe-state" id="fence-map-loading" role="status">${t('a.map.loading')}</p>
+        <div class="fe-state fe-error" id="fence-map-error" hidden><div class="banner compact danger t-body-m" role="alert">${raw(icon('warning-circle', 24, '', 'fill'))}<span>${t('a.fence.mapError')}</span><button class="btn text small t-label-l" type="button" id="fence-map-retry">${t('a.state.retry')}</button></div></div>
+        <div class="map-ctl" id="fence-tools" hidden>
+          <div class="zoom" role="group" aria-label="${t('a.fence.map')}">
+            <button type="button" class="icon-btn" data-map-tool="in" aria-label="${t('a.map.zoomIn')}" title="${t('a.map.zoomIn')}">${raw(icon('plus', 24))}</button>
+            <button type="button" class="icon-btn" data-map-tool="out" aria-label="${t('a.map.zoomOut')}" title="${t('a.map.zoomOut')}">${raw(icon('minus', 24))}</button>
+          </div>
+          <button type="button" class="fab-map" data-map-tool="fit" aria-label="${t('a.fence.fit')}" title="${t('a.fence.fit')}">${raw(icon('corners-out', 24))}</button>
+          <button type="button" class="fab-map only-wide" data-map-tool="locate" aria-label="${t('a.map.locate')}" title="${t('a.map.locate')}">${raw(icon('crosshair-simple', 24))}</button>
+        </div>
+        <p class="fe-attr t-label-m">${t('a.map.attr')}</p>
+      </div>
+      <div class="edit-bar fence-edit" id="fence-edit" role="group" aria-label="${t('a.fence.edit')}" hidden>
+        <div class="grow"><p class="t-title-m" id="fence-edit-name"></p><p id="fence-keys" class="t-body-m c-variant keys">${t('a.fence.keys')}</p><p id="fence-minimum" class="t-body-m c-variant keys">${t('a.fence.minimum')}</p><p id="fence-save-error" class="field-error t-body-m" role="alert" hidden></p></div>
+        <div class="acts"><button class="btn text small t-label-l" id="fence-discard" type="button">${t('a.fence.discard')}</button><button class="btn filled small t-label-l" id="fence-save" type="button">${t('a.fence.saveButton')}</button></div>
       </div>
     </div>
+    ${canEdit ? html`<button type="button" class="fab t-label-l" id="fence-fab" data-fence-new>${raw(icon('plus', 24))}<span>${t('a.fence.new')}</span></button>` : ''}
     <p class="sr-only" id="fence-status" role="status"></p>`);
 
   const list = $('#fence-zones', el)!;
@@ -50,7 +54,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const save = $<HTMLButtonElement>('#fence-save', el)!;
   const discard = $<HTMLButtonElement>('#fence-discard', el)!;
   const saveError = $('#fence-save-error', el)!;
-  const add = $<HTMLAnchorElement>('#fence-new');
+  const addButtons = $$<HTMLButtonElement>('[data-fence-new]', el);
   let zones: PenDto[] = [];
   let selected: string | undefined;
   let draft: Vertex[] | null = null;
@@ -58,6 +62,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let ready = false;
   let busy = false;
   let confirming = false;
+  let openedNew = false;
   let dirty = false;
   let disposed = false;
   let map: ReturnType<typeof createFenceMap> | undefined;
@@ -80,10 +85,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function syncControls(): void {
     $('#fence-offline', el)!.hidden = !net.offline;
-    if (add) {
-      add.setAttribute('aria-disabled', String(net.offline));
-      if (net.offline) add.removeAttribute('href'); else add.href = addHref;
-    }
+    for (const b of addButtons) b.disabled = !editingAllowed() || !!draft || !ready;
     for (const b of $$<HTMLButtonElement>('[data-fence-write]', list)) {
       b.disabled = !editingAllowed() || !!draft || (b.dataset.fenceWrite === 'edit' && !ready);
     }
@@ -93,19 +95,18 @@ export const mount: AppView['mount'] = (el, ctx) => {
   }
 
   function drawList(): void {
-    setHtml(list, zones.length ? html`<ul class="fence-zones">${zones.map((z) => {
-      const color = /^#[\da-f]{6}$/i.test(z.color) ? z.color : 'var(--ok)';
+    setHtml(list, zones.length ? html`<div class="list fence-zones">${zones.map((z) => {
       const area = Number.isFinite(z.areaHa) ? new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 }).format(z.areaHa) : null;
-      return html`<li class="fence-zone" style="border-inline-start-color:${color}">
-        <button class="fence-zone-name" type="button" data-zone="${z.id}" aria-pressed="${z.id === selected}" aria-disabled="${!!draft}">${z.name}${raw(icon('crosshair-simple', 18))}</button>
-        ${area != null || z.animalsCount != null ? html`<p class="caption muted">${[area == null ? '' : t('a.fence.area', { n: area }), z.animalsCount == null ? '' : t('a.fence.animals', { n: z.animalsCount })].filter(Boolean).join(' · ')}</p>` : ''}
-        ${canEdit ? html`<div class="row-actions">
-          <button class="btn btn-secondary btn-sm" type="button" data-fence-write="edit">${t('a.fence.edit')}</button>
-          <button class="icon-btn" type="button" data-fence-write="rename" aria-label="${t('a.fence.rename')}" title="${t('a.fence.rename')}">${raw(icon('pencil-simple', 20))}</button>
-          ${ctx.isOwner ? html`<button class="icon-btn" type="button" data-fence-write="delete" aria-label="${t('a.fence.delete')}" title="${t('a.fence.delete')}">${raw(icon('trash', 20))}</button>` : ''}
-        </div>` : ''}
-      </li>`;
-    })}</ul>` : emptyState(t('a.fence.empty'), t(canEdit ? 'a.fence.emptyHint' : 'a.fence.emptyOwner')));
+      const color = /^#[\da-f]{6}$/i.test(z.color) ? z.color : 'var(--fence)';
+      const isNew = z.id === NEW_ID;
+      const sub = [area == null ? '' : t('a.fence.area', { n: area }), z.animalsCount == null ? '' : t('a.fence.animals', { n: z.animalsCount })].filter(Boolean).join(' · ');
+      return html`<div class="row fence-zone ${z.id === selected ? 'sel' : ''}"><span class="lead" style="color:${color}">${raw(icon('polygon', 24))}</span><span class="main"><button class="fence-zone-name t-body-l w-500" type="button" data-zone="${z.id}" aria-pressed="${z.id === selected}" aria-disabled="${!!draft}">${z.name}</button>${sub && !isNew ? html`<span class="t-body-m c-variant">${sub}</span>` : ''}</span>${canEdit && !isNew ? html`<span class="acts">
+          <button class="btn tonal small has-icon t-label-l" type="button" data-fence-write="edit">${raw(icon('pencil-simple', 20))}<span>${t('a.fence.edit')}</span></button>
+          <button class="btn text small t-label-l" type="button" data-fence-write="rename">${t('a.fence.rename')}</button>
+          ${ctx.isOwner ? html`<button class="btn text danger small t-label-l" type="button" data-fence-write="delete">${t('a.fence.delete')}</button>` : ''}
+        </span>` : ''}</div>`;
+    })}</div>` : emptyState(t('a.fence.empty'), t(canEdit ? 'a.fence.emptyHint' : 'a.fence.emptyOwner'), canEdit ? html`<button type="button" class="btn filled small has-icon t-label-l" data-fence-new id="fence-empty-new">${raw(icon('plus', 20))}<span>${t('a.fence.new')}</span></button>` : undefined, 'polygon'));
+    for (const b of $$<HTMLButtonElement>('[data-fence-new]', list)) b.addEventListener('click', () => void startNew());
     syncControls();
   }
 
@@ -123,6 +124,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     selected = z.id;
     draft = ring.slice(0, -1).map(([lng, lat]) => [lng, lat]);
     edit.hidden = false;
+    $('#fence-edit-name', el)!.textContent = z.name;
     drawList();
     map?.update(zones, selected, draft, true);
     map?.focusVertex(0);
@@ -140,6 +142,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const askDiscard = () => confirmDialog({ title: t('a.fence.discard'), text: t('a.fence.discardText'), confirmLabel: t('a.fence.discard') });
 
   function finish(): void {
+    if (selected === NEW_ID) { zones = zones.filter((p) => p.id !== NEW_ID); selected = undefined; }
     draft = null;
     setDirty(false);
     edit.hidden = true;
@@ -148,7 +151,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     drawList();
     map?.update(zones, selected, null);
     const row = $$('[data-zone]', list).find((b) => b.dataset.zone === selected);
-    const button = $<HTMLButtonElement>('[data-fence-write="edit"]', row?.parentElement ?? undefined);
+    const button = $<HTMLButtonElement>('[data-fence-write="edit"]', row?.closest<HTMLElement>('.fence-zone') ?? undefined);
     (button && !button.disabled ? button : row)?.focus();
   }
 
@@ -156,8 +159,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const z = activeZone();
     if (!draft || !z || busy || confirming || (commit && (!dirty || !editingAllowed()))) return;
     confirming = true;
+    const isNew = z.id === NEW_ID;
     const confirmed = await (commit
-      ? confirmDialog({ title: t('a.fence.save'), text: z.animalsCount ? t('a.fence.saveAnimals', { n: z.animalsCount }) : t('a.fence.saveText'), confirmLabel: t('a.fence.saveButton') })
+      ? isNew ? true : confirmDialog({ title: t('a.fence.save'), text: z.animalsCount ? t('a.fence.saveAnimals', { n: z.animalsCount }) : t('a.fence.saveText'), confirmLabel: t('a.fence.saveButton') })
       : askDiscard());
     confirming = false;
     if (!confirmed || disposed || !draft) return;
@@ -169,9 +173,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
     syncControls();
     const polygon = { type: 'Polygon', coordinates: [[...draft, draft[0]]] };
     try {
-      const updated = await patch<PenDto>(zonePath(z), { polygon });
+      const updated = isNew
+        ? await post<PenDto>('/geofences', { name: z.name, color: z.color, polygon, ...(newAnimalIds.length ? { animalIds: newAnimalIds } : {}) })
+        : await patch<PenDto>(zonePath(z), { polygon });
       if (!disposed) {
         zones = zones.map((p) => p.id === z.id ? updated : p);
+        if (isNew) selected = updated.id;
         busy = false;
         finish();
         $('#fence-status', el)!.textContent = t('a.fence.saved');
@@ -187,6 +194,43 @@ export const mount: AppView['mount'] = (el, ctx) => {
       busy = false;
       if (!disposed) syncControls();
     }
+  }
+
+  let newAnimalIds: string[] = [];
+  /** A new zone starts from a small square in the middle of the map; its corners are then moved like those of any zone. */
+  async function startNew(): Promise<void> {
+    if (!canEdit || !editingAllowed() || draft || !ready) return;
+    let animals: AnimalDto[] = [];
+    try { animals = await loadHerd(); } catch { /* the zone can still be created without the list */ }
+    if (disposed) return;
+    formModal({
+      title: t('a.map.penTitle'), submitLabel: t('a.cn.next'),
+      body: html`
+        <div class="field"><label for="pen-name">${t('a.map.penName')}</label><input class="input" id="pen-name" name="name" required maxlength="120" placeholder="${t('a.map.penNamePh')}" autocomplete="off"></div>
+        <div class="field"><label for="pen-color">${t('a.map.penColor')}</label><input type="color" class="color-input" id="pen-color" name="color" value="${cssVar('--fence')}"></div>
+        ${animals.length ? html`<div class="field"><span class="fl t-label-l">${t('a.map.penAnimals')}</span><div class="pen-animals">${animals.map((a) => html`<label class="check"><input type="checkbox" name="animalId" value="${a.id}"><span><strong>${a.name}</strong> · ${t('a.map.penAnimalTag', { tag: a.tag })} (${speciesName(a.species)})</span></label>`)}</div></div>` : ''}`,
+      async onSubmit(form) {
+        if (net.offline) return t('a.fence.offline');
+        const name = String((form.elements.namedItem('name') as HTMLInputElement).value).trim();
+        if (!name) return t('a.err.required');
+        const color = (form.elements.namedItem('color') as HTMLInputElement).value || cssVar('--fence');
+        newAnimalIds = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="animalId"]:checked')).map((cb) => cb.value);
+        const [lng, lat] = map?.center() ?? [51.15, 43.65];
+        const dLat = 60 / 111320, dLng = 60 / (111320 * Math.cos((lat * Math.PI) / 180));
+        const square: Vertex[] = [[lng - dLng, lat + dLat], [lng + dLng, lat + dLat], [lng + dLng, lat - dLat], [lng - dLng, lat - dLat]];
+        const temp: PenDto = { id: NEW_ID, farmId: '', name, color, polygon: { type: 'Polygon', coordinates: [[...square, square[0]]] }, animalsCount: newAnimalIds.length, areaHa: NaN };
+        zones = [...zones.filter((p) => p.id !== NEW_ID), temp];
+        selected = NEW_ID;
+        draft = square;
+        edit.hidden = false;
+        $('#fence-edit-name', el)!.textContent = name;
+        setDirty(true);
+        drawList();
+        map?.update(zones, selected, draft, true);
+        map?.focusVertex(0);
+        setLeaveGuard(async () => !busy && (!dirty || await askDiscard()));
+      },
+    });
   }
 
   function rename(z: PenDto): void {
@@ -206,7 +250,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           updateZones();
           window.requestAnimationFrame(() => {
             if (!disposed) $$('[data-zone]', list).find((button) => button.dataset.zone === z.id)
-              ?.closest('li')?.querySelector<HTMLButtonElement>('[data-fence-write="rename"]')?.focus();
+              ?.closest('.fence-zone')?.querySelector<HTMLButtonElement>('[data-fence-write="rename"]')?.focus();
           });
           toast(t('a.fence.saved'));
         }
@@ -245,6 +289,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     else if (editingAllowed() && button.dataset.fenceWrite === 'rename') rename(z);
     else if (editingAllowed() && button.dataset.fenceWrite === 'delete') void remove(z);
   });
+  for (const b of addButtons) b.addEventListener('click', () => void startNew());
   save.addEventListener('click', () => void confirmEdit(true));
   discard.addEventListener('click', () => void confirmEdit(false));
   $('#fence-map-retry', el)!.addEventListener('click', initMap);
@@ -257,6 +302,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function showMapState(state: 'loading' | 'ready' | 'error'): void {
     ready = state === 'ready';
+    if (ready && ctx.query.get('new') === '1' && !openedNew) { openedNew = true; if (canEdit && loaded) void startNew(); }
     $('#fence-map-loading', el)!.hidden = state !== 'loading';
     $('#fence-map-error', el)!.hidden = state !== 'error';
     $('#fence-tools', el)!.hidden = !ready;
@@ -282,6 +328,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       loaded = true;
       updateZones(true);
       if (!map) initMap();
+      else if (ready && ctx.query.get('new') === '1' && !openedNew) { openedNew = true; void startNew(); }
     } catch (e) {
       if (!disposed) {
         setHtml(list, errorState(e, 'fence-retry'));
@@ -302,6 +349,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (draft) setLeaveGuard(null);
     abort.abort();
     stopNet();
+    el.classList.remove('fence-page');
+    ctx.setBar(true);
     map?.destroy();
   };
 };

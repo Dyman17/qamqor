@@ -2,7 +2,6 @@ import { def } from './def';
 
 export const common = def({
   ru: {
-    'brand': 'Qamqor',
     'lang.label': 'Язык',
     'lang.ru': 'RU',
     'lang.kk': 'KK',
@@ -13,16 +12,12 @@ export const common = def({
     'notfound.title': 'Страница не найдена',
     'notfound.text': 'Такой страницы нет. Возможно, ссылка устарела.',
     'notfound.home': 'На главную',
-    'net.offline': 'Нет подключения к сети',
-    'net.server': 'Не удаётся связаться с сервером',
-    'net.retry': 'Повторить',
     'loading': 'Загружаем',
     'close': 'Закрыть',
     'cancel': 'Отмена',
     'back': 'Назад',
   },
   en: {
-    'brand': 'Qamqor',
     'lang.label': 'Language',
     'lang.ru': 'RU',
     'lang.kk': 'KK',
@@ -33,9 +28,6 @@ export const common = def({
     'notfound.title': 'Page not found',
     'notfound.text': 'There is no such page. The link may be outdated.',
     'notfound.home': 'Back to home',
-    'net.offline': 'No network connection',
-    'net.server': 'Cannot reach the server',
-    'net.retry': 'Retry',
     'loading': 'Loading',
     'close': 'Close',
     'cancel': 'Cancel',

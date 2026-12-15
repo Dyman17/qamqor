@@ -15,20 +15,16 @@ export function timeAgo(iso: string | null | undefined): string {
   if (abs < 45) return t('a.rel.now');
   const unit = abs < 3600 ? 'minute' : abs < 86400 ? 'hour' : 'day';
   const value = Math.round(diff / (unit === 'minute' ? 60 : unit === 'hour' ? 3600 : 86400));
-  const lang = getLang();
-  if (lang === 'kk') {
-    // Some Chromium builds have numeric date support but no Kazakh relative-time strings.
-    const time = t(unit === 'minute' ? 'a.units.min' : unit === 'hour' ? 'a.units.h' : 'a.rel.days', { n: Math.abs(value) });
-    return t(value < 0 ? 'a.rel.past' : 'a.rel.future', { time });
-  }
-  return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(value, unit);
+  // short written units from the dictionary in every language ("3 мин назад"): the same words as the design and the same in ru, kk and en
+  const text = t(unit === 'minute' ? 'a.units.min' : unit === 'hour' ? 'a.units.h' : 'a.rel.days', { n: Math.abs(value) });
+  return t(value < 0 ? 'a.rel.past' : 'a.rel.future', { time: text });
 }
 export function absTime(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const lang = getLang();
-  return d.toLocaleString(lang, { dateStyle: lang === 'kk' ? 'short' : 'medium', timeStyle: 'short' });
+  return d.toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
 }
 export const timeEl = (iso: string | null | undefined): Safe => html`<time datetime="${iso ?? ''}" title="${absTime(iso)}">${timeAgo(iso)}</time>`;
 
@@ -42,23 +38,24 @@ export function errText(e: unknown): string {
   return t('a.err.generic');
 }
 
-export const skeleton = (rows = 4): Safe => html`<div class="skeleton-list" role="status" aria-label="${t('a.state.loading')}">${Array.from({ length: rows }, () => html`<div class="skeleton-row"></div>`)}</div>`;
+const SKEL_W = [52, 68, 44, 60, 50, 72];
+export const skeleton = (rows = 4): Safe => html`<div class="list" aria-hidden="true">${Array.from({ length: rows }, (_, n) => html`<div class="row skel"><span class="lead"><i></i></span><span class="main"><i style="width:${SKEL_W[n % 6]}%"></i><i style="width:${SKEL_W[n % 6] - 22}%"></i></span></div>`)}</div><p class="sr-only" role="status">${t('a.state.loading')}</p>`;
 
-export function emptyState(title: string, text?: string, action?: Safe): Safe {
-  return html`<div class="state-block empty">${raw(icon('plant', 48, 'grass'))}<h2 class="title-2">${title}</h2>${text ? html`<p>${text}</p>` : ''}${action ?? ''}</div>`;
+export function emptyState(title: string, text?: string, action?: Safe, ic = 'plant'): Safe {
+  return html`<div class="empty">${raw(icon(ic, 48))}<h2 class="t-title-m">${title}</h2>${text ? html`<p class="t-body-m">${text}</p>` : ''}${action ?? ''}</div>`;
 }
 
 export function errorState(e: unknown, retryId = 'retry', backHref?: string, backLabel?: string): Safe {
   const is404 = e instanceof ApiError && (e.status === 404 || e.code === 'NOT_FOUND');
   const code = e instanceof ApiError ? e.code : 'ERROR';
   if (is404) {
-    return html`<div class="state-block notfound" role="alert"><h2 class="title-2">${errText(e)}</h2><p class="muted">${t('a.state.errorHint')}</p><a class="btn btn-primary" href="${backHref || '/app/herd'}">${backLabel || t('a.state.toHerd')}</a></div>`;
+    return html`<div class="empty notfound" role="alert">${raw(icon('magnifying-glass', 48))}<h2 class="t-title-m">${errText(e)}</h2><p class="t-body-m">${t('a.state.errorHint')}</p><a class="btn tonal small t-label-l" href="${backHref || '/app/herd'}">${backLabel || t('a.state.toHerd')}</a></div>`;
   }
-  return html`<div class="state-block error" role="alert"><h2 class="title-2">${t('a.state.error')}</h2><p>${errText(e)}. ${t('a.state.errorHint')}</p><button type="button" class="btn btn-primary" id="${retryId}">${t('a.state.retry')}</button><p class="caption muted">${t('a.state.code', { code })}</p></div>`;
+  return html`<div class="banner compact danger t-body-m state-err" role="alert">${raw(icon('warning-circle', 24, '', 'fill'))}<span>${t('a.state.error')}. ${t('a.state.errorHint')}<span class="t2">${errText(e)} · ${t('a.state.code', { code })}</span></span><button type="button" class="btn text small t-label-l" id="${retryId}">${t('a.state.retry')}</button></div>`;
 }
 
 export function forbiddenState(): Safe {
-  return html`<div class="state-block"><h2 class="title-2">${t('a.state.forbidden')}</h2><a class="btn btn-secondary" href="/app/herd">${t('a.state.toHerd')}</a></div>`;
+  return html`<div class="empty">${raw(icon('lock-simple', 48))}<h2 class="t-title-m">${t('a.state.forbidden')}</h2><a class="btn tonal small t-label-l" href="/app/herd">${t('a.state.toHerd')}</a></div>`;
 }
 
 /** Status badge: 8 px dot + word, shape and text carry the meaning (app-design-brief 7.4). */
@@ -145,12 +142,12 @@ export function confirmDialog(o: ConfirmOpts): Promise<boolean> {
     wrap.hidden = true;
     wrap.innerHTML = html`
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d">
-        <h2 class="title-2" id="${id}-t">${o.title}</h2>
+        <h2 class="t-title-l" id="${id}-t">${o.title}</h2>
         <p id="${id}-d">${o.text}</p>
         ${o.typeValue ? html`<div class="field"><label for="${id}-i">${t('a.co.typeId', { id: o.typeValue })}</label><input class="input" id="${id}-i" autocomplete="off" autocapitalize="off" spellcheck="false"></div>` : ''}
         <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" data-act="cancel">${o.cancelLabel ?? t('cancel')}</button>
-          <button type="button" class="btn ${o.danger ? 'btn-danger' : 'btn-primary'}" data-act="ok" ${o.typeValue ? 'disabled' : ''}>${o.confirmLabel}</button>
+          <button type="button" class="btn text t-title-m" data-act="cancel">${o.cancelLabel ?? t('cancel')}</button>
+          <button type="button" class="btn filled ${o.danger ? 'danger ' : ''}t-title-m" data-act="ok" ${o.typeValue ? 'disabled' : ''}>${o.confirmLabel}</button>
         </div>
       </div>`.s;
     document.body.appendChild(wrap);
@@ -219,3 +216,16 @@ export async function withBusy(btn: Element | null | undefined, fn: () => Promis
   b.disabled = true;
   try { await fn(); } finally { if (b.isConnected) { b.removeAttribute('aria-busy'); b.disabled = false; } }
 }
+
+export const tzOf = (tz: string): string | undefined => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch { return undefined; } };
+/** HH:mm in the farm's time zone; with the day when it is not today. */
+export function fmtAt(iso: string | number, tz: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const zone = tzOf(tz);
+  const lang = getLang();
+  const day = (x: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(x);
+  const time = new Intl.DateTimeFormat(lang, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  return day(d) === day(new Date()) ? time : `${new Intl.DateTimeFormat(lang, { timeZone: zone, day: 'numeric', month: 'short' }).format(d)}, ${time}`;
+}
+

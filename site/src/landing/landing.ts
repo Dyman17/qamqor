@@ -1,437 +1,155 @@
 import '../styles/landing.css';
-import '../styles/landing-sections.css';
-import { $, $$, html, raw, setHtml } from '../dom';
-import { LANGS, applyI18n, bindLangSwitch, getLang, langSwitcherHtml, onLang, t, tk } from '../i18n';
-import { getMotionPref, isMotionOn, systemReduces, lowMemory, onMotionChange, saveDataOn, setMotionPref, setWatchdogLight, watchdogIsLight, type MotionPref } from '../motion';
+import { $, $$, html, raw, setHtml, type Safe } from '../dom';
+import { applyI18n, bindLangSwitch, getLang, langSwitcherHtml, onLang, t, type Key } from '../i18n';
+import { getMotionPref, isMotionOn, onMotionChange, setMotionPref, type MotionPref } from '../motion';
 import type { View } from '../router';
 import { openModal } from '../ui/dialog';
-import { CALLOUTS, SCENES, beamAt, clamp, dimProgress, sceneAt, textOpacity } from './storyboard';
-import type { StageApi } from './stage';
+import { icon } from '../ui/icons';
 import { stats } from './stats';
 import { APP_LINKS } from './app-links';
-import { icon as phIcon } from '../ui/icons';
-import { initFx, countUp } from './fx';
-import { bgfx, initBgFx } from './bgfx';
-import { CONTACTS, contactLink } from './contacts';
-import { aboutPicture, animalPicture, heroPicture, illustrationCredit, observeStoryboardImages } from './illustrations';
-import { afterLandingLcp } from './lcp';
-import '../styles/landing-fx.css';
+import { CONTACTS } from './contacts';
+import { createDemo, drawMap, frameSpec, type DemoCtl } from './demo-map';
 
-const POSTER_W = 1280;
-const POSTER_H = 960;
+const PUB = '/posters/';
+const HNAV: [string, Key][] = [['#how', 'l.nav.how'], ['#collar', 'l.nav.specs'], ['#platform', 'l.nav.app'], ['#faq', 'l.nav.faq'], ['#contacts', 'l.nav.contacts']];
+const FNAV: [string, Key][] = [['#why', 'l.prob.title'], ['#how', 'l.nav.how'], ['#collar', 'l.hero.how'], ['#compare', 'l.cmp.title'], ['#platform', 'l.nav.platform'], ['#limits', 'l.nav.roadmap'], ['#faq', 'l.nav.faq'], ['#contacts', 'l.nav.contacts']];
+const SCENES = [2, 3, 4, 5, 6] as const;
+type SceneN = (typeof SCENES)[number];
+// callouts of the first view: [key, x %, y % of the picture, side]
+const CO: [Key, number, number, 'l' | 'r' | 'l2'][] = [['l.co.panel', 41, 40, 'l'], ['l.co.gps', 57, 40, 'r'], ['l.co.latch', 30.5, 59, 'l2']];
+const FRAMES: { title: Key; body: Key[] }[] = [
+  { title: 'a.animal.zoneSafe', body: ['l.how.2', 'l.how.4'] },
+  { title: 'a.animal.zoneCrit', body: ['l.how.5'] },
+  { title: 'a.al.t.GEOFENCE_BREACH', body: ['l.how.6'] },
+];
+const FAQ = [1, 3, 7, 8] as const; // the four questions that have an answer today (system-site.md 2.4)
 
-const NAV = [
-  { href: '#features', key: 'l.nav.features' },
-  { href: '#how', key: 'l.nav.how' },
-  { href: '#about', key: 'l.nav.about' },
-  { href: '#faq', key: 'l.nav.faq' },
-  { href: '#contacts', key: 'l.nav.contacts' },
-];
-const SECTIONS = [
-  NAV[0],
-  { href: '#stage', key: 'l.hero.how' },
-  { href: '#problems', key: 'l.prob.title' },
-  NAV[1],
-  { href: '#animals', key: 'l.an.title' },
-  { href: '#safety', key: 'l.safe.title' },
-  { href: '#app', key: 'l.nav.app' },
-  { href: '#roles', key: 'l.roles.title' },
-  { href: '#compare', key: 'l.cmp.title' },
-  { href: '#specs', key: 'l.nav.specs' },
-  { href: '#roadmap', key: 'l.nav.roadmap' },
-  NAV[3], NAV[2], NAV[4],
-  { href: '#get-started', key: 'l.cta.title' },
-];
-const SIDES = ['center', 'left', 'right', 'left', 'bottom', 'left'];
-const FEATURES = [
-  { id: 'gps', icon: 'map-pin' },
-  { id: 'fence', icon: 'polygon' },
-  { id: 'signal', icon: 'speaker-high' },
-  { id: 'alerts', icon: 'bell-ringing' },
-];
-const SPECS = Array.from({ length: 12 }, (_, i) => i + 1);
+const ic = (name: string, size = 24): Safe => raw(icon(name, size));
+const sceneKey = (n: SceneN, part: 'title' | 'body' | 'cap'): Key => `l.s${n}.${part}` as Key;
+const lc = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** Landing icons are Phosphor regular too (src/ui/icons.ts): chev = caret-down, arrow = arrow-down. */
-function icon(name: 'chev' | 'arrow' | 'plus'): string {
-  return phIcon({ chev: 'caret-down', arrow: 'arrow-down', plus: 'plus' }[name], 24);
+function btn(kind: string, label: string, href: string, o: { small?: boolean; icon?: string; ext?: boolean; cls?: string; attrs?: Safe } = {}): Safe {
+  return html`<a class="btn ${kind} ${o.small ? 'small t-label-l' : 't-title-m'} ${o.icon ? 'has-icon' : ''} ${o.cls ?? ''}" href="${href}" ${o.ext ? raw('target="_blank" rel="noopener" aria-describedby="nt"') : ''} ${o.attrs ?? ''}>${o.icon ? ic(o.icon, o.small ? 20 : 24) : ''}<span>${label}</span>${o.ext ? ic('arrow-up-right', 16) : ''}</a>`;
 }
 
-const motionSwitch = html`
-  <div class="motion-switch" role="group" data-i18n-aria="l.foot.anim">
-    ${(['system', 'on', 'off'] as MotionPref[]).map((m) => html`<button type="button" class="motion-btn" data-motion-pref="${m}" aria-pressed="false" data-i18n="l.motion.${m}"></button>`)}
-  </div>`;
-
-function sceneHtml(i: number) {
-  const s = SCENES[i];
-  const n = s.id;
-  const side = SIDES[i];
-  const staticImg = html`<img class="scene-static-img" data-near-src="/posters/scene-${n}.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" data-i18n-alt="l.fig.poster" loading="lazy" decoding="async">`;
-  const cap = (key: string) => html`<p class="caption scene-cap" data-i18n="${key}"></p>`;
-  let body;
-  switch (n) {
-    case 1:
-      body = html`
-        <h2 class="hero-title" data-i18n="l.hero.title"></h2>
-        <p class="lead" data-i18n="l.hero.lead"></p>`;
-      break;
-    case 2: body = html`<h2 class="scene-title" data-i18n="l.s2.title"></h2><p class="body-text" data-i18n="l.s2.body"></p>${cap('l.s2.cap')}`; break;
-    case 3: body = html`<h2 class="scene-title" data-i18n="l.s3.title"></h2><p class="body-text" data-i18n="l.s3.body"></p>${cap('l.s3.cap')}`; break;
-    case 4: body = html`<h2 class="scene-title" data-i18n="l.s4.title"></h2><p class="body-text" data-i18n="l.s4.body"></p>`; break;
-    case 5: body = html`<h2 class="scene-title" data-i18n="l.s5.title"></h2><p class="body-text" data-i18n="l.s5.body"></p>`; break;
-    default:
-      body = html`
-        <h2 class="scene-title" data-i18n="l.s6.title"></h2>
-        <div class="specs-big num">
-          ${[['210', 'l.s6.length', 1], ['80', 'l.s6.width', 2], ['90', 'l.s6.height', 3]].map(([v, k, d]) => html`
-            <div class="spec-big" style="--d: var(--d${d})"><span class="spec-num">${v}</span><span class="spec-unit" data-i18n="l.unit.mm"></span><span class="spec-label" data-i18n="${k as string}"></span></div>`)}
-        </div>
-        <p class="lead" data-i18n="l.s6.lead"></p>
-        <span class="chip" data-i18n="l.s6.chip"></span>
-        ${cap('l.s6.cap')}`;
-  }
-  return html`
-    <article class="scene scene-${n} side-${side}" data-scene="${n}" id="${n === 1 ? 'scene-1' : n === 2 ? 'panel' : `scene-${n}`}">
-      <div class="scene-card on-night">${body}</div>
-      <div class="scene-static">${staticImg}</div>
-    </article>`;
+function sceneCap(n: SceneN): Safe {
+  if (n === 6) return html`<h3 class="t-title-l">${t('l.s6.title')}</h3><p class="t-body-l">${t('l.specs.r1.v')}. ${t('l.s6.lead')}</p><p class="t-body-m muted">${t('l.s6.cap')}</p>`;
+  return html`<h3 class="t-title-l">${t(sceneKey(n, 'title'))}</h3><p class="t-body-l">${t(sceneKey(n, 'body'))}</p>${n < 4 ? html`<p class="t-body-m muted">${t(sceneKey(n, 'cap'))}</p>` : ''}`;
 }
 
-const template = () => html`
-  <a class="skip-link" data-menu-inert href="#main" data-i18n="a11y.skip"></a>
-  <div class="dotfield dotfield-page" aria-hidden="true" data-menu-inert><canvas></canvas></div>
-  <header class="site-header" id="site-header">
-    <div class="container hdr-in" data-menu-inert>
-      <a class="brand hdr-i" style="--i:0" href="/" aria-label="Qamqor"><img src="/favicon.svg" width="28" height="28" alt=""><span data-i18n="brand"></span></a>
-      <nav class="hnav" data-i18n-aria="l.nav.aria" aria-label="${t('l.nav.aria')}">${NAV.map((n, i) => html`<a class="hnav-link hdr-i" style="--i:${i + 1}" href="${n.href}" data-nav="${n.href.slice(1)}" data-i18n="${n.key}"></a>`)}</nav>
-      <div class="h-actions hdr-i" style="--i:6">
-        <div class="lang-dd h-lang" id="lang-dd">
-          <button type="button" class="lang-dd-btn" id="lang-btn" aria-expanded="false" aria-controls="lang-panel" aria-labelledby="lang-dd-label lang-cur"><span class="sr-only" id="lang-dd-label" data-i18n="lang.label"></span><span id="lang-cur"></span>${raw(icon('chev'))}</button>
-          <div class="lang-panel" id="lang-panel" role="group" data-i18n-aria="lang.label" hidden>
-            ${LANGS.map((l) => html`<button type="button" class="lang-opt" lang="${l}" data-set-lang="${l}" data-lang-current="${l}" data-i18n="lang.${l}"></button>`)}
-          </div>
-        </div>
-        <a class="btn btn-sm btn-primary h-login" href="/login" data-i18n="nav.login"></a>
-        <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="${t('l.menu.open')}"><i></i><i></i></button>
-      </div>
+const header = (): Safe => html`<header class="hdr"><div class="wrap">
+  <a class="brandlink" href="#top" aria-label="Qamqor"><img src="/favicon.svg" width="32" height="32" alt=""><span>Qamqor</span></a>
+  <nav class="hnav t-label-l" aria-label="${t('l.nav.aria')}">${HNAV.map(([h, k]) => html`<a href="${h}">${t(k)}</a>`)}</nav>
+  <div class="end">${raw(langSwitcherHtml('on-light'))}${btn('tonal', t('nav.login'), '/login', { small: true })}<button type="button" class="icon-btn menu" id="menu-btn" aria-label="${t('l.menu.open')}" aria-expanded="false" aria-controls="mmenu">${ic('list')}</button></div>
+</div></header>`;
+
+const hero = (): Safe => html`<section class="hero" id="top" aria-labelledby="hero-h"><div class="wrap grid">
+  <div class="hero-copy c5">
+    <h1 class="t-display" id="hero-h">${t('l.features.fence.body')}</h1>
+    <p class="lead t-body-l">${t('l.about.intro')}</p>
+    <div class="hero-acts">${btn('filled', t('l.hero.cta'), '/register')}${btn('outlined', t('l.contacts.whatsapp'), CONTACTS.whatsapp, { icon: 'whatsapp-logo', ext: true })}</div>
+    <div class="hero-more">${btn('text', t('l.hero.how'), '#collar', { small: true, icon: 'arrow-down' })}</div>
+  </div>
+  <figure class="c7">
+    <div class="demo" role="img" aria-label="${t('l.how.5')}"><div class="mapsvg" id="demo-map"></div>
+      <div class="state" aria-hidden="true"><span id="demo-g"></span><span class="main"><span class="t-title-m" id="demo-t"></span><span class="t-body-m c-variant">Ақбота · ${t('l.demo.pen')}</span></span></div>
+      <button type="button" class="icon-btn replay" id="demo-btn"></button>
     </div>
-    <span class="hdr-progress" id="hdr-progress" aria-hidden="true"></span>
-    <div class="menu on-night" id="menu" role="dialog" aria-modal="true" aria-label="${t('l.menu.title')}" data-i18n-aria="l.menu.title" hidden>
-      <div class="menu-head"><span class="h3" data-i18n="l.menu.title"></span><button type="button" class="menu-close" data-i18n-aria="l.menu.close">${raw(phIcon('x'))}</button></div>
-      <nav class="menu-nav" data-i18n-aria="l.nav.aria" aria-label="${t('l.nav.aria')}">${NAV.map((n, i) => html`<a class="menu-link" style="--i:${i}" href="${n.href}" data-i18n="${n.key}"></a>`)}</nav>
-      <div class="menu-actions" style="--i:5">
-        <a class="btn btn-ghost-night btn-block menu-cta" href="/login" data-i18n="nav.login"></a>
-        <a class="btn btn-light btn-block menu-cta" href="/register" data-i18n="nav.register"></a>
-        ${contactLink('whatsapp', 'btn btn-ghost-night btn-block menu-cta')}
-      </div>
-      <div style="--i:6">${raw(langSwitcherHtml('menu-lang'))}</div>
-    </div>
-  </header>
+    <figcaption class="demo-cap t-body-m">${t('l.how.lead')} ${t('l.how.note')}</figcaption>
+  </figure>
+</div></section>`;
 
-  <main id="main" tabindex="-1" data-menu-inert>
-    <section class="landing-hero" id="hero" aria-labelledby="hero-h">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <h1 class="hero-wordmark" id="hero-h">QAMQOR</h1>
-          <p class="hero-subtitle" data-i18n="l.hero.subtitle"></p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="/register" data-i18n="l.hero.cta"></a>
-            ${contactLink('whatsapp', 'btn btn-secondary')}
-          </div>
-          <a class="hero-story-link" href="#scene-1" data-scene-link="1"><span data-i18n="l.hero.how"></span>${raw(icon('arrow'))}</a>
-          <p class="caption hero-prototype">${raw(phIcon('info', 16))}<span data-i18n="l.hero.chip"></span></p>
-        </div>
-        <figure class="hero-art">
-          ${heroPicture()}
-          <figcaption>${illustrationCredit()}</figcaption>
-        </figure>
-      </div>
-    </section>
-    <section class="container feature-band" id="features" aria-labelledby="features-h">
-      <h2 class="sr-only" id="features-h" data-i18n="l.nav.features"></h2>
-      <ul class="feature-list">
-        ${FEATURES.map((f) => html`<li>
-          ${raw(phIcon(f.icon))}
-          <div><h3 data-i18n="l.features.${f.id}.title"></h3><p data-i18n="l.features.${f.id}.body"></p></div>
-        </li>`)}
-      </ul>
-    </section>
-    <div class="landing-fade" aria-hidden="true"></div>
-    <div class="stage" id="stage" aria-label="${t('l.rail.aria')}" data-i18n-aria="l.rail.aria">
-      <div class="stage-sticky" id="stage-sticky">
-        <div class="stage-bg" id="stage-bg"><div class="dotfield" aria-hidden="true"><canvas></canvas></div>${bgfx({ photo: true, scrim: .82, topo: 13, aurora: true, dust: 'beam', radar: { x: '50%', y: '54%', sweep: true }, edge: false })}</div>
-        <div class="stage-light" aria-hidden="true"></div>
-        <div class="stage-fig-wrap">
-          <figure class="stage-fig" id="stage-fig" role="img" aria-label="${t('l.fig.aria', { scene: t('l.hero.title') })}">
-            <img class="stage-poster" data-poster="1" data-near-src="/posters/scene-1.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" loading="lazy" decoding="async">
-            ${SCENES.slice(1).map((s) => html`<img class="stage-poster" data-poster="${s.id}" data-src="/posters/scene-${s.id}.webp" width="${POSTER_W}" height="${POSTER_H}" alt="" decoding="async">`)}
-            <canvas id="stage-canvas" aria-hidden="true"></canvas>
-          </figure>
-          <svg class="leaders" aria-hidden="true" focusable="false"></svg>
-          <svg class="dims" aria-hidden="true" focusable="false">
-            ${['length', 'width', 'height'].map((d) => html`<path data-dim-line="${d}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" d="M0 0L0 0"/><path data-dim-ticks="${d}" opacity="0" d="M0 0L0 0"/>`)}
-          </svg>
-          <div class="callouts" aria-hidden="true">
-            ${CALLOUTS.map((c) => html`<div class="callout card-night on-night" data-co="${c.id}" data-on="0"><span data-i18n="${c.key}"></span></div>`)}
-            ${[['length', '210'], ['width', '80'], ['height', '90']].map(([d, v]) => html`<div class="dim-label card-night on-night num" data-dim-label="${d}" data-on="0">${v} <span data-i18n="l.unit.mm"></span></div>`)}
-          </div>
-        </div>
-        <div class="scenes">${SCENES.map((_, i) => sceneHtml(i))}</div>
-        <nav class="rail" id="rail" data-i18n-aria="l.rail.aria" aria-label="${t('l.rail.aria')}">
-          ${SCENES.map((s) => html`<a href="#${s.id === 2 ? 'panel' : `scene-${s.id}`}" data-scene-link="${s.id}" data-i18n-aria="${s.titleKey}" aria-label="${t(s.titleKey as never)}"><span class="rail-dot"></span></a>`)}
-        </nav>
-        <nav class="section-rail" data-i18n-aria="l.foot.sections">
-          ${SECTIONS.filter((section) => section.href !== '#stage').map((section) => html`<a href="${section.href}" data-i18n-aria="${section.key}"><span class="rail-dot"></span></a>`)}
-        </nav>
-        <div class="scroll-hint caption" id="scroll-hint" aria-hidden="true"><span data-i18n="l.hero.scroll"></span>${raw(icon('arrow'))}</div>
-        <p class="caption model-slow card-night on-night" id="model-slow" role="status" hidden data-i18n="l.model.slow"></p>
-      </div>
-    </div>
+const why = (): Safe => html`<section class="sec first" id="why" aria-labelledby="why-h"><div class="wrap">
+  <div class="sec-head"><h2 class="t-headline-l" id="why-h">${t('l.prob.title')}</h2><p class="t-body-l">${t('l.why.sentence')} ${t('l.prob.lead')}</p></div>
+  <h3 class="t-title-m sub-h">${t('l.stats.title')}</h3>
+  <ul class="bigfacts">${stats.map((s) => html`<li><span class="n tn">${t(`l.stats.${s.id}.n` as Key)}</span><span class="what"><span class="t-title-l">${t(`l.stats.${s.id}.t` as Key)}</span><span class="t-body-m muted">${t('l.stats.src')}: <a class="tlink" href="${s.href}" target="_blank" rel="noopener noreferrer" aria-describedby="nt">${t(`l.stats.${s.id}.s` as Key)}</a></span></span></li>`)}</ul>
+</div></section>`;
 
-    <section class="section night-0 on-night has-bgfx" id="problems" aria-labelledby="prob-h">
-      ${bgfx({ photo: true, scrim: 0.4, topo: 1, aurora: true, dust: 'free' })}
-      <div class="container">
-        <header class="section-head">
-          <h2 class="h2" id="prob-h" data-i18n="l.prob.title"></h2>
-          <p class="lead section-lead" data-i18n="l.prob.lead"></p>
-        </header>
-        <ul class="prob-list">
-          ${[1, 2, 3, 4].map((n) => html`<li class="prob"><h3 class="h3" data-i18n="l.prob.${n}.t"></h3><p class="body-text" data-i18n="l.prob.${n}.b"></p></li>`)}
-        </ul>
-        <div class="stats-block">
-          <h3 class="stats-title" data-i18n="l.stats.title"></h3>
-          <ul class="stats">
-            ${stats.map((st) => html`<li class="stat lit card-night">
-              <p class="stat-n num" data-i18n="l.stats.${st.id}.n"></p>
-              <p class="stat-t" data-i18n="l.stats.${st.id}.t"></p>
-              <p class="stat-s caption"><span data-i18n="l.stats.src"></span>: <a href="${st.href}" target="_blank" rel="noopener noreferrer" data-i18n="l.stats.${st.id}.s"></a></p>
-            </li>`)}
-          </ul>
-        </div>
-      </div>
-    </section>
+const how = (): Safe => html`<section class="sec dim" id="how" aria-labelledby="how-h"><div class="wrap">
+  <div class="sec-head"><h2 class="t-headline-l" id="how-h">${t('l.how.title')}</h2><p class="t-body-l">${t('l.how.1')} ${t('l.how.3')}</p></div>
+  <ol class="frames">${FRAMES.map((f, i) => html`<li><div class="fmap" aria-hidden="true"><div class="mapsvg" data-frame="${i}"></div></div><h3 class="t-title-l">${t(f.title)}</h3><p class="t-body-l muted">${f.body.map((k) => t(k)).join(' ')}</p></li>`)}</ol>
+  <p class="t-body-m muted lnote">${t('l.how.lead')} ${t('l.how.note')}</p>
+</div></section>`;
 
-    <section class="section night-1 on-night has-bgfx" id="how" aria-labelledby="how-h">
-      ${bgfx({ scrim: 0.68, topo: 2, radar: { x: '82%', y: '38%', sweep: true } })}
-      <div class="container">
-        <header class="section-head">
-          <h2 class="h2" id="how-h" data-i18n="l.how.title"></h2>
-          <p class="lead section-lead" data-i18n="l.how.lead"></p>
-        </header>
-        <ol class="how-list">
-          ${[1, 2, 3, 4, 5, 6].map((n) => html`<li class="how-step"><p class="body-text" data-i18n="l.how.${n}"></p></li>`)}
-        </ol>
-        <p class="how-note caption" data-i18n="l.how.note"></p>
-      </div>
-    </section>
+const collar = (): Safe => html`<section class="sec" id="collar" aria-labelledby="collar-h"><div class="wrap">
+  <div class="collar-head"><h2 class="t-display" id="collar-h">${t('l.hero.how')}</h2><p class="t-title-l muted">${t('l.specs.r1.v')}</p></div>
+  <figure class="bigpic" id="bigpic"><img id="scene-img" src="${PUB}scene-2.webp" width="1280" height="960" alt="${t('l.fig.poster')}" loading="lazy" decoding="async">
+    <canvas id="model-canvas" tabindex="0" role="img" aria-label="${t('l.col.model3d')}" aria-describedby="model-note" hidden></canvas>
+    <svg class="lines" viewBox="0 0 100 75" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M41 30 L41 13 L30 13"/><path d="M57 30 L57 13 L70 13"/><path d="M30.5 44.25 L14 44.25"/></svg>
+    ${CO.map(([k, x, y, side]) => html`<i class="dot" style="left:${x}%;top:${y}%" aria-hidden="true"></i><span class="co ${side} t-label-l" aria-hidden="true">${t(k)}</span>`)}
+  </figure>
+  <ul class="co-list t-body-l">${CO.map(([k]) => html`<li>${t(k)}</li>`)}</ul>
+  <div class="viewbar"><div class="thumbs t-label-l" role="group" aria-label="${t('l.rail.aria')}">${SCENES.map((n) => html`<button type="button" data-scene="${n}" aria-pressed="${n === 2}">${t(sceneKey(n, 'title'))}</button>`)}</div>
+    <button type="button" class="btn tonal small has-icon t-label-l" id="model-btn" aria-pressed="false">${ic('cube', 20)}<span id="model-btn-t">${t('l.col.open3d')}</span></button></div>
+  <p class="t-body-m muted model-note" id="model-note" role="status" hidden></p>
+  <div class="cap copy" id="scene-cap" aria-live="polite">${sceneCap(2)}</div>
+  <details class="fold"><summary class="t-title-m">${ic('caret-down', 20)}<span>${t('l.col.all')}</span></summary>
+    <dl class="spec">${Array.from({ length: 12 }, (_, i) => html`<div><dt class="t-body-m">${t(`l.specs.r${i + 1}.k` as Key)}</dt><dd class="t-body-l tn">${t(`l.specs.r${i + 1}.v` as Key)}</dd></div>`)}</dl></details>
+  <p class="t-body-m muted lnote">${t('l.specs.note')}</p>
+</div></section>`;
 
-    <section class="section night-0 on-night has-bgfx" id="animals" aria-labelledby="an-h">
-      ${bgfx({ photo: true, scrim: 0.64, pos: '50% 40%', topo: 3, aurora: true })}
-      <div class="container">
-        <header class="section-head">
-          <h2 class="h2" id="an-h" data-i18n="l.an.title"></h2>
-          <p class="lead section-lead" data-i18n="l.an.lead"></p>
-        </header>
-        <div class="animals">
-          ${([['cow', 'cattle', 'l.alt.cattle', true], ['camel', 'camels', 'l.alt.camels', false], ['horse', 'horses', 'l.alt.horses', false]] as const).map(([k, f, alt, primary]) => html`
-            <figure class="animal${primary ? ' animal-main' : ''}">
-              ${animalPicture(f, alt)}
-              <figcaption>${illustrationCredit()}<h3 class="h3" data-i18n="l.an.${k}.t"></h3><p class="body-text" data-i18n="l.an.${k}.b"></p></figcaption>
-            </figure>`)}
-        </div>
-      </div>
-    </section>
+const compare = (): Safe => html`<section class="sec" id="compare" aria-labelledby="cmp-h"><div class="wrap grid">
+  <div class="c4"><div class="sec-head"><h2 class="t-headline-l" id="cmp-h">${t('l.cmp.title')}</h2><p class="t-body-l">${t('l.cmp.lead')}</p></div></div>
+  <div class="c8"><table class="cmp t-body-l"><thead><tr><th scope="col">${t('l.cmp.h.sol')}</th><th scope="col">${t('l.cmp.h.pro')}</th><th scope="col">${t('l.cmp.h.con')}</th></tr></thead><tbody>
+    ${[1, 2, 3, 4].map((n) => html`<tr class="${n === 4 ? 'us' : ''}"><th scope="row">${t(`l.cmp.r${n}.s` as Key)}</th><td><span class="lbl">${t('l.cmp.h.pro')}</span>${t(`l.cmp.r${n}.p` as Key)}</td><td><span class="lbl">${t('l.cmp.h.con')}</span>${t(`l.cmp.r${n}.c` as Key)}</td></tr>`)}</tbody></table></div>
+</div></section>`;
 
-    <section class="section night-1 on-night has-bgfx" id="safety" aria-labelledby="safe-h">
-      ${bgfx({ flip: true, pos: '20% 50%', scrim: 0.6, topo: 4, fence: true, dust: 'free' })}
-      <div class="container">
-        <header class="section-head">
-          <h2 class="h2" id="safe-h" data-i18n="l.safe.title"></h2>
-          <p class="lead section-lead" data-i18n="l.safe.lead"></p>
-        </header>
-        <div class="safe-grid">
-          <ul class="safe-list">${[1, 2, 3, 4, 5].map((n) => html`<li class="body-text" data-i18n="l.safe.${n}"></li>`)}</ul>
-          <div class="safe-side">
-            <p class="body-text safe-server" data-i18n="l.safe.server"></p>
-            <div class="adapt">
-              <h3 class="h3" data-i18n="l.safe.adapt.t"></h3>
-              <p class="body-text" data-i18n="l.safe.adapt.b"></p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+const platform = (): Safe => html`<section class="sec dim" id="platform" aria-labelledby="plat-h"><div class="wrap grid">
+  <div class="c8"><figure class="shot"><img src="/img/cabinet-${getLang()}.webp" width="1440" height="900" alt="${t('l.plat.alt')}" loading="lazy" decoding="async"></figure>
+    <p class="t-body-m muted" style="margin-top:12px">${t('l.plat.demo')}</p></div>
+  <div class="c4"><div class="sec-head" style="margin-bottom:16px"><h2 class="t-headline-l" id="plat-h">${t('l.app.title')}</h2></div>
+    <ul class="get">
+      <li><span class="main"><b class="t-title-m">${t('l.app.android')}</b>${APP_LINKS.android ? html`<span class="t-body-m">${t('l.app.android.size')}. ${t('l.app.android.note')}</span>` : html`<span class="t-body-m">${t('l.app.android.status')}</span>`}</span>${APP_LINKS.android ? btn('tonal', t('l.app.android.get'), APP_LINKS.android, { small: true, icon: 'download-simple', attrs: raw('download="qamqor.apk"') }) : ''}</li>
+      <li><span class="main"><b class="t-title-m">${t('l.app.web')}</b></span>${btn('tonal', t('l.app.web.open'), '/login', { small: true })}</li>
+      <li><span class="main"><b class="t-title-m">${t('l.app.ios')}</b><span class="t-body-m">${t('l.app.ios.status')}</span></span></li>
+    </ul>
+    <h3 class="t-title-m sub-h" style="margin-top:32px" id="roles">${t('l.roles.title')}</h3>
+    <p class="t-body-l muted">${t('l.roles.owner.b')}</p><p class="t-body-l muted" style="margin-top:12px">${t('l.roles.worker.b')}</p></div>
+</div></section>`;
 
-    <div class="landing-fade to-light" aria-hidden="true"></div>
-    <section class="section light has-bgfx" id="app" aria-labelledby="app-h">
-      ${bgfx({ tone: 'light', topo: 5, aurora: true })}
-      <div class="container">
-        <h2 class="h2" id="app-h" data-i18n="l.app.title"></h2>
-        <ul class="app-list">
-          <li class="app-item">
-            <h3 class="h3" data-i18n="l.app.android"></h3>
-            ${APP_LINKS.android
-              ? html`<a class="btn btn-primary" href="${APP_LINKS.android}" rel="noopener" download="qamqor.apk"><span data-i18n="l.app.android.get"></span>&nbsp;<span class="app-size" data-i18n="l.app.android.size"></span></a>
-                <p class="app-note" data-i18n="l.app.android.note"></p>`
-              : html`<p class="status-chip" data-i18n="l.app.android.status"></p>`}
-          </li>
-          <li class="app-item">
-            <h3 class="h3" data-i18n="l.app.ios"></h3>
-            <p class="status-chip" data-i18n="l.app.ios.status"></p>
-          </li>
-          <li class="app-item">
-            <h3 class="h3" data-i18n="l.app.web"></h3>
-            <a class="btn btn-primary" href="/login" data-i18n="l.app.web.open"></a>
-          </li>
-        </ul>
-      </div>
-    </section>
+const honest = (): Safe => html`<section class="sec" id="limits" aria-labelledby="hon-h"><div class="wrap">
+  <div class="sec-head"><h2 class="t-headline-l" id="hon-h">${t('l.ok.title')}</h2></div>
+  <div class="grid">
+    <div class="c5"><h3 class="t-title-l sub-h">${t('l.ok.works')}</h3>
+      <ul class="ticks t-body-l">${(['map', 'fence', 'alerts', 'roles', 'languages'] as const).map((k) => html`<li>${ic('check', 20)}<span>${t(`l.about.${k}` as Key)}</span></li>`)}</ul>
+      <p class="t-body-l" style="margin-top:16px">${t('l.safe.server')}</p></div>
+    <div class="c7"><h3 class="t-title-l sub-h">${t('l.ok.checking')}</h3>
+      <ul class="dots t-body-l" aria-label="${t('l.cmp.limits')}">${[1, 2, 3, 4, 5, 6].map((n) => html`<li>${t(`l.cmp.l${n}` as Key)}</li>`)}</ul>
+      <p class="t-body-l" style="margin-top:16px"><b class="w-500">${t('l.road.open')}:</b> ${[1, 2, 3, 4].map((n) => lc(t(`l.road.i${n}` as Key))).join(', ')}.</p>
+      <details class="fold" data-open-wide><summary class="t-title-m">${ic('caret-down', 20)}<span>${t('l.safe.title')}</span></summary>
+        <p class="t-body-l muted">${t('l.safe.lead')}</p><ul class="dots t-body-l">${[1, 2, 3, 4, 5].map((n) => html`<li>${t(`l.safe.${n}` as Key)}</li>`)}</ul>
+        <p class="t-body-l" style="margin-top:12px"><b class="w-500">${t('l.safe.adapt.t')}.</b> ${t('l.safe.adapt.b')}</p></details>
+      <details class="fold" data-open-wide id="roadmap"><summary class="t-title-m">${ic('caret-down', 20)}<span>${t('l.road.title')}</span></summary>
+        <p class="t-body-l muted">${t('l.road.body')}</p><ol class="steps-ol t-body-l" aria-label="${t('l.road.stages')}">${[1, 2, 3, 4, 5, 6].map((n) => html`<li><span>${t(`l.road.s${n}` as Key)}</span></li>`)}</ol></details></div>
+  </div>
+</div></section>`;
 
-    <section class="section tone has-bgfx" id="roles" aria-labelledby="roles-h">
-      ${bgfx({ tone: 'light', topo: 6, aurora: true })}
-      <div class="container">
-        <h2 class="h2" id="roles-h" data-i18n="l.roles.title"></h2>
-        <div class="roles">
-          <article class="role role-owner"><h3 class="h3" data-i18n="l.roles.owner.t"></h3><p class="body-text" data-i18n="l.roles.owner.b"></p></article>
-          <article class="role role-worker"><h3 class="h3" data-i18n="l.roles.worker.t"></h3><p class="body-text" data-i18n="l.roles.worker.b"></p></article>
-        </div>
-      </div>
-    </section>
-    <section class="section light has-bgfx" id="compare" aria-labelledby="cmp-h">
-      ${bgfx({ tone: 'light', topo: 7, aurora: true })}
-      <div class="container">
-        <header class="section-head">
-          <h2 class="h2" id="cmp-h" data-i18n="l.cmp.title"></h2>
-          <p class="lead section-lead" data-i18n="l.cmp.lead"></p>
-        </header>
-        <table class="cmp">
-          <thead><tr><th scope="col" data-i18n="l.cmp.h.sol"></th><th scope="col" data-i18n="l.cmp.h.pro"></th><th scope="col" data-i18n="l.cmp.h.con"></th></tr></thead>
-          <tbody>
-            ${[1, 2, 3, 4].map((n) => html`<tr class="${n === 4 ? 'cmp-us' : ''}">
-              <th scope="row" data-i18n="l.cmp.r${n}.s"></th>
-              <td><span class="cmp-label" data-i18n="l.cmp.h.pro"></span><span data-i18n="l.cmp.r${n}.p"></span></td>
-              <td><span class="cmp-label" data-i18n="l.cmp.h.con"></span><span data-i18n="l.cmp.r${n}.c"></span></td>
-            </tr>`)}
-          </tbody>
-        </table>
-        <h3 class="h3 cmp-limits-title" data-i18n="l.cmp.limits"></h3>
-        <ul class="cmp-limits">${[1, 2, 3, 4, 5, 6].map((n) => html`<li class="body-text" data-i18n="l.cmp.l${n}"></li>`)}</ul>
-      </div>
-    </section>
+const faq = (): Safe => html`<section class="sec" id="faq" aria-labelledby="faq-h"><div class="wrap grid">
+  <div class="c4"><h2 class="t-headline-l" id="faq-h">${t('l.faq.title')}</h2></div>
+  <dl class="faq c8">${FAQ.map((n) => html`<div><dt class="t-title-m">${t(`l.faq.${n}.q` as Key)}</dt><dd class="t-body-l">${t(`l.faq.${n}.a` as Key)}${n === 7 ? ` ${t('l.an.lead')}` : ''}</dd></div>`)}</dl>
+</div></section>`;
 
-    <div class="landing-fade" aria-hidden="true"></div>
-    <section class="section night-1 on-night has-bgfx" id="specs" aria-labelledby="specs-h">
-      ${bgfx({ photo: true, flip: true, pos: '60% 50%', scrim: 0.5, topo: 8, dust: 'free', radar: { x: '78%', y: '45%' } })}
-      <div class="stage-light stage-light-static" aria-hidden="true"></div>
-      <div class="container">
-        <h2 class="h2" id="specs-h" data-i18n="l.specs.title"></h2>
-        <dl class="specs">
-          ${SPECS.map((n) => html`<div class="spec-row"><dt data-i18n="l.specs.r${n}.k"></dt><dd class="num" data-i18n="l.specs.r${n}.v"></dd></div>`)}
-        </dl>
-        <p class="caption spec-note" data-i18n="l.specs.note"></p>
-      </div>
-    </section>
+const last = (): Safe => html`<section class="sec dim last" id="contacts" aria-labelledby="cta-h"><div class="wrap grid">
+  <div class="c7"><h2 class="t-display" id="cta-h">${t('l.cta.title')}</h2><p class="t-body-l muted copy" style="margin:16px 0 32px">${t('l.cta.body')}</p>
+    <div class="hero-acts" style="margin-top:0">${btn('filled', t('nav.register'), '/register')}${btn('text', t('nav.login'), '/login')}</div>
+    <p class="t-body-m muted copy" style="margin-top:32px"><b class="w-500">${t('l.biz.title')}.</b> ${t('l.biz.body')}</p></div>
+  <address class="contact c4 push"><h3 class="t-title-l">${t('l.nav.contacts')}</h3>
+    <a class="line" href="${CONTACTS.whatsapp}" target="_blank" rel="noopener" aria-describedby="nt">${ic('whatsapp-logo')}<span class="tlink">${t('l.contacts.whatsapp')}</span></a>
+    <a class="line" href="${CONTACTS.telegram}" target="_blank" rel="noopener" aria-describedby="nt">${ic('telegram-logo')}<span class="tlink">${t('l.contacts.telegram')}</span></a>
+    <p class="line t-body-l">${ic('map-pin')}<span>${CONTACTS.address[getLang()]}</span></p></address>
+</div></section>`;
 
-    <section class="section night-0 on-night has-bgfx" id="roadmap" aria-labelledby="road-h">
-      ${bgfx({ photo: true, flip: true, pos: '30% 60%', scrim: 0.66, topo: 9, aurora: true })}
-      <div class="container narrow">
-        <h2 class="h2" id="road-h" data-i18n="l.road.title"></h2>
-        <p class="lead section-lead" data-i18n="l.road.body"></p>
-        <ol class="stages" data-i18n-aria="l.road.stages" aria-label="${t('l.road.stages')}">${[1, 2, 3, 4, 5, 6].map((n) => html`<li data-i18n="l.road.s${n}"></li>`)}</ol>
-        <h3 class="h3 road-open" data-i18n="l.road.open"></h3>
-        <ul class="road-list">${[1, 2, 3, 4].map((n) => html`<li data-i18n="l.road.i${n}"></li>`)}</ul>
-        <div class="biz">
-          <h3 class="h3" data-i18n="l.biz.title"></h3>
-          <p class="lead" data-i18n="l.biz.body"></p>
-        </div>
-      </div>
-    </section>
-    <div class="landing-fade to-light" aria-hidden="true"></div>
-    <section class="section light has-bgfx" id="faq" aria-labelledby="faq-h">
-      ${bgfx({ tone: 'light', topo: 10, aurora: true })}
-      <div class="container narrow">
-        <h2 class="h2" id="faq-h" data-i18n="l.faq.title"></h2>
-        <div class="faq">
-          ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => html`
-            <div class="faq-item">
-              <h3 class="faq-q"><button type="button" class="faq-btn" id="faq-b${n}" aria-expanded="false" aria-controls="faq-p${n}"><span data-i18n="l.faq.${n}.q"></span>${raw(icon('plus'))}</button></h3>
-              <div class="faq-a" id="faq-p${n}" role="region" aria-labelledby="faq-b${n}" hidden><p class="body-text" data-i18n="l.faq.${n}.a"></p></div>
-            </div>`)}
-        </div>
-      </div>
-    </section>
+const footer = (): Safe => html`<footer class="ftr"><div class="wrap grid">
+  <div class="c3"><a class="brandlink" href="#top"><img src="/favicon.svg" width="32" height="32" alt=""><span>Qamqor</span></a><p class="t-body-m">${t('l.foot.line')}</p></div>
+  <nav class="c5 t-body-m" aria-label="${t('l.foot.sections')}">${FNAV.map(([h, k]) => html`<a href="${h}">${t(k)}</a>`)}</nav>
+  <div class="c4 ctl">${raw(langSwitcherHtml('on-light'))}<span class="t-body-m" id="anim-l" style="padding-top:8px">${t('l.foot.anim')}</span><div class="seg fit t-label-l" role="group" aria-labelledby="anim-l">${(['system', 'on', 'off'] as MotionPref[]).map((m) => html`<button type="button" data-motion-pref="${m}" aria-pressed="false"><span>${t(`l.motion.${m}` as Key)}</span></button>`)}</div></div>
+</div></footer>`;
 
-    <section class="section light cta has-bgfx" id="get-started" aria-labelledby="cta-h">
-      ${bgfx({ tone: 'light', topo: 11, aurora: true, radar: { x: '50%', y: '50%' } })}
-      <div class="container narrow">
-        <h2 class="h2" id="cta-h" data-i18n="l.cta.title"></h2>
-        <p class="lead section-lead" data-i18n="l.cta.body"></p>
-        <div class="cta-actions">
-          <a class="btn btn-primary" href="/register" data-i18n="nav.register"></a>
-          <a class="btn btn-secondary" href="/login" data-i18n="nav.login"></a>
-        </div>
-      </div>
-    </section>
-    <section class="section project-about light" id="about" aria-labelledby="about-h">
-      <div class="container about-grid">
-        <figure class="about-art">${aboutPicture()}<figcaption>${illustrationCredit()}</figcaption></figure>
-        <div class="about-copy">
-          <h2 class="h2" id="about-h" data-i18n="l.nav.about"></h2>
-          <p class="lead" data-i18n="l.about.intro"></p>
-          <p data-i18n="l.about.region"></p>
-          <p><span data-i18n="l.about.prototype"></span> <a href="#roadmap" data-i18n="l.nav.roadmap"></a></p>
-          <ul class="about-list">
-            ${(['map', 'fence', 'alerts', 'roles', 'languages'] as const).map((key) => html`<li>
-              ${raw(phIcon('check', 20))}<span data-i18n="l.about.${key}"></span>
-            </li>`)}
-          </ul>
-        </div>
-      </div>
-    </section>
-    <section class="section project-contacts light" id="contacts" aria-labelledby="contacts-h">
-      <div class="container contact-grid">
-        <div>
-          <h2 class="h2" id="contacts-h" data-i18n="l.nav.contacts"></h2>
-          <p class="lead" data-i18n="l.contacts.lead"></p>
-        </div>
-        <address class="contact-panel">
-          ${contactLink('whatsapp', 'btn btn-primary')}
-          ${contactLink('telegram', 'contact-row')}
-          <p class="contact-row">${raw(phIcon('map-pin'))}<span id="contact-address"></span></p>
-        </address>
-      </div>
-    </section>
-    <div class="landing-fade" aria-hidden="true"></div>
-  </main>
-  <footer class="site-footer on-night has-bgfx" data-menu-inert>
-    ${bgfx({ topo: 12, aurora: true })}
-    <div class="container foot">
-      <div class="foot-brand">
-        <a class="brand" href="/" aria-label="Qamqor"><img src="/favicon.svg" width="28" height="28" alt=""><span data-i18n="brand"></span></a>
-        <p class="foot-line" data-i18n="l.foot.line"></p>
-        <p class="caption" data-i18n="l.foot.images"></p>
-      </div>
-      <nav class="foot-sections" aria-labelledby="foot-sections-h">
-        <h2 class="h3" id="foot-sections-h" data-i18n="l.foot.sections"></h2>
-        <ul>${SECTIONS.map((section) => html`<li><a href="${section.href}" data-i18n="${section.key}"></a></li>`)}</ul>
-      </nav>
-      <div class="foot-links">
-        <h2 class="h3" data-i18n="l.nav.contacts"></h2>
-        ${contactLink('whatsapp', 'btn btn-light')}
-        ${contactLink('telegram', 'contact-row')}
-        <a href="/login" data-i18n="nav.login"></a>
-        <a href="/register" data-i18n="nav.register"></a>
-      </div>
-      <div class="foot-controls">
-        ${raw(langSwitcherHtml())}
-        <div class="foot-motion"><span class="foot-motion-label" data-i18n="l.foot.anim"></span>${motionSwitch}</div>
-      </div>
-    </div>
-  </footer>
+const menu = (): Safe => html`<div class="mmenu" id="mmenu" role="dialog" aria-modal="true" aria-label="${t('l.menu.title')}" hidden><div class="top"><span class="t-title-l">${t('l.menu.title')}</span><button type="button" class="icon-btn" id="menu-close" aria-label="${t('l.menu.close')}">${ic('x')}</button></div>
+  <nav class="t-body-l" aria-label="${t('l.nav.aria')}">${HNAV.map(([h, k]) => html`<a href="${h}">${t(k)}</a>`)}</nav>
+  <div class="acts">${btn('filled', t('nav.register'), '/register')}${btn('tonal', t('nav.login'), '/login')}${btn('outlined', t('l.contacts.whatsapp'), CONTACTS.whatsapp, { icon: 'whatsapp-logo', ext: true })}<div style="padding-top:8px">${raw(langSwitcherHtml('on-light'))}</div></div></div>`;
 
-  <div class="light-notice card-night on-night" id="light-notice" data-menu-inert role="status" hidden>
-    <span data-i18n="l.light.notice"></span>
-    <button type="button" class="btn btn-sm btn-light" id="light-enable" data-i18n="l.light.enable"></button>
-  </div>`;
+const page = (): Safe => html`<a class="skip btn tonal small t-label-l" href="#main">${t('a11y.skip')}</a>${header()}<main id="main" tabindex="-1">${hero()}${why()}${how()}${collar()}${compare()}${platform()}${honest()}${faq()}${last()}</main>${footer()}${menu()}<span id="nt" hidden>${t('l.contacts.newtab')}</span>`;
 
 function webglAvailable(): boolean {
   try {
@@ -442,347 +160,160 @@ function webglAvailable(): boolean {
   } catch { return false; }
 }
 
+/** Binds everything on a freshly rendered page. Returns the cleanup. */
+function bind(root: HTMLElement, alive: () => boolean): () => void {
+  const cleanups: (() => void)[] = [];
+  bindLangSwitch(root);
+  document.title = `Qamqor | ${t('l.features.fence.body')}`;
+
+  // ---- first screen: the scenario runs once, can be paused, is a still frame without motion ----
+  const demoHost = $('#demo-map', root)!;
+  const demoBtn = $<HTMLButtonElement>('#demo-btn', root)!;
+  const penName = t('l.demo.pen');
+  const phaseGlyph = $('#demo-g', root)!, phaseText = $('#demo-t', root)!;
+  const g = { ok: 'ok', warn: 'warning', out: 'danger' } as const;
+  void import('../app/glyph').then(({ glyph }) => {
+    if (!alive()) return;
+    const demo: DemoCtl = createDemo(demoHost, penName, 'Ақбота', (st, key) => {
+      phaseGlyph.innerHTML = glyph(g[st], 24);
+      phaseText.textContent = t(key);
+    }, !isMotionOn());
+    const setBtn = (): void => {
+      const label = demo.playing() ? t('l.demo.pause') : t('l.demo.replay');
+      demoBtn.innerHTML = icon(demo.playing() ? 'pause' : 'arrow-counter-clockwise');
+      demoBtn.setAttribute('aria-label', label);
+      demoBtn.title = label;
+    };
+    setBtn();
+    demo.onChange(setBtn);
+    demoBtn.addEventListener('click', () => demo.replayOrPause());
+    cleanups.push(onMotionChange((on) => { if (!on && demo.playing()) { demo.stop(); setBtn(); } }));
+    cleanups.push(() => demo.stop());
+    const ro = new ResizeObserver(() => { demo.redraw(); drawFrames(); });
+    ro.observe(demoHost);
+    cleanups.push(() => ro.disconnect());
+    drawFrames();
+  });
+  // three still frames of the same pen (section "how it should work")
+  function drawFrames(): void {
+    $$<HTMLElement>('[data-frame]', root).forEach((el) => drawMap(el, frameSpec(el, 'Ақбота', Number(el.dataset.frame) as 0 | 1 | 2)));
+  }
+  const frameRo = new ResizeObserver(() => drawFrames());
+  $$<HTMLElement>('[data-frame]', root).forEach((el) => frameRo.observe(el));
+  cleanups.push(() => frameRo.disconnect());
+
+  // ---- collar: one picture, five views; the text of each view under it ----
+  const pic = $('#bigpic', root)!;
+  const img = $<HTMLImageElement>('#scene-img', root)!;
+  const cap = $('#scene-cap', root)!;
+  let view: SceneN = 2;
+  let modelOn = false;
+  $$<HTMLButtonElement>('.thumbs button', root).forEach((b) => b.addEventListener('click', () => {
+    view = Number(b.dataset.scene) as SceneN;
+    $$('.thumbs button', root).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    img.src = `${PUB}scene-${view}.webp`;
+    cap.innerHTML = sceneCap(view).s;
+    if (modelOn) showModel(false); // choosing a view goes back to the picture
+    pic.classList.toggle('plain', view !== 2);
+  }));
+
+  // ---- 3D model on demand: three.js and the model are not requested until this button is pressed ----
+  const modelBtn = $<HTMLButtonElement>('#model-btn', root)!;
+  const modelBtnT = $('#model-btn-t', root)!;
+  const canvas = $<HTMLCanvasElement>('#model-canvas', root)!;
+  const note = $('#model-note', root)!;
+  let viewer: { dispose(): void } | null = null;
+  let loading = false;
+  let slow = 0;
+  const abort = new AbortController();
+  function showModel(on: boolean): void {
+    modelOn = on;
+    canvas.hidden = !on;
+    img.hidden = on;
+    pic.classList.toggle('plain', on || view !== 2);
+    modelBtn.setAttribute('aria-pressed', String(on));
+    modelBtnT.textContent = on ? t('l.col.close3d') : t('l.col.open3d');
+    note.hidden = !on;
+    if (on) { note.textContent = t('l.col.drag3d'); canvas.focus({ preventScroll: true }); }
+  }
+  modelBtn.addEventListener('click', async () => {
+    if (loading) return;
+    if (modelOn) { showModel(false); return; }
+    if (viewer) { showModel(true); return; }
+    if (!webglAvailable()) { note.hidden = false; note.textContent = t('l.light.notice'); return; }
+    loading = true;
+    modelBtn.setAttribute('aria-busy', 'true');
+    note.hidden = false; note.textContent = '';
+    slow = window.setTimeout(() => { note.textContent = t('l.model.slow'); }, 8000);
+    try {
+      const glb = fetch('/models/qamqor.glb', { signal: abort.signal }).then((r) => { if (!r.ok) throw new Error(`GLB ${r.status}`); return r.arrayBuffer(); });
+      const mod = await import('./viewer');
+      canvas.hidden = false; // the viewer sizes itself from the visible canvas
+      img.hidden = true;
+      const v = await mod.createViewer({ canvas, glb, onFirstFrame: () => { window.clearTimeout(slow); }, onLost: () => { viewer?.dispose(); viewer = null; showModel(false); note.hidden = false; note.textContent = t('l.light.notice'); } });
+      if (!alive()) { v.dispose(); return; }
+      viewer = v;
+      showModel(true);
+    } catch (err) {
+      if (!alive()) return;
+      console.warn('[site] 3D model unavailable, the picture stays:', err);
+      showModel(false);
+      note.hidden = false; note.textContent = t('l.light.notice');
+    } finally { window.clearTimeout(slow); loading = false; modelBtn.removeAttribute('aria-busy'); }
+  });
+  cleanups.push(() => { abort.abort(); window.clearTimeout(slow); viewer?.dispose(); viewer = null; });
+
+  // the two long lists of "what is still checked" are open on wide screens, folded below 1024
+  const wide = matchMedia('(min-width: 1024px)');
+  $$<HTMLDetailsElement>('details[data-open-wide]', root).forEach((d) => { d.open = wide.matches; });
+
+  // ---- footer motion switch ----
+  const syncMotion = (): void => $$('[data-motion-pref]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.motionPref === getMotionPref())));
+  syncMotion();
+  $$('[data-motion-pref]', root).forEach((b) => b.addEventListener('click', () => { setMotionPref(b.dataset.motionPref as MotionPref); syncMotion(); }));
+
+  // ---- phone menu: full-screen dialog (focus trap, Esc, focus return come from openModal) ----
+  const menuEl = $('#mmenu', root)!;
+  const menuBtn = $('#menu-btn', root)!;
+  const backdrop = $$<HTMLElement>('.hdr, main, .ftr', root);
+  let handle: { close(): void } | null = null;
+  menuBtn.addEventListener('click', () => {
+    if (handle) return;
+    menuBtn.setAttribute('aria-expanded', 'true');
+    document.documentElement.style.overflow = 'hidden';
+    backdrop.forEach((e) => { e.inert = true; });
+    handle = openModal(menuEl, { opener: menuBtn, beforeClose: () => backdrop.forEach((e) => { e.inert = false; }), onClose: () => { menuBtn.setAttribute('aria-expanded', 'false'); handle = null; document.documentElement.style.overflow = ''; } });
+  });
+  $('#menu-close', root)!.addEventListener('click', () => handle?.close());
+  $$('#mmenu a[href^="#"], #mmenu .btn', root).forEach((a) => a.addEventListener('click', () => handle?.close()));
+  const onResize = (): void => { if (handle && window.innerWidth >= 1024) handle.close(); };
+  window.addEventListener('resize', onResize);
+  cleanups.push(() => { window.removeEventListener('resize', onResize); handle?.close(); });
+  return () => cleanups.forEach((c) => c());
+}
+
 const view: View = {
   mount(root, ctx) {
     root.classList.add('landing');
-    setHtml(root, template());
-    const cleanups: (() => void)[] = [];
-    const on = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void, opts?: AddEventListenerOptions) => {
-      window.addEventListener(type, fn, opts);
-      cleanups.push(() => window.removeEventListener(type, fn));
+    let cleanup = (): void => undefined;
+    const render = (): void => {
+      cleanup();
+      setHtml(root, page());
+      cleanup = bind(root, ctx.alive);
     };
-
-    const setTitle = () => { document.title = `Qamqor | ${t('l.hero.title')}`; };
-    setTitle();
-    applyI18n(root);
-    bindLangSwitch(root);
-    const fx = initFx(root);
-    cleanups.push(() => fx.destroy());
-    cleanups.push(initBgFx(root, fx));
-    cleanups.push(observeStoryboardImages(root));
-    const langCur = $('#lang-cur', root)!;
-    const contactAddress = $('#contact-address', root)!;
-    const setLangLabel = () => {
-      langCur.textContent = getLang().toUpperCase();
-      contactAddress.textContent = CONTACTS.address[getLang()];
-    };
-    setLangLabel();
-    cleanups.push(onLang(() => { setTitle(); updateFigLabel(true); setLangLabel(); }));
-
-    // ---- elements ----
-    const stage = $('#stage', root)!;
-    const sticky = $('#stage-sticky', root)!;
-    const fig = $('#stage-fig', root)!;
-    const canvas = $<HTMLCanvasElement>('#stage-canvas', root)!;
-    const articles = $$('.scene', root);
-    const posters = $$<HTMLImageElement>('.stage-poster', root);
-    const railLinks = $$('#rail a', root);
-    const hint = $('#scroll-hint', root)!;
-    const slow = $('#model-slow', root)!;
-    const lightNotice = $('#light-notice', root)!;
-    const stageBg = $('#stage-bg', root)!;
-
-    // ---- layout mode: scroll storyboard vs static blocks ----
-    let live = false; // the canvas has drawn a frame
-    let failed = false;
-    let stageApi: StageApi | null = null;
-    let loading = false;
-    let lastScene = -1;
-
-    const abort = new AbortController();
-    const coarse = matchMedia('(pointer: coarse)');
-    let stageNear = false;
-    let stageVisible = false;
-    let lcpFinalized = false;
-    let stageRequested = Boolean(location.hash) || window.scrollY > 0;
-    const layoutStatic = () => systemReduces() || !isMotionOn() || saveDataOn() ||
-      lowMemory() || (coarse.matches && window.innerWidth < 1024) || failed;
-    const syncStage = () => stageApi?.setActive(stageVisible && !document.hidden && !layoutStatic());
-    const activeRail = () => !layoutStatic() && window.scrollY >= top - 40 && window.scrollY < top + total + 40;
-    function setRailState(): void {
-      const active = activeRail();
-      const state = active ? 'on' : 'off';
-      if (state === root.dataset.rail) return;
-      root.dataset.rail = state;
-      $$<HTMLElement>('.rail, .section-rail', root).forEach((nav) => { nav.inert = !active; });
-    }
-    function applyLayout(): void {
-      root.dataset.layout = layoutStatic() ? 'static' : 'scroll';
-      if (layoutStatic()) {
-        $$('.scene [tabindex="-1"]', root).forEach((control) => control.removeAttribute('tabindex'));
-        articles.forEach((article) => delete article.dataset.active);
-      }
-      $$('[data-motion-pref]', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.motionPref === getMotionPref())));
-      lightNotice.hidden = !(watchdogIsLight() && getMotionPref() !== 'on');
-      stageApi?.setAmbient(!layoutStatic());
-      syncStage();
-      measure();
-      setRailState();
-      void maybeLoadStage();
-      schedule();
-    }
-    cleanups.push(onMotionChange(applyLayout));
-
-    // ---- scroll padding: the scrolled header (60) + 16 ----
-    document.documentElement.style.setProperty('--header-h', 'var(--hh)');
-
-    // ---- scroll driver ----
-    let needs = true;
-    let top = 0, total = 1, lastProgress = -1;
-    const measure = () => {
-      const r = stage.getBoundingClientRect();
-      top = r.top + window.scrollY;
-      total = Math.max(1, stage.offsetHeight - window.innerHeight);
-      lastProgress = -1;
-    };
-    const progress = () => clamp((window.scrollY - top) / total);
-
-    function updateFigLabel(force = false): void {
-      const i = sceneAt(progress());
-      if (i === lastScene && !force) return;
-      lastScene = i;
-      fig.setAttribute('aria-label', t('l.fig.aria', { scene: tk(SCENES[i].titleKey) }));
-      railLinks.forEach((a, k) => (k === i ? a.setAttribute('aria-current', 'step') : a.removeAttribute('aria-current')));
-      posters.forEach((p, k) => p.classList.toggle('on', k === i));
-      if (!layoutStatic() && (stageVisible || (stageNear && lcpFinalized))) {
-        // Keep the current and adjacent scenes ready if the model is slow or loses its context.
-        for (const poster of posters.slice(Math.max(0, i - 1), i + 2)) {
-          if (poster.dataset.src && !poster.hasAttribute('src')) poster.src = poster.dataset.src;
-        }
-      }
-    }
-
-    function update(): void {
-      needs = false;
-      if (layoutStatic()) return;
-      setRailState();
-      const P = progress();
-      if (P === lastProgress) return;
-      lastProgress = P;
-      articles.forEach((a, k) => {
-        const o = textOpacity(k, P);
-        a.style.setProperty('--o', o.toFixed(3));
-        const act = o > 0.5;
-        if (a.dataset.active !== (act ? '1' : '0')) {
-          a.dataset.active = act ? '1' : '0';
-          $$('a, button', a).forEach((n) => (act ? n.removeAttribute('tabindex') : n.setAttribute('tabindex', '-1')));
-        }
-      });
-      const [d1, d2, d3] = dimProgress(P);
-      root.style.setProperty('--d1', d1.toFixed(3));
-      root.style.setProperty('--d2', d2.toFixed(3));
-      root.style.setProperty('--d3', d3.toFixed(3));
-      hint.classList.toggle('gone', P > 0.12);
-      updateFigLabel();
-      stageApi?.setProgress(P);
-      stageBg.style.setProperty('--sp', P.toFixed(3));
-      sticky.style.setProperty('--beam-a', beamAt(P).toFixed(3));
-      if (d1 > 0) $$('.spec-num', root).forEach(countUp);
-    }
-    function schedule(): void { needs = true; fx.wake(); }
-    fx.tick(() => { if (needs || fx.scrolled) update(); return false; });
-    on('resize', applyLayout);
-    const sizes = new ResizeObserver(() => { measure(); schedule(); });
-    sizes.observe($('#hero', root)!);
-    sizes.observe($('#features', root)!);
-    sizes.observe(stage);
-    cleanups.push(() => sizes.disconnect());
-    on('scroll', () => {
-      if (stageRequested || scrollY < 24) return;
-      stageRequested = true;
-      void maybeLoadStage();
-    }, { passive: true });
-    // beam tilt towards the cursor (fine pointers), smoothed
-    let rot = 0;
-    fx.tick(() => {
-      if (!stageVisible || root.dataset.effects !== 'on') return false;
-      const want = fx.pointer.active ? fx.pointer.nx * 2.5 : 0;
-      rot += (want - rot) * 0.06;
-      if (Math.abs(want - rot) < 0.005) rot = want;
-      sticky.style.setProperty('--beam-rot', `${rot.toFixed(3)}deg`);
-      return rot !== want;
+    render();
+    // a language switch draws the page again in that language (nothing on this page keeps state worth saving)
+    const off = onLang(() => {
+      const y = window.scrollY;
+      const a = document.activeElement as HTMLElement | null;
+      const picked = a?.dataset.setLang ? { l: a.dataset.setLang, foot: !!a.closest('footer, .ftr') } : null;
+      render();
+      applyI18n(root); // marks the current language button (aria-pressed / aria-current) in the fresh markup
+      window.scrollTo(0, y);
+      // the page was drawn again: keep the keyboard user on the language button they pressed
+      if (picked) $<HTMLElement>(`${picked.foot ? '.ftr' : '.hdr'} [data-set-lang="${picked.l}"]`, root)?.focus({ preventScroll: true });
     });
-    // rail, "how it works" button and nav anchors to scenes
-    function scrollToScene(n: number): void {
-      const s = SCENES[n - 1];
-      if (!s) return;
-      if (layoutStatic()) { articles[n - 1].scrollIntoView({ behavior: 'instant' }); return; }
-      measure();
-      const y = top + (s.a + 0.05) * total;
-      window.scrollTo({ top: y, behavior: isMotionOn() ? 'smooth' : 'auto' });
-    }
-    root.addEventListener('click', (e) => {
-      const a = (e.target as Element).closest<HTMLElement>('[data-scene-link], a[href="#panel"]');
-      if (!a) return;
-      e.preventDefault();
-      scrollToScene(Number(a.dataset.sceneLink ?? 2));
-    });
-
-    // ---- FAQ accordion (button + region) ----
-    $$('.faq-btn', root).forEach((b) => b.addEventListener('click', () => {
-      const open = b.getAttribute('aria-expanded') !== 'true';
-      b.setAttribute('aria-expanded', String(open));
-      document.getElementById(b.getAttribute('aria-controls')!)!.hidden = !open;
-    }));
-
-    // ---- parallax-lite for photo backgrounds (only while motion is on) ----
-    const para = $$('[data-parallax]', root);
-    function parallax(): void {
-      const on = root.dataset.effects === 'on';
-      for (const el of para) {
-        if (!on) { el.style.removeProperty('--py'); continue; }
-        const r = el.parentElement!.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) continue;
-        const k = (r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight;
-        el.style.setProperty('--py', `${(k * -40).toFixed(1)}px`);
-      }
-    }
-    fx.tick(() => { if (fx.scrolled && root.dataset.effects === 'on') parallax(); return false; });
-    cleanups.push(onMotionChange(parallax));
-    parallax();
-
-    // ---- mobile menu: full-screen dialog (focus trap, Esc, focus return come from openModal) ----
-    const menu = $('#menu', root)!;
-    const menuBtn = $('#menu-btn', root)!;
-    let menuHandle: { close(): void } | null = null;
-    const menuBackdrop = $$<HTMLElement>('[data-menu-inert]', root);
-    function closeMenu(): void { menuHandle?.close(); }
-    const menuLabel = () => menuBtn.setAttribute('aria-label', t(menuBtn.getAttribute('aria-expanded') === 'true' ? 'l.menu.close' : 'l.menu.open'));
-    menuLabel();
-    cleanups.push(onLang(menuLabel));
-    menuBtn.addEventListener('click', () => {
-      if (menuHandle) { closeMenu(); return; }
-      menuBtn.setAttribute('aria-expanded', 'true'); menuLabel();
-      document.documentElement.style.overflow = 'hidden';
-      menuBackdrop.forEach((element) => { element.inert = true; });
-      menuHandle = openModal(menu, { opener: menuBtn, beforeClose: () => {
-        menuBackdrop.forEach((element) => { element.inert = false; });
-      }, onClose: () => {
-        menuBtn.setAttribute('aria-expanded', 'false'); menuLabel(); menuHandle = null;
-        document.documentElement.style.overflow = '';
-      } });
-    });
-    $('.menu-close', menu)!.addEventListener('click', closeMenu);
-    $$('.menu-link, .menu-cta', root).forEach((a) => a.addEventListener('click', () => { if (menuHandle) closeMenu(); }));
-    on('resize', () => { if (menuHandle && window.innerWidth >= 1024) closeMenu(); });
-    cleanups.push(() => menuHandle?.close());
-
-    // ---- language dropdown (>= 1024): button + group of language buttons ----
-    const dd = $('#lang-dd', root)!;
-    const ddBtn = $('#lang-btn', root)!;
-    const ddPanel = $('#lang-panel', root)!;
-    const ddSet = (open: boolean, focusBack = false) => { ddPanel.hidden = !open; ddBtn.setAttribute('aria-expanded', String(open)); if (!open && focusBack) ddBtn.focus(); };
-    ddBtn.addEventListener('click', () => ddSet(ddPanel.hasAttribute('hidden')));
-    ddPanel.addEventListener('click', () => ddSet(false, true));
-    dd.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !ddPanel.hasAttribute('hidden')) { e.stopPropagation(); ddSet(false, true); } });
-    dd.addEventListener('focusout', (e) => { if (!dd.contains(e.relatedTarget as Node | null)) ddSet(false); });
-    on('pointerdown', (e) => { if (!dd.contains(e.target as Node)) ddSet(false); });
-
-    // ---- motion switch (menu + footer) ----
-    $$('[data-motion-pref]', root).forEach((b) => b.addEventListener('click', () => { failed = failed && b.dataset.motionPref !== 'on'; setMotionPref(b.dataset.motionPref as MotionPref); applyLayout(); }));
-    $('#light-enable', root)!.addEventListener('click', () => { failed = false; setMotionPref('on'); applyLayout(); });
-
-    // ---- lazy three.js stage ----
-    const idle = () => new Promise<void>((resolve) => {
-      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => resolve());
-      else window.setTimeout(resolve, 100);
-    });
-    let slowTimer = 0;
-    const readyForStage = () => ctx.alive() && stageRequested && lcpFinalized && stageNear &&
-      !document.hidden && !layoutStatic() && !stageApi;
-    async function maybeLoadStage(): Promise<void> {
-      if (loading || !readyForStage()) return;
-      loading = true;
-      try {
-        await idle();
-        if (!readyForStage()) return;
-        if (!webglAvailable()) {
-          failed = true;
-          applyLayout();
-          return;
-        }
-        slowTimer = window.setTimeout(() => { if (!live) slow.hidden = false; }, 8000);
-        const mod = await import('./stage');
-        if (!readyForStage()) { clearTimeout(slowTimer); return; }
-        const glb = fetch('/models/qamqor.glb', { signal: abort.signal }).then((r) => {
-          if (!r.ok) throw new Error(`GLB ${r.status}`);
-          return r.arrayBuffer();
-        });
-        const api = await mod.createStage({
-          canvas, root: sticky, glb, pointer: fx.pointer,
-          onFirstFrame: () => { live = true; window.clearTimeout(slowTimer); slow.hidden = true; fig.dataset.live = '1'; },
-          onLost: () => { live = false; fig.dataset.live = '0'; },
-          onLightStep: (step) => { if (step === 3) setWatchdogLight(); },
-        });
-        if (!ctx.alive()) { api.dispose(); return; }
-        stageApi = api;
-        if (import.meta.env.DEV) (window as unknown as { __stage?: StageApi }).__stage = api; // used by scripts/bake-posters.mjs
-        stageApi.setProgress(progress());
-        syncStage();
-        stageApi.setAmbient(!layoutStatic());
-        lastProgress = -1;
-        schedule();
-      } catch (err) {
-        if (!ctx.alive()) return;
-        console.warn('[site] 3D stage unavailable, static posters are shown:', err);
-        failed = true;
-        window.clearTimeout(slowTimer);
-        applyLayout();
-      } finally { loading = false; }
-    }
-
-    applyLayout();
-    updateFigLabel(true);
-    schedule();
-
-    // Observe the sticky panel for drawing, and the whole storyboard for prefetching.
-    const io = new IntersectionObserver(([entry]) => {
-      stageVisible = entry.isIntersecting;
-      if (stageVisible) updateFigLabel(true);
-      syncStage();
-    });
-    io.observe(sticky);
-    let nearObserver: IntersectionObserver;
-    function watchApproach(): void {
-      nearObserver?.disconnect();
-      const margin = Math.round(innerHeight * 1.5);
-      nearObserver = new IntersectionObserver(([entry]) => {
-        stageNear = entry.isIntersecting;
-        if (stageNear) updateFigLabel(true);
-        void maybeLoadStage();
-      }, { rootMargin: `${margin}px 0px` });
-      nearObserver.observe(stage);
-    }
-    watchApproach();
-    on('resize', watchApproach);
-    function onVisibility(): void { syncStage(); void maybeLoadStage(); }
-    document.addEventListener('visibilitychange', onVisibility);
-    cleanups.push(afterLandingLcp(root, () => {
-      lcpFinalized = true;
-      if (stageNear) updateFigLabel(true);
-      void maybeLoadStage();
-    }));
-    cleanups.push(() => {
-      io.disconnect();
-      nearObserver.disconnect();
-      document.removeEventListener('visibilitychange', onVisibility);
-    });
-
-    // direct links to a scene (/#panel)
-    if (location.hash === '#panel' || /^#scene-\d$/.test(location.hash)) {
-      const n = location.hash === '#panel' ? 2 : Number(location.hash.slice(-1));
-      requestAnimationFrame(() => scrollToScene(n));
-    }
-
-    return () => {
-      abort.abort();
-      cleanups.forEach((c) => c());
-      window.clearTimeout(slowTimer);
-      stageApi?.dispose();
-      stageApi = null;
-      document.documentElement.style.removeProperty('--header-h');
-      delete document.documentElement.dataset.light;
-    };
+    return () => { off(); cleanup(); document.documentElement.style.overflow = ''; };
   },
 };
 

@@ -2,65 +2,67 @@ import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { patch, post, request, type AlertDto } from '../api';
+import { patch, post, request, type AlertDto, type AnimalStatus } from '../api';
 import { demoTag } from '../demo';
 import { startPolling } from '../poll';
-import { ALERT_TYPES, alertBody, alertTitle, isGatewayAlert } from '../hw';
-import { errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
+import { ALERT_TYPES, alertBody, alertTitle, alertVisual, isGatewayAlert } from '../hw';
+import { glyph } from '../glyph';
+import { emptyState, errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
 
-const SEVERITY_ICON: Record<AlertDto['severity'], string> = { CRITICAL: 'warning-circle', WARNING: 'warning', INFO: 'info' };
-/** a severity the client does not know is shown as plain information */
-const sevIcon = (s: string): string => SEVERITY_ICON[s as AlertDto['severity']] ?? 'info';
-const sevLabel = (s: string): string => t(`a.al.severity.${(s in SEVERITY_ICON ? s : 'INFO') as 'INFO'}` as const);
 const FILTERS = { '': 'a.al.all', ACTIVE: 'a.al.active', ACKNOWLEDGED: 'a.al.ack', RESOLVED: 'a.al.resolved' } as const;
 type StatusFilter = keyof typeof FILTERS;
 
+/** The shape of an alert row: the same four shapes as the herd (system.md 5). An event the client does not know reads as "no link". */
+const TONE_STATUS: Record<string, AnimalStatus> = { danger: 'danger', warning: 'warning', ok: 'ok', offline: 'offline' };
+const alertGlyph = (a: AlertDto): AnimalStatus => TONE_STATUS[alertVisual(a.type).tone] ?? 'offline';
+
 export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.al.title'));
-  ctx.setActions(html`<button type="button" class="btn btn-secondary btn-sm" id="read-all" data-write>${t('a.al.readAll')}</button>`);
+  ctx.setActions(html`<button type="button" class="btn text small t-label-l w-only" data-read-all data-write>${t('a.al.readAll')}</button>`);
+  el.classList.add('alerts-page');
   const stop = offlineGuard(document.body);
   const st = { status: 'ACTIVE' as StatusFilter, type: '', items: [] as AlertDto[], next: null as string | null, loaded: false };
   let seq = 0;
   let lastHash = '';
   const hashOf = (items: AlertDto[], next: string | null) => items.map((a) => `${a.id}:${a.status}:${a.isRead}:${a.severity}`).join('|') + `#${next ?? ''}`;
 
-  setHtml(el, html`
-    <div class="toolbar alerts-toolbar">
-      <div class="chips" role="group" aria-label="${t('a.al.title')}">${(Object.keys(FILTERS) as StatusFilter[]).map((s) => html`<button type="button" class="chip-btn" data-status="${s}" aria-pressed="${s === st.status}">${t(FILTERS[s])}</button>`)}</div>
-      <div class="field inline"><label class="sr-only" for="al-type">${t('a.al.type')}</label><select class="select" id="al-type"><option value="">${t('a.al.anyType')}</option>${ALERT_TYPES.map((x) => html`<option value="${x}">${alertTitle(x)}</option>`)}</select></div>
+  setHtml(el, html`<div class="in">
+    <div class="tools">
+      <div class="chips" role="group" aria-label="${t('a.al.title')}">${(Object.keys(FILTERS) as StatusFilter[]).map((s) => html`<button type="button" class="chip t-label-l${s === st.status ? ' on' : ''}" data-status="${s}" aria-pressed="${s === st.status}"><span>${t(FILTERS[s])}</span></button>`)}</div>
+      <label class="pick t-label-l"><span class="sr-only">${t('a.al.type')}</span><select id="al-type"><option value="">${t('a.al.anyType')}</option>${ALERT_TYPES.map((x) => html`<option value="${x}">${alertTitle(x)}</option>`)}</select>${raw(icon('caret-down', 20))}</label>
     </div>
-    <div id="list" aria-live="polite"></div>`);
+    <div class="inset c-only read-all-c"><button type="button" class="btn text small t-label-l" data-read-all data-write>${t('a.al.readAll')}</button></div>
+    <div id="list" aria-live="polite"></div>
+  </div>`);
   const list = $('#list', el)!;
 
-  const card = (a: AlertDto, offline: boolean): Safe => html`
-    <li class="alert-card sev-${a.severity.toLowerCase()} ${a.isRead ? '' : 'unread'}" data-id="${a.id}">
-      <span class="alert-severity" role="img" aria-label="${sevLabel(a.severity)}">${raw(icon(sevIcon(a.severity), 22, `severity-${sevIcon(a.severity)}`))}</span>
-      <div class="alert-copy">
-        <h2 class="alert-title">${alertTitle(a.type)}${demoTag(a.isDemo)}</h2>
-        ${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
-        <p>${alertBody(a)}</p>
-        <p class="caption muted">${[a.animalName, a.penName].filter(Boolean).join(' · ')}${a.animalName || a.penName ? ' · ' : ''}${timeEl(a.createdAt)}
-          ${a.status === 'ACKNOWLEDGED' ? html` · ${t('a.al.ack')}` : ''}
-          ${a.status === 'RESOLVED' ? html` · ${t('a.al.close')}` : ''}
-        </p>
-      </div>
-      <div class="alert-actions">
-        ${isGatewayAlert(a.type) ? html`<a class="btn btn-secondary btn-sm" href="/app/collars/gateways">${t('a.al.toGateways')}</a>` : ''}
-        ${a.animalId ? html`<a class="btn btn-secondary btn-sm" href="/app/herd/${a.animalId}">${t('a.co.toProfile')}</a>` : ''}
-        ${a.lat != null && a.lng != null ? html`<a class="btn btn-ghost btn-sm" href="/app/map?at=${a.lat},${a.lng}${a.animalId ? `&animal=${a.animalId}` : ''}">${t('a.map.showOnMap')}</a>` : ''}
-        ${a.status === 'ACTIVE' ? html`<button type="button" class="btn btn-ghost btn-sm" data-set="ACKNOWLEDGED" data-write ${offline ? html`disabled title="${t('a.offline.disabled')}"` : ''}>${t('a.al.accept')}</button>` : ''}
-        ${a.status !== 'RESOLVED' ? html`<button type="button" class="btn btn-secondary btn-sm" data-set="RESOLVED" data-write ${offline ? html`disabled title="${t('a.offline.disabled')}"` : ''}>${raw(icon('check', 16))} ${t('a.al.close')}</button>` : ''}
-      </div>
+  const row = (a: AlertDto, offline: boolean): Safe => {
+    const who = a.animalId && a.animalName ? html`<a class="tlink" href="/app/herd/${a.animalId}">${a.animalName}</a>` : a.animalName ?? '';
+    const sub = [a.animalName ? who : '', a.penName ?? ''].filter((x) => x !== '');
+    const off = offline ? raw(' disabled title="' + t('a.offline.disabled').replace(/"/g, '&quot;') + '"') : '';
+    const done = a.status === 'RESOLVED';
+    return html`<li class="row${done ? ' done' : ''}" data-id="${a.id}">
+      <span class="lead">${done ? html`<span class="c-variant">${raw(icon('check', 24))}</span><span class="sr-only">${t('a.al.close')}</span>` : raw(glyph(alertGlyph(a), 24))}</span>
+      <span class="main"><span class="t-body-l${a.isRead ? '' : ' w-500'}">${alertTitle(a.type)}${demoTag(a.isDemo)}</span>${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
+        ${sub.length ? html`<span class="t-body-m c-variant">${sub.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : html`<span class="t-body-m c-variant">${alertBody(a)}</span>`}</span>
+      <span class="trail t-label-m tn when">${timeEl(a.createdAt)}</span>
+      ${done ? '' : html`<span class="acts">
+        ${a.status === 'ACKNOWLEDGED' ? html`<span class="state t-label-l c-variant">${raw(icon('check', 20))}${t('a.al.accepted')}</span>` : html`<button type="button" class="btn tonal small t-label-l" data-set="ACKNOWLEDGED" data-write ${off}>${t('a.al.accept')}</button>`}
+        <button type="button" class="btn text small t-label-l" data-set="RESOLVED" data-write ${off}>${t('a.al.close')}</button>
+        ${a.lat != null && a.lng != null ? html`<a class="btn text small t-label-l" href="/app/map?at=${a.lat},${a.lng}${a.animalId ? `&animal=${a.animalId}` : ''}">${t('a.map.showOnMap')}</a>` : ''}
+        ${isGatewayAlert(a.type) ? html`<a class="btn text small t-label-l" href="/app/collars/gateways">${t('a.al.toGateways')}</a>` : ''}
+      </span>`}
     </li>`;
+  };
 
   function draw(): void {
-    if (!st.loaded) { list.innerHTML = skeleton(4).s; return; }
+    if (!st.loaded) { list.innerHTML = skeleton(5).s; return; }
     if (!st.items.length) {
-      setHtml(list, html`<div class="state-block empty alert-empty">${raw(icon('check-circle', 40))}<h2 class="title-2">${t('a.al.empty')}</h2></div>`);
+      setHtml(list, emptyState(t('a.al.empty'), undefined, undefined, 'bell-simple'));
       return;
     }
     const offline = document.body.classList.contains('is-offline');
-    list.innerHTML = html`<ul class="alert-list">${st.items.map((item) => card(item, offline))}</ul>${st.next ? html`<p class="more"><button type="button" class="btn btn-secondary" id="more">${t('a.al.more')}</button></p>` : ''}`.s;
+    list.innerHTML = html`<ul class="list alert-list">${st.items.map((item) => row(item, offline))}</ul>${st.next ? html`<div class="more"><button type="button" class="btn tonal small t-label-l" id="more">${t('a.al.more')}</button></div>` : ''}`.s;
     $('#more', list)?.addEventListener('click', () => void load(false));
     $$('[data-set]', list).forEach((b) => b.addEventListener('click', async () => {
       const id = b.closest<HTMLElement>('[data-id]')!.dataset.id!;
@@ -101,15 +103,17 @@ export const mount: AppView['mount'] = (el, ctx) => {
     }
   }
 
-  $$('.chip-btn', el).forEach((b) => b.addEventListener('click', () => {
+  $$('.chip', el).forEach((b) => b.addEventListener('click', () => {
     st.status = b.dataset.status as typeof st.status;
-    $$('.chip-btn', el).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    $$('.chip', el).forEach((x) => { x.setAttribute('aria-pressed', String(x === b)); x.classList.toggle('on', x === b); });
     void load(true);
   }));
   $<HTMLSelectElement>('#al-type', el)!.addEventListener('change', (e) => { st.type = (e.target as HTMLSelectElement).value; void load(true); });
-  $('#read-all')!.addEventListener('click', (ev) => withBusy(ev.currentTarget as HTMLElement, async () => {
+  // two buttons, one per layout (the title bar from 600, a line under the filters on phones); only one of them is ever visible
+  const readAll = (ev: Event) => withBusy(ev.currentTarget as HTMLElement, async () => {
     try { await post('/alerts/read-all'); await load(true); ctx.refreshChrome(); } catch (e) { toast((e as Error).message); }
-  }));
+  });
+  $$('[data-read-all]').forEach((b) => b.addEventListener('click', readAll));
   void load(true);
 
   // Auto-refresh alerts every 5 s; the first page only, so "load more" is not reset needlessly

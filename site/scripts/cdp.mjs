@@ -1,5 +1,5 @@
-// Minimal Chrome DevTools Protocol driver for QA screenshots and poster baking. No dependencies (Node 22 WebSocket).
-// Used by scripts/qa-shots.mjs and scripts/bake-posters.mjs. Chrome/Edge must be installed; set CHROME to override.
+// Minimal Chrome DevTools Protocol driver for QA screenshots. No dependencies (Node 22 WebSocket).
+// Used by the QA scripts (qa-app, qa-landing, qa-audit). Chrome/Edge must be installed; set CHROME to override.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

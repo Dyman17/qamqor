@@ -20,11 +20,15 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
     else if (!modal.contains(document.activeElement) || document.activeElement?.getAttribute('tabindex') === '-1') { e.preventDefault(); (e.shiftKey ? z : a).focus(); } // focus is on a non-tabbable spot (e.g. a heading with tabindex=-1) or outside
   };
   document.addEventListener('keydown', onKey, true);
+  // the browser Back button (or any history move) leaves the screen the dialog belongs to: close it instead of leaving it over another screen
+  const onPop = (): void => close();
+  window.addEventListener('popstate', onPop);
   let closed = false;
   function close(): void {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('popstate', onPop);
     modal.hidden = true;
     opts.beforeClose?.();
     opener?.focus();

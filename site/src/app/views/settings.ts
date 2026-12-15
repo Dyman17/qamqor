@@ -9,7 +9,7 @@ import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
 import { confirmDialog, copyText, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 
 type Tab = 'farm' | 'data' | 'people' | 'signals' | 'account';
-const TAB_ICONS: Record<Tab, string> = { farm: 'house-simple', people: 'user', signals: 'speaker-high', data: 'stack', account: 'gear-six' };
+const TAB_ICONS: Record<Tab, string> = { farm: 'barn', people: 'users', signals: 'speaker-high', data: 'database', account: 'user' };
 
 // local flat-earth geometry: a point `insideM` metres inside the nearest border of the pen
 function nearestBorderInside(pen: PenDto, lat: number, lng: number, insideM: number): { lat: number; lng: number } | null {
@@ -43,13 +43,15 @@ export const mount: AppView['mount'] = (el, ctx) => {
   const stop = offlineGuard(document.body);
   const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'data', 'account'] : ['data', 'account'];
   let tab: Tab = (ctx.query.get('tab') as Tab) && tabs.includes(ctx.query.get('tab') as Tab) ? (ctx.query.get('tab') as Tab) : tabs[0];
-  setHtml(el, html`<div class="settings">
-    ${tabs.length > 1 ? html`<nav class="tabs" aria-label="${t('a.set.title')}">${tabs.map((x) => html`<button type="button" class="tab" data-tab="${x}" aria-current="${x === tab}">${raw(icon(TAB_ICONS[x], 18))} ${t(x === 'people' ? 'a.set.members' : `a.set.${x}` as const)}</button>`)}</nav>` : ''}
-    <div class="tab-body" id="tab-body"></div></div>`);
+  const titleKey = (x: Tab) => (x === 'people' ? 'a.set.members' : `a.set.${x}`) as 'a.set.members';
+  setHtml(el, html`<div class="in set-grid settings">
+    ${tabs.length > 1 ? html`<nav class="subnav" aria-label="${t('a.set.title')}">${tabs.map((x) => html`<button type="button" class="tab t-label-l ${x === tab ? 'on' : ''}" data-tab="${x}" aria-current="${x === tab}">${raw(icon(TAB_ICONS[x], 20, '', x === tab ? 'fill' : 'regular'))}<span>${t(titleKey(x))}</span></button>`)}</nav>` : ''}
+    <section><div class="section"><h2 class="t-title-l" id="set-h"></h2></div><div class="tab-body" id="tab-body"></div></section></div>`);
   const body = $('#tab-body', el)!;
   const go = (x: Tab) => {
     tab = x;
-    $$('.tab', el).forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === x)));
+    $$('.tab', el).forEach((b) => { const on = b.dataset.tab === x; b.setAttribute('aria-current', String(on)); b.classList.toggle('on', on); const ic = $('svg', b); if (ic) ic.outerHTML = icon(TAB_ICONS[b.dataset.tab as Tab], 20, '', on ? 'fill' : 'regular'); });
+    $('#set-h', el)!.textContent = x === 'data' ? t('a.set.data.title') : t(titleKey(x));
     if (x === 'farm') farmTab(body, ctx); else if (x === 'data') dataTab(body, ctx); else if (x === 'people') peopleTab(body, ctx); else if (x === 'signals') signalsTab(body, ctx); else accountTab(body, ctx);
   };
   $$('.tab', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.tab as Tab)));
@@ -59,13 +61,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
 function farmTab(el: HTMLElement, ctx: AppCtx): void {
   const f = ctx.farm;
-  setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.farm')}</h2><form class="form narrow-form" id="ff" novalidate>
+  setHtml(el, html`<form class="form" id="ff" novalidate>
     <div class="field"><label for="fn">${t('a.set.farmName')}</label><input class="input" id="fn" value="${f.name}" required></div>
     <div class="field"><label for="fd">${t('a.set.farmDesc')}</label><input class="input" id="fd" value="${f.description ?? ''}"></div>
     <div class="field"><label for="ftz">${t('a.set.tz')}</label><input class="input" id="ftz" value="${f.timezone}"></div>
-    <label class="check"><input type="checkbox" id="fw" ${f.workerCanEditBoundaries ? raw('checked') : ''} aria-describedby="fw-h"><span>${t('a.set.workerEdit')}</span></label><p class="hint" id="fw-h">${t('a.set.workerEditHint')}</p>
+    <label class="switch-row" for="fw"><span class="main"><span class="t-body-l">${t('a.set.workerEdit')}</span><span class="t-body-m c-variant" id="fw-h">${t('a.set.workerEditHint')}</span></span><input type="checkbox" class="switch" role="switch" id="fw" ${f.workerCanEditBoundaries ? raw('checked') : ''} aria-describedby="fw-h"></label>
     <p class="field-error" id="ferr" role="alert" hidden></p><p class="form-ok" id="fok" role="status" hidden></p>
-    <button class="btn btn-primary btn-save" type="submit" data-write>${t('a.set.save')}</button></form></section>`);
+    <button class="btn filled t-title-m btn-save" type="submit" data-write>${t('a.set.save')}</button></form>`);
   $<HTMLFormElement>('#ff', el)!.addEventListener('submit', (e) => {
     e.preventDefault();
     return withBusy($('.btn-save', el), async () => {
@@ -165,107 +167,38 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
       const locked = !ctx.isOwner || !s.enabled;
 
       setHtml(el, html`
-        <div class="panel-block">
-          <h2 class="title-2">${t('a.set.data.title')}</h2>
-          <p class="muted" style="margin-bottom:1rem;">${t('a.set.data.intro')}</p>
-
-          <!-- Селектор режимов -->
-          <div class="chips" role="group" aria-label="${t('a.set.data.title')}" style="margin-bottom:1rem;">
-            ${MODES.map((m) => html`
-              <button type="button" class="chip-btn" aria-pressed="${m.v === s.dataMode}" data-mode="${m.v}" ${locked ? raw('disabled') : ''}>
-                ${m.label}
-              </button>
-            `)}
-          </div>
-
-          <!-- Режим: REAL -->
-          ${s.dataMode === 'REAL' ? html`
-            <p class="caption muted">${t('a.set.data.REAL.d')}</p>
-          ` : ''}
-
-          <!-- Режим: AUTO (Автоматическая симуляция сценариев) -->
-          ${s.dataMode === 'AUTO' ? html`
-            <div style="display:flex;flex-direction:column;gap:var(--space-3);padding-top:0.5rem;border-top:1px solid var(--line-soft);">
-              <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-                <span class="badge ${s.running ? 'badge-online' : ''}"><span class="dot"></span> ${s.running ? t('a.demo.running') : t('a.demo.stopped')}</span>
-                <span class="caption muted num">${t('a.set.data.demoCounts', { animals: s.demo.animals, alerts: s.demo.alerts })}</span>
-                ${s.until ? html`<span class="caption muted">(${t('a.demo.left')}: ${new Date(s.until).toLocaleTimeString()})</span>` : ''}
-              </div>
-
-              <div>
-                <label class="caption muted" style="display:block;margin-bottom:0.35rem;font-weight:600;">${t('a.demo.speed')}:</label>
-                <div class="chips" style="gap:0.4rem;">
-                  ${SPEEDS.map((sp) => html`
-                    <button type="button" class="chip-btn" aria-pressed="${speed === sp}" data-speed="${sp}">
-                      x${sp}
-                    </button>
-                  `)}
-                </div>
-              </div>
-
-              <div class="row-actions" style="flex-wrap:wrap;gap:0.5rem;margin-top:0.25rem;">
-                ${s.running
-                  ? html`<button type="button" class="btn btn-secondary btn-sm" id="btn-stop-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.stop')}</button>`
-                  : html`<button type="button" class="btn btn-primary btn-sm" id="btn-start-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.start')}</button>`}
-              </div>
-            </div>
-          ` : ''}
-
-          <!-- Режим: MANUAL (Пилотный - ручное управление и события) -->
-          ${s.dataMode === 'MANUAL' ? html`
-            <div style="display:flex;flex-direction:column;gap:var(--space-3);padding-top:0.5rem;border-top:1px solid var(--line-soft);">
-              <div>
-                <label class="caption muted" style="display:block;margin-bottom:0.35rem;font-weight:600;">${t('a.demo.animal')}:</label>
-                <div class="chips" style="gap:0.4rem;flex-wrap:wrap;">
-                  ${demoAnimals.map((da) => html`
-                    <button type="button" class="btn btn-sm ${selectedId === da.id ? 'btn-primary' : 'btn-secondary'}" data-select-demo="${da.id}">
-                      ${da.name}
-                    </button>
-                  `)}
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-demo" ${busy ? raw('disabled') : ''}>+ ${t('a.demo.add')}</button>
-                </div>
-              </div>
-
-              ${current ? html`
-                <div style="background:var(--surface-1);border-radius:var(--r-card);padding:0.75rem;border:1px solid var(--line-soft);">
-                  <p class="caption muted" style="margin-bottom:0.4rem;">
-                    <strong>${current.name}</strong> · ${t('a.demo.pos')}:
-                    <span class="font-mono num">${current.lat != null && current.lng != null ? `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}` : t('a.map.noPos')}</span>
-                  </p>
-                  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
-                    <input type="text" class="input font-mono num" id="sim-lat" placeholder="${t('a.demo.lat')}" value="${latS}" style="max-width:140px;min-height:38px;">
-                    <input type="text" class="input font-mono num" id="sim-lng" placeholder="${t('a.demo.lng')}" value="${lngS}" style="max-width:140px;min-height:38px;">
-                    <button type="button" class="btn btn-primary btn-sm" id="btn-send-pos" ${busy ? raw('disabled') : ''}>${t('a.demo.send')}</button>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-to-border" ${busy ? raw('disabled') : ''}>${t('a.demo.stepBorder')}</button>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btn-out-border" ${busy ? raw('disabled') : ''}>${t('a.demo.stepOut')}</button>
-                  </div>
-                </div>
-
-                <div>
-                  <label class="caption muted" style="display:block;margin-bottom:0.35rem;font-weight:600;">${t('a.demo.events')}:</label>
-                  <div class="chips" style="gap:0.4rem;flex-wrap:wrap;">
-                    ${EVENTS.map((ev) => html`
-                      <button type="button" class="btn btn-secondary btn-sm" data-fire-event="${ev.v}" ${busy ? raw('disabled') : ''}>
-                        ${ev.label}
-                      </button>
-                    `)}
-                  </div>
-                </div>
-
-                ${last ? html`
-                  <p class="caption muted font-mono" style="background:var(--surface-0);padding:0.5rem;border-radius:var(--r-chip);border:1px solid var(--line-soft);">
-                    ${t('a.demo.r.prefix', { text: collarResponseText(last) })}
-                  </p>
-                ` : ''}
-              ` : ''}
-            </div>
-          ` : ''}
-
-          ${msg ? html`<p class="caption ${msg.error ? 'field-error' : 'form-ok'}" style="margin-top:0.75rem;">${msg.text}</p>` : ''}
-          ${s.dataMode === 'AUTO' ? html`<div class="settings-danger">
-            <button type="button" class="btn btn-danger btn-sm" id="btn-reset-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.reset')}</button>
-          </div>` : ''}
+        <p class="sec-note t-body-m">${t('a.set.data.intro')}</p>
+        <div class="list" role="radiogroup" aria-label="${t('a.set.data.title')}">
+          ${MODES.map((m) => html`<button type="button" class="row" role="radio" aria-checked="${m.v === s.dataMode}" data-mode="${m.v}" ${locked ? raw('disabled') : ''}><span class="lead"><span class="radio ${m.v === s.dataMode ? 'on' : ''}" aria-hidden="true">${m.v === s.dataMode ? raw('<i></i>') : ''}</span></span><span class="main"><span class="t-body-l w-500">${m.label}</span><span class="t-body-m c-variant">${t(`a.set.data.${m.v}.d` as 'a.set.data.REAL.d')}</span></span></button>`)}
         </div>
+        ${s.dataMode === 'AUTO' ? html`
+          <div class="section"><h2 class="t-title-m">${s.running ? t('a.demo.running') : t('a.demo.stopped')}</h2></div>
+          <p class="sec-note t-body-m num">${t('a.set.data.demoCounts', { animals: s.demo.animals, alerts: s.demo.alerts })}${s.until ? html` · ${t('a.demo.left')}: ${new Date(s.until).toLocaleTimeString()}` : ''}</p>
+          <div class="inset"><p class="t-label-l c-variant">${t('a.demo.speed')}</p><div class="chips">${SPEEDS.map((sp) => html`<button type="button" class="chip-btn t-label-l" aria-pressed="${speed === sp}" data-speed="${sp}">x${sp}</button>`)}</div></div>
+          <div class="pfoot">${s.running
+            ? html`<button type="button" class="btn tonal t-title-m" id="btn-stop-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.stop')}</button>`
+            : html`<button type="button" class="btn filled t-title-m" id="btn-start-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.start')}</button>`}
+            <button type="button" class="btn text danger t-title-m" id="btn-reset-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.reset')}</button></div>
+        ` : ''}
+        ${s.dataMode === 'MANUAL' ? html`
+          <div class="section"><h2 class="t-title-m">${t('a.demo.animal')}</h2></div>
+          <div class="inset"><div class="chips">${demoAnimals.map((da) => html`<button type="button" class="chip-btn t-label-l" aria-pressed="${selectedId === da.id}" data-select-demo="${da.id}">${da.name}</button>`)}
+            <button type="button" class="btn tonal small t-label-l" id="btn-add-demo" ${busy ? raw('disabled') : ''}>+ ${t('a.demo.add')}</button></div></div>
+          ${current ? html`
+            <p class="sec-note t-body-m"><b class="w-500">${current.name}</b> · ${t('a.demo.pos')}: <span class="tn">${current.lat != null && current.lng != null ? `${current.lat.toFixed(5)}, ${current.lng.toFixed(5)}` : t('a.map.noPos')}</span></p>
+            <div class="form">
+              <div class="field"><label for="sim-lat">${t('a.demo.lat')}</label><input type="text" class="input tn" id="sim-lat" inputmode="decimal" value="${latS}"></div>
+              <div class="field"><label for="sim-lng">${t('a.demo.lng')}</label><input type="text" class="input tn" id="sim-lng" inputmode="decimal" value="${lngS}"></div>
+              <div class="acts"><button type="button" class="btn filled t-title-m" id="btn-send-pos" ${busy ? raw('disabled') : ''}>${t('a.demo.send')}</button>
+                <button type="button" class="btn tonal t-title-m" id="btn-to-border" ${busy ? raw('disabled') : ''}>${t('a.demo.stepBorder')}</button>
+                <button type="button" class="btn tonal t-title-m" id="btn-out-border" ${busy ? raw('disabled') : ''}>${t('a.demo.stepOut')}</button></div>
+            </div>
+            <div class="section"><h2 class="t-title-m">${t('a.demo.events')}</h2></div>
+            <div class="inset"><div class="chips">${EVENTS.map((ev) => html`<button type="button" class="btn tonal small t-label-l" data-fire-event="${ev.v}" ${busy ? raw('disabled') : ''}>${ev.label}</button>`)}</div></div>
+            ${last ? html`<p class="sec-note t-body-m tn">${t('a.demo.r.prefix', { text: collarResponseText(last) })}</p>` : ''}
+          ` : ''}
+        ` : ''}
+        ${msg ? html`<p class="${msg.error ? 'field-error' : 'form-ok'} t-body-m" role="status">${msg.text}</p>` : ''}
       `);
 
       // Event handlers
@@ -396,14 +329,12 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
   void loadInto(el, () => get<MembersResponse>(`/farms/${fid}/members`), (m) => {
     const pending = m.invitations.filter((i: InvitationDto) => i.status === 'PENDING');
     setHtml(el, html`
-      <section class="panel-block"><h2 class="title-2">${t('a.set.members')}</h2>
-        <ul class="people">${m.members.map((x) => html`<li><div><strong>${x.fullName}</strong><p class="caption muted">${x.email} · ${x.role === 'OWNER' ? t('a.set.owner') : t('a.set.worker')}</p></div>${x.role === 'WORKER' ? html`<button type="button" class="btn btn-danger btn-sm" data-remove="${x.userId}" data-name="${x.fullName}" data-write>${t('a.set.remove')}</button>` : ''}</li>`)}</ul></section>
-      <section class="panel-block"><h2 class="title-2">${t('a.set.invites')}</h2>
-        <form class="form narrow-form" id="inv" novalidate><div class="field"><label for="ie">${t('a.set.inviteEmail')}</label><input class="input" id="ie" type="email" autocomplete="off" inputmode="email"></div>
-          <p class="field-error" id="ierr" role="alert" hidden></p><div id="iresult" role="status"></div>
-          <button class="btn btn-primary btn-save" type="submit" data-write>${t('a.set.inviteSend')}</button></form>
-        ${m.invitations.length ? html`<ul class="people">${m.invitations.map((i) => html`<li><div><strong>${i.email}</strong><p class="caption muted">${t(`a.set.inv.${i.status}` as 'a.set.inv.PENDING')} · ${timeEl(i.expiresAt)}</p></div>${i.status === 'PENDING' ? html`<button type="button" class="btn btn-danger btn-sm" data-revoke="${i.id}" data-write>${t('a.set.revoke')}</button>` : ''}</li>`)}</ul>` : ''}
-      </section>`);
+      <ul class="list">${m.members.map((x) => html`<li class="row member"><span class="lead">${raw(icon('user', 24))}</span><span class="main"><span class="t-body-l w-500">${x.fullName}</span><span class="t-body-m c-variant">${x.email} · ${x.role === 'OWNER' ? t('a.set.owner') : t('a.set.worker')}</span></span>${x.role === 'WORKER' ? html`<span class="acts"><button type="button" class="btn text danger small t-label-l" data-remove="${x.userId}" data-name="${x.fullName}" data-write>${t('a.set.remove')}</button></span>` : ''}</li>`)}</ul>
+      <div class="section"><h2 class="t-title-m">${t('a.set.invites')}</h2></div>
+      ${m.invitations.length ? html`<ul class="list">${m.invitations.map((i) => html`<li class="row member"><span class="lead">${raw(icon('envelope-simple', 24))}</span><span class="main"><span class="t-body-l">${i.email}</span><span class="t-body-m c-variant">${t(`a.set.inv.${i.status}` as 'a.set.inv.PENDING')} · ${timeEl(i.expiresAt)}</span></span>${i.status === 'PENDING' ? html`<span class="acts"><button type="button" class="btn text danger small t-label-l" data-revoke="${i.id}" data-write>${t('a.set.revoke')}</button></span>` : ''}</li>`)}</ul>` : ''}
+      <form class="form inv-form" id="inv" novalidate><div class="field"><label for="ie">${t('a.set.inviteEmail')}</label><input class="input" id="ie" type="email" autocomplete="off" inputmode="email" placeholder="name@example.kz"><p class="field-error" id="ierr" role="alert" hidden></p></div>
+        <div id="iresult" role="status"></div>
+        <button class="btn tonal t-title-m btn-save" type="submit" data-write>${t('a.set.inviteSend')}</button></form>`);
     void pending;
     const reload = () => peopleTab(el, ctx);
     $$('[data-remove]', el).forEach((b) => b.addEventListener('click', async () => {
@@ -422,8 +353,8 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
         if (!r.delivered && r.inviteUrl) {
           // Relative when the server has no APP_BASE_URL; the copied link must work outside this tab.
           const inviteUrl = new URL(r.inviteUrl, location.origin).href;
-          res.innerHTML = html`<div class="warn-box" role="note"><p>${t('a.set.noMail')}</p></div><p><code class="invite-url">${inviteUrl}</code></p><button type="button" class="btn btn-secondary btn-sm" id="copy-inv">${t('a.set.copyLink')}</button>`.s;
-          $('#copy-inv', res)!.addEventListener('click', async (ev) => { const b = ev.currentTarget as HTMLElement; if (await copyText(inviteUrl)) { b.textContent = t('a.copied'); } else toast(t('a.copy.fail')); });
+          res.innerHTML = html`<div class="banner warn" role="note">${raw(icon('warning', 24))}<span>${t('a.set.noMail')}</span></div><div class="keybox"><span>${inviteUrl}</span></div><button type="button" class="btn text small has-icon t-label-l" id="copy-inv">${raw(icon('copy', 20))}<span>${t('a.set.copyLink')}</span></button>`.s;
+          $('#copy-inv', res)!.addEventListener('click', async (ev) => { const b = ev.currentTarget as HTMLElement; if (await copyText(inviteUrl)) { const sp = $('span', b); if (sp) sp.textContent = t('a.copied'); } else toast(t('a.copy.fail')); });
         } else { toast(t('a.set.invited')); reload(); }
       } catch (er) { err.textContent = er instanceof ApiError && er.status === 409 ? er.message : errText(er); err.hidden = false; }
     });
@@ -435,12 +366,12 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
   void loadInto(el, () => get<SignalLimitDto[]>(`/farms/${fid}/signal-limits`), (all) => {
     const levels = [['SOUND', t('a.set.sound')], ['VIBRATION', t('a.set.vibration')]] as const;
     const find = (l: string) => all.find((x) => x.level === l);
-    setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.limits')}</h2><form class="form narrow-form" id="sl" novalidate>
-      ${levels.map(([lvl, name]) => { const x = find(lvl); const un = x?.unlimited ?? false; return html`<fieldset class="limit-row"><legend>${name}</legend>
-        <div class="field"><label for="l-${lvl}">${t('a.set.limit')}</label><input class="input num" id="l-${lvl}" type="number" min="1" step="1" inputmode="numeric" value="${x?.dailyLimit ?? ''}" ${un ? raw('disabled') : ''} aria-describedby="e-${lvl}"><p class="field-error" id="e-${lvl}" hidden></p></div>
-        <label class="check"><input type="checkbox" data-un="${lvl}" ${un ? raw('checked') : ''}><span>${t('a.set.unlimited')}</span></label></fieldset>`; })}
+    setHtml(el, html`<p class="sec-note t-body-m">${t('a.set.limits')}</p><form class="form" id="sl" novalidate>
+      ${levels.map(([lvl, name]) => { const x = find(lvl); const un = x?.unlimited ?? false; return html`<fieldset class="limit-row"><legend class="t-title-m">${name}</legend>
+        <div class="field"><label for="l-${lvl}">${t('a.set.limit')}</label><input class="input tn" id="l-${lvl}" type="number" min="1" step="1" inputmode="numeric" value="${x?.dailyLimit ?? ''}" ${un ? raw('disabled') : ''} aria-describedby="e-${lvl}"><p class="field-error" id="e-${lvl}" hidden></p></div>
+        <label class="switch-row" for="u-${lvl}"><span class="main"><span class="t-body-l">${t('a.set.unlimited')}</span></span><input type="checkbox" class="switch" role="switch" id="u-${lvl}" data-un="${lvl}" ${un ? raw('checked') : ''}></label></fieldset>`; })}
       <p class="field-error" id="serr" role="alert" hidden></p><p class="form-ok" id="sok" role="status" hidden></p>
-      <button class="btn btn-primary btn-save" type="submit" data-write>${t('a.set.save')}</button></form></section>`);
+      <button class="btn filled t-title-m btn-save" type="submit" data-write>${t('a.set.save')}</button></form>`);
     $$('[data-un]', el).forEach((c) => c.addEventListener('change', () => { $<HTMLInputElement>(`#l-${c.dataset.un}`, el)!.disabled = (c as HTMLInputElement).checked; }));
     $<HTMLFormElement>('#sl', el)!.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -470,11 +401,11 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
 
 function accountTab(el: HTMLElement, ctx: AppCtx): void {
   const u = ctx.user;
-  const info: Safe = html`<dl class="kv"><div><dt>${t('a.set.name')}</dt><dd>${u.fullName}</dd></div><div><dt>${t('a.set.email')}</dt><dd>${u.email}</dd></div></dl>`;
-  setHtml(el, html`<section class="panel-block"><h2 class="title-2">${t('a.set.account')}</h2>${info}
-    <div class="field"><span class="label">${t('a.set.lang')}</span>${raw(langSwitcherHtml('on-light'))}</div>
-    ${ctx.isOwner ? '' : html`<p class="muted">${t('a.set.workerNote')}</p>`}
-    <button type="button" class="btn btn-secondary" id="out">${t('a.nav.logout')}</button></section>`);
+  const info: Safe = html`<div class="in-kv"><dl class="kv"><div><dt>${t('a.set.name')}</dt><dd>${u.fullName}</dd></div><div><dt>${t('a.set.email')}</dt><dd>${u.email}</dd></div></dl></div>`;
+  setHtml(el, html`${info}
+    <div class="form"><div class="field"><span class="fl t-label-l">${t('a.set.lang')}</span>${raw(langSwitcherHtml('on-light'))}</div></div>
+    ${ctx.isOwner ? '' : html`<p class="sec-note t-body-m">${t('a.set.workerNote')}</p>`}
+    <div class="foot"><button type="button" class="btn text danger has-icon t-title-m" id="out">${raw(icon('sign-out', 24))}<span>${t('a.nav.logout')}</span></button></div>`);
   bindLangSwitch(el);
   applyI18n(el);
   $('#out', el)!.addEventListener('click', () => { setSession(null); void navigate('/login', { replace: true }); });

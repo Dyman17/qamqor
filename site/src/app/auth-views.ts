@@ -1,10 +1,12 @@
 import '../styles/app.css';
+import '../styles/cab.css';
 import { $, html, raw, setHtml, type Safe } from '../dom';
 import { applyI18n, bindLangSwitch, onLang, getLang, t } from '../i18n';
 import { navigate, type RouteCtx, type View } from '../router';
 import { icon } from '../ui/icons';
 import { ApiError, getToken, net, onNet, post, setFarmId, setSession, type AuthResponse } from './api';
 import { errText } from './common';
+import { authShell } from './auth-shell';
 
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const pwOk = (p: string): boolean => p.length >= 8 && new TextEncoder().encode(p).length <= 72 && p.length <= 72;
@@ -18,48 +20,26 @@ function fieldHtml(f: Field): Safe {
     <div class="field">
       <label for="${f.id}">${f.label}${f.optional ? html` <span class="opt">(${t('a.reg.optional')})</span>` : ''}</label>
       ${f.password
-        ? html`<div class="pw-wrap">${input}<button type="button" class="pw-toggle" data-pw="${f.id}" aria-pressed="false" aria-controls="${f.id}">${t('a.login.show')}</button></div>`
+        ? html`<div class="pw-wrap">${input}<button type="button" class="icon-btn pw-toggle" data-pw="${f.id}" aria-pressed="false" aria-controls="${f.id}" aria-label="${t('a.login.show')}" title="${t('a.login.show')}">${raw(icon('eye', 24))}</button></div>`
         : input}
       ${f.hint ? html`<p class="hint" id="${hintId}">${f.hint}</p>` : ''}
       <p class="field-error" id="${f.id}-err" hidden></p>
     </div>`;
 }
 
-function layout(title: string, form: Safe, extra: Safe | string = '', showCow = false): Safe {
-  return html`
-    <div class="auth">
-      ${showCow ? html`
-        <aside class="auth-side auth-side-cow">
-          <figure>
-            <img src="/img/project-cow-560x700.webp" srcset="/img/project-cow-560x700.webp 560w, /img/project-cow-800x1000.webp 800w" sizes="(min-width: 1440px) 560px, 42vw" width="560" height="700" loading="lazy" decoding="async" alt="">
-            <figcaption class="caption">${t('a.auth.imageCredit')}</figcaption>
-          </figure>
-          <p class="auth-tag">${t('a.auth.tagline')}</p>
-        </aside>` : html`
-        <aside class="auth-side on-night" aria-hidden="true">
-          <img src="/posters/scene-1.webp" width="1280" height="960" alt="">
-          <p class="auth-tag">${t('a.auth.tagline')}</p>
-        </aside>`}
-      <main id="main" class="auth-main">
-        <div class="auth-top">
-          <a class="brand-dark" href="/">Qamqor</a>
-          <div class="lang-switch on-light" role="group" aria-label="${t('a.auth.lang')}">${(['kk', 'ru', 'en'] as const).map((l) => html`<button type="button" class="lang-btn" lang="${l}" data-set-lang="${l}" data-lang-current="${l}">${l.toUpperCase()}</button>`)}</div>
-        </div>
-        <div class="auth-card">
-          <h1 class="display">${title}</h1>
-          <div class="banner banner-warn" id="auth-waking" role="status" hidden></div>
-          <div class="form-summary" id="summary" role="alert" hidden></div>
-          ${form}
-          ${extra}
-        </div>
-      </main>
-    </div>`;
+function layout(title: string, form: Safe, extra: Safe | string = ''): Safe {
+  return authShell(html`
+    <h1 class="t-headline">${title}</h1>
+    <div class="banner" id="auth-waking" role="status" hidden></div>
+    <div class="errsum" id="summary" role="alert" hidden></div>
+    ${form}
+    ${extra}`);
 }
 
 function setBusy(btn: HTMLButtonElement, busy: boolean, label: string, busyLabel: string): void {
   btn.disabled = busy;
   btn.setAttribute('aria-busy', String(busy));
-  btn.innerHTML = busy ? `<span class="spinner" aria-hidden="true"></span>${busyLabel}` : label;
+  btn.innerHTML = busy ? `<span class="spinner" aria-hidden="true"></span><span>${busyLabel}</span>` : label;
 }
 
 function showErrors(form: HTMLElement, errs: Record<string, string>, summary?: string): void {
@@ -71,13 +51,13 @@ function showErrors(form: HTMLElement, errs: Record<string, string>, summary?: s
     const err = form.querySelector<HTMLElement>(`#${id}-err`);
     if (!input || !err) continue;
     input.setAttribute('aria-invalid', 'true');
-    err.innerHTML = `${icon('warning-circle', 18)}<span>${msg.replace(/</g, '&lt;')}</span>`;
+    err.innerHTML = `${icon('warning-circle', 16)}<span>${msg.replace(/</g, '&lt;')}</span>`;
     err.hidden = false;
     first ??= input;
   }
   const sum = document.getElementById('summary')!;
   const text = summary ?? (first ? t('a.err.summary') : '');
-  sum.textContent = text;
+  sum.innerHTML = text ? `${icon('warning-circle', 24)}<span>${text.replace(/</g, '&lt;')}</span>` : '';
   sum.hidden = !text;
   first?.focus();
 }
@@ -88,7 +68,9 @@ function wirePw(root: HTMLElement): void {
     const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
     b.setAttribute('aria-pressed', String(show));
-    b.textContent = show ? t('a.login.hide') : t('a.login.show');
+    b.setAttribute('aria-label', show ? t('a.login.hide') : t('a.login.show'));
+    b.setAttribute('title', show ? t('a.login.hide') : t('a.login.show'));
+    b.innerHTML = icon(show ? 'eye-slash' : 'eye', 24);
   }));
 }
 
@@ -109,8 +91,8 @@ function loginView(ctx: RouteCtx): Safe {
     <form id="form" class="form" novalidate>
       ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email' })}
       ${fieldHtml({ id: 'password', label: t('a.login.password'), type: 'password', auto: 'current-password', password: true })}
-      <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.login.submit')}</button>
-    </form>`, html`<p class="auth-links"><a href="/forgot">${t('a.login.forgot')}</a><a href="/register">${t('a.login.create')}</a></p>`, true);
+      <button class="btn filled block" type="submit" id="submit">${t('a.login.submit')}</button>
+    </form>`, html`<div class="alt"><a class="btn text small" href="/forgot">${t('a.login.forgot')}</a><a class="btn text small" href="/register">${t('a.login.create')}</a></div>`);
 }
 
 function registerView(): Safe {
@@ -121,26 +103,26 @@ function registerView(): Safe {
       ${fieldHtml({ id: 'phone', label: t('a.reg.phone'), type: 'tel', auto: 'tel', optional: true })}
       ${fieldHtml({ id: 'password', label: t('a.reg.password'), type: 'password', auto: 'new-password', password: true, hint: t('a.reg.pwHint') })}
       ${fieldHtml({ id: 'farmName', label: t('a.reg.farm'), optional: true, auto: 'organization' })}
-      <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.reg.submit')}</button>
-      <p class="caption muted">${t('a.reg.note')}</p>
-    </form>`, html`<p class="auth-links"><a href="/login">${t('a.reg.haveAccount')}</a></p>`, true);
+      <button class="btn filled block" type="submit" id="submit">${t('a.reg.submit')}</button>
+      <p class="t-body-m c-variant">${t('a.reg.note')}</p>
+    </form>`, html`<div class="alt"><a class="btn text small" href="/login">${t('a.reg.haveAccount')}</a></div>`);
 }
 
 function forgotView(): Safe {
   return layout(t('a.forgot.title'), html`
     <form id="form" class="form" novalidate>
       ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email' })}
-      <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.forgot.submit')}</button>
+      <button class="btn filled block" type="submit" id="submit">${t('a.forgot.submit')}</button>
       <p class="form-ok" id="ok" role="status" hidden></p>
-    </form>`, html`<p class="auth-links"><a href="/login">${t('a.login.submit')}</a></p>`);
+    </form>`, html`<div class="alt"><a class="btn text small" href="/login">${t('a.login.submit')}</a></div>`);
 }
 
 function resetView(ctx: RouteCtx): Safe {
-  if (!ctx.query.get('token')) return layout(t('a.reset.title'), html`<p role="alert" class="form-ok err">${t('a.reset.noToken')}</p>`, html`<p class="auth-links"><a href="/forgot">${t('a.forgot.title')}</a></p>`);
+  if (!ctx.query.get('token')) return layout(t('a.reset.title'), html`<p role="alert" class="form-ok err">${t('a.reset.noToken')}</p>`, html`<div class="alt"><a class="btn text small" href="/forgot">${t('a.forgot.title')}</a></div>`);
   return layout(t('a.reset.title'), html`
     <form id="form" class="form" novalidate>
       ${fieldHtml({ id: 'password', label: t('a.reset.password'), type: 'password', auto: 'new-password', password: true, hint: t('a.reg.pwHint') })}
-      <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.reset.submit')}</button>
+      <button class="btn filled block" type="submit" id="submit">${t('a.reset.submit')}</button>
       <p class="form-ok" id="ok" role="status" hidden></p>
     </form>`);
 }
@@ -150,9 +132,9 @@ function inviteView(ctx: RouteCtx): Safe {
   const known = Boolean(getToken());
   return layout(t('a.invite.title'), html`
     <form id="form" class="form" novalidate>
-      ${known ? '' : html`<p class="muted">${t('a.invite.needData')}</p>${fieldHtml({ id: 'fullName', label: t('a.invite.name'), auto: 'name', optional: true })}${fieldHtml({ id: 'password', label: t('a.invite.password'), type: 'password', auto: 'new-password', password: true, optional: true, hint: t('a.reg.pwHint') })}`}
-      <button class="btn btn-primary btn-block" type="submit" id="submit">${t('a.invite.accept')}</button>
-    </form>`, known ? '' : html`<p class="auth-links"><a href="/login?next=/app">${t('a.login.submit')}</a></p>`);
+      ${known ? '' : html`<p class="t-body-m c-variant">${t('a.invite.needData')}</p>${fieldHtml({ id: 'fullName', label: t('a.invite.name'), auto: 'name', optional: true })}${fieldHtml({ id: 'password', label: t('a.invite.password'), type: 'password', auto: 'new-password', password: true, optional: true, hint: t('a.reg.pwHint') })}`}
+      <button class="btn filled block" type="submit" id="submit">${t('a.invite.accept')}</button>
+    </form>`, known ? '' : html`<div class="alt"><a class="btn text small" href="/login?next=/app">${t('a.login.submit')}</a></div>`);
 }
 
 function apiMessage(e: unknown, kind: 'login' | 'register' | 'other'): string {
@@ -171,7 +153,7 @@ const view: View = {
     const titles: Record<string, string> = { login: t('a.login.title'), register: t('a.reg.title'), forgot: t('a.forgot.title'), reset: t('a.reset.title'), invite: t('a.invite.title') };
     document.title = `${titles[page] ?? 'Qamqor'} | Qamqor`;
     const body = { login: loginView, register: registerView, forgot: forgotView, reset: resetView, invite: inviteView }[page as 'login']?.(ctx) ?? loginView(ctx);
-    setHtml(root, html`<a class="skip-link" href="#main">${t('a.skip')}</a>${body}`);
+    setHtml(root, body);
     applyI18n(root);
     bindLangSwitch(root);
     root.querySelectorAll<HTMLElement>('[data-lang-current]').forEach((n) => { n.setAttribute('aria-pressed', String(n.dataset.langCurrent === getLang())); });
@@ -183,7 +165,7 @@ const view: View = {
       const on = net.waking && !net.offline;
       if (!wakingBox) return;
       wakingBox.hidden = !on;
-      wakingBox.innerHTML = on ? html`${raw(icon('warning', 20))}<span>${t('a.banner.waking')}</span>`.s : '';
+      wakingBox.innerHTML = on ? html`${raw(icon('info', 24))}<span>${t('a.banner.waking')}</span>`.s : '';
     };
     drawWaking();
     const offNet = onNet(drawWaking);

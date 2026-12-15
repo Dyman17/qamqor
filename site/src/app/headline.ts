@@ -1,4 +1,4 @@
-// Pure decision for the herd headline (site Overview, map and herd notes; app banner). No imports on purpose: tested with `node --test`.
+// Pure decision for the herd headline (map panel and herd notes; app banner). No imports on purpose: tested with `node --test`.
 // The body is the same as app/src/services/positionsHeadline.ts (only this header differs): change both together. A safety product must not say
 // "all in place" unless every animal with a collar has FRESH data inside its pen.
 

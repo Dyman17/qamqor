@@ -41,7 +41,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
       type: 'FeatureCollection' as const,
       features: zones.map((z) => ({
         type: 'Feature' as const,
-        properties: { id: z.id, color: /^#[\da-f]{6}$/i.test(z.color) ? z.color : cssVar('--ok'), width: z.id === selected ? 4 : 3 },
+        properties: { id: z.id, color: /^#[\da-f]{6}$/i.test(z.color) ? z.color : cssVar('--fence'), width: z.id === selected ? 4 : 3, edit: z.id === selected && draft ? 1 : 0 },
         geometry: z.id === selected && draft
           ? { type: 'Polygon' as const, coordinates: [[...draft, draft[0]]] }
           : z.polygon,
@@ -51,8 +51,9 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
     if (source) { source.setData(data); return; }
     map.addSource('fences', { type: 'geojson', data });
     map.addLayer({ id: 'fence-fill', source: 'fences', type: 'fill', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.14 } });
-    map.addLayer({ id: 'fence-casing', source: 'fences', type: 'line', layout: { 'line-join': 'round' }, paint: { 'line-color': cssVar('--surface-2-white'), 'line-width': ['+', ['get', 'width'], 2] } });
-    map.addLayer({ id: 'fence-line', source: 'fences', type: 'line', layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'] } });
+    map.addLayer({ id: 'fence-casing', source: 'fences', type: 'line', layout: { 'line-join': 'round' }, paint: { 'line-color': cssVar('--surface'), 'line-width': ['+', ['get', 'width'], 2] } });
+    map.addLayer({ id: 'fence-line', source: 'fences', type: 'line', layout: { 'line-join': 'round' }, filter: ['==', ['get', 'edit'], 0], paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'] } });
+    map.addLayer({ id: 'fence-line-edit', source: 'fences', type: 'line', layout: { 'line-join': 'round' }, filter: ['==', ['get', 'edit'], 1], paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-dasharray': [2, 1.5] } });
     map.on('click', 'fence-fill', (event) => {
       const id: unknown = event.features?.[0]?.properties.id;
       if (typeof id === 'string') opts.select(id);
@@ -202,10 +203,8 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
       });
       map.touchZoomRotate.disableRotation();
       map.getCanvas().setAttribute('aria-label', t('a.map.container'));
-      timer = window.setTimeout(() => { if (!ready) opts.state('error'); }, 10000);
-      map.on('error', () => { if (!ready && !disposed) opts.state('error'); });
-      map.on('load', () => {
-        if (disposed) return;
+      const becomeReady = (): void => {
+        if (disposed || ready) return;
         ready = true;
         window.clearTimeout(timer);
         shapes();
@@ -213,7 +212,19 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
         fit(selected);
         drawHandles();
         opts.state('ready');
-      });
+      };
+      // no basemap (tiles blocked, offline farm): the zones are still drawn and editable over a plain land background
+      let usedFallback = false;
+      const useFallback = (): void => {
+        if (usedFallback || ready || !map || disposed) return;
+        usedFallback = true;
+        const land = cssVar('--map-land');
+        map.once('styledata', becomeReady);
+        map.setStyle({ version: 8, sources: {}, layers: [{ id: 'land', type: 'background', paint: { 'background-color': land } }] });
+      };
+      timer = window.setTimeout(() => { if (!ready) useFallback(); }, 10000);
+      map.on('error', () => { if (!ready && !disposed) useFallback(); });
+      map.on('load', () => { if (!usedFallback) becomeReady(); });
     } catch {
       if (!disposed) opts.state('error');
     }
@@ -232,6 +243,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
     },
     focusVertex,
     enableHandles,
+    center(): Vertex | null { const c = map?.getCenter(); return c ? [c.lng, c.lat] : null; },
     tool(action: string): void {
       if (!map || !ready) return;
       if (action === 'fit') fit();

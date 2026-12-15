@@ -1,4 +1,4 @@
-// Shared by /app/map and the Overview mini-map: one base style and one lazy MapLibre loader (the same chunk, loaded once).
+// Shared by the map screen (/app) and the zone editor: one base style and one lazy MapLibre loader (the same chunk, loaded once).
 export const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 
 export const cssVar = (n: string): string => getComputedStyle(document.documentElement).getPropertyValue(n).trim();

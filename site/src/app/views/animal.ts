@@ -2,8 +2,10 @@ import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { navigate } from '../../router';
 import type { AppCtx, AppView } from '../app';
-import { ApiError, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
-import { absTime, collarBadge, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, skeleton, SPECIES, speciesName, statusPill, timeEl, toast, withBusy } from '../common';
+import { ApiError, type AnimalStatus, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
+import { absTime, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
+import { glyph } from '../glyph';
+import { createMiniMap } from '../mini-map';
 import { formModal } from '../forms';
 import { alertBody, alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
@@ -84,10 +86,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.animal.title'));
   ctx.setActions('');
   el.classList.add('animal-page');
+  const WORD_CLS: Record<AnimalStatus, string> = { danger: 'c-danger', warning: 'c-warning', offline: 'c-variant', ok: '' };
   let stopNet: (() => void) | undefined;
   let trackRequest: AbortController | undefined;
   const id = ctx.params.id;
   let disposed = false;
+  let miniUpdate: ((a: AnimalDto) => void) | null = null;
+  let miniDestroy: (() => void) | null = null;
   const alive = () => !disposed && el.isConnected;
   let pollTimer: number | null = null;
   let eventSource: StreamHandle | null = null;
@@ -98,69 +103,39 @@ export const mount: AppView['mount'] = (el, ctx) => {
     ? t('a.animal.gpsUnknown')
     : t(a.status === 'offline' ? 'a.animal.lastKnownOffline' : a.positionSource === 'MANUAL' ? 'a.map.posSourceManual' : 'a.map.posSourceGps');
   const modeBanner = (a: AnimalDto, mode: CollarControlMode): Safe => mode === 'AUTO' ? html`` : html`
-    <div class="mode-ttl-badge">
-      ${raw(icon('clock', 16))}<strong>${controlModeLabel(mode)}</strong>
-      ${a.controlModeSince ? html`<span>${t('a.animal.modeSince', { time: absTime(a.controlModeSince) })}</span>` : ''}
-      ${a.controlModeExpiresAt ? html`<span>${t('a.animal.modeUntil', { time: absTime(a.controlModeExpiresAt) })} · ${t('a.animal.modeAutoTtl', { time: formatTtl(a.controlModeExpiresAt) })}</span>` : ''}
-    </div>`;
+    <p class="sec-note t-body-m mode-ttl-badge">${raw(icon('clock', 16))} <b class="w-500">${controlModeLabel(mode)}</b>${a.controlModeSince ? html` · ${t('a.animal.modeSince', { time: absTime(a.controlModeSince) })}` : ''}${a.controlModeExpiresAt ? html` · ${t('a.animal.modeUntil', { time: absTime(a.controlModeExpiresAt) })} · ${t('a.animal.modeAutoTtl', { time: formatTtl(a.controlModeExpiresAt) })}` : ''}</p>`;
 
   const pulseInfo = (hr: number | null | undefined, at: string | null | undefined) => {
     const isLive = at ? Date.now() - new Date(at).getTime() < 15000 : false;
-    const val = hr != null ? t('a.animal.bpm', { n: hr }) : '—';
+    const val = hr != null ? t('a.animal.bpm', { n: hr }) : '';
     const sub = at
-      ? html`${timeEl(at)} ${isLive ? html`<span class="badge badge-online" title="${t('a.animal.streamTitle')}"><span class="dot"></span> ${t('a.animal.livePulse')}</span>` : html`<span class="muted">(${t('a.animal.noFinger')})</span>`}`
+      ? html`${timeEl(at)} ${isLive ? html`<span class="c-primary" title="${t('a.animal.streamTitle')}">${t('a.animal.livePulse')}</span>` : html`<span class="c-variant">(${t('a.animal.noFinger')})</span>`}`
       : html`${t('a.animal.noPulse')}`;
     return { val, sub, isLive };
   };
 
+  const threatBadge = (pt: AnimalDto['pulseThreat']): Safe => (pt && pt.level !== 'UNKNOWN' ? pulseThreatBadge(pt) : html``);
   const threatDetails = (a: AnimalDto): Safe => {
     const pt = a.pulseThreat;
     const hasNorm = typeof pt?.normalMin === 'number' && typeof pt?.normalMax === 'number';
     if (!pt || pt.level === 'UNKNOWN') {
-      return html`
-        <div class="pulse-source-box">
-          <div class="pulse-source-head">
-            ${hasNorm ? html`<span>${t('a.animal.normSpecies', { species: speciesName(a.species) })} <strong>${pt?.normalMin}–${pt?.normalMax} ${t('a.animal.bpmUnit')}</strong></span>` : ''}
-            <span class="pulse-source-tag">${pt?.source ?? 'Merck'}</span>
-          </div>
-          <span class="caption muted">${t('a.animal.restNote')}</span>
-        </div>`;
+      return html`${hasNorm ? html`<span class="t-body-m c-variant d-block">${t('a.animal.normSpecies', { species: speciesName(a.species) })} <span class="tn">${pt?.normalMin}–${pt?.normalMax} ${t('a.animal.bpmUnit')}</span> · ${pt?.source ?? 'Merck'}</span>` : ''}<span class="t-body-m c-variant d-block">${t('a.animal.restNote')}</span>`;
     }
     const sign = pt.deltaPercent > 0 ? '+' : '';
     const isCrit = pt.level === 'CRITICAL';
-    const isElev = pt.level === 'ELEVATED';
-    return html`
-      <div class="pulse-source-box ${isCrit ? 'is-crit' : isElev ? 'is-elev' : ''}">
-        <div class="pulse-source-head">
-          <span>${hasNorm ? html`${t('a.animal.normPlain')} <strong class="num">${pt.normalMin}–${pt.normalMax}</strong> ${t('a.animal.bpmUnit')} · ` : ''}${t('a.animal.baseline')} <strong class="num">${pt.baseline}</strong> (${sign}${pt.deltaPercent}%)</span>
-          <span class="pulse-source-tag ${pt.isAssumption ? 'is-assumption' : ''}">
-            ${pt.source ?? 'Merck Veterinary Manual'}${pt.isAssumption ? ` (${t('a.animal.pulseAssumption')})` : ''}
-          </span>
-        </div>
-        ${pt.sourceNoteRu ? html`<p class="caption muted pulse-source-note">${pt.sourceNoteRu}</p>` : ''}
-        ${isCrit ? html`<div class="pulse-crit-msg">${raw(icon('warning-circle', 16))} ${t('a.animal.pulseCritMsg')}</div>` : ''}
-      </div>`;
+    return html`<span class="t-body-m c-variant d-block">${hasNorm ? html`${t('a.animal.normPlain')} <span class="tn">${pt.normalMin}–${pt.normalMax}</span> ${t('a.animal.bpmUnit')} · ` : ''}${t('a.animal.baseline')} <span class="tn">${pt.baseline}</span> (${sign}${pt.deltaPercent}%) · ${pt.source ?? 'Merck Veterinary Manual'}${pt.isAssumption ? ` (${t('a.animal.pulseAssumption')})` : ''}</span>${pt.sourceNoteRu ? html`<span class="t-body-m c-variant d-block">${pt.sourceNoteRu}</span>` : ''}${isCrit ? html`<span class="t-label-l c-danger d-block pulse-crit-msg">${raw(icon('warning-circle', 16))} ${t('a.animal.pulseCritMsg')}</span>` : ''}`;
   };
 
   const zoneBadge = (a: AnimalDto, zone?: string | null, inFence?: boolean | null): Safe => {
-    const unknown = html`<span class="caption muted">—</span>`;
+    const unknown = html``;
     if (a.status === 'offline') return unknown;
     if (zone === 'GREEN' || (inFence && !zone)) {
-      return a.status === 'ok' && a.lat != null && a.lng != null && a.penId
-        ? html`<span class="badge badge-online"><span class="dot"></span> ${t('a.animal.zoneSafe')}</span>` : unknown;
+      return a.status === 'ok' && a.lat != null && a.lng != null && a.penId ? html` · <span class="c-variant">${t('a.animal.zoneSafe')}</span>` : unknown;
     }
-    if (zone === 'YELLOW') {
-      return html`<span class="badge badge-warning"><span class="dot"></span> ${t('a.animal.zoneWarn')}</span>`;
-    }
-    if (zone === 'ORANGE') {
-      return html`<span class="badge badge-warning"><span class="dot"></span> ${t('a.animal.zoneCrit')}</span>`;
-    }
-    if (zone === 'RED' || inFence === false) {
-      return html`<span class="badge badge-danger"><span class="dot"></span> ${t('a.animal.zoneBreach')}</span>`;
-    }
-    if (zone === 'ESCAPE') {
-      return html`<span class="badge badge-danger pulse-crit-badge"><span class="dot"></span> ${t('a.animal.zoneEscape')}</span>`;
-    }
+    if (zone === 'YELLOW') return html` · <span class="c-warning">${t('a.animal.zoneWarn')}</span>`;
+    if (zone === 'ORANGE') return html` · <span class="c-warning">${t('a.animal.zoneCrit')}</span>`;
+    if (zone === 'RED' || inFence === false) return html` · <span class="c-danger">${t('a.animal.zoneBreach')}</span>`;
+    if (zone === 'ESCAPE') return html` · <span class="c-danger">${t('a.animal.zoneEscape')}</span>`;
     return unknown;
   };
   const inKnownFence = (a: AnimalDto): boolean | null => {
@@ -179,8 +154,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
     ]);
     return { animal, ev, pens, collars, signals };
   }, ({ animal: a, ev, pens, collars, signals }) => {
-    if (alive()) document.title = `${a.name} · ${a.tag} | Qamqor`; // the top bar keeps the short page title; the full name is the page heading
-    ctx.setActions(html`<button type="button" class="btn btn-secondary btn-sm" id="edit" data-write>${t('a.animal.edit')}</button><button type="button" class="btn btn-danger btn-sm" id="remove" data-write>${t('a.animal.delete')}</button>`);
+    ctx.setTitle(a.name);
+    document.title = `${a.name} · ${a.tag} | Qamqor`;
+    ctx.setActions(html`<button type="button" class="btn outlined small has-icon t-label-l" id="edit" data-write>${raw(icon('pencil-simple', 20))}<span>${t('a.animal.edit')}</span></button>`);
     const pen = pens.find((p) => p.id === a.penId);
     const sig = signals ?? ev?.signals;
     const lim = (l: number | null) => (l == null ? t('a.animal.noLimit') : t('a.animal.limit', { n: l }));
@@ -189,169 +165,106 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const collar = a.collarId ? collars.find((c) => c.deviceId === a.collarId) : undefined;
     const currentMode: CollarControlMode = a.controlMode ?? collar?.controlMode ?? 'AUTO';
 
-    setHtml(el, html`
-      <p><a href="/app/herd">${t('a.animal.back')}</a></p>
-      <div class="profile-head animal-head">
-        <div class="animal-head-main">
-          <div id="badge-wrap">${statusPill(a.status)}</div>
-          <h2 class="title-1 animal-name">${a.name} ${a.isDemo ? html`<span class="demo-tag">${t('a.demo.tag')}</span>` : ''}</h2>
-          <p class="muted animal-meta">${a.breed ? html`<strong>${a.breed}</strong> · ` : ''}${t('a.animal.f.tag')} <strong class="num">${a.tag}</strong> · ${speciesName(a.species)}</p>
-        </div>
-        <div class="row-actions">
-          <a class="btn btn-primary btn-sm" href="/app/map?animal=${a.id}">${t('a.map.showOnMap')}</a>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <!-- 1. Мониторинг здоровья и пульса (Live) -->
-        <section class="panel-block" aria-labelledby="h-pulse">
-          <div class="card-head">
-            <h2 class="title-2 with-icon" id="h-pulse">${raw(icon('heartbeat', 20))} ${t('a.animal.pulse')}</h2>
-            <div id="pulse-threat-wrap">${pulseThreatBadge(a.pulseThreat)}</div>
-          </div>
-          <p class="num font-mono pulse-val-xl" id="pulse-val">${pi.val}</p>
-          <p class="muted" id="pulse-sub">${pi.sub}</p>
-          <div id="pulse-details">${threatDetails(a)}</div>
-        </section>
-
-        <!-- 2. Положение и привязка ошейника (GPS & Device) -->
-        <section class="panel-block" aria-labelledby="h-pos">
-          <h2 class="title-2 with-icon" id="h-pos">${raw(icon('crosshair-simple', 20))} ${t('a.animal.position')}</h2>
-          <p class="num" id="pos-val">${position(a)}</p>
-          <p class="caption muted" id="pos-source">${source(a)}</p>
-          <p class="muted" id="pos-sub">${t('a.animal.accuracy')}: ${a.accuracyM != null ? t('a.units.m', { n: Math.round(a.accuracyM) }) : '—'} · ${timeEl(a.lastSeenAt)}</p>
-          <div class="row-actions">
-            <div id="zone-wrap">${zoneBadge(a, null, inKnownFence(a))}</div>
-            <div><strong>${t('a.animal.pen')}:</strong> ${pen ? html`<a href="/app/map?pen=${pen.id}">${pen.name}</a>` : t('a.herd.noPen')}</div>
-          </div>
-          <div class="collar-row">
-            <span id="col-val"><span class="muted">${t('a.animal.collar')}:</span> ${a.collarId ? html`<a class="num collar-id" href="/app/collars/${a.collarId}">${a.collarId}</a>${collar ? html` ${collarBadge(collar)}` : ''}` : t('a.herd.noCollar')}</span>
-            ${a.collarId ? html`<button type="button" class="btn btn-secondary btn-sm" id="unlink" data-write>${t('a.animal.unlink')}</button>` : ''}
-          </div>
-        </section>
-
-        <!-- 3. Если ошейник не привязан — блок быстрой привязки (как в приложении) -->
-        ${!a.collarId ? html`
-          <section class="panel-block span-all assign-card" id="assign-card">
-            <h2 class="title-2 with-icon">${raw(icon('cpu', 20))} ${t('a.animal.assignCollarTitle')}</h2>
-            ${freeCollars.length === 0
-              ? html`<p class="caption muted">${t('a.animal.noFreeCollars')}</p>`
-              : html`
-                <p class="caption muted">${t('a.animal.pickFreeCollar')}</p>
-                <div class="row-actions">
-                  ${freeCollars.map((c) => html`
-                    <div class="free-collar">
-                      <span class="font-mono num free-collar-id">${c.code ?? c.deviceId}</span>
-                      ${collarBadge(c)}
-                      <button type="button" class="btn btn-primary btn-sm" data-write data-assign-collar="${c.deviceId}">${t('a.animal.assignBtn')}</button>
-                    </div>
-                  `)}
-                </div>
-              `}
-          </section>
-        ` : ''}
-
-        <!-- 4. Единый блок управления: СМЕНА РЕЖИМОВ (AUTO / GPS_MANUAL / MANUAL) -->
-        <section class="panel-block span-all" id="ctrl-mode-card">
-          <div class="card-head mode-head">
-            <div class="mode-head-title">
-              <h2 class="title-2 with-icon">${raw(icon('gear-six', 20))} ${t('a.animal.modeTitle')}</h2>
-              <div id="mode-ttl-wrap">${modeBanner(a, currentMode)}</div>
-            </div>
-            <!-- Переключатель 3 режимов -->
-            <div class="tabs mode-tabs" role="tablist" aria-label="${t('a.animal.modeTitle')}">
-              <button type="button" class="tab" id="mode-tab-auto" role="tab" data-write aria-controls="mode-content-auto" tabindex="${currentMode === 'AUTO' ? 0 : -1}" aria-selected="${currentMode === 'AUTO'}">
-                ${raw(icon('map-trifold', 18))} ${t('a.animal.modeAuto')}
-              </button>
-              <button type="button" class="tab" id="mode-tab-gps-manual" role="tab" data-write aria-controls="mode-content-gps-manual" tabindex="${currentMode === 'GPS_MANUAL' ? 0 : -1}" aria-selected="${currentMode === 'GPS_MANUAL'}">
-                ${raw(icon('crosshair-simple', 18))} ${t('a.animal.modeGpsManual')}
-              </button>
-              <button type="button" class="tab" id="mode-tab-manual" role="tab" data-write aria-controls="mode-content-manual" tabindex="${currentMode === 'MANUAL' ? 0 : -1}" aria-selected="${currentMode === 'MANUAL'}">
-                ${raw(icon('speaker-high', 18))} ${t('a.animal.modeManual')}
-              </button>
-            </div>
-          </div>
-          ${!ctx.isOwner ? html`<p class="caption muted">${t('a.animal.ownerModes')}</p>` : ''}
-          ${!a.collarId ? html`<p class="caption muted">${t('a.animal.noCollarNotice')}</p>` : ''}
-
-          <!-- Режим 1: Автоматический (Геозона) -->
-          <div id="mode-content-auto" role="tabpanel" aria-labelledby="mode-tab-auto" ${currentMode === 'AUTO' ? '' : raw('hidden')}>
-            <p class="caption muted">${t('a.animal.modeAutoHint')}</p>
-          </div>
-          <div id="sig-limits" class="caption muted mode-limits">
-            ${sig ? html`<span>${t('a.animal.sound')}: <strong class="num">${sig.sound.used}</strong> (${lim(sig.sound.limit)}) · ${t('a.animal.vibration')}: <strong class="num">${sig.vibration.used}</strong> (${lim(sig.vibration.limit)})</span>` : html`<span>${t('a.animal.signals')}: —</span>`}
-          </div>
-          <!-- Режим 2: GPS вручную (Перетаскивание точки оператором) -->
-          <div id="mode-content-gps-manual" role="tabpanel" aria-labelledby="mode-tab-gps-manual" ${currentMode === 'GPS_MANUAL' ? '' : raw('hidden')}>
-            <p class="caption muted">${t('a.animal.modeGpsManualHint')}</p>
-            <div class="mode-row">
-              ${ctx.isOwner ? html`<a class="btn btn-primary btn-sm" href="/app/map?animal=${a.id}&drag=1" id="animal-drag-link">
-                ${raw(icon('crosshair-simple', 18))} ${t('a.animal.dragOnMap')}
-              </a>` : ''}
-              <span class="caption muted" id="manual-coords">${position(a)}</span>
-            </div>
-          </div>
-
-          <!-- Режим 3: Ручной стимул (Оператор) -->
-          <div id="mode-content-manual" role="tabpanel" aria-labelledby="mode-tab-manual" ${currentMode === 'MANUAL' ? '' : raw('hidden')}>
-            <p class="caption muted">${t('a.animal.modeManualHint')}</p>
-            <div class="row-actions mode-row">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-spk" ${!a.collarId ? raw('disabled') : ''} data-write>${raw(icon('speaker-high', 18))} ${t('a.animal.spkBtn')}</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-buz" ${!a.collarId ? raw('disabled') : ''} data-write>${raw(icon('bell-ringing', 18))} ${t('a.animal.buzBtn')}</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-vib" ${!a.collarId ? raw('disabled') : ''} data-write>${raw(icon('vibrate', 18))} ${t('a.animal.vibBtn')}</button>
-            </div>
-            <p class="caption muted font-mono cmd-status" id="cmd-status" role="status"></p>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel-block" aria-labelledby="h-track">
-        <h2 class="title-2" id="h-track">${t('a.animal.track')}</h2>
-        <div class="field animal-period">
-          <label for="track-period">${t('a.animal.trackPeriod')}</label>
-          <select class="select" id="track-period"><option value="1">${t('a.animal.trackHours')}</option><option value="7">${t('a.animal.trackWeek')}</option></select>
+    const kv = (k: string, v: Safe | string, cls = ''): Safe => html`<div class="kv ${cls}"><dt class="k t-body-m">${k}</dt><dd class="v t-body-l">${v}</dd></div>`;
+    const testRow = (ic: string, key: 'a.animal.spkBtn' | 'a.animal.buzBtn' | 'a.animal.vibBtn', id: string, first: boolean): Safe => html`<div class="row one test ${first ? '' : 'rule'}"><span class="lead">${raw(icon(ic, 24))}</span><span class="main t-body-l">${t(key)}</span><button type="button" class="btn tonal small t-label-l" id="${id}" aria-label="${t(key)}: ${t('a.animal.testBtn')}" ${!a.collarId ? raw('disabled') : ''} data-write>${t('a.animal.testBtn')}</button></div>`;
+    const evGlyph = (x: AlertDto): AnimalStatus => (x.type === 'GEOFENCE_RETURN' || x.type === 'DEVICE_RESTORED' || x.type === 'GATEWAY_RESTORED' ? 'ok' : x.severity === 'CRITICAL' ? 'danger' : x.severity === 'WARNING' ? 'warning' : 'offline');
+    setHtml(el, html`<div class="in cols two">
+      <div>
+        <div class="phead"><span class="lead" id="st-glyph">${raw(glyph(a.status, 24))}</span><div class="main"><p class="t-title-m ${WORD_CLS[a.status]}" id="badge-wrap">${statusWord(a.status)}</p><p class="t-body-m c-variant" id="pos-meta">${a.breed ? html`${a.breed} · ` : ''}${t('a.map.penAnimalTag', { tag: a.tag })} · ${speciesName(a.species)} · <span id="pos-seen">${t('a.herd.contact', { time: a.lastSeenAt ? timeAgo(a.lastSeenAt) : t('a.rel.never') })}</span></p></div></div>
+        <a class="where" href="/app?animal=${a.id}" aria-label="${t('a.map.showOnMap')}"><div class="mini" id="mini" aria-hidden="true"></div><span class="open t-label-l">${raw(icon('map-trifold', 20))}<span>${t('a.map.showOnMap')}</span></span></a>
+        <div class="section"><h2 class="t-title-m" id="h-pos">${t('a.animal.position')}</h2></div>
+        <dl aria-labelledby="h-pos">
+          ${kv(t('a.animal.pen'), html`${pen ? html`<a href="/app?pen=${pen.id}">${pen.name}</a>` : t('a.herd.noPen')}<span id="zone-wrap">${zoneBadge(a, null, inKnownFence(a))}</span>`)}
+          ${kv(t('a.animal.coordsLabel'), html`<span class="tn" id="pos-val">${a.lat != null && a.lng != null ? `${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}` : '—'}</span>`)}
+          ${kv(t('a.animal.accuracy'), html`<span id="pos-sub">${a.accuracyM != null ? t('a.units.m', { n: Math.round(a.accuracyM) }) : '—'} · ${timeEl(a.lastSeenAt)}</span> · <span id="pos-source">${source(a)}</span>`)}
+        </dl>
+        <div class="section"><h2 class="t-title-m" id="h-track">${t('a.animal.track')}</h2></div>
+        <div class="inset choice" role="group" aria-label="${t('a.animal.trackPeriod')}" id="track-period">
+          <button type="button" class="chip t-label-l on" data-days="1" aria-pressed="true"><span>${t('a.animal.trackHours')}</span></button>
+          <button type="button" class="chip t-label-l" data-days="7" aria-pressed="false"><span>${t('a.animal.trackWeek')}</span></button>
         </div>
         <div id="animal-track"></div>
-      </section>
-
-      <!-- 5. Журнал событий -->
-      <section class="panel-block" aria-labelledby="h-ev">
-        <h2 class="title-2" id="h-ev">${t('a.animal.events')}</h2>
-        ${ev?.alerts.length ? html`<ul class="events">${ev.alerts.map((x) => html`<li><strong>${alertLabel(x)}</strong><span class="muted">${alertBody(x)}</span>${timeEl(x.createdAt)}</li>`)}</ul>` : html`<p class="muted">${t('a.animal.noEvents')}</p>`}
-      </section>
-    `);
+      </div>
+      <div>
+        <div class="section"><h2 class="t-title-m" id="h-collar">${t('a.animal.collar')}</h2></div>
+        ${a.collarId ? html`<dl aria-labelledby="h-collar">
+          ${kv(t('a.co.id'), html`<a class="tn collar-id" href="/app/collars/${a.collarId}">${a.collarId}</a>${collar ? html` · ${collar.status === 'ONLINE' ? t('a.st.online') : collar.lastSeenAt ? t('a.st.offline') : t('a.st.never')}` : ''}`)}
+          ${kv(t('a.animal.pulse'), html`<span class="tn" id="pulse-val">${pi.val}</span> <span class="c-variant" id="pulse-sub">${pi.sub}</span><span id="pulse-threat-wrap" class="d-block">${threatBadge(a.pulseThreat)}</span><span id="pulse-details" class="d-block">${threatDetails(a)}</span>`, 'stack')}
+          ${kv(t('a.animal.signals'), sig ? html`${t('a.animal.sound')}: <span class="tn">${sig.sound.used}</span> (${lim(sig.sound.limit)}) · ${t('a.animal.vibration')}: <span class="tn">${sig.vibration.used}</span> (${lim(sig.vibration.limit)})` : '—', 'stack')}
+        </dl>` : html`
+          <div class="banner compact t-body-m" role="status">${raw(icon('link-break', 24))}<span>${t('a.animal.noCollarNotice')}</span></div>
+          <div class="section"><h2 class="t-title-m">${t('a.animal.assignCollarTitle')}</h2></div>
+          ${freeCollars.length === 0 ? html`<p class="sec-note t-body-m">${t('a.animal.noFreeCollars')}</p>` : html`<p class="sec-note t-body-m">${t('a.animal.pickFreeCollar')}</p><div class="list" id="assign-card">${freeCollars.map((c, n) => html`<div class="row one test ${n ? 'rule' : ''}"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l tn">${c.code ?? c.deviceId}</span><button type="button" class="btn tonal small t-label-l" data-write data-assign-collar="${c.deviceId}">${t('a.animal.assignBtn')}</button></div>`)}</div>`}`}
+        <div id="ctrl-mode-card">
+          <div class="section"><h2 class="t-title-m" id="h-mode">${t('a.animal.modeTitle')}</h2></div>
+          ${!ctx.isOwner ? html`<p class="sec-note t-body-m">${t('a.animal.ownerModes')}</p>` : ''}
+          <div class="inset choice mode-tabs" role="tablist" aria-label="${t('a.animal.modeTitle')}">
+            <button type="button" class="chip t-label-l" id="mode-tab-auto" role="tab" data-write aria-controls="mode-content-auto" tabindex="${currentMode === 'AUTO' ? 0 : -1}" aria-selected="${currentMode === 'AUTO'}"><span>${t('a.animal.modeAuto')}</span></button>
+            <button type="button" class="chip t-label-l" id="mode-tab-gps-manual" role="tab" data-write aria-controls="mode-content-gps-manual" tabindex="${currentMode === 'GPS_MANUAL' ? 0 : -1}" aria-selected="${currentMode === 'GPS_MANUAL'}"><span>${t('a.animal.modeGpsManual')}</span></button>
+            <button type="button" class="chip t-label-l" id="mode-tab-manual" role="tab" data-write aria-controls="mode-content-manual" tabindex="${currentMode === 'MANUAL' ? 0 : -1}" aria-selected="${currentMode === 'MANUAL'}"><span>${t('a.animal.modeManual')}</span></button>
+          </div>
+          <div id="mode-ttl-wrap">${modeBanner(a, currentMode)}</div>
+          <div id="mode-content-auto" role="tabpanel" aria-labelledby="mode-tab-auto" ${currentMode === 'AUTO' ? '' : raw('hidden')}><p class="sec-note t-body-m pt-2">${t('a.animal.modeAutoHint')}</p></div>
+          <div id="mode-content-gps-manual" role="tabpanel" aria-labelledby="mode-tab-gps-manual" ${currentMode === 'GPS_MANUAL' ? '' : raw('hidden')}>
+            <p class="sec-note t-body-m pt-2">${t('a.animal.modeGpsManualHint')} <span class="tn" id="manual-coords">${position(a)}</span></p>
+            ${ctx.isOwner ? html`<div class="inset"><a class="btn tonal small has-icon t-label-l" href="/app?animal=${a.id}&drag=1" id="animal-drag-link">${raw(icon('crosshair-simple', 20))}<span>${t('a.animal.dragOnMap')}</span></a></div>` : ''}
+          </div>
+          <div id="mode-content-manual" role="tabpanel" aria-labelledby="mode-tab-manual" ${currentMode === 'MANUAL' ? '' : raw('hidden')}><p class="sec-note t-body-m pt-2">${t('a.animal.modeManualHint')}</p></div>
+        </div>
+        <div class="section"><h2 class="t-title-m" id="h-test">${t('a.animal.testTitle')}</h2></div><p class="sec-note t-body-m">${t('a.animal.testHint')}</p>
+        <div class="list">${testRow('speaker-high', 'a.animal.spkBtn', 'btn-spk', true)}${testRow('bell-ringing', 'a.animal.buzBtn', 'btn-buz', false)}${testRow('vibrate', 'a.animal.vibBtn', 'btn-vib', false)}</div>
+        <p class="status-line t-body-m" id="cmd-status" role="status"></p>
+        <div class="section"><h2 class="t-title-m" id="h-ev">${t('a.animal.events')}</h2></div>
+        ${ev?.alerts.length ? html`<div class="list events-list">${ev.alerts.map((x) => html`<div class="row"><span class="lead">${raw(glyph(evGlyph(x), 24))}</span><span class="main"><span class="t-body-l">${alertLabel(x)}</span><span class="t-body-m c-variant">${alertBody(x)}</span></span><span class="trail t-label-m">${timeEl(x.createdAt)}</span></div>`)}</div>` : html`<p class="sec-note t-body-m">${t('a.animal.noEvents')}</p>`}
+        <div class="pfoot">${a.collarId ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unlink" data-write>${raw(icon('link-break', 20))}<span>${t('a.animal.unlink')}</span></button>` : ''}<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.animal.delete')}</span></button></div>
+      </div>
+    </div>`);
+    const mini = createMiniMap($('#mini', el)!, a, pen, alive);
+    miniUpdate = (x) => mini.update(x);
+    miniDestroy = () => mini.destroy();
 
     const track = $('#animal-track', el)!;
-    const period = $<HTMLSelectElement>('#track-period', el)!;
+    const period = $('#track-period', el)!;
+    let days = 1;
     async function loadTrack(): Promise<void> {
       trackRequest?.abort();
       const request = trackRequest = new AbortController();
       setHtml(track, skeleton(3));
-      const from = new Date(Date.now() - Number(period.value) * 86400000).toISOString();
+      const from = new Date(Date.now() - days * 86400000).toISOString();
       const query = new URLSearchParams({ from, limit: String(TRACK_MAX_LIMIT) });
       try {
         const { points } = await get<TrackDto>(`/animals/${id}/track?${query}`, { signal: request.signal });
         if (!alive() || request.signal.aborted) return;
         setHtml(track, points.length
           ? html`
-            ${points.length === TRACK_MAX_LIMIT ? html`<p class="caption muted">${t('a.animal.trackCapped', { n: points.length })}</p>` : ''}
-            <ul class="events animal-track-list">${points.map((p) => html`<li>${timeEl(p.at)}<span class="num">${t('a.animal.coords', { lat: p.lat.toFixed(5), lng: p.lng.toFixed(5) })}</span></li>`)}</ul>`
-          : html`<p class="muted">${t('a.animal.trackEmpty')}</p>`);
+            ${points.length === TRACK_MAX_LIMIT ? html`<p class="sec-note t-body-m">${t('a.animal.trackCapped', { n: points.length })}</p>` : ''}
+            <div class="list animal-track-list">${points.map((p) => html`<div class="row one"><span class="main t-body-m c-variant">${timeEl(p.at)}</span><span class="trail t-body-m tn">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span></div>`)}</div>`
+          : html`<p class="sec-note t-body-m">${t('a.animal.trackEmpty')}</p>`);
       } catch (e) {
         if (!alive() || request.signal.aborted) return;
         setHtml(track, errorState(e, 'track-retry', '/app/herd'));
         $('#track-retry', track)?.addEventListener('click', () => void loadTrack());
       }
     }
-    period.addEventListener('change', () => void loadTrack());
+    $$<HTMLElement>('.chip', period).forEach((b) => b.addEventListener('click', () => {
+      days = Number(b.dataset.days);
+      $$<HTMLElement>('.chip', period).forEach((c) => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+      void loadTrack();
+    }));
     void loadTrack();
 
     const renderStatus = (fresh: AnimalDto, zone?: string | null, inFence?: boolean | null) => {
-      setHtml($('#badge-wrap', el)!, statusPill(fresh.status));
+      const word = $('#badge-wrap', el)!;
+      word.textContent = statusWord(fresh.status);
+      word.className = `t-title-m ${WORD_CLS[fresh.status]}`;
+      $('#st-glyph', el)!.innerHTML = glyph(fresh.status, 24);
       $('#pos-source', el)!.textContent = source(fresh);
+      const seen = $('#pos-seen', el);
+      if (seen) seen.textContent = t('a.herd.contact', { time: fresh.lastSeenAt ? timeAgo(fresh.lastSeenAt) : t('a.rel.never') });
       if (zone !== undefined || inFence !== undefined) {
         setHtml($('#zone-wrap', el)!, zoneBadge(fresh, zone, inFence));
       }
+      miniUpdate?.(fresh);
     };
 
     // Обновление DOM-элементов в реальном времени без перезагрузки всей страницы
@@ -367,15 +280,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
       if (pVal) {
         pVal.textContent = String(pFresh.val);
-        // Микро-анимация пульса при поступлении нового значения
-        pVal.style.transition = 'color 0.2s ease';
-        pVal.style.color = pFresh.isLive ? 'var(--ok)' : 'inherit';
-        setTimeout(() => { if (pVal) pVal.style.color = 'inherit'; }, 400);
+
       }
       if (pSub) setHtml(pSub, pFresh.sub);
-      if (pThreat) setHtml(pThreat, pulseThreatBadge(fresh.pulseThreat));
+      if (pThreat) setHtml(pThreat, threatBadge(fresh.pulseThreat));
       if (pDet) setHtml(pDet, threatDetails(fresh));
-      if (posVal) posVal.textContent = position(fresh);
+      if (posVal) posVal.textContent = fresh.lat != null && fresh.lng != null ? `${fresh.lat.toFixed(5)}, ${fresh.lng.toFixed(5)}` : '—';
       $('#manual-coords', el)!.textContent = position(fresh);
       if (posSub) setHtml(posSub, html`${t('a.animal.accuracy')}: ${fresh.accuracyM != null ? t('a.units.m', { n: Math.round(fresh.accuracyM) }) : '—'} · ${timeEl(fresh.lastSeenAt)}`);
       renderStatus(fresh, zone, inFence);
@@ -491,7 +401,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       btn.disabled = true;
       if (statusEl) {
         statusEl.textContent = t('a.animal.cmdWait');
-        statusEl.style.color = 'var(--ink-3)';
+        statusEl.style.color = 'var(--on-surface-variant)';
       }
       try {
         await post(`/devices/${encodeURIComponent(a.collarId)}/test-signal`, { signal });
@@ -605,7 +515,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       e.preventDefault();
       tabs[next].focus();
     });
-    const writeControls = [...$$<HTMLButtonElement>('[data-write]', el), $<HTMLButtonElement>('#edit')!, $<HTMLButtonElement>('#remove')!];
+    const writeControls = [...$$<HTMLButtonElement>('[data-write]', el), $<HTMLButtonElement>('#edit')!];
     function syncWriteControls(): void {
       for (const b of writeControls) {
         const requiresCollar = b.matches('[role="tab"], #btn-spk, #btn-buz, #btn-vib');
@@ -657,6 +567,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   return () => {
     disposed = true;
+    miniDestroy?.();
     if (pollTimer != null) window.clearTimeout(pollTimer);
     if (eventSource) eventSource.close();
     trackRequest?.abort();
