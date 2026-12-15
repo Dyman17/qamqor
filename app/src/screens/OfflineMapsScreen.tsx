@@ -1,8 +1,10 @@
 // "Карта без интернета": the saved areas of the map. Each download stays inside the provider's limits (src/offline/limits.ts):
 // at most 3,000 tiles (counted BEFORE the start), at most 50 MB (watched during the download: over it, the pack is stopped and deleted),
 // 4 parallel requests and an own User-Agent (native, plugins/withOfflineHttpPolicy.js; without it the button is not offered).
+// A ready area is UPDATED, not duplicated: the new pack replaces the old one only after it is ready (src/offline/refresh.ts).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { useSession } from '../state/session';
@@ -11,17 +13,18 @@ import { columnStyle } from '../navigation/layout';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { STYLE_URL } from '../map/baseMap';
-import { Banner, Button, Divider, SectionTitle, TopBar } from '../ui';
+import { Banner, Button, Divider, ListRow, SectionTitle, TopBar } from '../ui';
 import { boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
 import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from '../offline/packState';
+import { decideStart } from '../offline/refresh';
 import { createPack, deletePack, listPacks, offlineSupported, pausePack, type SavedPack } from '../offline/native';
 import { downloadAllowed } from '../offline/policy';
 
-interface Row { id: string; name: string; createdAt: string | null; bytes: number; ui: PackUi }
+interface Row { id: string; name: string; createdAt: string | null; bytes: number; ui: PackUi; bounds: Bounds }
 
 const toRow = (p: SavedPack, flags: { errored?: boolean; paused?: boolean } = {}): Row | null => {
   if (!isOurs(p.meta)) return null;
-  return { id: p.id, name: p.meta.name, createdAt: p.meta.createdAt, bytes: p.status?.completedResourceSize ?? 0, ui: packUi(p.status, flags) };
+  return { id: p.id, name: p.meta.name, createdAt: p.meta.createdAt, bytes: p.status?.completedResourceSize ?? 0, ui: packUi(p.status, flags), bounds: p.bounds };
 };
 const mb = (bytes: number) => (bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0);
 
@@ -29,7 +32,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   const { colors, typography } = useTheme();
   const { t, fmt } = useI18n();
   const { farm } = useSession();
-  const topPad = useTopPad(0);
+  const topPad = useTopPad();
   const pens = useLoad(() => api.getGeofences(), navigation);
   const animals = useLoad(() => api.getAnimals(), navigation);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -39,6 +42,8 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   const [allowed, setAllowed] = useState(false);
   useEffect(() => { void downloadAllowed().then(setAllowed); }, []);
   const stopped = useRef<Set<string>>(new Set());
+  /** new pack id -> the old packs it replaces once it is ready */
+  const replaces = useRef<Map<string, string[]>>(new Map());
 
   const refresh = useCallback(async () => {
     const packs = await listPacks();
@@ -57,6 +62,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
   const remove = async (id: string) => {
     stopped.current.add(id);
+    replaces.current.delete(id);
     try { await deletePack(id); } catch { /* listed again below, still deletable */ }
     setLive((l) => (l?.id === id ? null : l));
     await refresh();
@@ -64,19 +70,29 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
   const onProgress = (id: string, status: PackStatusLike) => {
     if (stopped.current.has(id)) return;
-    if (overrun(status)) { // past a limit of the provider: stop, delete, say so
+    if (overrun(status)) { // past a limit of the provider: stop, delete, say so (an old area it was to replace stays)
       setNotice('tooLarge');
       void remove(id);
       return;
     }
     setLive((l) => ({ id, status, paused: false, errored: l?.errored ?? false }));
-    if (status.state === 'complete') void refresh();
+    if (packUi(status) === 'ready') {
+      const old = replaces.current.get(id);
+      replaces.current.delete(id);
+      // the new area is ready: only now the old copies go
+      void (async () => { for (const o of old ?? []) { stopped.current.add(o); try { await deletePack(o); } catch { /* it stays listed and deletable */ } } await refresh(); })();
+    }
   };
   const onError = (id: string, _message: string) => {
     if (stopped.current.has(id)) return;
+    replaces.current.delete(id); // a failed update never removes the old area
     setNotice('failed');
     setLive((l) => (l && l.id === id ? { ...l, errored: true } : l));
   };
+
+  const ready = (rows ?? []).filter((r) => r.ui === 'ready' && !(live && live.id === r.id));
+  const decision = area ? decideStart(area, ready.map((r) => ({ id: r.id, bounds: r.bounds, ready: true }))) : { kind: 'save' as const };
+  const updating = decision.kind === 'update';
 
   const start = async () => {
     if (!plan || !plan.ok || starting || live) return;
@@ -86,6 +102,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
       const meta: PackMeta = { app: 'qamqor', name: farm?.farmName ?? t('offline.areaDefault'), createdAt: new Date().toISOString() };
       const id = await createPack({ styleUrl: STYLE_URL, bounds: plan.bounds, minZoom: plan.minZoom, maxZoom: plan.maxZoom, meta }, onProgress, onError);
       stopped.current.delete(id);
+      if (decision.kind === 'update') replaces.current.set(id, decision.replace);
       setLive((l) => l ?? { id, status: { state: 'active', percentage: 0, completedResourceCount: 0, requiredResourceCount: 0, completedResourceSize: 0, completedTileCount: 0 }, paused: false, errored: false });
     } catch {
       setNotice('failed');
@@ -96,21 +113,24 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   };
   const pause = async () => {
     if (!live) return;
+    replaces.current.delete(live.id); // a paused update is not an update any more: the old area stays, the new one can be deleted
     try { await pausePack(live.id); } catch { /* the pack stays; Delete is offered next */ }
     setLive({ ...live, paused: true });
   };
 
-  const shown: Row[] = (rows ?? []).map((r) => (live && live.id === r.id ? toRow({ id: r.id, meta: { app: 'qamqor', name: r.name, createdAt: r.createdAt ?? '' }, bounds: [0, 0, 0, 0], status: live.status }, { errored: live.errored, paused: live.paused }) ?? r : r));
+  const shown: Row[] = (rows ?? []).map((r) => (live && live.id === r.id ? toRow({ id: r.id, meta: { app: 'qamqor', name: r.name, createdAt: r.createdAt ?? '' }, bounds: r.bounds, status: live.status }, { errored: live.errored, paused: live.paused }) ?? r : r));
   const busy = !!live && !shown.some((r) => r.id === live.id && r.ui === 'ready');
   const word = (ui: PackUi) => t(`offline.state.${ui}` as const);
+  const secondary = (text: string, testID?: string) => <Text testID={testID} style={[typography.bodySm, { color: colors.ink2 }]}>{text}</Text>;
 
   return (
     <View testID="offline-screen" style={{ flex: 1, backgroundColor: colors.surface0, paddingTop: topPad }}>
+      {/* the same frame as Settings: the title outside the scroll, both in the centred form column */}
       <View style={columnStyle('form')}>
         <TopBar title={t('offline.title')} onBack={() => navigation.goBack()} backTestID="offline-back" />
       </View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingBottom: 32 }, columnStyle('form')]}>
-        <View style={{ paddingHorizontal: 16, rowGap: 16 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingBottom: 48 }, columnStyle('form')]}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 8, rowGap: 16 }}>
           <Text style={typography.body}>{t('offline.lead')}</Text>
           {!offlineSupported() ? <Banner kind="neutral" text={t('offline.unavailable')} /> : null}
           {notice === 'tooLarge' ? <Banner kind="danger" text={t('offline.err.tooLarge', { mb: MAX_BYTES / 1_000_000 })} /> : null}
@@ -119,30 +139,29 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
         {offlineSupported() ? (
           <>
-            <SectionTitle first>{t('offline.saved')}</SectionTitle>
+            <SectionTitle>{t('offline.saved')}</SectionTitle>
             {rows === null ? <Text style={[typography.body, { paddingHorizontal: 16 }]}>{t('offline.loading')}</Text> : null}
             {rows !== null && shown.length === 0 ? <Text testID="offline-empty" style={[typography.body, { paddingHorizontal: 16, color: colors.ink2 }]}>{t('offline.none')}</Text> : null}
             {shown.map((r, i) => (
-              <View key={r.id} testID="offline-row">
+              <View key={r.id}>
                 {i > 0 ? <Divider /> : null}
-                <View style={{ paddingHorizontal: 16, paddingVertical: 12, rowGap: 8 }}>
+                <ListRow
+                  testID="offline-row"
+                  leading={<MapTrifold size={24} color={colors.ink2} weight="regular" />}
+                  trailing={
+                    live && live.id === r.id && r.ui === 'downloading'
+                      ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} />
+                      : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} />
+                  }
+                >
                   <Text style={typography.bodyL}>{r.name}</Text>
-                  <Text testID="offline-row-meta" style={[typography.bodySm, { color: colors.ink2 }]}>
-                    {[word(r.ui), r.bytes > 0 ? t('offline.mb', { n: mb(r.bytes) }) : null, r.createdAt ? fmt.stamp(r.createdAt) : null].filter(Boolean).join(' · ')}
-                  </Text>
-                  {live && live.id === r.id && r.ui === 'downloading' ? (
-                    <>
-                      <Text testID="offline-progress" accessibilityLiveRegion="polite" style={typography.bodySm}>{t('offline.progress', { pct: Math.round(live.status.percentage), tiles: live.status.completedTileCount })}</Text>
-                      <Button testID="offline-pause" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} />
-                    </>
-                  ) : (
-                    <Button testID="offline-delete" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} />
-                  )}
-                </View>
+                  {secondary([word(r.ui), r.bytes > 0 ? t('offline.mb', { n: mb(r.bytes) }) : null, r.createdAt ? fmt.stamp(r.createdAt) : null].filter(Boolean).join(' · '), 'offline-row-meta')}
+                  {live && live.id === r.id && r.ui === 'downloading' ? <Text testID="offline-progress" accessibilityLiveRegion="polite" style={typography.bodySm}>{t('offline.progress', { pct: Math.round(live.status.percentage), tiles: live.status.completedTileCount })}</Text> : null}
+                </ListRow>
               </View>
             ))}
 
-            <SectionTitle>{t('offline.save')}</SectionTitle>
+            <SectionTitle>{updating ? t('offline.update') : t('offline.save')}</SectionTitle>
             <View style={{ paddingHorizontal: 16, rowGap: 12 }}>
               {!loaded ? <Text style={typography.body}>{t('offline.loading')}</Text> : null}
               {loaded && !plan ? <Text testID="offline-noarea" style={typography.body}>{t('offline.noArea')}</Text> : null}
@@ -156,8 +175,9 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
                 <Text testID="offline-toobig" style={typography.bodyL}>{plan.reason === 'tooBig' ? t('offline.tooBig') : t('offline.noArea')}</Text>
               ) : null}
               {plan && plan.ok ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.sizeNote', { mb: MAX_BYTES / 1_000_000 })}</Text> : null}
+              {plan && plan.ok && updating ? <Text testID="offline-update-note" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.updateNote')}</Text> : null}
               {allowed ? (
-                <Button testID="offline-start" block label={t('offline.start')} loading={starting} disabled={!plan || !plan.ok || busy} onPress={() => void start()} />
+                <Button testID="offline-start" block label={updating ? t('offline.update') : t('offline.start')} loading={starting} disabled={!plan || !plan.ok || busy} onPress={() => void start()} />
               ) : (
                 <Text testID="offline-disabled" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.noPolicy')}</Text>
               )}

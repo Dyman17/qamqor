@@ -776,6 +776,8 @@ export const kk: KkDict = {
   'offline.tooBig': 'Ферма аймағы бір жүктеуге тым үлкен.', // Н draft
   'offline.sizeNote': 'Көлемі жүктеуден кейін ғана белгілі болады. Аймақ {mb} МБ-тан асса, жүктеу тоқтап, аймақ жойылады.', // Н draft
   'offline.start': 'Ферма аймағын сақтау', // Н draft
+  'offline.update': 'Аймақты жаңарту', // Н draft
+  'offline.updateNote': 'Жаңасы жүктелгенше сақталған аймақ жұмыс істей береді. Ескісі содан кейін ғана жойылады.', // Н draft
   'offline.noPolicy': 'Картаны жүктеу бұл телефонда әзірге қолжетімсіз.', // Н draft
   'offline.attribution': 'Карта деректері: OpenFreeMap, OpenMapTiles, OpenStreetMap.', // Н draft
   'offline.pause': 'Кідірту', // Н draft
