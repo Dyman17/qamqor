@@ -112,6 +112,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
           </ListRow>
 
           <View style={{ paddingTop: 24 }}>
+            <Divider />
             <ListRow single leading={<SignOut size={24} color={colors.danger} weight="regular" />} accessibilityRole="button" onPress={signOut} testID="settings-logout">
               <Text style={[typography.bodyL, { color: colors.danger }]}>{tr('settings.logout')}</Text>
             </ListRow>

@@ -32,8 +32,8 @@ const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
  * not proven). Every animal is therefore drawn as its own icon (outside animals on top); the totals are in the sheet.
  */
 const NATIVE_CLUSTERING = true;
-/** every marker image is a 128 px canvas = 48 dp (scripts/gen-map-icons.mjs), the shape centred in it */
-const ICON_SCALE = 0.375;
+/** every marker image is a 128 px canvas = 48 dp (scripts/gen-map-icons.mjs), the shape centred in it; 0.41 instead of 0.375 so the in-zone circle (22 dp with its white outline in the asset) reads as 24 dp */
+const ICON_SCALE = 0.41;
 /** the finger target around a drawn animal (dp): 24 each side of the centre, a 48 dp target for the 24 dp marker */
 const HITBOX = { top: 24, right: 24, bottom: 24, left: 24 };
 
@@ -157,7 +157,10 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   };
   // the plain style has nothing to download: its fit does not wait for any load event
   useEffect(() => {
-    if (fallback) setMapReady(true);
+    if (!fallback) return;
+    // the plain map is a NEW native view with the initial camera: the herd is fitted once on it, or the banner would say "shown" over an empty field
+    fitState.current = { fittedScope: null, userMoved: false };
+    setMapReady(true);
   }, [fallback, mapKey]);
 
   // ---- the camera --------------------------------------------------------------------------------------------

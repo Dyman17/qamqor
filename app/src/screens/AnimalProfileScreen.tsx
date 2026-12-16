@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
+import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
 import { SpeakerHigh } from 'phosphor-react-native/lib/module/icons/SpeakerHigh';
 import { BellRinging } from 'phosphor-react-native/lib/module/icons/BellRinging';
@@ -162,9 +163,15 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
               </View>
             ) : null}
 
-            {canEditBoundaries && (
+            {/* the common question is "where is she?": that is the filled button; moving to another pen is rare (tonal) */}
+            {a.lat != null && a.lng != null ? (
               <View style={{ paddingHorizontal: margin, paddingTop: 16 }}>
-                <Button block label={tr('profile.steer')} icon={ArrowsLeftRight} disabled={busy} onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })} />
+                <Button block testID="profile-show-map" label={tr('profile.showMap')} icon={MapTrifold} onPress={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: { focusAnimalId: a.id } } })} />
+              </View>
+            ) : null}
+            {canEditBoundaries && (
+              <View style={{ paddingHorizontal: margin, paddingTop: a.lat != null && a.lng != null ? 8 : 16 }}>
+                <Button block variant={a.lat != null && a.lng != null ? 'tonal' : 'filled'} testID="profile-steer" label={tr('profile.steer')} icon={ArrowsLeftRight} disabled={busy} onPress={() => navigation.navigate('Steer', { animalIds: [a.id] })} />
               </View>
             )}
 

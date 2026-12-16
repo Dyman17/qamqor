@@ -191,7 +191,7 @@ export const kk: KkDict = {
   'pens.sheetDelivery': 'Шекара {n}/{m} қарғыбауға жетті', // Н draft
   'map.openHerd.a11y': 'Табынды ашу: {status}, {n}', // Н draft
   'map.ctl.toHerd': 'Табынға', // Н draft
-  'map.base.unavailable': 'Карта фоны қолжетімсіз. Жануарлар мен шекаралар фонсыз көрсетілген.', // Н draft
+  'map.base.unavailable': 'Карта фонсыз. Жануарлар мен қора бос өрісте көрсетілген.', // Н draft
   'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
   'map.ctl.showHerd': 'Табынды көрсету', // Н draft
@@ -231,6 +231,7 @@ export const kk: KkDict = {
   'profile.onMap.a11y': 'Картада көрсету: {name}', // Н draft
   'profile.check': 'Тексеру', // Н draft
   'profile.bpm': '{n} соғу/мин', // С site
+  'profile.showMap': 'Картада көрсету', // Н draft
   'profile.steer': 'Жануарды ауыстыру', // Н draft
   'profile.unbind': 'Қарғыбауды ажырату', // С site
   'profile.bindTitle': 'Қарғыбауды байлау', // С site
@@ -388,7 +389,7 @@ export const kk: KkDict = {
   'mode.MANUAL': 'Пилоттық (қолмен)', // Н draft
   'mode.AUTO': 'Автоматты', // С draft
   'mode.current': 'Деректер режимі: {mode}. Өзгертуді тек иесі жасай алады.', // С draft
-  'mode.simDisabled': 'Демо-режимдер серверде өшірілген.', // С draft
+  'mode.simDisabled': 'Демо-режимдер қазір қолжетімсіз.', // С draft
   'mode.realHint': 'Тек нақты қарғыбаулардың деректері көрсетіледі.', // С draft
   'mode.confirm.title': 'Нақты режимге қайту керек пе?', // С draft
   'mode.confirm.body': 'Барлық демо-деректер (жануарлар, қора, ескертулер) жойылады. Нақты деректерге әсер етпейді.', // С draft
@@ -603,7 +604,7 @@ export const kk: KkDict = {
   'track.noCollar': 'Жануардың қарғыбауы жоқ, сондықтан жол жоқ.', // Н draft
   'fe.title.new': 'Жаңа қора', // Н draft
   'fe.title.edit': 'Қора шекарасы', // Н draft
-  'fe.next': 'Әрі қарай', // Н draft
+  'fe.next': 'Шекараны тексеру', // Н draft
   'fe.put': 'Нүкте қою', // Н draft
   'fe.moveHere': 'Осында көшіру', // Н draft
   'fe.delPoint': '{n}-нүктені жою', // Н draft

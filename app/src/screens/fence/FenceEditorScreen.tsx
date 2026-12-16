@@ -446,7 +446,6 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
         <Text accessibilityRole="header" style={typography.title1}>{title}</Text>
         {sub ? <Text numberOfLines={1} style={[typography.bodySm, { color: colors.ink2 }]}>{sub}</Text> : null}
       </View>
-      <Button testID="fe-next" size="sm" variant="text" style={{ alignSelf: 'center' }} label={t('fe.next')} disabled={status.blocks || n === 0} onPress={goReview} />
     </View>
   );
 
@@ -503,7 +502,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
         editable={false}
         crosshair={false}
         discs={false}
-        fitPad={28}
+        fitPad={48}
         fitPoints={[...ed.points, ...(theirs ?? [])]}
         fitKey={`${step}${ed.points.length}${theirs?.length ?? 0}`}
         fallbackCenter={fallbackCenter}
@@ -666,6 +665,8 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
             <Button testID="fe-put" icon={Plus} label={t('fe.put')} disabled={n >= COLLAR_MAX_VERTICES} onPress={put} style={{ flex: 1 }} />
           )}
         </View>
+        {/* the way forward is where the thumb is: under "put a point", not in the corner of the title bar */}
+        {!selPoint ? <Button testID="fe-next" block label={t('fe.next')} disabled={status.blocks || n === 0} onPress={goReview} /> : null}
       </View>
     );
     const map = (

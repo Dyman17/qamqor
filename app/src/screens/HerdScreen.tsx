@@ -31,11 +31,25 @@ import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, FreshStrip, ListR
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
 import { majorityPen, showPen, visibleHerd } from './herdRows';
 
+/** a 24 dp fade on the right edge of a horizontal row: strips of the page colour with growing opacity (no gradient dependency) */
+const EdgeFade: React.FC = () => {
+  const { colors } = useTheme();
+  const alphas = ['00', '33', '66', '99', 'CC', 'F2'];
+  return (
+    <View pointerEvents="none" importantForAccessibility="no" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 24, flexDirection: 'row' }}>
+      {alphas.map((a) => <View key={a} style={{ flex: 1, backgroundColor: `${colors.surface0}${a}` }} />)}
+    </View>
+  );
+};
+
 export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
   const { colors, typography } = useTheme();
   const { t: tr, fmt } = useI18n();
   const topPad = useTopPad(0);
   const [filter, setFilter] = useState<'all' | AnimalStatus>('all');
+  const [chipsEnd, setChipsEnd] = useState(false);
+  const [chipsW, setChipsW] = useState(0);
+  const [chipsBox, setChipsBox] = useState(0);
   const [search, setSearch] = useState('');
   // the map's "outside the pen" row opens the herd with this filter (`stamp` makes a second tap count again)
   const asked: string | undefined = route?.params?.filter;
@@ -139,7 +153,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
 
       {freshText ? <FreshStrip testID="herd-fresh" text={freshText} margin={16} onRetry={fresh.kind === 'lost' ? () => { animals.reload(); pens.reload(); } : undefined} retryLabel={tr('common.retry')} /> : null}
       <SnapshotNotice snapshots={[animals.snapshot, pens.snapshot, gateways.snapshot]} saveFailed={animals.snapshotSaveFailed || pens.snapshotSaveFailed || gateways.snapshotSaveFailed} />
-      {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} />}
+      {!animals.loading && !animals.error && <PositionsBanner animals={all} gateways={gateways.data ?? null} gatewaysFailed={!!gateways.error} short />}
 
       {hasData && (
         <>
@@ -156,11 +170,24 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
               blurOnSubmit
             />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, minHeight: 56 }}>
-            {(['all', 'ok', 'danger', 'warning', 'offline'] as const).map((st) => (
-              <Chip key={st} selected={filter === st} onPress={() => setFilter(st)} label={st === 'all' ? tr('herd.chip.all') : statusOf(st)} />
-            ))}
-          </ScrollView>
+          <View style={{ flexGrow: 0, flexShrink: 0 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, flexShrink: 0 }}
+              contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, minHeight: 56 }}
+              scrollEventThrottle={32}
+              onScroll={(e) => { const m = e.nativeEvent; setChipsEnd(m.contentOffset.x + m.layoutMeasurement.width >= m.contentSize.width - 4); }}
+              onContentSizeChange={(w) => setChipsW(w)}
+              onLayout={(e) => setChipsBox(e.nativeEvent.layout.width)}
+            >
+              {(['all', 'ok', 'danger', 'warning', 'offline'] as const).map((st) => (
+                <Chip key={st} selected={filter === st} onPress={() => setFilter(st)} label={st === 'all' ? tr('herd.chip.all') : statusOf(st)} />
+              ))}
+            </ScrollView>
+            {/* the right edge fades while more chips wait behind it: a chip is never cut without a sign that the row scrolls */}
+            {chipsW > chipsBox && !chipsEnd ? <EdgeFade /> : null}
+          </View>
         </>
       )}
 

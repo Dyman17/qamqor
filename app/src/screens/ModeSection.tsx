@@ -212,7 +212,7 @@ export const ModeSection: React.FC<{ /** a confirmation of what was done goes to
         </View>
       ) : (
         <>
-          {sim && !sim.enabled ? <Banner kind="danger" text={tr('mode.simDisabled')} /> : null}
+          {sim && !sim.enabled ? <Banner kind="neutral" text={tr('mode.simDisabled')} /> : null}
           <View accessibilityRole="radiogroup" accessibilityLabel={tr('mode.title')}>
             {MODES.map((m) => (
               <ChoiceRow

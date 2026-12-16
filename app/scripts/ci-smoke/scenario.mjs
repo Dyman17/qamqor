@@ -156,7 +156,7 @@ const MAP = {
   toggle: [{ id: 'map-sheet-toggle' }],
   selected: [{ id: 'map-selected' }],
   selClear: [{ id: 'map-selected-clear' }],
-  notice: [{ any: /Фон карты недоступен/ }],
+  notice: [{ any: /Карта без фона/ }],
   attribution: [{ desc: /attribution/i }, { any: /OpenFreeMap|OpenStreetMap|©/ }],
 };
 const mapInfo = [];
@@ -773,7 +773,7 @@ await step('pens-list', 'Map sheet: the "Загоны" row opens the pen list, a
 // ---- the fence editor (next.md section 1) -------------------------------------------------------------------------------------------------
 const FE = {
   put: [{ id: 'fe-put' }, { desc: 'Поставить точку' }],
-  next: [{ id: 'fe-next' }, { desc: 'Далее' }],
+  next: [{ id: 'fe-next' }, { desc: 'Проверить границу' }],
   save: [{ id: 'fe-save' }, { desc: 'Сохранить границу' }],
   title: [{ id: 'fe-status-title' }],
 };

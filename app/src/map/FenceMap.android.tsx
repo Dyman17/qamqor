@@ -146,7 +146,7 @@ export const FenceMap = forwardRef<FenceMapHandle, FenceMapProps>(function Fence
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         <FenceCanvas {...props} cam={cam} />
       </View>
-      <AttributionChip left={8} bottom={8} maxWidth={Math.max(120, box.w - 16 - 80)} />
+      <AttributionChip left={8} bottom={8} maxWidth={Math.max(120, box.w - 16 - (props.editable ? 80 : 0))} />
     </View>
   );
 });

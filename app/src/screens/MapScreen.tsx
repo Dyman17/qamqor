@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, LayoutChangeEvent } from 'react-native';
 import { GearSix } from 'phosphor-react-native/lib/module/icons/GearSix';
@@ -71,6 +72,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, typography, radius, elevation } = t;
   const topPad = useTopPad(8);
+  const statusH = useSafeAreaInsets().top;
   const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation, undefined, { snapshot: 'animals' });
   const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
@@ -448,7 +450,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
 
   const baseNotice =
     baseState === 'unavailable' && caps.tiles ? (
-      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" action2Label={tr('map.ctl.toHerd')} onAction2={() => surfaceRef.current?.showHerd()} action2TestID="map-base-herd" alert />
+      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" alert />
     ) : null;
   const lostBanner =
     fresh.kind === 'lost' ? (
@@ -532,6 +534,9 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           </View>
         ) : null}
       </View>
+
+      {/* nothing of the map (a pen name, an animal name) is drawn under the status bar: a mask in the page colour */}
+      {statusH > 0 ? <View pointerEvents="none" importantForAccessibility="no" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: statusH, backgroundColor: colors.surface0, zIndex: 4 }} /> : null}
 
       {controls}
 
