@@ -157,6 +157,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
               <View style={{ paddingHorizontal: margin, paddingTop: 8 }}>
                 <MiniMap
                   testID="profile-minimap"
+                  noChip
                   fence={pen}
                   animals={[{ status: a.status, lat: a.lat, lng: a.lng }]}
                   buttonLabel={tr('profile.onMap')}

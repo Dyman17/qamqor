@@ -23,13 +23,15 @@ export const MiniMap: React.FC<{
   accessibilityLabel: string;
   onOpen: () => void;
   testID?: string;
-}> = ({ fence, animals, buttonLabel, accessibilityLabel, onOpen, testID }) => {
+  /** no "На карте" chip: the screen has its own button for the same action (the card stays tappable, with the same label) */
+  noChip?: boolean;
+}> = ({ fence, animals, buttonLabel, accessibilityLabel, onOpen, testID, noChip }) => {
   const { colors, typography, radius, elevation } = useTheme();
   // 152 dp on a phone, 240 on a tablet (a wide card is not a thin strip, audit 3)
   const H = useWindowDimensions().width >= 840 ? 240 : 160;
   const [box, setBox] = useState({ w: 0, h: H });
   const ring = fence?.ring ?? [];
-  const fit = useMemo(() => fitMini([...ring, ...animals.map((a) => ({ lat: a.lat, lng: a.lng }))], box, { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animals, box]);
+  const fit = useMemo(() => fitMini([...ring, ...animals.map((a) => ({ lat: a.lat, lng: a.lng }))], box, noChip ? { right: 0, bottom: 0, w: 0, h: 0 } : { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animals, box, noChip]);
   const pts = fit ? fit.xy.slice(0, ring.length) : [];
   const marks = fit ? fit.xy.slice(ring.length).map((xy, i) => ({ xy, status: animals[i].status })) : [];
   return (
@@ -57,13 +59,13 @@ export const MiniMap: React.FC<{
           })}
         </>
       ) : null}
-      <View
+      {noChip ? null : <View
         pointerEvents="none"
         style={{ position: 'absolute', right: 8, bottom: 8, minHeight: 40, flexDirection: 'row', alignItems: 'center', columnGap: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surface0, boxShadow: elevation.e1 }}
       >
         <MapTrifold size={20} color={colors.ink} weight="regular" />
         <Text style={[typography.labelL, { color: colors.ink, paddingHorizontal: 2 }]}>{buttonLabel}</Text>
-      </View>
+      </View>}
     </Touch>
   );
 };
