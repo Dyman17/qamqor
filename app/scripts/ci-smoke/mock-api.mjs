@@ -81,7 +81,32 @@ const tokens = new Map([[PEN_ID, 'tok-0']]);
 const ops = new Map(); // operationId -> the pen it produced
 let conflictNext = null; // 'foreign' (the shape changes) | 'same' (only the token changes, a moved animal)
 let failNext = null; // an HTTP status the next write answers with, before anything is stored
-const pensNow = () => (dataset === 'empty' ? [...created] : [...(penDeleted ? [] : [pen]), ...created]);
+// ---- group steering (POST /animals/steer, server/src/animals/animals.service.ts steer): a second pen exists only while the scenario asks for it ----
+const PEN2 = {
+  id: 'pen-smoke-2', farmId: FARM_ID, name: 'Загон Северный', color: '#2f6fb0',
+  polygon: { type: 'Polygon', coordinates: [[[51.595, 43.905], [51.605, 43.905], [51.605, 43.912], [51.595, 43.912], [51.595, 43.905]]] },
+  animalsCount: 0, areaHa: 55, isDemo: false,
+};
+let steerPen = false;
+const PEN_OF = new Map(baseAnimals.map((a) => [a.id, a.penId])); // the pen every animal had at the start: setSteerPen(false) puts them back
+export const setSteerPen = (on) => {
+  steerPen = !!on;
+  if (!steerPen) for (const a of baseAnimals) a.penId = PEN_OF.get(a.id) ?? null;
+};
+/** like the server: every listed animal of the farm gets the pen (404 for a foreign id or pen); animals whose collar is silent or missing are ALSO listed in skippedOffline */
+function steerWrite(bodyText) {
+  let b;
+  try { b = JSON.parse(bodyText || '{}'); } catch { return [400, { code: 'VALIDATION', message: 'bad body' }]; }
+  if (!Array.isArray(b.animalIds) || b.animalIds.length === 0 || b.animalIds.some((x) => typeof x !== 'string') || typeof b.targetPenId !== 'string' || Object.keys(b).some((k) => !['animalIds', 'targetPenId'].includes(k))) return [400, { code: 'VALIDATION', message: 'bad steer body' }];
+  writesLog.push({ method: 'POST', path: '/animals/steer', id: null, body: b });
+  const ids = [...new Set(b.animalIds)];
+  const list = ids.map((id) => animals.find((a) => a.id === id));
+  if (list.some((a) => !a) || !penById(b.targetPenId)) return [404, { code: 'NOT_FOUND', message: 'nf' }];
+  const skippedOffline = list.filter((a) => !a.collarId || a.status === 'offline').map((a) => a.id);
+  for (const a of list) a.penId = b.targetPenId;
+  return [200, { updated: list.length, skippedOffline }];
+}
+const pensNow = () => (dataset === 'empty' ? [...created] : [...(penDeleted ? [] : [pen]), ...(steerPen ? [PEN2] : []), ...created]);
 const penById = (id) => pensNow().find((x) => x.id === id) ?? null;
 const full = (x) => ({ ...x, editToken: tokens.get(x.id) ?? 'tok-0', animalIds: animals.filter((a) => a.penId === x.id).map((a) => a.id) });
 const resetEditor = () => {
@@ -285,6 +310,7 @@ export function route(method, p, headers, bodyText, qs = '') {
       if (c.secondFarm !== undefined) { const i = memberships.findIndex((x) => x.farmId === FARM2.farmId); if (c.secondFarm && i < 0) memberships.push(FARM2); if (!c.secondFarm && i >= 0) memberships.splice(i, 1); }
       if (c.worst !== undefined) setWorst(c.worst);
       if (c.resetEditor) resetEditor();
+      if (c.steerPen !== undefined) setSteerPen(c.steerPen);
       if (c.pushAvailable !== undefined) pushAvailable = !!c.pushAvailable;
       if (c.pushRoutes !== undefined) { pushRoutes = !!c.pushRoutes; installations.clear(); }
       if (c.conflictNext !== undefined) conflictNext = c.conflictNext;
@@ -310,6 +336,7 @@ export function route(method, p, headers, bodyText, qs = '') {
     const a = animals.find((x) => x.id === m[1]);
     return a ? [200, fresh(a)] : [404, { code: 'NOT_FOUND', message: 'nf' }];
   }
+  if (method === 'POST' && p === '/animals/steer') return steerWrite(bodyText);
   if (method === 'GET' && p === '/devices') return [200, devices.map((d, i) => ({ ...d, geofenceSync: syncOf(d.deviceId), lastSeenAt: new Date(Date.now() - (AGE.get(`an-${i + 1}`) ?? 0)).toISOString() }))];
   if (method === 'GET' && (m = p.match(/^\/animals\/([\w-]+)\/track$/))) {
     if (trackFail) return [500, { code: 'MOCK', message: 'track failed on purpose' }];

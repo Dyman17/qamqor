@@ -7,7 +7,7 @@ import { requestedPermissions, isLocationPermission, parseStartW, isForeground, 
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
-import { route, EMAIL, PASSWORD, pushInstallations, LONG_FARM_NAME, LONG_ANIMAL, LONG_PEN, EMPTY_FARM } from './mock-api.mjs';
+import { route, writesLog, EMAIL, PASSWORD, pushInstallations, LONG_FARM_NAME, LONG_ANIMAL, LONG_PEN, EMPTY_FARM } from './mock-api.mjs';
 
 const fx = (n) => fs.readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
 
@@ -527,4 +527,28 @@ test('likelyCut: a one-line box far narrower than its text is cut; a fitting one
   assert.equal(likelyCut([nd('Показать на карте', 300, 36)], 1.375, 1.3).length, 0);
   assert.equal(likelyCut([nd('Показать на карте', 70, 72)], 1.375, 1.3).length, 0, 'two lines: it wraps, it is not cut');
   assert.equal(likelyCut([nd('Карта', 20, 36)], 1.375, 1.3).length, 0, 'short text is left to brokenWords');
+});
+
+
+test('mock: POST /animals/steer follows the server (every animal moves, silent collars are listed, foreign ids are 404) and the second pen exists only on request', () => {
+  const H = { authorization: 'Bearer ' + route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }))[1].token, 'x-farm-id': 'farm-smoke' };
+  const pens = () => route('GET', '/geofences', H, '')[1].map((p) => p.id);
+  assert.equal(pens().length, 1, 'one pen until the scenario asks for the second');
+  route('POST', '/__ctl', {}, JSON.stringify({ steerPen: true }));
+  assert.deepEqual(pens(), ['pen-smoke-1', 'pen-smoke-2']);
+  const before = writesLog.length;
+  const [code, body] = route('POST', '/animals/steer', H, JSON.stringify({ animalIds: ['an-3', 'an-4', 'an-3'], targetPenId: 'pen-smoke-2' }));
+  assert.equal(code, 200);
+  assert.deepEqual(body, { updated: 2, skippedOffline: ['an-4'] });
+  assert.deepEqual(writesLog.slice(before).map((w) => [w.method, w.path, w.body.targetPenId]), [['POST', '/animals/steer', 'pen-smoke-2']]);
+  const now = route('GET', '/animals', H, '')[1];
+  assert.equal(now.find((a) => a.id === 'an-3').penId, 'pen-smoke-2');
+  assert.equal(now.find((a) => a.id === 'an-4').penId, 'pen-smoke-2', 'the server moves the offline one too, it only lists it');
+  assert.equal(now.find((a) => a.id === 'an-1').penId, 'pen-smoke-1');
+  assert.equal(route('POST', '/animals/steer', H, JSON.stringify({ animalIds: ['an-nope'], targetPenId: 'pen-smoke-2' }))[0], 404);
+  assert.equal(route('POST', '/animals/steer', H, JSON.stringify({ animalIds: ['an-1'], targetPenId: 'pen-nope' }))[0], 404);
+  assert.equal(route('POST', '/animals/steer', H, JSON.stringify({ animalIds: [], targetPenId: 'pen-smoke-2' }))[0], 400);
+  route('POST', '/__ctl', {}, JSON.stringify({ steerPen: false }));
+  assert.equal(pens().length, 1);
+  assert.equal(route('GET', '/animals', H, '')[1].find((a) => a.id === 'an-3').penId, 'pen-smoke-1', 'reset puts every animal back');
 });

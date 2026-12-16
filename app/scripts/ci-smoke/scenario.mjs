@@ -1077,6 +1077,51 @@ await step('offline-maps', 'Settings: "Карта без интернета" ope
   return { detail: 'estimate and limits shown, no download started', evidence: ev };
 }, { needs: ['push-explain'], soft: true });
 
+await step('steer', 'Group steering (non-blocking): Herd, "Выбрать", two animals (one offline), "Перегнать", another pen, start: the POST body, the offline animal listed as skipped, the online one shows the new pen in the herd list', async () => {
+  await backToTabs();
+  await ctlRaw({ steerPen: true }); // the second pen exists only for this step
+  const POST = (n) => n.filter((x) => x.method === 'POST' && x.path === '/animals/steer');
+  const seen = POST(mock.writesLog).length;
+  try {
+    await tapNode(tab('Herd'));
+    await waitFor([{ text: 'Жұлдыз' }, { any: 'Жұлдыз' }], { timeout: 40000 });
+    await tapNode([{ text: 'Выбрать' }, { desc: 'Выбрать' }]);
+    await tapNode([{ text: 'Қарашолақ' }, { any: 'Қарашолақ' }]);
+    await tapNode([{ text: 'Жұлдыз' }, { any: 'Жұлдыз' }]);
+    await tapNode([{ text: 'Перегнать' }, { any: 'Перегнать' }]);
+    await waitFor([{ id: 'steer-next' }], { timeout: 30000 });
+    expect(find(await ui(), [{ any: /Выбрано: 2/ }]), 'step 1 does not say "Выбрано: 2"');
+    await tapNode([{ id: 'steer-next' }]);
+    await tapNode([{ text: 'Загон Северный' }, { any: /^Загон Северный/ }]);
+    await tapNode([{ id: 'steer-next' }]);
+    const rv = await waitFor([{ id: 'steer-start' }], { timeout: 30000 });
+    void rv;
+    await shot('steer-review');
+    expect(find(await ui(), [{ any: /Без связи по данным списка: 1/ }]), 'the review does not warn about the offline animal ("Без связи по данным списка: 1")');
+    await tapNode([{ id: 'steer-start' }]);
+    await waitFor([{ id: 'steer-done' }], { timeout: 40000 });
+    const after = await ui();
+    const ev = await shot('steer-result');
+    // the request the app sent, as the mock stored it
+    const w = POST(mock.writesLog).slice(seen);
+    expect(w.length === 1, `the mock saw ${w.length} POST /animals/steer, expected 1`);
+    expect(w[0].body.targetPenId === 'pen-smoke-2', `targetPenId is "${w[0].body.targetPenId}"`);
+    expect(JSON.stringify([...w[0].body.animalIds].sort()) === JSON.stringify(['an-3', 'an-4']), `animalIds are ${JSON.stringify(w[0].body.animalIds)}, expected an-3 and an-4`);
+    // the UI: two moved, the offline one listed by name
+    expect(find(after, [{ any: /переназначено в «Загон Северный»/ }]), 'the result does not say "... переназначено в «Загон Северный»"');
+    expect(find(after, [{ any: /Сейчас без связи: 1/ }]), 'the result does not say "Сейчас без связи: 1" (skippedOffline)');
+    expect(find(after, [{ any: /Жұлдыз/ }]), 'the skipped offline animal (Жұлдыз) is not named in the result');
+    await tapNode([{ id: 'steer-done' }]);
+    // the online animal lists the new pen in the herd (the herd row names a pen only when it differs from the pen of most of the herd: Степной keeps the first-met tie, so Северный is named)
+    await tapNode(tab('Herd')).catch(() => {});
+    const row = await waitFor([{ any: /KZ-SM-003 · Загон Северный/ }], { timeout: 30000 });
+    return { detail: `body ok (${w[0].body.animalIds.join(', ')} -> pen-smoke-2); skipped offline named; herd row: ${wordOf(row)}`, evidence: ev };
+  } finally {
+    await ctlRaw({ steerPen: false }).catch(() => {}); // the second pen goes, every animal is back in its pen
+    await backToTabs().catch(() => {});
+  }
+}, { needs: ['nav-herd'], soft: true });
+
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await backToTabs();
   await tapNode(tab('Alerts'));
