@@ -4,9 +4,10 @@ import { icon } from '../../ui/icons';
 import { navigate } from '../../router';
 import type { AppView } from '../app';
 import { ApiError, collarControlApi, get, listGateways, net, onNet, type AnimalDto, type AnimalStatus, type GatewayDto, type PenDto, type PulseThreatDto } from '../api';
-import { demoTag, getSim, onSim } from '../demo';
+import { demoTag, getSim, isDemoMode, onSim } from '../demo';
 import { animalBadge, controlModeLabel, errText, fmtAt, offlineGuard, pulseThreatBadge, speciesName, statusWord, timeAgo, toast } from '../common';
 import { loadHerd } from '../paging';
+import { startPolling } from '../poll';
 import { computeHeadline } from '../headline';
 import { headlineText } from '../hw';
 import { mountDemoPanel } from './demo-panel';
@@ -62,7 +63,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   let ML: typeof import('maplibre-gl') | null = null;
   let me: import('maplibre-gl').Marker | null = null;
   let disposed = false;
-  const timers: number[] = [];
+  let fallbackTimer = 0; // the one 10 s "tiles did not load" timer (replaced, never piled up, on a map retry)
+  let loading = false; // the first load is running
   let pickHandler: ((lng: number, lat: number) => void) | null = null;
   let demoRef: { select(id: string): void } | null = null;
   let dragOn = false;
@@ -76,7 +78,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
 
   const farmName = ctx.farm.name;
-  const showFarmPick = ctx.farms.length > 1;
+  const showFarmPick = (): boolean => ctx.farms.length > 1;
   setHtml(el, html`
     <div class="mapwrap">
       <aside class="side panel" aria-label="${t('a.map.sheet')}"><div class="scroll" id="pb-side"></div></aside>
@@ -157,7 +159,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const time = fmtAt(updatedAt, ctx.farm.timezone);
     return html`<p class="t-body-m c-variant state"><span class="dot ${on < animals.length ? 'off' : ''}"></span><span>${t('a.conn.long', { on, all: animals.length })} · ${net.offline ? t('a.ov.updatedOffline', { time }) : t('a.ov.updated', { time })}</span></p>`;
   };
-  const farmPick = (): Safe => (showFarmPick
+  const farmPick = (): Safe => (showFarmPick()
     ? html`<div class="farmpick"><label class="sr-only" for="farmsel">${t('a.nav.farm')}</label><select class="select" id="farmsel">${ctx.farms.map((f) => html`<option value="${f.id}" ${f.id === ctx.farm.id ? raw('selected') : ''}>${f.name}</option>`)}</select></div>`
     : html``);
   const farmHead = (): Safe => html`<div class="farmhead"><h1 class="t-title-l" data-farm-name>${farmName}</h1>${dataReady && animals.length ? connLine() : ''}</div>${layout === 'side' || layout === 'float' ? farmPick() : ''}`;
@@ -204,11 +206,11 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       <p class="t-body-m c-variant">${speciesName(sel.species)} · ${sel.penId ? pens.find((p) => p.id === sel.penId)?.name ?? '' : t('a.map.noPen')}</p>
       <p>${isManualGps ? html`<span class="badge badge-warning" title="${ctx.isOwner ? t('a.map.dragHintManual') : t('a.animal.ownerModes')}">${t('a.map.posSourceManual')}</span>` : html`<span class="badge badge-sm">${t('a.map.posSourceGps')}</span>`} ${animalBadge(sel)}</p>
       <p>${sel.lastHeartRate != null ? html`${pulseThreatBadge(sel.pulseThreat)} <span class="num">${t('a.animal.bpm', { n: sel.lastHeartRate })}</span> · ` : ''}<span class="t-body-m c-variant">${sel.lat == null ? t('a.map.noPos') : timeAgo(sel.lastSeenAt)}</span></p>
-      ${sel.pulseThreat?.sourceNoteRu ? html`<p class="caption muted pulse-source-note-box">${sel.pulseThreat.sourceNoteRu}</p>` : ''}
+      ${sel.pulseThreat?.sourceNoteRu && getLang() === 'ru' ? html`<p class="caption muted pulse-source-note-box">${sel.pulseThreat.sourceNoteRu}</p>` : ''}
       ${isManualGps && ctx.isOwner ? html`<p class="caption manual-gps-note">${t('a.map.dragHintManual')}</p>` : ''}
       <div class="acts">
         <a class="btn tonal small" href="/app/herd/${sel.id}">${t('a.map.openProfile')}</a>
-        ${sel.collarId && (ctx.isOwner || isManualGps) ? html`<button type="button" class="btn text small" id="btn-toggle-ctrl-mode">${isManualGps ? t('a.map.ctrlAuto') : t('a.map.ctrlGpsManual')}</button>` : ''}
+        ${sel.collarId && (isDemoMode() ? ctx.isOwner || isManualGps : isManualGps) ? html`<button type="button" class="btn text small" id="btn-toggle-ctrl-mode">${isManualGps ? t('a.map.ctrlAuto') : t('a.map.ctrlGpsManual')}</button>` : ''}
         <button type="button" class="btn text small" data-act="unsel">${t('a.map.back')}</button>
       </div></div>`;
   };
@@ -326,7 +328,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   function markerEl(a: AnimalDto): HTMLElement {
     const b = document.createElement('button');
     b.type = 'button';
-    const isDraggable = ctx.isOwner && (a.controlMode === 'GPS_MANUAL' || (dragOn && !!a.isDemo));
+    const isDraggable = ctx.isOwner && ((a.controlMode === 'GPS_MANUAL' && isDemoMode()) || (dragOn && !!a.isDemo));
     const isSel = a.id === selected;
     const size = MARKER_SIZE[a.status];
     b.className = `amark ${a.status}${a.isDemo ? ' demo' : ''}${isSel ? ' sel' : ''}${isDraggable ? ' draggable' : ''}`;
@@ -366,7 +368,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const cluster = pos.length > CLUSTER_MIN && map.getZoom() < 16;
     const add = (lng: number, lat: number, node: HTMLElement, id?: string) => {
       const aObj = animals.find((x) => x.id === id);
-      const isGpsManual = aObj?.controlMode === 'GPS_MANUAL';
+      const isGpsManual = aObj?.controlMode === 'GPS_MANUAL' && isDemoMode();
       const isDemoDrag = dragOn && !!aObj?.isDemo;
       const canDrag = ctx.isOwner && (isDemoDrag || isGpsManual);
       const mk = new ML!.Marker({ element: node, draggable: canDrag }).setLngLat([lng, lat]).addTo(map!);
@@ -520,7 +522,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       map.touchZoomRotate.disableRotation();
       map.keyboard.enable();
       map.getCanvas().setAttribute('aria-label', t('a.map.container'));
-      timers.push(window.setTimeout(() => { if (!mapReady) useFallback(); }, 10000));
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = window.setTimeout(() => { if (!mapReady) useFallback(); }, 10000);
       map.on('load', () => { if (!usedFallback) becomeReady(); });
       map.on('zoomend', renderMarkers);
       let mapErrAt = 0;
@@ -579,6 +582,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   $('#map-retry', el)!.addEventListener('click', retryMap);
 
   const loadInitialData = async (): Promise<void> => {
+    if (loading) return;
+    loading = true;
     try {
       [animals, pens] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
       if (disposed || !el.isConnected) return;
@@ -596,7 +601,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       if (disposed || !el.isConnected) return;
       loadError = e;
       renderPanel();
-    }
+    } finally { loading = false; }
   };
 
   applyLayout();
@@ -606,7 +611,12 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   void loadInitialData();
   void listGateways().then((g) => { gateways = g; if (!disposed && g && dataReady) renderPanel(); }).catch(() => undefined);
   void initMap();
-  const stopNet = onNet(() => { if (dataReady) renderPanel(); });
+  // a failed first load is tried again when the network is back (never in a loop: a failure itself raises the "waking" / "offline" state, which blocks the next try)
+  let retryAt = 0;
+  const stopNet = onNet(() => {
+    if (dataReady) { renderPanel(); return; }
+    if (loadError && !loading && !net.offline && !net.server && !net.waking && Date.now() - retryAt > 3000) { retryAt = Date.now(); void loadInitialData(); }
+  });
 
   $('#m-in', el)!.addEventListener('click', () => map?.zoomIn());
   $('#m-out', el)!.addEventListener('click', () => map?.zoomOut());
@@ -708,12 +718,17 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   // live positions poll (the SSE stream above carries the sub-second updates)
   let lastTickHash = '';
+  let refreshing = false;
   const tick = async (): Promise<void> => {
-    if (!document.hidden && !disposed && dataReady && !dragging) {
+    if (disposed || document.hidden || dragging || refreshing) return;
+    // the first load failed: the poll is also the retry (it runs only while the tab is visible)
+    if (!dataReady) { await loadInitialData(); return; }
+    refreshing = true;
+    {
       try {
         const fresh = await loadHerd();
         if (disposed) return;
-        const hash = fresh.map((a) => `${a.id}:${a.lat}:${a.lng}:${a.status}:${a.lastHeartRate}:${a.controlMode}`).join('|');
+        const hash = fresh.map((a) => `${a.id}:${a.name}:${a.penId}:${a.collarId}:${a.lat}:${a.lng}:${a.accuracyM}:${a.lastSeenAt}:${a.status}:${a.lastHeartRate}:${a.controlMode}`).join('|');
         if (hash !== lastTickHash) {
           lastTickHash = hash;
           if (pendingDrag.size) {
@@ -728,18 +743,19 @@ export const mount: AppView['mount'] = async (el, ctx) => {
           renderMarkers();
           demo.update();
         }
-      } catch { /* the shell banner reports the network state */ }
+      } catch { /* the shell banner reports the network state */ } finally { refreshing = false; }
     }
-    if (!disposed) timers.push(window.setTimeout(() => void tick(), 5000));
   };
-  timers.push(window.setTimeout(() => void tick(), 5000));
+  // startPolling: one request at a time, nothing while the tab is hidden, a round at once when it becomes visible again
+  const stopPolling = startPolling(tick, 5000);
 
   return () => {
     disposed = true;
     if (mapEventSource) mapEventSource.close();
     demo.dispose();
     stopSim();
-    timers.forEach((x) => { window.clearTimeout(x); window.clearInterval(x); });
+    window.clearTimeout(fallbackTimer);
+    stopPolling();
     markers.forEach((m) => m.remove());
     penMarkers.forEach((m) => m.remove());
     me?.remove();

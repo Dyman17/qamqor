@@ -3,14 +3,16 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 export interface DialogHandle { close(): void; }
 
-export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | null; onClose?: () => void; /** runs before focus returns to the opener (e.g. to lift `inert` from it) */ beforeClose?: () => void; initialFocus?: HTMLElement | null } = {}): DialogHandle {
+export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | null; onClose?: () => void; /** runs before focus returns to the opener (e.g. to lift `inert` from it) */ beforeClose?: () => void; initialFocus?: HTMLElement | null;
+  /** false: Esc and history moves (Back) do not close the dialog; only its own buttons call close() (a one-time secret on screen) */ dismissible?: boolean } = {}): DialogHandle {
+  const dismissible = opts.dismissible !== false;
   const opener = opts.opener ?? (document.activeElement as HTMLElement | null);
   modal.hidden = false;
   const items = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.hidden && e.offsetParent !== null);
   const first = opts.initialFocus ?? items()[0];
   first?.focus();
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key === 'Escape') { e.stopPropagation(); if (dismissible) close(); else e.preventDefault(); return; }
     if (e.key !== 'Tab') return;
     const list = items();
     if (!list.length) { e.preventDefault(); return; }
@@ -22,7 +24,7 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
   document.addEventListener('keydown', onKey, true);
   // the browser Back button (or any history move) leaves the screen the dialog belongs to: close it instead of leaving it over another screen
   const onPop = (): void => close();
-  window.addEventListener('popstate', onPop);
+  if (dismissible) window.addEventListener('popstate', onPop);
   let closed = false;
   function close(): void {
     if (closed) return;

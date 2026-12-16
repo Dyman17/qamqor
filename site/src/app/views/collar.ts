@@ -9,7 +9,6 @@ import { ssDel, ssGet, ssSet } from '../../storage';
 import { loadHerd } from '../paging';
 import { absTime, confirmDialog, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
-import { handOffSecret } from './connect';
 
 export const mount: AppView['mount'] = (el, ctx) => {
   const id = ctx.params.deviceId;
@@ -40,13 +39,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
       </div>
       <div>
         ${hw && ctx.isOwner && lora ? pollBlock() : ''}
-        <div class="section"><h2 class="t-title-m">${t('a.co.testTitle')}</h2></div>
-        <div id="test-body">${lora ? loraNoTest() : testRows()}</div>
-        <p class="sec-note t-body-m" id="queued" role="status"></p>
+        ${lora ? '' : html`<div class="section"><h2 class="t-title-m">${t('a.co.testTitle')}</h2></div>
+        <div id="test-body">${testRows()}</div>
+        <p class="sec-note t-body-m" id="queued" role="status"></p>`}
         ${hw && ctx.isOwner && c.autonomousSignals !== undefined ? autonomousBlock(c) : ''}
         <div class="section"><h2 class="t-title-m">${t('a.co.dangerTitle')}</h2></div>
         <div class="pfoot">
-          ${ctx.isOwner ? html`<button type="button" class="btn text small has-icon t-label-l" id="rotate" data-write>${raw(icon('key', 20))}<span>${t('a.co.rotate')}</span></button>` : ''}
           ${c.animalId ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unassign" data-write>${raw(icon('link-break', 20))}<span>${t('a.co.unassign')}</span></button>` : ''}
           ${ctx.isOwner ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.co.delete')}</span></button>` : ''}
         </div>
@@ -59,7 +57,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       if (!v) return;
       return withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: v }); reload(); } catch (e) { toast(e instanceof ApiError && e.code === 'CONFLICT' ? e.message : errText(e)); } });
     });
-    const test = (signal: 'SPEAKER' | 'BUZZER' | 'VIBRATION') => (ev: Event) => withBusy(ev.currentTarget as HTMLElement, async () => {
+    const test = (signal: 'SPEAKER' | 'VIBRATION') => (ev: Event) => withBusy(ev.currentTarget as HTMLElement, async () => {
       try { await post(`/devices/${encodeURIComponent(id)}/test-signal`, { signal }); $('#queued', el)!.textContent = t('a.co.queued'); } catch (e) {
         if (e instanceof ApiError && e.code === 'LORA_TEST_NOT_SUPPORTED') { $('#test-body', el)!.innerHTML = loraNoTest().s; $('#queued', el)!.textContent = ''; return; } // the transport was unknown: now we know
         toast(hwErrText(e));
@@ -67,22 +65,11 @@ export const mount: AppView['mount'] = (el, ctx) => {
     });
     const bindTests = () => {
       $('#t-spk', el)?.addEventListener('click', test('SPEAKER'));
-      $('#t-buz', el)?.addEventListener('click', test('BUZZER'));
       $('#t-vib', el)?.addEventListener('click', test('VIBRATION'));
     };
     bindTests();
     stopCmd = bindPoll(el, c, ctx.isOwner);
     bindAutonomous(el, c, reload);
-    $('#rotate', el)?.addEventListener('click', async (ev) => {
-      if (!await confirmDialog({ title: t('a.co.rotateTitle'), text: t('a.co.rotateText'), confirmLabel: t('a.co.rotate'), danger: true, typeValue: id })) return;
-      await withBusy(ev.currentTarget as HTMLElement, async () => {
-        try {
-          const r = await post<{ deviceSecret: string }>(`/devices/${encodeURIComponent(id)}/rotate-secret`);
-          handOffSecret(id, r.deviceSecret);
-          void navigate('/app/collars/connect');
-        } catch (e) { toast(errText(e)); }
-      });
-    });
     $('#remove', el)?.addEventListener('click', async (ev) => {
       if (!await confirmDialog({ title: t('a.co.deleteTitle', { id }), text: t('a.co.deleteText'), confirmLabel: t('a.co.delete'), danger: true, typeValue: id })) return;
       await withBusy(ev.currentTarget as HTMLElement, async () => { try { await del(`/devices/${encodeURIComponent(id)}`); void navigate('/app/collars', { replace: true }); } catch (e) { toast(errText(e)); } });
@@ -122,7 +109,7 @@ function fenceBlock(c: CollarDto, transport: Transport | null): Safe {
 }
 
 const testRow = (ic: string, label: string, id: string): Safe => html`<div class="row one test"><span class="lead">${raw(icon(ic, 24))}</span><span class="main t-body-l">${label}</span><button type="button" class="btn tonal small t-label-l" id="${id}" data-write>${t('a.animal.testBtn')}</button></div>`;
-const testRows = (): Safe => html`<div class="list">${testRow('speaker-high', t('a.co.testSpeaker'), 't-spk')}${testRow('bell-ringing', t('a.co.testBuzzer'), 't-buz')}${testRow('vibrate', t('a.co.testVib'), 't-vib')}</div>`;
+const testRows = (): Safe => html`<div class="list">${testRow('speaker-high', t('a.co.testSpeaker'), 't-spk')}${testRow('vibrate', t('a.co.testVib'), 't-vib')}</div>`;
 /** LoRa has no radio command for sound or vibration (server: 409 LORA_TEST_NOT_SUPPORTED): no buttons, only the reason. */
 const loraNoTest = (): Safe => html`<div class="banner inset-banner" role="note">${raw(icon('info', 24))}<span>${t('a.co.loraNoTest')}</span></div>`;
 
@@ -180,7 +167,9 @@ function bindPoll(el: HTMLElement, c: CollarDto, owner: boolean): () => void {
     return withBusy($('#poll-go', el), async () => {
       try {
         const r = await commandApi.setPoll(c.deviceId, n);
-        const until = (r.expiresAt ? Date.parse(r.expiresAt) : Date.now() + 15 * 60000) + 60000;
+        // the server says how long the command lives (ttlSec); without it, count from the expected delivery time, else a quarter of an hour
+        const exp = r.expectedDeliveryBy ? Date.parse(r.expectedDeliveryBy) : NaN;
+        const until = (r.ttlSec != null ? Date.now() + r.ttlSec * 1000 : Number.isFinite(exp) ? exp + 300000 : Date.now() + 15 * 60000) + 60000;
         ssSet(cmdKey(c.deviceId), JSON.stringify({ id: r.commandId, sec: n, until }));
         show({ state: r.state, ackedAt: null }, n);
         track(r.commandId, n, until);

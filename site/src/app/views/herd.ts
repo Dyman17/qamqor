@@ -37,7 +37,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   setHtml(el, html`<div class="in">
     <p class="sec-note t-body-m offline-note">${t('a.offline.disabled')}</p>
     <div class="tools">
-      <label class="search t-body-l" for="q">${raw(icon('magnifying-glass', 24))}<span class="sr-only">${t('a.herd.search')}</span><input id="q" type="search" placeholder="${t('a.herd.search')}" autocomplete="off"><button type="button" class="icon-btn" id="q-clear" aria-label="${t('a.herd.clear')}" hidden>${raw(icon('x', 20))}</button></label>
+      <label class="search t-body-l" for="q">${raw(icon('magnifying-glass', 24))}<span class="sr-only">${t('a.herd.search')}</span><input id="q" type="search" placeholder="${t('a.herd.search')}" autocomplete="off" maxlength="120"><button type="button" class="icon-btn" id="q-clear" aria-label="${t('a.herd.clear')}" hidden>${raw(icon('x', 20))}</button></label>
       <div class="chips" role="group" aria-label="${t('a.herd.title')}" id="chips"></div>
       <label class="pick t-label-l"><span class="sr-only">${t('a.herd.pen')}</span><select id="pen"><option value="">${t('a.herd.anyPen')}</option></select>${raw(icon('caret-down', 20))}</label>
     </div>
@@ -140,7 +140,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     try {
       const r = await request<AnimalDto[]>('GET', `/animals?${p}`);
       if (my !== seq || !alive()) return;
-      st.items = reset ? r.data : st.items.concat(r.data);
+      st.items = reset ? r.data : st.items.concat(r.data.filter((n) => !st.items.some((o) => o.id === n.id)));
       st.next = r.next;
       st.loaded = true;
       lastHash = hashOf(st.items, st.next);

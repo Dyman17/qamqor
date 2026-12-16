@@ -69,7 +69,8 @@ export interface CollarDto {
 /** The collar refused the config version the server issues now (CONFIG_ACK status 1-4); an older server sends none. */
 export type CfgRejectReason = 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION';
 export interface CfgRejectionDto { version: number; reason: CfgRejectReason; at: string }
-export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean }
+export type PendingReason = 'NEW_VERSION' | 'CONFIG_CHANGED' | 'NOT_BUILDABLE' | 'EXPIRED';
+export interface GeofenceSyncDto { state: 'NO_FENCE' | 'NOT_PREPARED' | 'PENDING' | 'SYNCED'; configVersion: number | null; appliedVersion: number | null; appliedAt: string | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean; pendingReason?: PendingReason | null; validUntil?: string | null }
 export interface GatewayDto {
   id: string; name: string; keyPrefix: string; status: 'ACTIVE' | 'REVOKED'; lat: number | null; lng: number | null; minIntervalSec: number;
   revokedAt: string | null; keyRotatedAt: string | null; createdAt: string;
@@ -78,25 +79,37 @@ export interface GatewayDto {
   collarsHeard: { deviceId: string; code: string; animalName: string | null; rssi: number | null; snr: number | null; lastHeardAt: string }[];
   unknownHeard: { code: string; lastHeardAt: string }[];
 }
-export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'REJECTED';
+export type CommandState = 'QUEUED' | 'SENT' | 'EXECUTED' | 'EXPIRED' | 'REJECTED' | 'CANCELLED';
 /** Why the collar refused a command (state REJECTED, terminal, not applied). */
 export type CommandRejectReason = 'INVALID_ARGUMENT' | 'UNKNOWN_COMMAND' | 'EXPIRED';
-export interface CommandDto { commandId: string; type?: string; state: CommandState; transport?: string; seq?: number; argument?: unknown; createdAt?: string; sentAt?: string | null; ackedAt?: string | null; expiresAt?: string | null; rejectReason?: CommandRejectReason }
+export interface CommandDto { commandId: string; type?: string; state: CommandState; transport?: string; seq?: number; argument?: unknown; createdAt?: string; sentAt?: string | null; ackedAt?: string | null; rejectReason?: CommandRejectReason }
+/** Does the shape fit a LoRa collar (server/src/geofences/collar-fit.ts: 3..64 points, a box of at most 1 degree per axis, no duplicates)? */
+export interface CollarFitDto { fits: boolean; problems: { code: string; points?: number[]; edges?: number[] }[] }
 export interface PenDto { id: string; farmId: string; name: string; color: string; polygon: { type: 'Polygon'; coordinates: number[][][] }; animalsCount: number; areaHa: number; isDemo?: boolean }
+/** GET /geofences/:id, POST and PATCH answer with the pen plus the version to send back and the collar fit (absent on an old server). */
+export interface PenDetailDto extends PenDto { animalIds?: string[]; editToken?: string; collarFit?: CollarFitDto }
 export type AlertType = 'GEOFENCE_BREACH' | 'GEOFENCE_RETURN' | 'DEVICE_OFFLINE' | 'DEVICE_RESTORED' | 'SIGNAL_LIMIT_REACHED' | 'GPS_LOST'
   | 'GATEWAY_OFFLINE' | 'GATEWAY_RESTORED' | 'COLLAR_AUTONOMOUS' | 'CONFIG_STALE' | 'BATTERY_LOW';
 export interface AlertDto {
   id: string; type: AlertType; severity: 'INFO' | 'WARNING' | 'CRITICAL'; status: 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
   animalId: string | null; animalName: string | null; penName: string | null; message: string; lat: number | null; lng: number | null; createdAt: string; isRead: boolean; isDemo?: boolean;
+  /** GATEWAY_* alerts: the base the alert is about (absent on an old server) */
+  gatewayName?: string | null; gatewayLastSeenAt?: string | null;
 }
 export interface InvitationDto { id: string; email: string; status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED'; expiresAt: string }
 export interface MembersResponse { members: { userId: string; email: string; fullName: string; role: Role }[]; invitations: InvitationDto[] }
 export interface SignalsDto { day: string; sound: { used: number; limit: number | null }; vibration: { used: number; limit: number | null }; impulse: unknown }
 export interface EventsDto { alerts: AlertDto[]; signals: SignalsDto }
-export interface TrackDto { points: { lat: number; lng: number; at: string }[] }
+/** source / timeReliable / backfill are additive: null or absent = unknown (an old row or an old server), never guessed. */
+export interface TrackDto { points: { lat: number; lng: number; at: string; source?: 'GPS' | 'MANUAL' | 'DEMO' | null; timeReliable?: boolean | null; backfill?: boolean | null }[] }
 
+/** Extra fields of an error body: a 409 fence save sends `reason` and `current`; a 503 sends `retryAfterSec`. */
+export interface ApiErrorExtra { reason?: string; current?: unknown; retryAfterSec?: number }
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  readonly reason?: string;
+  readonly current?: unknown;
+  readonly retryAfterSec?: number;
+  constructor(readonly status: number, readonly code: string, message: string, extra: ApiErrorExtra = {}) { super(message); this.reason = extra.reason; this.current = extra.current; this.retryAfterSec = extra.retryAfterSec; }
   get network(): boolean { return this.code === 'NETWORK'; }
 }
 
@@ -109,6 +122,7 @@ let token: string | null = ssGet(TOKEN_KEY);
 let farmId: string | null = ssGet(FARM_KEY);
 const authListeners = new Set<() => void>();
 const netListeners = new Set<(s: NetState) => void>();
+const farmLostListeners = new Set<() => void>();
 
 /** waking: a request failed or timed out while the browser is online (typically a Render free-tier cold start). */
 export interface NetState { offline: boolean; server: boolean; waking: boolean; rateLimited: boolean; lastOk: number }
@@ -132,6 +146,8 @@ export function setFarmId(id: string | null): void {
   if (id) ssSet(FARM_KEY, id); else ssDel(FARM_KEY);
 }
 export function onUnauthenticated(cb: () => void): () => void { authListeners.add(cb); return () => authListeners.delete(cb); }
+/** A farm request answered 403 FORBIDDEN_FARM: the user is no longer a member of the selected farm. */
+export function onFarmLost(cb: () => void): () => void { farmLostListeners.add(cb); return () => farmLostListeners.delete(cb); }
 
 /** Same auth headers as request(); used by the SSE stream helper. */
 export function authHeaders(): Record<string, string> {
@@ -200,10 +216,15 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   done();
   if (res.status === 204) return { data: undefined as T, next: null };
   if (!res.ok) {
-    const j = (json ?? {}) as { code?: string; message?: string | string[] };
+    const j = (json ?? {}) as { code?: string; message?: string | string[]; reason?: unknown; current?: unknown; retryAfterSec?: unknown };
     const code = j.code ?? (res.status === 401 ? 'UNAUTHENTICATED' : res.status === 429 ? 'RATE_LIMITED' : res.status >= 500 ? 'SERVER' : 'ERROR');
     if (res.status === 401 && opts.auth !== false && token) { setSession(null); authListeners.forEach((l) => l()); }
-    throw new ApiError(res.status, code, Array.isArray(j.message) ? j.message.join(', ') : (j.message ?? code));
+    if (res.status === 403 && code === 'FORBIDDEN_FARM' && opts.farm !== false && farmId) farmLostListeners.forEach((l) => l());
+    throw new ApiError(res.status, code, Array.isArray(j.message) ? j.message.join(', ') : (j.message ?? code), {
+      reason: typeof j.reason === 'string' ? j.reason : undefined,
+      current: j.current,
+      retryAfterSec: typeof j.retryAfterSec === 'number' ? j.retryAfterSec : undefined,
+    });
   }
   return { data: json as T, next: res.headers.get('X-Next-Cursor') };
 }
@@ -285,7 +306,7 @@ export const gatewayApi = {
   revoke: (id: string) => del(`/gateways/${encodeURIComponent(id)}`),
 };
 export const commandApi = {
-  setPoll: (deviceId: string, seconds: number) => post<{ commandId: string; seq?: number; state: CommandState; expiresAt?: string }>(`/devices/${encodeURIComponent(deviceId)}/commands`, { type: 'SET_POLL_SECONDS', seconds }),
+  setPoll: (deviceId: string, seconds: number) => post<{ commandId: string; seq?: number; state: CommandState; ttlSec?: number | null; expectedDeliveryBy?: string | null }>(`/devices/${encodeURIComponent(deviceId)}/commands`, { type: 'SET_POLL_SECONDS', seconds }),
   get: (deviceId: string, commandId: string) => get<CommandDto>(`/devices/${encodeURIComponent(deviceId)}/commands/${encodeURIComponent(commandId)}`),
   setAutonomous: (deviceId: string, enabled: boolean) => patch<CollarDto>(`/devices/${encodeURIComponent(deviceId)}/autonomous-signals`, { enabled }),
 };

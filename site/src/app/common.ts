@@ -76,13 +76,14 @@ function animalBadgeBase(a: AnimalDto): Safe {
   if (a.status === 'danger') return statusBadge('danger', t('a.st.danger'));
   if (a.status === 'offline') return statusBadge('offline', a.lastSeenAt ? t('a.st.offlineAt', { time: timeAgo(a.lastSeenAt) }) : t('a.st.offline'));
   if (a.status === 'warning') return statusBadge('warning', t('a.st.warning'));
-  return a.collarId ? statusBadge('online', t('a.st.online')) : statusBadge('none', t('a.st.ok'));
+  return a.collarId ? statusBadge('online', t('a.st.online')) : statusBadge('none', t('a.st.noCollar'));
 }
 
 export function pulseThreatBadge(pt?: PulseThreatDto | null): Safe {
   if (!pt || pt.level === 'UNKNOWN') return statusBadge('none', t('a.animal.noPulse'));
   const label = getLang() === 'en' ? pt.labelEn : getLang() === 'kk' ? pt.labelKk : pt.labelRu;
-  const tip = pt.sourceNoteRu ? `${label} (${pt.source ?? 'Merck'}). ${pt.sourceNoteRu}` : `${label} (${pt.source ?? 'Merck'})`;
+  // the server's source note is Russian only: shown to Russian readers, never as foreign text in a kk / en page
+  const tip = pt.sourceNoteRu && getLang() === 'ru' ? `${label} (${pt.source ?? 'Merck'}). ${pt.sourceNoteRu}` : `${label} (${pt.source ?? 'Merck'})`;
   if (pt.level === 'CRITICAL') {
     return html`<span class="badge badge-danger pulse-crit-badge" title="${tip}"><span class="dot" aria-hidden="true"></span>${label}</span>`;
   }

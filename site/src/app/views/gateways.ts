@@ -1,9 +1,10 @@
 import { $, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { openModal } from '../../ui/dialog';
+import { setLeaveGuard } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { gatewayApi, listGateways, type GatewayDto } from '../api';
+import { ApiError, gatewayApi, listGateways, type GatewayDto } from '../api';
 import { confirmDialog, copyText, emptyState, errText, errorState, offlineGuard, skeleton, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 import { formModal } from '../forms';
@@ -28,7 +29,7 @@ function backToPage(): void {
   document.querySelector<HTMLElement>('#gw-add, #gw-add-empty, .gw-list [data-act], .gw-list a')?.focus();
 }
 
-/** The key is shown exactly once: copy button, clear warning, no scrim-click dismissal. */
+/** The key is shown exactly once: copy button, clear warning; no scrim click, Esc or Back dismissal: only the button closes it. */
 function showKey(g: GatewayDto, key: string, opener: HTMLElement | null): void {
   const id = `gk-${Math.random().toString(36).slice(2, 8)}`;
   const wrap = document.createElement('div');
@@ -41,7 +42,9 @@ function showKey(g: GatewayDto, key: string, opener: HTMLElement | null): void {
     <div class="dbtns"><button type="button" class="btn text small" data-act="copy">${raw(icon('copy', 20))}<span>${t('a.gw.copy')}</span></button><button type="button" class="btn filled small" data-act="done">${t('a.gw.keyDone')}</button></div>
   </div>`.s;
   document.body.appendChild(wrap);
-  const handle = openModal(wrap, { opener, initialFocus: wrap.querySelector<HTMLElement>('[data-act="copy"]'), onClose: () => { wrap.remove(); backToPage(); } });
+  // Back must not render another page under the key (it is shown once): the router asks this guard first and stays
+  setLeaveGuard(() => false);
+  const handle = openModal(wrap, { opener, dismissible: false, initialFocus: wrap.querySelector<HTMLElement>('[data-act="copy"]'), onClose: () => { setLeaveGuard(null); wrap.remove(); backToPage(); } });
   wrap.querySelector('[data-act="copy"]')!.addEventListener('click', async () => {
     toast((await copyText(key)) ? t('a.copied') : t('a.copy.fail'));
   });
@@ -134,7 +137,22 @@ export const mount: AppView['mount'] = (el, ctx) => {
       async onSubmit(form) {
         const name = (form.elements.namedItem('name') as HTMLInputElement).value.trim();
         if (!name) return t('a.err.required');
-        const created = await gatewayApi.create({ name });
+        const known = new Set(list.map((g) => g.id));
+        let created: Awaited<ReturnType<typeof gatewayApi.create>>;
+        try {
+          created = await gatewayApi.create({ name });
+        } catch (er) {
+          if (!(er instanceof ApiError && er.network)) throw er;
+          // the answer may have been lost after the base was created: look at the list before the user presses again
+          const msg = form.querySelector<HTMLElement>('[data-err]');
+          if (msg) { msg.textContent = t('a.err.maybeSaved'); msg.hidden = false; }
+          const fresh = await listGateways().catch(() => null);
+          const dup = fresh?.find((g) => !known.has(g.id) && g.name === name);
+          if (!fresh || !dup) throw er;
+          // it exists, but its key was in the lost answer and is shown only once: say so and point to the key renewal
+          window.setTimeout(() => { toast(t('a.gw.createdKeyLost')); void refresh().catch(() => undefined); }, 0);
+          return;
+        }
         // formModal closes right after this returns and puts focus back on the opener; the key dialog opens after that
         window.setTimeout(() => { showKey(created.gateway, created.key, null); toast(t('a.gw.created')); void refresh().catch(() => undefined); }, 0);
       },

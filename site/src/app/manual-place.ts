@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { collarControlApi, get, type AnimalDto, type CollarControlMode, type PenDto } from './api';
+import { ApiError, collarControlApi, get, type AnimalDto, type CollarControlMode, type PenDto } from './api';
 import { errText, toast } from './common';
 
 export interface ManualPlaceResult {
@@ -42,8 +42,9 @@ function browserPosition(): Promise<[number, number] | null> {
 /**
  * Switches a collar into GPS_MANUAL and puts the animal's point on the map right away. The server clears the manual
  * position on entering the mode, so the point is placed after it: the browser's geolocation, else the centre of the
- * animal's pen, else of any pen, else the map centre. Throws only when the mode switch itself fails; a failed placement
- * is reported in a toast and returned as `placed: false`.
+ * animal's pen, else of any pen, else the map centre. Throws when the mode switch fails, and also when the placement fails after the switch
+ * succeeded: the collar is then put back to AUTO (never left half-switched, in GPS_MANUAL without a point) and the error says so;
+ * the caller shows it and the user presses the button again to retry.
  */
 export async function enterGpsManual(a: AnimalDto, opts: { pens?: PenDto[]; mapCenter?: () => [number, number] | null; alive?: () => boolean } = {}): Promise<ManualPlaceResult> {
   if (!a.collarId) return { placed: false };
@@ -89,8 +90,16 @@ async function enter(a: AnimalDto, collarId: string, opts: { pens?: PenDto[]; ma
   try {
     await collarControlApi.setManualPosition(collarId, lat, lng);
   } catch (e) {
-    if (!gone()) toast(`${t('a.map.manualPlaceFail')} ${errText(e)}`);
-    return { placed: false };
+    let back = false;
+    try {
+      const r = await collarControlApi.setMode(collarId, 'AUTO');
+      a.controlMode = 'AUTO';
+      a.controlModeSince = null;
+      a.controlModeExpiresAt = r.controlModeExpiresAt ?? null;
+      a.positionSource = 'GPS';
+      back = true;
+    } catch { /* reported below */ }
+    throw new ApiError(0, 'MANUAL_PLACE_FAILED', t(back ? 'a.map.manualRolledBack' : 'a.map.manualRollbackFail', { reason: errText(e) }));
   }
   a.lat = lat;
   a.lng = lng;

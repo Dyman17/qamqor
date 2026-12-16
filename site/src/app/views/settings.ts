@@ -41,7 +41,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.set.title'));
   ctx.setActions('');
   const stop = offlineGuard(document.body);
-  const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'data', 'account'] : ['data', 'account'];
+  // the demonstration modes are the last tab: a farm with real collars should not meet them first
+  const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'account', 'data'] : ['account', 'data'];
   let tab: Tab = (ctx.query.get('tab') as Tab) && tabs.includes(ctx.query.get('tab') as Tab) ? (ctx.query.get('tab') as Tab) : tabs[0];
   const titleKey = (x: Tab) => (x === 'people' ? 'a.set.members' : `a.set.${x}`) as 'a.set.members';
   setHtml(el, html`<div class="in set-grid settings">
@@ -62,8 +63,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
 function farmTab(el: HTMLElement, ctx: AppCtx): void {
   const f = ctx.farm;
   setHtml(el, html`<form class="form" id="ff" novalidate>
-    <div class="field"><label for="fn">${t('a.set.farmName')}</label><input class="input" id="fn" value="${f.name}" required></div>
-    <div class="field"><label for="fd">${t('a.set.farmDesc')}</label><input class="input" id="fd" value="${f.description ?? ''}"></div>
+    <div class="field"><label for="fn">${t('a.set.farmName')}</label><input class="input" id="fn" value="${f.name}" required maxlength="120"></div>
+    <div class="field"><label for="fd">${t('a.set.farmDesc')}</label><input class="input" id="fd" value="${f.description ?? ''}" maxlength="500"></div>
     <div class="field"><label for="ftz">${t('a.set.tz')}</label><input class="input" id="ftz" value="${f.timezone}"></div>
     <label class="switch-row" for="fw"><span class="main"><span class="t-body-l">${t('a.set.workerEdit')}</span><span class="t-body-m c-variant" id="fw-h">${t('a.set.workerEditHint')}</span></span><input type="checkbox" class="switch" role="switch" id="fw" ${f.workerCanEditBoundaries ? raw('checked') : ''} aria-describedby="fw-h"></label>
     <p class="field-error" id="ferr" role="alert" hidden></p><p class="form-ok" id="fok" role="status" hidden></p>
@@ -75,8 +76,9 @@ function farmTab(el: HTMLElement, ctx: AppCtx): void {
     err.hidden = true; ok.hidden = true;
     const name = $<HTMLInputElement>('#fn', el)!.value.trim();
     if (!name) { err.textContent = t('a.err.required'); err.hidden = false; return; }
+    const tz = $<HTMLInputElement>('#ftz', el)!.value.trim(); // an empty time zone is left out, never sent as ""
     try {
-      const nf = await patch<FarmDto>(`/farms/${f.id}`, { name, description: $<HTMLInputElement>('#fd', el)!.value.trim(), timezone: $<HTMLInputElement>('#ftz', el)!.value.trim(), workerCanEditBoundaries: $<HTMLInputElement>('#fw', el)!.checked });
+      const nf = await patch<FarmDto>(`/farms/${f.id}`, { name, description: $<HTMLInputElement>('#fd', el)!.value.trim(), ...(tz ? { timezone: tz } : {}), workerCanEditBoundaries: $<HTMLInputElement>('#fw', el)!.checked });
       Object.assign(ctx.farm, nf);
       ctx.refreshChrome(); // sidebar farm name
       ok.textContent = t('a.set.saved'); ok.hidden = false;
@@ -85,20 +87,9 @@ function farmTab(el: HTMLElement, ctx: AppCtx): void {
   });
 }
 
-const MODES: { v: DataMode; label: string }[] = [
-  { v: 'REAL', label: 'Реальный' },
-  { v: 'MANUAL', label: 'Пилотный' },
-  { v: 'AUTO', label: 'Автоматический' },
-];
+const MODES: DataMode[] = ['REAL', 'MANUAL', 'AUTO'];
 const SPEEDS: SimSpeed[] = [1, 2, 5, 10];
-const EVENTS: { v: SimEvent; label: string }[] = [
-  { v: 'BREACH', label: 'Выход за границу' },
-  { v: 'ESCAPE', label: 'Побег' },
-  { v: 'RETURN', label: 'Возврат' },
-  { v: 'GPS_LOST', label: 'Потеря GPS' },
-  { v: 'COLLAR_OFFLINE', label: 'Ошейник молчит' },
-  { v: 'COLLAR_ONLINE', label: 'Связь есть' },
-];
+const EVENTS: SimEvent[] = ['BREACH', 'ESCAPE', 'RETURN', 'GPS_LOST', 'COLLAR_OFFLINE', 'COLLAR_ONLINE'];
 
 /** Data mode & simulation controls (matching mobile ModeSection.tsx). Owners switch and test, workers inspect. */
 function dataTab(el: HTMLElement, ctx: AppCtx): void {
@@ -154,6 +145,9 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
     };
 
     const draw = () => {
+      // the fields are re-rendered by every draw (a busy flag, a message): what was typed in them is kept
+      const typedLat = $<HTMLInputElement>('#sim-lat', el), typedLng = $<HTMLInputElement>('#sim-lng', el);
+      if (typedLat && typedLng) { latS = typedLat.value; lngS = typedLng.value; }
       const demoAnimals = animals.filter((a) => a.isDemo);
       if (!selectedId && demoAnimals.length > 0) {
         selectedId = demoAnimals[0].id;
@@ -169,7 +163,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
       setHtml(el, html`
         <p class="sec-note t-body-m">${t('a.set.data.intro')}</p>
         <div class="list" role="radiogroup" aria-label="${t('a.set.data.title')}">
-          ${MODES.map((m) => html`<button type="button" class="row" role="radio" aria-checked="${m.v === s.dataMode}" data-mode="${m.v}" ${locked ? raw('disabled') : ''}><span class="lead"><span class="radio ${m.v === s.dataMode ? 'on' : ''}" aria-hidden="true">${m.v === s.dataMode ? raw('<i></i>') : ''}</span></span><span class="main"><span class="t-body-l w-500">${m.label}</span><span class="t-body-m c-variant">${t(`a.set.data.${m.v}.d` as 'a.set.data.REAL.d')}</span></span></button>`)}
+          ${MODES.map((m) => html`<button type="button" class="row" role="radio" aria-checked="${m === s.dataMode}" data-mode="${m}" ${locked ? raw('disabled') : ''}><span class="lead"><span class="radio ${m === s.dataMode ? 'on' : ''}" aria-hidden="true">${m === s.dataMode ? raw('<i></i>') : ''}</span></span><span class="main"><span class="t-body-l w-500">${modeName(m)}</span><span class="t-body-m c-variant">${t(`a.set.data.${m}.d` as 'a.set.data.REAL.d')}</span></span></button>`)}
         </div>
         ${s.dataMode === 'AUTO' ? html`
           <div class="section"><h2 class="t-title-m">${s.running ? t('a.demo.running') : t('a.demo.stopped')}</h2></div>
@@ -194,7 +188,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
                 <button type="button" class="btn tonal t-title-m" id="btn-out-border" ${busy ? raw('disabled') : ''}>${t('a.demo.stepOut')}</button></div>
             </div>
             <div class="section"><h2 class="t-title-m">${t('a.demo.events')}</h2></div>
-            <div class="inset"><div class="chips">${EVENTS.map((ev) => html`<button type="button" class="btn tonal small t-label-l" data-fire-event="${ev.v}" ${busy ? raw('disabled') : ''}>${ev.label}</button>`)}</div></div>
+            <div class="inset"><div class="chips">${EVENTS.map((ev) => html`<button type="button" class="btn tonal small t-label-l" data-fire-event="${ev}" ${busy ? raw('disabled') : ''}>${t(`a.demo.ev.${ev}` as 'a.demo.ev.BREACH')}</button>`)}</div></div>
             ${last ? html`<p class="sec-note t-body-m tn">${t('a.demo.r.prefix', { text: collarResponseText(last) })}</p>` : ''}
           ` : ''}
         ` : ''}
@@ -332,9 +326,10 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
       <ul class="list">${m.members.map((x) => html`<li class="row member"><span class="lead">${raw(icon('user', 24))}</span><span class="main"><span class="t-body-l w-500">${x.fullName}</span><span class="t-body-m c-variant">${x.email} · ${x.role === 'OWNER' ? t('a.set.owner') : t('a.set.worker')}</span></span>${x.role === 'WORKER' ? html`<span class="acts"><button type="button" class="btn text danger small t-label-l" data-remove="${x.userId}" data-name="${x.fullName}" data-write>${t('a.set.remove')}</button></span>` : ''}</li>`)}</ul>
       <div class="section"><h2 class="t-title-m">${t('a.set.invites')}</h2></div>
       ${m.invitations.length ? html`<ul class="list">${m.invitations.map((i) => html`<li class="row member"><span class="lead">${raw(icon('envelope-simple', 24))}</span><span class="main"><span class="t-body-l">${i.email}</span><span class="t-body-m c-variant">${t(`a.set.inv.${i.status}` as 'a.set.inv.PENDING')} · ${timeEl(i.expiresAt)}</span></span>${i.status === 'PENDING' ? html`<span class="acts"><button type="button" class="btn text danger small t-label-l" data-revoke="${i.id}" data-write>${t('a.set.revoke')}</button></span>` : ''}</li>`)}</ul>` : ''}
-      <form class="form inv-form" id="inv" novalidate><div class="field"><label for="ie">${t('a.set.inviteEmail')}</label><input class="input" id="ie" type="email" autocomplete="off" inputmode="email" placeholder="name@example.kz"><p class="field-error" id="ierr" role="alert" hidden></p></div>
+      <form class="form inv-form" id="inv" novalidate><div class="field"><label for="ie">${t('a.set.inviteEmail')}</label><input class="input" id="ie" type="email" autocomplete="off" inputmode="email" maxlength="254" placeholder="name@example.kz"><p class="field-error" id="ierr" role="alert" hidden></p></div>
         <div id="iresult" role="status"></div>
-        <button class="btn tonal t-title-m btn-save" type="submit" data-write>${t('a.set.inviteSend')}</button></form>`);
+        <button class="btn tonal t-title-m btn-save" type="submit" data-write id="inv-go">${t('a.set.inviteSend')}</button></form>`);
+    let inviting = false;
     void pending;
     const reload = () => peopleTab(el, ctx);
     $$('[data-remove]', el).forEach((b) => b.addEventListener('click', async () => {
@@ -344,10 +339,14 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
     $$('[data-revoke]', el).forEach((b) => b.addEventListener('click', () => withBusy(b, async () => { try { await del(`/farms/${fid}/invitations/${b.dataset.revoke}`); reload(); } catch (e) { toast(errText(e)); } })));
     $<HTMLFormElement>('#inv', el)!.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (inviting) return;
       const err = $('#ierr', el)!, res = $('#iresult', el)!;
       err.hidden = true; res.innerHTML = '';
       const email = $<HTMLInputElement>('#ie', el)!.value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.textContent = t('a.err.email'); err.hidden = false; return; }
+      inviting = true;
+      const go = $<HTMLButtonElement>('#inv-go', el)!;
+      go.disabled = true; go.setAttribute('aria-busy', 'true');
       try {
         const r = await post<InvitationDto & { delivered: boolean; inviteUrl?: string }>(`/farms/${fid}/invitations`, { email, lang: getLang() });
         if (!r.delivered && r.inviteUrl) {
@@ -357,6 +356,7 @@ function peopleTab(el: HTMLElement, ctx: AppCtx): void {
           $('#copy-inv', res)!.addEventListener('click', async (ev) => { const b = ev.currentTarget as HTMLElement; if (await copyText(inviteUrl)) { const sp = $('span', b); if (sp) sp.textContent = t('a.copied'); } else toast(t('a.copy.fail')); });
         } else { toast(t('a.set.invited')); reload(); }
       } catch (er) { err.textContent = er instanceof ApiError && er.status === 409 ? er.message : errText(er); err.hidden = false; }
+      finally { inviting = false; if (go.isConnected) { go.disabled = false; go.removeAttribute('aria-busy'); } }
     });
   });
 }
@@ -368,7 +368,7 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
     const find = (l: string) => all.find((x) => x.level === l);
     setHtml(el, html`<p class="sec-note t-body-m">${t('a.set.limits')}</p><form class="form" id="sl" novalidate>
       ${levels.map(([lvl, name]) => { const x = find(lvl); const un = x?.unlimited ?? false; return html`<fieldset class="limit-row"><legend class="t-title-m">${name}</legend>
-        <div class="field"><label for="l-${lvl}">${t('a.set.limit')}</label><input class="input tn" id="l-${lvl}" type="number" min="1" step="1" inputmode="numeric" value="${x?.dailyLimit ?? ''}" ${un ? raw('disabled') : ''} aria-describedby="e-${lvl}"><p class="field-error" id="e-${lvl}" hidden></p></div>
+        <div class="field"><label for="l-${lvl}">${t('a.set.limit')}</label><input class="input tn" id="l-${lvl}" type="number" min="1" max="1000" step="1" inputmode="numeric" value="${x?.dailyLimit ?? ''}" ${un ? raw('disabled') : ''} aria-describedby="e-${lvl}"><p class="field-error" id="e-${lvl}" hidden></p></div>
         <label class="switch-row" for="u-${lvl}"><span class="main"><span class="t-body-l">${t('a.set.unlimited')}</span></span><input type="checkbox" class="switch" role="switch" id="u-${lvl}" data-un="${lvl}" ${un ? raw('checked') : ''}></label></fieldset>`; })}
       <p class="field-error" id="serr" role="alert" hidden></p><p class="form-ok" id="sok" role="status" hidden></p>
       <button class="btn filled t-title-m btn-save" type="submit" data-write>${t('a.set.save')}</button></form>`);
@@ -385,7 +385,7 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
         err.hidden = true;
         if (un) { out.push({ level: lvl, dailyLimit: null, unlimited: true }); continue; }
         const v = inp.value.trim() === '' ? null : Number(inp.value);
-        if (v !== null && (!Number.isInteger(v) || v < 1)) { err.textContent = t('a.set.limitBad'); err.hidden = false; inp.setAttribute('aria-invalid', 'true'); bad = true; continue; }
+        if (v !== null && (!Number.isInteger(v) || v < 1 || v > 1000)) { err.textContent = t('a.set.limitBad'); err.hidden = false; inp.setAttribute('aria-invalid', 'true'); bad = true; continue; }
         inp.removeAttribute('aria-invalid');
         out.push({ level: lvl, dailyLimit: v, unlimited: false });
       }

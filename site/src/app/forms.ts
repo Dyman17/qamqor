@@ -4,7 +4,7 @@ import { openModal } from '../ui/dialog';
 import { errText } from './common';
 
 /** Form in a modal dialog. onSubmit returns an error message to show, or nothing to close the dialog. */
-export function formModal(o: { title: string; body: Safe; submitLabel: string; onSubmit: (form: HTMLFormElement) => Promise<string | void> }): void {
+export function formModal(o: { title: string; body: Safe; submitLabel: string; onSubmit: (form: HTMLFormElement) => Promise<string | void>; /** after the dialog has closed, however it was closed */ onClose?: () => void }): void {
   const id = `fm-${Math.random().toString(36).slice(2, 8)}`;
   const wrap = document.createElement('div');
   wrap.className = 'modal-scrim';
@@ -16,7 +16,7 @@ export function formModal(o: { title: string; body: Safe; submitLabel: string; o
     </form></div>`.s;
   document.body.appendChild(wrap);
   const form = wrap.querySelector('form')!;
-  const handle = openModal(wrap, { opener: document.activeElement as HTMLElement | null, onClose: () => wrap.remove() });
+  const handle = openModal(wrap, { opener: document.activeElement as HTMLElement | null, onClose: () => { wrap.remove(); o.onClose?.(); } });
   wrap.querySelector('[data-act="cancel"]')!.addEventListener('click', () => handle.close());
   wrap.addEventListener('click', (e) => { if (e.target === wrap) handle.close(); });
   let busy = false;

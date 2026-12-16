@@ -67,7 +67,7 @@ export const landing2 = def({
     'l.safe.3': 'Ограничивать число повторов.',
     'l.safe.4': 'Делать паузу между сигналами.',
     'l.safe.5': 'При отсутствии реакции остановить сигналы и уведомить фермера.',
-    'l.safe.server': 'На сервере уже действуют правила: если точность GPS хуже 35 м, зона считается неопределённой и сигналы не подаются; есть суточные лимиты.',
+    'l.safe.server': 'На сервере уже действуют правила: если точность GPS хуже 35 м, положение относительно загона считается неопределённым и сигналы не подаются; есть суточные лимиты.',
     'l.safe.adapt.t': '10 дней знакомства с системой',
     'l.safe.adapt.b': 'Начальный период около 10 дней: животное постепенно привыкает к звуку и вибрации. Программа адаптации требует разработки и проверки.',
 
@@ -157,7 +157,7 @@ export const landing2 = def({
     'l.safe.3': 'Limit the number of repeats.',
     'l.safe.4': 'Pause between signals.',
     'l.safe.5': 'If there is no reaction, stop the signals and notify the farmer.',
-    'l.safe.server': 'The server already enforces rules: if GPS accuracy is worse than 35 m, the zone is treated as unknown and no signals are sent; daily limits apply.',
+    'l.safe.server': 'The server already enforces rules: if GPS accuracy is worse than 35 m, the position relative to the pen is treated as unknown and no signals are sent; daily limits apply.',
     'l.safe.adapt.t': '10 days of getting used to the system',
     'l.safe.adapt.b': 'An initial period of about 10 days: the animal gradually gets used to the sound and vibration. The adaptation programme still needs development and testing.',
 

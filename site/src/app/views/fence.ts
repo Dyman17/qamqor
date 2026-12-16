@@ -3,7 +3,7 @@ import { getLang, t } from '../../i18n';
 import { setLeaveGuard } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { del, get, net, onNet, patch, post, type AnimalDto, type PenDto } from '../api';
+import { ApiError, del, get, net, onNet, patch, post, type AnimalDto, type PenDetailDto, type PenDto } from '../api';
 import { confirmDialog, emptyState, errText, errorState, skeleton, speciesName, toast } from '../common';
 import { loadHerd } from '../paging';
 import { formModal } from '../forms';
@@ -11,6 +11,22 @@ import { createFenceMap, type Vertex } from '../fence-map';
 import { cssVar } from '../map-shared';
 
 const NEW_ID = '__new__';
+/** The collar limits (server/src/geofences/collar-fit.ts): at most 64 points and a box of at most 1 degree per axis. The server's `collarFit` is the verdict; this is the warning while drawing. */
+const COLLAR_MAX_POINTS = 64;
+const COLLAR_MAX_SPAN_DEG = 1;
+/** crypto.randomUUID needs a secure context; the fallback builds a v4 id from getRandomValues. */
+const uuid = (): string => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+const draftFits = (pts: [number, number][]): boolean => {
+  if (pts.length > COLLAR_MAX_POINTS) return false;
+  const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+  return Math.max(...lngs) - Math.min(...lngs) <= COLLAR_MAX_SPAN_DEG && Math.max(...lats) - Math.min(...lats) <= COLLAR_MAX_SPAN_DEG;
+};
 
 export const mount: AppView['mount'] = (el, ctx) => {
   const canEdit = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
@@ -42,7 +58,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         <p class="fe-attr t-label-m">${t('a.map.attr')}</p>
       </div>
       <div class="edit-bar fence-edit" id="fence-edit" role="group" aria-label="${t('a.fence.edit')}" hidden>
-        <div class="grow"><p class="t-title-m" id="fence-edit-name"></p><p id="fence-keys" class="t-body-m c-variant keys">${t('a.fence.keys')}</p><p id="fence-minimum" class="t-body-m c-variant keys">${t('a.fence.minimum')}</p><p id="fence-save-error" class="field-error t-body-m" role="alert" hidden></p></div>
+        <div class="grow"><p class="t-title-m" id="fence-edit-name"></p><p id="fence-keys" class="t-body-m c-variant keys">${t('a.fence.keys')}</p><p id="fence-minimum" class="t-body-m c-variant keys">${t('a.fence.minimum')}</p><p id="fence-fit-warn" class="t-body-m c-warning keys" role="status" hidden>${t('a.fence.fitWarn')}</p><p id="fence-save-error" class="field-error t-body-m" role="alert" hidden></p></div>
         <div class="acts"><button class="btn text small t-label-l" id="fence-discard" type="button">${t('a.fence.discard')}</button><button class="btn filled small t-label-l" id="fence-save" type="button">${t('a.fence.saveButton')}</button></div>
       </div>
     </div>
@@ -62,6 +78,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let ready = false;
   let busy = false;
   let confirming = false;
+  let modalOpen = false; // one form dialog at a time (a double click on "New pen" / "Rename" must not stack two)
+  let editToken: string | undefined; // version of the pen being edited, sent back with every PATCH
+  let saveOp: string | null = null; // operationId of the current save attempt: reused on a retry, dropped when the draft or the base changes
   let openedNew = false;
   let dirty = false;
   let disposed = false;
@@ -117,12 +136,35 @@ export const mount: AppView['mount'] = (el, ctx) => {
     map?.update(zones, selected, draft, true);
   }
 
-  function begin(z: PenDto): void {
+  /** The current server version of a pen (shape, name, colour, `editToken`): read before an edit so a change by someone else is noticed on save. */
+  async function readDetail(z: PenDto): Promise<PenDetailDto | null> {
+    busy = true; syncControls();
+    try {
+      const d = await get<PenDetailDto>(zonePath(z), { signal: abort.signal });
+      if (disposed) return null;
+      zones = zones.map((p) => p.id === z.id ? { ...p, ...d } : p);
+      return d;
+    } catch (e) {
+      if (!disposed) toast(errText(e));
+      return null;
+    } finally {
+      busy = false;
+      if (!disposed) syncControls();
+    }
+  }
+
+  async function begin(z0: PenDto): Promise<void> {
     if (!editingAllowed() || draft || !ready) return;
+    const d = await readDetail(z0);
+    if (!d || disposed || draft) return;
+    const z = zones.find((p) => p.id === z0.id) ?? z0;
+    editToken = d.editToken;
+    saveOp = null;
     const ring = z.polygon.coordinates[0];
     if (!ring || ring.length < 4) return;
     selected = z.id;
     draft = ring.slice(0, -1).map(([lng, lat]) => [lng, lat]);
+    showFit();
     edit.hidden = false;
     $('#fence-edit-name', el)!.textContent = z.name;
     drawList();
@@ -136,7 +178,14 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const ring = activeZone()?.polygon.coordinates[0];
     setDirty(!ring || ring.length !== points.length + 1 || points.some(([lng, lat], i) => lng !== ring[i][0] || lat !== ring[i][1]));
     saveError.hidden = true;
+    saveOp = null; // another shape is another save
+    showFit();
     syncControls();
+  }
+
+  /** Warns while drawing when the shape will not fit a LoRa collar (the server judges the saved shape: `collarFit`). */
+  function showFit(): void {
+    $('#fence-fit-warn', el)!.hidden = !draft || draftFits(draft);
   }
 
   const askDiscard = () => confirmDialog({ title: t('a.fence.discard'), text: t('a.fence.discardText'), confirmLabel: t('a.fence.discard') });
@@ -144,8 +193,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
   function finish(): void {
     if (selected === NEW_ID) { zones = zones.filter((p) => p.id !== NEW_ID); selected = undefined; }
     draft = null;
+    editToken = undefined; saveOp = null;
     setDirty(false);
     edit.hidden = true;
+    showFit();
     saveError.hidden = true;
     setLeaveGuard(null);
     drawList();
@@ -172,21 +223,35 @@ export const mount: AppView['mount'] = (el, ctx) => {
     saveError.hidden = true;
     syncControls();
     const polygon = { type: 'Polygon', coordinates: [[...draft, draft[0]]] };
+    // one id per save attempt: a retry after a lost answer is the same operation, so the server never makes a second pen
+    const operationId = (saveOp ??= uuid());
     try {
       const updated = isNew
-        ? await post<PenDto>('/geofences', { name: z.name, color: z.color, polygon, ...(newAnimalIds.length ? { animalIds: newAnimalIds } : {}) })
-        : await patch<PenDto>(zonePath(z), { polygon });
+        ? await post<PenDetailDto>('/geofences', { name: z.name, color: z.color, polygon, operationId, ...(newAnimalIds.length ? { animalIds: newAnimalIds } : {}) })
+        : await patch<PenDetailDto>(zonePath(z), { polygon, editToken, operationId });
       if (!disposed) {
         zones = zones.map((p) => p.id === z.id ? updated : p);
         if (isNew) selected = updated.id;
         busy = false;
         finish();
-        $('#fence-status', el)!.textContent = t('a.fence.saved');
-        toast(t('a.fence.saved'));
+        // the server says whether the saved shape fits a LoRa collar; a plain "saved" would hide that it will not reach the collar
+        const noFit = updated.collarFit ? !updated.collarFit.fits : false;
+        const msg = noFit ? t('a.fence.savedNoFit') : t('a.fence.saved');
+        $('#fence-status', el)!.textContent = msg;
+        toast(msg);
       }
     } catch (e) {
       if (disposed) return;
-      saveError.textContent = errText(e);
+      if (e instanceof ApiError && e.status === 409 && e.reason === 'EDIT_CONFLICT') {
+        // someone else changed the pen: take their current version as the new base (the drawing stays in the editor) and let the user decide
+        const cur = e.current as PenDetailDto | undefined;
+        if (cur && typeof cur.id === 'string' && cur.id === z.id) { zones = zones.map((p) => p.id === z.id ? { ...p, ...cur } : p); editToken = cur.editToken; }
+        saveOp = null;
+        saveError.textContent = t('a.fence.conflict');
+      } else if (e instanceof ApiError && e.network) {
+        // the answer was lost: the save may have gone through; saving again is safe (same operation id)
+        saveError.textContent = t('a.fence.maybeSaved');
+      } else saveError.textContent = errText(e);
       saveError.hidden = false;
       saveError.tabIndex = -1;
       saveError.focus();
@@ -199,11 +264,13 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let newAnimalIds: string[] = [];
   /** A new zone starts from a small square in the middle of the map; its corners are then moved like those of any zone. */
   async function startNew(): Promise<void> {
-    if (!canEdit || !editingAllowed() || draft || !ready) return;
+    if (!canEdit || !editingAllowed() || draft || !ready || modalOpen) return;
+    modalOpen = true;
     let animals: AnimalDto[] = [];
     try { animals = await loadHerd(); } catch { /* the zone can still be created without the list */ }
     if (disposed) return;
     formModal({
+      onClose: () => { modalOpen = false; },
       title: t('a.map.penTitle'), submitLabel: t('a.cn.next'),
       body: html`
         <div class="field"><label for="pen-name">${t('a.map.penName')}</label><input class="input" id="pen-name" name="name" required maxlength="120" placeholder="${t('a.map.penNamePh')}" autocomplete="off"></div>
@@ -222,6 +289,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
         zones = [...zones.filter((p) => p.id !== NEW_ID), temp];
         selected = NEW_ID;
         draft = square;
+        editToken = undefined; saveOp = null;
+        showFit();
         edit.hidden = false;
         $('#fence-edit-name', el)!.textContent = name;
         setDirty(true);
@@ -233,8 +302,15 @@ export const mount: AppView['mount'] = (el, ctx) => {
     });
   }
 
-  function rename(z: PenDto): void {
+  async function rename(z0: PenDto): Promise<void> {
+    if (modalOpen) return;
+    modalOpen = true;
+    const d = await readDetail(z0);
+    if (!d || disposed) { modalOpen = false; return; }
+    const z = zones.find((p) => p.id === z0.id) ?? z0;
+    let token = d.editToken;
     formModal({
+      onClose: () => { modalOpen = false; },
       title: t('a.fence.rename'), submitLabel: t('a.fence.saveButton'),
       body: html`
         <div class="field"><label for="fence-name">${t('a.map.penName')}</label><input class="input" id="fence-name" name="name" required maxlength="120" value="${z.name}"></div>
@@ -244,7 +320,17 @@ export const mount: AppView['mount'] = (el, ctx) => {
         const values = new FormData(form);
         const name = String(values.get('name')).trim();
         if (!name) return t('a.err.required');
-        const updated = await patch<PenDto>(zonePath(z), { name, color: values.get('color') });
+        let updated: PenDetailDto;
+        try {
+          updated = await patch<PenDetailDto>(zonePath(z), { name, color: values.get('color'), editToken: token });
+        } catch (er) {
+          if (er instanceof ApiError && er.status === 409 && er.reason === 'EDIT_CONFLICT') {
+            const cur = er.current as PenDetailDto | undefined;
+            if (cur && cur.id === z.id) { token = cur.editToken; zones = zones.map((p) => p.id === z.id ? { ...p, ...cur } : p); if (!disposed) updateZones(); }
+            return t('a.fence.conflict');
+          }
+          throw er;
+        }
         if (!disposed) {
           zones = zones.map((p) => p.id === z.id ? updated : p);
           updateZones();
@@ -285,8 +371,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const z = zones.find((p) => p.id === id);
     if (!button || !z || draft) return;
     if (button.dataset.zone) select(z.id);
-    else if (editingAllowed() && button.dataset.fenceWrite === 'edit') begin(z);
-    else if (editingAllowed() && button.dataset.fenceWrite === 'rename') rename(z);
+    else if (editingAllowed() && button.dataset.fenceWrite === 'edit') void begin(z);
+    else if (editingAllowed() && button.dataset.fenceWrite === 'rename') void rename(z);
     else if (editingAllowed() && button.dataset.fenceWrite === 'delete') void remove(z);
   });
   for (const b of addButtons) b.addEventListener('click', () => void startNew());

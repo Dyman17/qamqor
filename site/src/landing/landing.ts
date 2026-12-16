@@ -53,7 +53,7 @@ const hero = (): Safe => html`<section class="hero" id="top" aria-labelledby="he
   <figure class="c7">
     <div class="demo" role="img" aria-label="${t('l.how.5')}"><div class="mapsvg" id="demo-map"></div>
       <div class="state" aria-hidden="true"><span id="demo-g"></span><span class="main"><span class="t-title-m" id="demo-t"></span><span class="t-body-m c-variant">Ақбота · ${t('l.demo.pen')}</span></span></div>
-      <button type="button" class="icon-btn replay" id="demo-btn"></button>
+      <button type="button" class="icon-btn replay" id="demo-btn" aria-label="${t('l.demo.replay')}"></button>
     </div>
     <figcaption class="demo-cap t-body-m">${t('l.how.lead')} ${t('l.how.note')}</figcaption>
   </figure>

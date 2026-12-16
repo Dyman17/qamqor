@@ -7,7 +7,7 @@ import { computeHeadline } from './headline.ts';
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
   if (/(^|\\/)i18n$/.test(spec) && ctx.parentURL?.endsWith('/hw.ts')) return { url: 'data:text/javascript,export const t = (k) => k;', shortCircuit: true };
-  if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String;', shortCircuit: true };
+  if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String; export const absTime = String;', shortCircuit: true };
   return next(spec, ctx);
 }`));
 const { alertBody, headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');
@@ -96,4 +96,26 @@ test('alertBody: breach, return and GPS-lost are built from the structured data 
   for (const type of ['DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GATEWAY_OFFLINE', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW', 'SOMETHING_NEW']) {
     assert.equal(alertBody({ ...a, type }), 'SERVER', type);
   }
+});
+
+test('syncView: NOT_BUILDABLE is the server\'s verdict (also for an offline collar); CONFIG_CHANGED / EXPIRED need a live collar', () => {
+  const p = { state: 'PENDING', appliedAt: null, appliedVersion: 3 } as const;
+  assert.deepEqual(syncView({ ...p, pendingReason: 'NOT_BUILDABLE' }, false, NOW), { tone: 'warn', key: 'notBuildable' });
+  assert.deepEqual(syncView({ ...p, pendingReason: 'NOT_BUILDABLE' }, true, NOW), { tone: 'warn', key: 'notBuildable' });
+  assert.deepEqual(syncView({ ...p, pendingReason: 'CONFIG_CHANGED' }, true, NOW), { tone: 'warn', key: 'configChanged' });
+  assert.deepEqual(syncView({ ...p, pendingReason: 'EXPIRED' }, true, NOW), { tone: 'warn', key: 'expired' });
+  assert.deepEqual(syncView({ ...p, pendingReason: 'EXPIRED' }, false, NOW), { tone: 'off', key: 'unknown' });
+});
+
+test('commands: CANCELLED is a known, finished state', () => {
+  assert.equal(commandDone('CANCELLED'), true);
+  assert.equal(commandWord('CANCELLED'), 'a.cmd.CANCELLED');
+});
+
+test('alertBody: a base alert is built from the base name (and its last signal time)', () => {
+  const g = { type: 'GATEWAY_OFFLINE', severity: 'CRITICAL', animalName: null, lat: null, lng: null, message: 'SERVER', gatewayName: 'Ферма-1', gatewayLastSeenAt: '2026-12-14T12:00:00Z' } as const;
+  assert.equal(alertBody(g), 'a.al.body.GATEWAY_OFFLINE');
+  assert.equal(alertBody({ ...g, gatewayLastSeenAt: null }), 'a.al.body.GATEWAY_OFFLINE_NT');
+  assert.equal(alertBody({ ...g, type: 'GATEWAY_RESTORED' }), 'a.al.body.GATEWAY_RESTORED');
+  assert.equal(alertBody({ ...g, gatewayName: null }), 'SERVER');
 });

@@ -1,20 +1,15 @@
-import { $, html, raw, setHtml, type Safe } from '../../dom';
+import { $, html, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { setLeaveGuard } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppView } from '../app';
-import { ApiError, DEVICE_CODE_RE, get, net, onNet, patch, registerCollarByCode, type AnimalDto, type CollarDto } from '../api';
+import { ApiError, DEVICE_CODE_RE, get, net, patch, registerCollarByCode, type AnimalDto, type CollarDto } from '../api';
 import { loadHerd } from '../paging';
-import { confirmDialog, copyText, errText, forbiddenState, offlineGuard } from '../common';
+import { confirmDialog, errText, forbiddenState, offlineGuard } from '../common';
 
 const POLL_MS = 10_000;
 const GIVE_UP_MS = 15 * 60_000; // the contract treats a collar as offline after 3 x 300 s of silence
 
-/** Hand-off from the collar card ("Обновить ключ"): lives in memory only, consumed once. */
-let pending: { deviceId: string; secret: string } | null = null;
-export function handOffSecret(deviceId: string, secret: string): void { pending = { deviceId, secret }; }
-
-const groups4 = (s: string): string[] => s.match(/.{1,4}/g) ?? [s];
 
 /** "Step 2 of 3" and a bar of equal segments (system-site.md 3.3). */
 function stepper(n: number, total: number): Safe {
@@ -25,33 +20,18 @@ const title = (key: 'a.cn.s1' | 'a.cn.s2' | 'a.cn.s3'): Safe => html`<div class=
 
 export const mount: AppView['mount'] = (el, ctx) => {
   el.classList.add('connect-page');
-  ctx.setTitle(t(pending ? 'a.co.connect' : 'a.co.claim'));
+  ctx.setTitle(t('a.co.claim'));
   ctx.setActions('');
   const stopGuard = offlineGuard(document.body);
   if (!ctx.isOwner) { setHtml(el, forbiddenState()); return stopGuard; }
 
-  // The secret exists only in this closure. Never stored, never in the URL, never logged.
-  let secret: string | null = null;
-  let deviceId = '';
-  let total = 2; // code flow: enter the code, wait for the first signal. The key hand-off flow (rotate) has 3 steps.
-  let saved = false;
-  let pollTimer = 0;
-  let copyTimer = 0;
-  let stopNet: (() => void) | null = null;
-  const beforeUnload = (e: BeforeUnloadEvent) => { if (secret && !saved) { e.preventDefault(); e.returnValue = ''; } };
-  window.addEventListener('beforeunload', beforeUnload);
 
-  function setGuard(): void {
-    setLeaveGuard(secret && !saved
-      ? () => confirmDialog({ title: t('a.cn.leaveTitle'), text: t('a.cn.leaveText'), confirmLabel: t('a.cn.leave'), cancelLabel: t('a.cn.stay'), danger: true })
-      : null);
-  }
-  function wipe(): void { secret = null; setLeaveGuard(null); }
+  let deviceId = '';
+  const total = 2; // enter the code, wait for the first signal
+  let pollTimer = 0;
 
   // ---------- step 1 ----------
   async function step1(): Promise<void> {
-    wipe();
-    total = 2;
     const q = ctx.query.get('code') ?? '';
     const prefillCode = DEVICE_CODE_RE.test(q) ? q : '';
     let animals: AnimalDto[] = [];
@@ -90,10 +70,20 @@ export const mount: AppView['mount'] = (el, ctx) => {
       create.disabled = true; create.setAttribute('aria-busy', 'true'); create.textContent = t('a.cn.creating');
       try {
         const animalId = $<HTMLSelectElement>('#dan', el)!.value;
-        const r = await registerCollarByCode(input.value, animalId || undefined);
-        deviceId = r.collar.deviceId;
+        let collar: CollarDto;
+        try {
+          collar = (await registerCollarByCode(input.value, animalId || undefined)).collar;
+        } catch (er) {
+          if (!(er instanceof ApiError && er.network)) throw er;
+          // the answer may have been lost after the server saved the collar: look before letting the user press again
+          formErr.textContent = t('a.err.maybeSaved'); formErr.hidden = false;
+          const list = await get<CollarDto[]>('/devices').catch(() => null);
+          const found = list?.find((c) => c.code === input.value);
+          if (!found) throw er;
+          collar = found;
+        }
+        deviceId = collar.deviceId;
         ctx.refreshChrome();
-        wipe();
         step3();
       } catch (er) {
         busy = false;
@@ -105,76 +95,6 @@ export const mount: AppView['mount'] = (el, ctx) => {
       }
     });
     input.focus();
-  }
-
-  // ---------- step 2 ----------
-  function step2(): void {
-    if (!secret) { void step1(); return; }
-    const sec = secret;
-    setGuard();
-    const url = `${location.origin}/api/v1/device/telemetry`;
-    const allText = `${t('a.cn.fwId')}: ${deviceId}\n${t('a.cn.fwSecret')}: ${sec}\n${t('a.cn.fwUrl')}: ${url} (POST, Authorization: Bearer ${sec})`;
-    const copyBtn = (id: string, label: string): Safe => html`<button type="button" class="icon-btn" id="${id}" aria-label="${label}" title="${label}">${raw(icon('copy', 24))}</button>`;
-    setHtml(el, html`<div class="in narrow connect-panel">${stepper(2, total)}${title('a.cn.s2')}
-      <div class="banner warn" role="note">${raw(icon('warning', 24))}<span><b class="w-500">${t('a.cn.warn')}</b></span></div>
-      <div class="form">
-        <div class="field"><span class="fl" id="id-l">${t('a.cn.identifier')}</span><div class="keybox" role="group" aria-labelledby="id-l"><span id="v-id">${deviceId}</span>${copyBtn('copy-id', t('a.cn.copy'))}</div></div>
-        <div class="field"><span class="fl" id="sec-label">${t('a.cn.secret')}</span>
-          <div class="keybox"><span id="v-secret" role="group" aria-labelledby="sec-label" tabindex="0">${groups4(sec).map((g) => html`<span class="g">${g}</span> `)}</span>
-            <button type="button" class="icon-btn" id="toggle" aria-pressed="false" aria-controls="v-secret" aria-label="${t('a.cn.hide')}" title="${t('a.cn.hide')}">${raw(icon('eye-slash', 24))}</button>${copyBtn('copy-secret', t('a.cn.copySecret'))}</div>
-          <p class="hint t-body-m" id="copy-hint" hidden>${t('a.cn.ctrlc')}</p>
-          <p class="sr-only" id="copy-live" role="status" aria-live="polite"></p></div>
-        <div class="field"><span class="fl" id="url-l">${t('a.cn.fwUrl')}</span><div class="keybox" role="group" aria-labelledby="url-l"><span>${url}</span>${copyBtn('copy-url', t('a.cn.copy'))}</div>
-          <div class="help t-body-m"><span>${t('a.cn.fwUrlHow', { 'ключ': '…', key: '…' })} ${t('a.cn.fwNote')}</span></div></div>
-        <div><button type="button" class="btn text small has-icon t-label-l" id="copy-all">${raw(icon('copy', 20))}<span>${t('a.cn.copyAll')}</span></button></div>
-        <p class="field-error t-body-m" id="net-note" role="alert" hidden>${t('a.cn.noNet')}</p>
-        <label class="check"><input type="checkbox" id="saved"><span class="t-body-l">${t('a.cn.saved')}</span></label>
-        <button type="button" class="btn filled t-title-m" id="next" disabled>${t('a.cn.next')}</button>
-      </div></div>`);
-    const secEl = $('#v-secret', el)!;
-    secEl.addEventListener('copy', (e) => { e.clipboardData?.setData('text/plain', sec); e.preventDefault(); });
-    let hidden = false;
-    const toggle = $('#toggle', el)!;
-    toggle.addEventListener('click', () => {
-      hidden = !hidden;
-      secEl.innerHTML = hidden ? '<span class="g">••••</span> <span class="g">••••</span> <span class="g">••••</span> <span class="g">••••</span>' : groups4(sec).map((g) => `<span class="g">${g}</span> `).join('');
-      const label = hidden ? t('a.cn.show') : t('a.cn.hide');
-      toggle.innerHTML = icon(hidden ? 'eye' : 'eye-slash', 24);
-      toggle.setAttribute('aria-label', label); toggle.title = label;
-      toggle.setAttribute('aria-pressed', String(hidden));
-    });
-    // the icon buttons say "copied" with a check mark and a live-region word for 3 s
-    const flash = (btn: HTMLElement, live: string): void => {
-      btn.innerHTML = icon('check', 24);
-      $('#copy-live', el)!.textContent = live;
-      window.clearTimeout(copyTimer);
-      copyTimer = window.setTimeout(() => { btn.innerHTML = icon('copy', 24); const l = $('#copy-live', el); if (l) l.textContent = ''; }, 3000);
-    };
-    $('#copy-secret', el)!.addEventListener('click', async (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      if (await copyText(sec)) { $('#copy-hint', el)!.hidden = true; flash(btn, t('a.cn.copiedLive')); }
-      else { // no Clipboard API: select the key so Ctrl+C works
-        if (hidden) toggle.click();
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        const r = document.createRange(); r.selectNodeContents(secEl); sel?.addRange(r);
-        $('#copy-hint', el)!.hidden = false;
-      }
-    });
-    $('#copy-id', el)!.addEventListener('click', async (e) => { const b = e.currentTarget as HTMLElement; if (await copyText(deviceId)) flash(b, t('a.cn.copied')); });
-    $('#copy-url', el)!.addEventListener('click', async (e) => { const b = e.currentTarget as HTMLElement; if (await copyText(url)) flash(b, t('a.cn.copied')); });
-    $('#copy-all', el)!.addEventListener('click', async (e) => {
-      const b = e.currentTarget as HTMLElement;
-      if (await copyText(allText)) { const orig = b.innerHTML; b.innerHTML = `${icon('check', 20)}<span>${t('a.cn.copied')}</span>`; window.clearTimeout(copyTimer); copyTimer = window.setTimeout(() => { b.innerHTML = orig; }, 3000); }
-    });
-    const next = $<HTMLButtonElement>('#next', el)!;
-    $<HTMLInputElement>('#saved', el)!.addEventListener('change', (e) => { saved = (e.target as HTMLInputElement).checked; next.disabled = !saved; setGuard(); });
-    next.addEventListener('click', () => { if (saved) { wipe(); step3(); } });
-    // losing the network after creation: the key is already on screen and the request is never repeated
-    const netNote = $('#net-note', el)!;
-    stopNet?.();
-    netNote.hidden = !net.offline;
-    stopNet = onNet((s) => { netNote.hidden = !s.offline; });
   }
 
   // after the first signal of a collar without an animal: offer to bind it right away
@@ -202,7 +122,6 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   // ---------- step 3 ----------
   function step3(): void {
-    stopNet?.(); stopNet = null;
     const started = Date.now();
     setHtml(el, html`<div class="in narrow connect-panel">${stepper(total, total)}${title('a.cn.s3')}<p class="sec-note t-body-m">${t('a.cn.s3text')}</p>
       <div class="wait" id="live" role="status" aria-live="polite"></div><p class="sec-note t-body-m" id="paused" hidden>${t('a.cn.paused')}</p>
@@ -248,13 +167,11 @@ export const mount: AppView['mount'] = (el, ctx) => {
     pollTimer = window.setTimeout(poll, 2000);
   }
 
-  if (pending) { total = 3; deviceId = pending.deviceId; secret = pending.secret; pending = null; saved = false; step2(); } else void step1();
+  void step1();
 
   return () => {
-    window.removeEventListener('beforeunload', beforeUnload);
-    window.clearTimeout(pollTimer); window.clearTimeout(copyTimer);
-    stopNet?.();
-    wipe();
+    window.clearTimeout(pollTimer);
+    setLeaveGuard(null);
     stopGuard();
   };
 };

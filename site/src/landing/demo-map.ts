@@ -101,8 +101,8 @@ export function createDemo(host: HTMLElement, penName: string, animalName: strin
   const changed = (): void => listeners.forEach((f) => f());
   function tick(now: number): void {
     if (!playing) return;
-    elapsed += now - last; last = now;
-    const p = Math.min(elapsed / DUR, 1), f = p * (PATH.length - 1), i = Math.min(Math.floor(f), PATH.length - 2), u = f - i;
+    elapsed += Math.max(0, now - last); last = Math.max(last, now); // a frame time older than performance.now() at play() must not run the clock back
+    const p = Math.min(elapsed / DUR, 1), f = p * (PATH.length - 1), i = Math.max(0, Math.min(Math.floor(f), PATH.length - 2)), u = f - i;
     pos = [PATH[i][0] + (PATH[i + 1][0] - PATH[i][0]) * u, PATH[i][1] + (PATH[i + 1][1] - PATH[i][1]) * u];
     phase = f < 1.6 ? 0 : f < 3 ? 1 : f < 4.3 ? 2 : 3;
     redraw();

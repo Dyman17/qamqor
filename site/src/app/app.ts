@@ -3,12 +3,12 @@ import '../styles/cab.css';
 import '../styles/screens.css';
 import { $, $$, html, raw, setHtml, type Safe } from '../dom';
 import { applyI18n, bindLangSwitch, getLang, onLang, t, type Key } from '../i18n';
-import { isChunkError, navigate, reloadOnceOnChunkError, type RouteCtx, type View } from '../router';
+import { isChunkError, navigate, setLeaveGuard, reloadOnceOnChunkError, type RouteCtx, type View } from '../router';
 import { authShell } from './auth-shell';
 import { icon } from '../ui/icons';
 import { absTime, errText, skeleton } from './common';
 import { getSim, isDemoMode, modeName, onSim, refreshSim, setSim } from './demo';
-import { ApiError, get, getFarmId, getToken, net, onNet, onUnauthenticated, post, setFarmId, setSession, type FarmDto, type UserDto } from './api';
+import { ApiError, get, getFarmId, getToken, net, onFarmLost, onNet, onUnauthenticated, post, setFarmId, setSession, type FarmDto, type UserDto } from './api';
 
 export interface AppCtx {
   farm: FarmDto;
@@ -137,12 +137,23 @@ function disposeShell(): void {
 /** Called by the router when the user leaves /app (see View.dispose). */
 export function dispose(): void { disposeShell(); }
 
+/** The farm id changes only once the leave guard has agreed (a refused navigation keeps the old shell and the old farm). */
 async function switchFarm(id: string): Promise<void> {
-  const prev = getFarmId();
-  setFarmId(id);
-  await navigate('/app');
-  // navigation refused (a leave guard said stay): the old shell is still on screen, so the old farm stays selected too
-  if (shell && shell.farmId !== id && prev) setFarmId(prev);
+  await navigate('/app', { onProceed: () => setFarmId(id) });
+}
+
+/** The selected farm is gone for this user (removed from it, or it was deleted): forget it and rebuild on the first remaining farm, or on the first-run screen. */
+const farmLostAt = new Map<string, number>();
+async function farmLost(): Promise<void> {
+  const id = getFarmId() ?? '';
+  // at most one rebuild per minute per farm: a burst of 403s is one event, and a farm the list still shows must not loop
+  if (Date.now() - (farmLostAt.get(id) ?? 0) < 60000) return;
+  farmLostAt.set(id, Date.now());
+  setLeaveGuard(null); // the farm is gone: an open draft must not keep the user on it
+  setFarmId(null);
+  farms = [];
+  try { farms = await get<FarmDto[]>('/farms', { farm: false }); } catch { farms = []; /* the rebuild below reads the list again and reports a failure */ }
+  await navigate('/app', { replace: true });
 }
 
 /** Builds the shell into root. Returns null when it showed something else (login redirect, error, first-run screen) or went stale. */
@@ -169,10 +180,10 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     document.title = `${t('a.first.title')} | Qamqor`;
     setHtml(root, authShell(html`<h1 class="t-headline">${t('a.first.title')}</h1>
       <form id="first" class="form" novalidate>
-        <div class="field"><label for="f-name">${t('a.first.name')}</label><input class="input" id="f-name" required autocomplete="off"></div>
+        <div class="field"><label for="f-name">${t('a.first.name')}</label><input class="input" id="f-name" required autocomplete="off" maxlength="120"></div>
         <div class="field"><label for="f-tz">${t('a.first.tz')}</label><input class="input" id="f-tz" value="Asia/Aqtau" autocomplete="off"></div>
         <p class="field-error" id="f-err" role="alert" hidden></p>
-        <button class="btn filled block" type="submit">${t('a.first.submit')}</button>
+        <button class="btn filled block" type="submit" id="f-go">${t('a.first.submit')}</button>
       </form>
       <p class="t-body-m c-variant">${t('a.first.worker')}</p>
       <div class="alt"><button type="button" class="btn text small" id="f-out">${t('a.nav.logout')}</button></div>`));
@@ -181,18 +192,37 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     $$('.lang-btn', root).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.setLang === getLang())));
     navCleanups.push(onLang(() => void navigate(location.pathname + location.search, { replace: true })));
     $('#f-out', root)!.addEventListener('click', logout);
+    let creating = false;
     $<HTMLFormElement>('#first', root)!.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (creating) return;
       const name = $<HTMLInputElement>('#f-name', root)!.value.trim();
       const err = $('#f-err', root)!;
       if (!name) { err.textContent = t('a.err.required'); err.hidden = false; return; }
+      creating = true;
+      const go = $<HTMLButtonElement>('#f-go', root)!;
+      go.disabled = true; go.setAttribute('aria-busy', 'true');
+      err.hidden = true;
       try {
-        const f = await post<FarmDto>('/farms', { name, timezone: $<HTMLInputElement>('#f-tz', root)!.value.trim() || 'Asia/Aqtau' }, { farm: false });
+        const tz = $<HTMLInputElement>('#f-tz', root)!.value.trim() || 'Asia/Aqtau';
+        let f: FarmDto | undefined;
+        try {
+          f = await post<FarmDto>('/farms', { name, timezone: tz }, { farm: false });
+        } catch (er) {
+          if (!(er instanceof ApiError && er.network)) throw er;
+          // the answer may have been lost after the farm was created: look before letting the user press again
+          err.textContent = t('a.err.maybeSaved'); err.hidden = false;
+          const list = await get<FarmDto[]>('/farms', { farm: false }).catch(() => null);
+          f = list?.find((x) => x.name === name);
+          if (!f) throw er;
+        }
         farms = [f]; setFarmId(f.id);
         void navigate('/app', { replace: true });
       } catch (er) {
         err.textContent = er instanceof ApiError && er.status === 403 ? t('a.first.worker') : errText(er);
         err.hidden = false;
+        creating = false;
+        go.disabled = false; go.removeAttribute('aria-busy');
       }
     });
     return bail();
@@ -205,6 +235,7 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
   let shellDead = false;
   cleanups.push(() => { shellDead = true; });
   cleanups.push(offUnauth);
+  cleanups.push(onFarmLost(() => void farmLost()));
 
   setHtml(root, html`
     <a class="skip-link" href="#main">${t('a.skip')}</a>
@@ -247,7 +278,7 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     if (!s || s.dataMode === 'REAL') { strip.hidden = true; strip.innerHTML = ''; document.body.classList.remove('is-demo'); return; }
     strip.hidden = false;
     document.body.classList.add('is-demo');
-    strip.innerHTML = html`${raw(icon('stack', 24))}<span><span class="demo-strip-tag">${t('a.demo.tag')}</span> <span class="demo-strip-dot" aria-hidden="true">·</span> <span>${s.dataMode === 'MANUAL' ? t('a.demo.strip.MANUAL') : t('a.demo.strip.AUTO')}</span></span>`.s;
+    strip.innerHTML = html`${raw(icon('stack', 24))}<span><span class="demo-strip-tag">${t('a.demo.on')}</span> <span class="demo-strip-dot" aria-hidden="true">·</span> <span>${modeName(s.dataMode)}</span> <span class="demo-strip-dot" aria-hidden="true">·</span> <a class="tlink" href="/app/settings?tab=data">${t('a.set.data')}</a></span>`.s;
     strip.setAttribute('aria-label', modeName(s.dataMode));
   };
   setSim(farm.dataMode ? { dataMode: farm.dataMode, running: false, speed: 1, herd: 8, until: null, demo: { animals: 0, alerts: 0 }, enabled: true } : null, farm.id);
@@ -272,11 +303,13 @@ async function buildShell(root: HTMLElement, dead: () => boolean, navCleanups: (
     try {
       const [stats, freshFarms] = await Promise.all([get<{ activeTotal: number }>('/alerts/stats').catch(() => null), get<FarmDto[]>('/farms', { farm: false }).catch(() => null)]);
       if (shellDead) return;
-      if (freshFarms?.length) {
+      if (freshFarms) {
         farms = freshFarms;
         const cur = freshFarms.find((f) => f.id === farm.id);
-        if (cur) Object.assign(farm, cur);
-        $$('[data-farm-name]', root).forEach((e) => { if (cur && e.textContent !== cur.name) e.textContent = cur.name; });
+        // the current farm is not in the fresh list any more: the same recovery as a 403 FORBIDDEN_FARM
+        if (!cur) { void farmLost(); return; }
+        Object.assign(farm, cur);
+        $$('[data-farm-name]', root).forEach((e) => { if (e.textContent !== cur.name) e.textContent = cur.name; });
       }
       if (stats) {
         const n = stats.activeTotal;
@@ -358,7 +391,8 @@ const view: View = {
       if (b) { backLink.href = b.href; backLink.setAttribute('aria-label', t(b.key)); backLink.title = t(b.key); }
     }
     const actx: AppCtx = {
-      farm: shellNow.farm, user: shellNow.user, isOwner: shellNow.isOwner, params: {}, query: ctx.query, farms,
+      farm: shellNow.farm, user: shellNow.user, isOwner: shellNow.isOwner, params: {}, query: ctx.query,
+      get farms() { return farms; }, // always the current list: the shell replaces the array when the farms are re-read
       switchFarm,
       setTitle: (s) => { if (dead()) return; const h = $('#page-title', root)!; h.textContent = s; h.title = s; document.title = `${s} | Qamqor`; },
       setActions: (c) => { if (dead()) return; actions.innerHTML = typeof c === 'string' ? c : c.s; },

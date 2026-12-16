@@ -70,16 +70,22 @@ export function setLeaveGuard(fn: (() => boolean | Promise<boolean>) | null): vo
 export function currentPath(): string { return location.pathname; }
 
 /** stay: re-render the current page in place after a mutation (keeps the scroll position). */
-export async function navigate(to: string, opts: { replace?: boolean; stay?: boolean } = {}): Promise<void> {
+export async function navigate(to: string, opts: { replace?: boolean; stay?: boolean; /** runs once the leave guard has agreed, right before the URL changes (state that must not change when the user stays) */ onProceed?: () => void } = {}): Promise<boolean> {
   if (leaveGuard) {
     const ok = await leaveGuard();
-    if (!ok) return;
+    if (!ok) return false;
     leaveGuard = null;
   }
-  if (opts.replace) history.replaceState(null, '', to); else history.pushState(null, '', to);
+  opts.onProceed?.();
+  // going to the page that is already open must not add a history entry (Back would then do nothing visible)
+  const here = location.pathname + location.search + location.hash;
+  const target = new URL(to, location.href);
+  const same = target.pathname + target.search + target.hash === here;
+  if (opts.replace || same) history.replaceState(null, '', to); else history.pushState(null, '', to);
   const y = opts.stay ? window.scrollY : 0;
   await render(!opts.stay);
   if (opts.stay && y > 0) restoreScroll(y);
+  return true;
 }
 
 /** The re-mounted view fills in asynchronously: retry until the page is tall enough to scroll back to the old position. */

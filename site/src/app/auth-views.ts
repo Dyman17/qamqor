@@ -11,11 +11,11 @@ import { authShell } from './auth-shell';
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const pwOk = (p: string): boolean => p.length >= 8 && new TextEncoder().encode(p).length <= 72 && p.length <= 72;
 
-interface Field { id: string; label: string; type?: string; auto?: string; optional?: boolean; hint?: string; password?: boolean }
+interface Field { id: string; label: string; type?: string; auto?: string; optional?: boolean; hint?: string; password?: boolean; max?: number }
 
 function fieldHtml(f: Field): Safe {
   const hintId = f.hint ? `${f.id}-hint` : '';
-  const input = html`<input class="input" id="${f.id}" name="${f.id}" type="${f.type ?? 'text'}" autocomplete="${f.auto ?? 'off'}" ${f.optional ? '' : raw('required')} aria-describedby="${hintId} ${f.id}-err" ${f.type === 'email' ? raw('inputmode="email" autocapitalize="off" spellcheck="false"') : ''}>`;
+  const input = html`<input class="input" id="${f.id}" name="${f.id}" type="${f.type ?? 'text'}" autocomplete="${f.auto ?? 'off'}" ${f.optional ? '' : raw('required')} aria-describedby="${hintId} ${f.id}-err" ${f.max ? raw(`maxlength="${f.max}"`) : raw('')} ${f.type === 'email' ? raw('inputmode="email" autocapitalize="off" spellcheck="false"') : ''}>`;
   return html`
     <div class="field">
       <label for="${f.id}">${f.label}${f.optional ? html` <span class="opt">(${t('a.reg.optional')})</span>` : ''}</label>
@@ -89,7 +89,7 @@ function loginView(ctx: RouteCtx): Safe {
   void ctx;
   return layout(t('a.login.title'), html`
     <form id="form" class="form" novalidate>
-      ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email' })}
+      ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email', max: 254 })}
       ${fieldHtml({ id: 'password', label: t('a.login.password'), type: 'password', auto: 'current-password', password: true })}
       <button class="btn filled block" type="submit" id="submit">${t('a.login.submit')}</button>
     </form>`, html`<div class="alt"><a class="btn text small" href="/forgot">${t('a.login.forgot')}</a><a class="btn text small" href="/register">${t('a.login.create')}</a></div>`);
@@ -98,11 +98,11 @@ function loginView(ctx: RouteCtx): Safe {
 function registerView(): Safe {
   return layout(t('a.reg.title'), html`
     <form id="form" class="form" novalidate>
-      ${fieldHtml({ id: 'fullName', label: t('a.reg.name'), auto: 'name' })}
-      ${fieldHtml({ id: 'email', label: t('a.reg.email'), type: 'email', auto: 'email' })}
-      ${fieldHtml({ id: 'phone', label: t('a.reg.phone'), type: 'tel', auto: 'tel', optional: true })}
+      ${fieldHtml({ id: 'fullName', label: t('a.reg.name'), auto: 'name', max: 120 })}
+      ${fieldHtml({ id: 'email', label: t('a.reg.email'), type: 'email', auto: 'email', max: 254 })}
+      ${fieldHtml({ id: 'phone', label: t('a.reg.phone'), type: 'tel', auto: 'tel', optional: true, max: 32 })}
       ${fieldHtml({ id: 'password', label: t('a.reg.password'), type: 'password', auto: 'new-password', password: true, hint: t('a.reg.pwHint') })}
-      ${fieldHtml({ id: 'farmName', label: t('a.reg.farm'), optional: true, auto: 'organization' })}
+      ${fieldHtml({ id: 'farmName', label: t('a.reg.farm'), optional: true, auto: 'organization', max: 120 })}
       <button class="btn filled block" type="submit" id="submit">${t('a.reg.submit')}</button>
       <p class="t-body-m c-variant">${t('a.reg.note')}</p>
     </form>`, html`<div class="alt"><a class="btn text small" href="/login">${t('a.reg.haveAccount')}</a></div>`);
@@ -111,7 +111,7 @@ function registerView(): Safe {
 function forgotView(): Safe {
   return layout(t('a.forgot.title'), html`
     <form id="form" class="form" novalidate>
-      ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email' })}
+      ${fieldHtml({ id: 'email', label: t('a.login.email'), type: 'email', auto: 'email', max: 254 })}
       <button class="btn filled block" type="submit" id="submit">${t('a.forgot.submit')}</button>
       <p class="form-ok" id="ok" role="status" hidden></p>
     </form>`, html`<div class="alt"><a class="btn text small" href="/login">${t('a.login.submit')}</a></div>`);
@@ -132,7 +132,7 @@ function inviteView(ctx: RouteCtx): Safe {
   const known = Boolean(getToken());
   return layout(t('a.invite.title'), html`
     <form id="form" class="form" novalidate>
-      ${known ? '' : html`<p class="t-body-m c-variant">${t('a.invite.needData')}</p>${fieldHtml({ id: 'fullName', label: t('a.invite.name'), auto: 'name', optional: true })}${fieldHtml({ id: 'password', label: t('a.invite.password'), type: 'password', auto: 'new-password', password: true, optional: true, hint: t('a.reg.pwHint') })}`}
+      ${known ? '' : html`<p class="t-body-m c-variant">${t('a.invite.needData')}</p>${fieldHtml({ id: 'fullName', label: t('a.invite.name'), auto: 'name', optional: true, max: 120 })}${fieldHtml({ id: 'password', label: t('a.invite.password'), type: 'password', auto: 'new-password', password: true, optional: true, hint: t('a.reg.pwHint') })}`}
       <button class="btn filled block" type="submit" id="submit">${t('a.invite.accept')}</button>
     </form>`, known ? '' : html`<div class="alt"><a class="btn text small" href="/login?next=/app">${t('a.login.submit')}</a></div>`);
 }
@@ -169,7 +169,8 @@ const view: View = {
     };
     drawWaking();
     const offNet = onNet(drawWaking);
-    const off = () => { offLang(); offNet(); };
+    let redirectTimer = 0;
+    const off = () => { offLang(); offNet(); window.clearTimeout(redirectTimer); };
     const form = $<HTMLFormElement>('#form', root);
     const submit = $<HTMLButtonElement>('#submit', root);
     if (!form || !submit) return off;
@@ -178,10 +179,11 @@ const view: View = {
     const val = (id: string) => ($<HTMLInputElement>(`#${id}`, form)?.value ?? '').trim();
     const raw_ = (id: string) => $<HTMLInputElement>(`#${id}`, form)?.value ?? '';
     let busy = false;
+    let locked = false; // password reset done: the form stays closed (a second submit would burn the used token and show an error over the success)
 
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (busy) return;
+      if (busy || locked) return;
       const errs: Record<string, string> = {};
       if (page === 'login' || page === 'register' || page === 'forgot') if (!MAIL.test(val('email'))) errs.email = t('a.err.email');
       if (page === 'register' && !val('fullName')) errs.fullName = t('a.err.name');
@@ -208,23 +210,32 @@ const view: View = {
         } else if (page === 'reset') {
           await post('/auth/password-reset/confirm', { token: ctx.query.get('token'), newPassword: raw_('password') }, { auth: false, farm: false });
           const ok = $('#ok', form)!; ok.textContent = t('a.reset.ok'); ok.hidden = false;
-          setTimeout(() => void navigate('/login'), 1800);
+          locked = true;
+          form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach((c) => { c.disabled = true; });
+          redirectTimer = window.setTimeout(() => void navigate('/login'), 1800);
         } else if (page === 'invite') {
           const body: Record<string, string> = { token: ctx.query.get('token')! };
           if (val('fullName')) body.fullName = val('fullName');
           if (raw_('password')) body.password = raw_('password');
-          const r = await post<AuthResponse>('/auth/invitations/accept', body, { farm: false });
+          // no session: sent anonymously, so a stale token cannot turn the answer into a 401. With a session the server must see it
+          // (the invitation is bound to the invited e-mail); a token the server no longer accepts is dropped and the page asks to sign in again.
+          const r = await post<AuthResponse>('/auth/invitations/accept', body, { farm: false, auth: getToken() ? true : false });
           finishAuth(r, '/app');
         }
       } catch (e) {
         if (page === 'forgot' && e instanceof ApiError && e.code === 'MAIL_NOT_CONFIGURED') showErrors(form, {}, t('a.forgot.nomail'));
+        else if (page === 'invite' && e instanceof ApiError && e.status === 401 && !getToken()) {
+          // the session was stale (request() dropped it): show the form for a new sign-in or a new account
+          void navigate(location.pathname + location.search, { replace: true });
+          return;
+        }
         else if ((page === 'reset' || page === 'invite') && e instanceof ApiError && (e.status === 400 || e.status === 404 || e.status === 401 || e.status === 409)) showErrors(form, {}, page === 'reset' ? t('a.reset.bad') : (e.message || t('a.invite.bad')));
         else if (page === 'login' && e instanceof ApiError && e.status === 401) showErrors(form, { password: t('a.err.badCreds') }, t('a.err.badCreds'));
         else if (page === 'register' && e instanceof ApiError && e.status === 409) showErrors(form, { email: t('a.err.emailTaken') });
         else showErrors(form, {}, apiMessage(e, page === 'login' ? 'login' : page === 'register' ? 'register' : 'other'));
       } finally {
         busy = false;
-        if (document.body.contains(submit)) setBusy(submit, false, label, busyLabel);
+        if (document.body.contains(submit)) { setBusy(submit, false, label, busyLabel); if (locked) submit.disabled = true; }
       }
     });
     return off;

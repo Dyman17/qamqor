@@ -1,6 +1,6 @@
 import { t } from '../i18n';
-import { ApiError, type AlertDto, type CfgRejectionDto, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
-import { errText } from './common';
+import { ApiError, type AlertDto, type CfgRejectionDto, type PendingReason, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
+import { absTime, errText } from './common';
 import type { Headline } from './headline';
 
 // ---- alert types (known ones get a title, icon and tone; a future type gets a neutral human line, never the raw key) ----
@@ -34,9 +34,16 @@ export const alertEvent = (type: string): string => (isKnownAlert(type) ? t(`a.o
  * of the DTO when that data is enough for a CORRECT text (animal name; for a breach also the coordinates); otherwise (other types, a queued
  * breach that is already over, missing data) the server message is shown as it is. Types that cannot be rendered yet and what they lack:
  * DEVICE_OFFLINE / DEVICE_RESTORED / COLLAR_AUTONOMOUS / CONFIG_STALE / BATTERY_LOW (the collar code, last signal time, counts, version,
- * reason, mV are not in the DTO), SIGNAL_LIMIT_REACHED (the signal level), GATEWAY_* (the base name).
+ * reason, mV are not in the DTO), SIGNAL_LIMIT_REACHED (the signal level). GATEWAY_OFFLINE / GATEWAY_RESTORED are rendered from `gatewayName`
+ * (+ `gatewayLastSeenAt`) when the server sends them.
  */
-export function alertBody(a: Pick<AlertDto, 'type' | 'severity' | 'animalName' | 'lat' | 'lng' | 'message'>): string {
+export function alertBody(a: Pick<AlertDto, 'type' | 'severity' | 'animalName' | 'lat' | 'lng' | 'message'> & { gatewayName?: string | null; gatewayLastSeenAt?: string | null }): string {
+  // a base alert names the base (not an animal)
+  if (a.type === 'GATEWAY_OFFLINE' && a.gatewayName) {
+    const when = a.gatewayLastSeenAt ? absTime(a.gatewayLastSeenAt) : '';
+    return when ? t('a.al.body.GATEWAY_OFFLINE', { name: a.gatewayName, time: when }) : t('a.al.body.GATEWAY_OFFLINE_NT', { name: a.gatewayName });
+  }
+  if (a.type === 'GATEWAY_RESTORED' && a.gatewayName) return t('a.al.body.GATEWAY_RESTORED', { name: a.gatewayName });
   const name = a.animalName;
   if (!name) return a.message;
   const coords = typeof a.lat === 'number' && typeof a.lng === 'number' && Number.isFinite(a.lat) && Number.isFinite(a.lng);
@@ -67,10 +74,10 @@ export function linkOf(deviceId: string, explicit: Transport | null | undefined,
 export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.${x}` as 'a.co.tr.LORA') : t('a.co.tr.unknown'));
 
 // ---- fence in the collar ----
-export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'serverOnly' | 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected'; reason?: CfgRejectionDto['reason'] };
+export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'serverOnly' | 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected' | 'notBuildable' | 'configChanged' | 'expired'; reason?: CfgRejectionDto['reason'] };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean; pendingReason?: PendingReason | null }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
   // The collar REFUSED the current version: a fact, shown whether or not it is online. For a removal it says the old boundary may stay.
   if (s.rejection) return { tone: 'warn', key: s.state === 'NO_FENCE' ? 'removalRejected' : 'rejected', reason: s.rejection.reason };
@@ -83,7 +90,11 @@ export function syncView(s: { state: string; appliedAt: string | null; appliedVe
   // `serverOnly` (additive): a collar that never used a base and never confirmed a config; no confirmation is awaited (an older server just says PENDING).
   if (s.state === 'NOT_PREPARED') return { tone: 'none', key: s.serverOnly ? 'serverOnly' : 'notPrepared' };
   if (s.state !== 'PENDING') return { tone: 'none', key: 'unknown' };
+  // the server's own verdict: the boundary cannot be turned into a collar config at all (waiting will not help, the pen has to be simplified)
+  if (s.pendingReason === 'NOT_BUILDABLE') return { tone: 'warn', key: 'notBuildable' };
   if (!collarOnline) return { tone: 'off', key: 'unknown' };
+  if (s.pendingReason === 'CONFIG_CHANGED') return { tone: 'warn', key: 'configChanged' };
+  if (s.pendingReason === 'EXPIRED') return { tone: 'warn', key: 'expired' };
   const applied = s.appliedAt ? Date.parse(s.appliedAt) : NaN;
   if (s.appliedVersion === null) return { tone: 'warn', key: Number.isFinite(applied) ? 'stale' : 'neverApplied' };
   return { tone: 'warn', key: Number.isFinite(applied) && now - applied > SYNC_STALE_MS ? 'stale' : 'pending' };
@@ -93,10 +104,10 @@ export function syncView(s: { state: string; appliedAt: string | null; appliedVe
 export const POLL_MIN = 60;
 export const POLL_MAX = 3600;
 /** "Executed" is only ever said for EXECUTED (the collar acknowledged it). An unknown future state is shown as "unknown", never as success. */
-export const KNOWN_COMMAND_STATES = ['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED', 'REJECTED'];
+export const KNOWN_COMMAND_STATES = ['QUEUED', 'SENT', 'EXECUTED', 'EXPIRED', 'REJECTED', 'CANCELLED'];
 export const commandWord = (s: CommandState | string): string => (KNOWN_COMMAND_STATES.includes(s) ? t(`a.cmd.${s}` as 'a.cmd.QUEUED') : t('a.cmd.unknown'));
-/** Terminal states: nothing more will change. REJECTED = the collar refused it (not applied). */
-export const commandDone = (s: string): boolean => s === 'EXECUTED' || s === 'EXPIRED' || s === 'REJECTED';
+/** Terminal states: nothing more will change. REJECTED = the collar refused it (not applied); CANCELLED = withdrawn before delivery. */
+export const commandDone = (s: string): boolean => s === 'EXECUTED' || s === 'EXPIRED' || s === 'REJECTED' || s === 'CANCELLED';
 /** The collar's reason for a REJECTED command; empty for an unknown (future) reason. */
 export const commandRejectReason = (r: CommandRejectReason | string | undefined): string => (r === 'INVALID_ARGUMENT' || r === 'UNKNOWN_COMMAND' || r === 'EXPIRED' ? t(`a.cmd.reason.${r}` as 'a.cmd.reason.EXPIRED') : '');
 /** The collar's reason for refusing a config; empty for an unknown (future) reason. */
