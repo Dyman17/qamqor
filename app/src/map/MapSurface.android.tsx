@@ -157,7 +157,19 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     if (!fallbackRef.current) {
       clearTimer();
       baseEvent('loaded');
+    } else {
+      settleFit();
     }
+  };
+  // Every time the map ENTERS the plain (no background) style it is a new native view on the camera we left: the herd is fitted there once, and again
+  // a moment later (the camera of a view that has just loaded may not take the first move), unless the user has moved the map since entering.
+  // Without this the banner says "shown" over an empty field until "Показать стадо" is pressed.
+  const settleFit = () => {
+    fitState.current.fittedScope = lastScope.current;
+    const go = () => { if (!fitState.current.userMoved) fitRef.current(0); };
+    go();
+    setTimeout(go, 350);
+    setTimeout(go, 1100);
   };
   const onFailed = () => {
     if (fallbackRef.current || baseRef.current === 'ready') return;
@@ -173,6 +185,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     // the plain map is a NEW native view with the initial camera: the herd is fitted once on it, or the banner would say "shown" over an empty field
     fitState.current = { fittedScope: null, userMoved: false };
     setMapReady(true);
+    settleFit();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fallback, mapKey]);
 
   // ---- the camera --------------------------------------------------------------------------------------------
@@ -187,6 +201,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     },
     [bounds],
   );
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
   const insetsRef = useRef(insets);
   insetsRef.current = insets;
   useEffect(() => {

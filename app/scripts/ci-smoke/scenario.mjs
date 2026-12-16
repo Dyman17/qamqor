@@ -1153,7 +1153,10 @@ await step('map-offline', 'Map: internet cut, mock reachable: "background unavai
     await gotoMap();
     let noticeSeen = false;
     try { await waitFor(MAP.notice, { timeout: 60000 }); noticeSeen = true; } catch { /* reported below */ }
+    await sleep(2000); // the herd fit on the plain map settles (fit now, again after 350 and 1100 ms)
     const m = await mapShot('map-offline');
+    // WITHOUT pressing "Показать стадо": the notice says the animals and the pen are shown, so the pen border must already be in the picture (audit-3 #7)
+    await assertDrawn(m, 'map-offline-auto-drawn', 'Online -> no background: the herd and the pen border are in the frame without pressing "Показать стадо"', { plain: true, soft: false });
     const n = await ui();
     const reqs2 = fs.readFileSync(path.join(OUT, 'mock-requests.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => Date.parse(r.t) >= t0 && r.path === '/animals' && r.status === 200);
     report.add('map-offline-notice', 'Without internet the map shows the "background unavailable" notice with a retry button', noticeSeen && find(n, MAP.retry) ? 'pass' : 'fail',
@@ -1188,7 +1191,9 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
     expect(await foreground(), 'app left the foreground after + right after opening without internet');
     let noticeSeen = false;
     try { await waitFor(MAP.notice, { timeout: 60000 }); noticeSeen = true; } catch { /* reported below */ }
+    await sleep(2000);
     const a = await mapShot('map-offline-cold');
+    await assertDrawn(a, 'map-offline-cold-auto-drawn', 'Cold start without a background: the herd and the pen border are in the frame without pressing "Показать стадо"', { plain: true, soft: false });
     const nA = await ui();
     report.add('map-offline-cold-notice', 'Cold start without internet: notice with Retry, controls present', noticeSeen && find(nA, MAP.retry) && find(nA, MAP.zoomIn) && find(nA, MAP.recenter) ? 'pass' : 'fail',
       `notice ${noticeSeen ? 'shown' : 'not shown'}, retry ${find(nA, MAP.retry) ? 'present' : 'absent'}`, { soft: true, evidence: a.file });
@@ -1203,7 +1208,9 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
       await tapNode(MAP.zoomOut, { timeout: 30000 }).catch(() => {});
       await sleep(1500);
     }
+    await sleep(2500); // Retry remounts the map; it falls back to the plain style again and is fitted on entering it
     const c = await mapShot('map-offline-cold-after-retry');
+    await assertDrawn(c, 'map-offline-retry-auto-drawn', 'After "Повторить" without internet: the herd and the pen border are in the frame again (the user zoomed right after Retry, so this is not blocking)', { plain: true, soft: true });
     const nC = await ui();
     expect(await foreground(), 'app left the foreground after Retry without internet');
     report.add('map-offline-cold-retry', 'Without internet Retry keeps the map alive: controls present, notice returns, app in the foreground', find(nC, MAP.zoomIn) && find(nC, MAP.zoomOut) ? 'pass' : 'fail',
