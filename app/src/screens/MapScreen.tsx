@@ -91,7 +91,9 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
   const sheet = normalizeSheet(sheetRaw, layout.lowHeight);
   // the map fills the whole area and the sheet (or the panel) lies over it: the camera keeps the herd out of what covers it
-  const topCover = topPad + 56 + 8; // the farm panel
+  // the farm panel and, while one is shown, the notice under it (no background, lost connection): the camera keeps the herd out from under both
+  const [topStackH, setTopStackH] = useState(56);
+  const topCover = topPad + Math.max(56, topStackH) + 8;
   const insets = useMemo(
     () => (wide ? { top: topPad, right: 0, bottom: 0, left: PANEL_MARGIN + PANEL_W + 16 } : { top: topCover + 8, right: 0, bottom: sheetH, left: 0 }),
     [wide, topPad, topCover, sheetH, PANEL_W],
@@ -522,7 +524,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
       </View>
 
       {/* the farm panel (and, in a wide window, the summary under it) */}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: topPad, left: margin, ...(wide ? { width: PANEL_W } : { right: margin }), rowGap: 8, zIndex: 10 }}>
+      <View pointerEvents="box-none" onLayout={(e: LayoutChangeEvent) => { if (!wide) setTopStackH(Math.round(e.nativeEvent.layout.height)); }} style={{ position: 'absolute', top: topPad, left: margin, ...(wide ? { width: PANEL_W } : { right: margin }), rowGap: 8, zIndex: 10 }}>
         {farmPanel}
         {lostBanner}
         {baseNotice}

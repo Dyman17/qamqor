@@ -195,7 +195,10 @@ const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline:
 const CHIP_RESERVE = 46, CONTROLS_RESERVE = 72;
 function coverOf(nodes, s, k) {
   const tg = find(nodes, MAP.toggle), farm = find(nodes, [{ id: 'map-farm' }, { desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
-  if (tg) return { pad: { top: (farm ? (farm.bounds.b - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + CHIP_RESERVE, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
+  // the notice under the farm bar (no background / lost connection) is part of what the camera keeps clear of (MapScreen topStackH): its box ends 16 dp under its text
+  const notice = find(nodes, MAP.notice);
+  const stackB = Math.max(farm ? farm.bounds.b : 0, notice ? notice.bounds.b + 16 * k : 0);
+  if (tg) return { pad: { top: (stackB ? (stackB - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + CHIP_RESERVE, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
   if (!farm) return null;
   return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24 + CONTROLS_RESERVE, bottom: 24 + CHIP_RESERVE, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
 }
@@ -217,7 +220,7 @@ async function projector() {
  * edges; mode 'any': only that the colours exist in the map area (for zoomed views, where the projection is not known).
  * Each fact is its own report line, so a failure says what is missing.
  */
-async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
+async function assertDrawn(m, id, title, { mode = 'fit', soft = true, plain = false } = {}) {
   if (!m.img) { report.add(id, title, 'not run', 'no screenshot decoded', { soft }); return null; }
   const rect = m.rect;
   const out = { markers: null, border: null };
@@ -246,7 +249,8 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
     for (let i = 0; i < quiet.length; i++) for (let j = i + 1; j < quiet.length; j++) if (Math.hypot(quiet[i].x - quiet[j].x, quiet[i].y - quiet[j].y) < 24 * pr.k) pairs++;
     const cd = clusterDiscs(m.img, { l: pr.rect.l, t: pr.rect.t + 140 * pr.k, r: pr.rect.r - 70 * pr.k, b: pr.rect.b }, pr.k);
     const numbered = cd.discs.length - cd.bare.length;
-    report.add(`${id}-overlap`, 'Map: overlapping quiet dots merge into a numbered disc; no disc without a number', cd.bare.length === 0 && (pairs === 0 || numbered >= 1) ? 'pass' : 'fail', `overlapping quiet pairs by the projection: ${pairs}; discs with a number ${numbered}, without ${cd.bare.length} (light px ${cd.discs.map((d) => d.light).join(',') || '-'}; need ${cd.need})`, { soft: true, evidence: m.file });
+    // the plain (no-background) style has no glyphs: a cluster number cannot be drawn there, so the dots stay single and NO disc may stand
+    report.add(`${id}-overlap`, plain ? 'Map without a background: no glyphs for a number, so overlapping dots stay single (no disc)' : 'Map: overlapping quiet dots merge into a numbered disc; no disc without a number', plain ? (cd.discs.length === 0 ? 'pass' : 'fail') : cd.bare.length === 0 && (pairs === 0 || numbered >= 1) ? 'pass' : 'fail', `overlapping quiet pairs by the projection: ${pairs}; discs with a number ${numbered}, without ${cd.bare.length} (light px ${cd.discs.map((d) => d.light).join(',') || '-'}; need ${cd.need})`, { soft: true, evidence: m.file });
     const ring = mock.getPen().polygon.coordinates[0];
     let edgesOk = 0;
     for (let e = 0; e < 4; e++) {
@@ -633,7 +637,10 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
     return t ? names.find((nm) => t.text.includes(nm) || t.desc.includes(nm)) ?? null : null;
   };
   const clear = async () => { const c = find(await ui(), MAP.selClear); if (c) { await adb.tap(c.bounds.cx, c.bounds.cy); await sleep(1200); } };
-  const targets = mock.getAnimals().slice(0, 3);
+  // animals that stand alone (nearest neighbour farther than 30 dp) first: two overlapping quiet dots are a numbered cluster disc, a tap on it zooms in instead of selecting
+  const all = mock.getAnimals().filter((a) => a.lat != null);
+  const gap = (a) => Math.min(...all.filter((b) => b !== a).map((b) => { const pa = project(a.lng, a.lat), pb = project(b.lng, b.lat); return Math.hypot(pa.x - pb.x, pa.y - pb.y); }));
+  const targets = [...all].sort((a, b) => (gap(b) >= 30) - (gap(a) >= 30)).slice(0, 4);
   const offs = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [8, 8], [-8, -8], [8, -8], [-8, 8], [20, 0], [-20, 0], [0, 20], [0, -20]];
   const tried = [];
   for (const a of targets) {
@@ -643,6 +650,8 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
       if (x < s.bounds.l || x > s.bounds.r || y < s.bounds.t || y > cov.visibleBottom) continue;
       await adb.tap(x, y);
       await sleep(1500);
+      // a tap that hit the pen opens its card (and a second one the card's "Изменить границу"): come back to the map home before judging, so a stray screen never stays open
+      if (find(await ui(), [{ id: 'pen-screen' }, { id: 'fe-screen' }, { id: 'pens-screen' }])) { await backToTabs(); tried.push(`${a.name}@${ox},${oy}->pen card`); continue; }
       const got = await selectedName();
       if (got) {
         tried.push(`${a.name}@${ox},${oy}->${got}`);
@@ -660,11 +669,13 @@ await step('map-select-animal', 'Map: tap an animal, the sheet shows its name', 
       }
     }
   }
+  await backToTabs(); // never leave a stray screen to the steps that follow
   const f = await shot('map-select-not-found');
   throw new NotRun(`no tap reliably selected a known animal (tried ${tried.join('; ') || 'nothing selected'}); estimated fit zoom ${zoom.toFixed(1)}; see ${f}`);
 }, { needs: ['map-first-fit'] });
 
 await step('map-memory', 'Map opened 3 times: memory recorded (information)', async () => {
+  if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   const rows = [];
   for (let i = 1; i <= 3; i++) {
     await tapNode(tab('Herd'));
@@ -681,6 +692,7 @@ await step('map-memory', 'Map opened 3 times: memory recorded (information)', as
 }, { needs: ['map-first-fit'] });
 
 await step('map-rotate', 'Map: rotate and back; an untouched camera is refitted so the herd is not under the sheet', async () => {
+  if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   await ensureBaseRotation();
   await tapNode(MAP.recenter); // the camera is at the fit and the user has not moved it since
   await sleep(1500);
@@ -694,6 +706,7 @@ await step('map-rotate', 'Map: rotate and back; an untouched camera is refitted 
 }, { needs: ['map-first-fit'] });
 
 await step('map-home-resume', 'Map: HOME and resume keep the map', async () => {
+  if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   await adb.key(3);
   await sleep(2000);
   expect(!(await foreground()), 'app still in the foreground after HOME');
@@ -717,6 +730,7 @@ async function assertPillCorners(id, title) {
 }
 
 await step('nav-herd', 'Herd tab lists the mock animals', async () => {
+  if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   await tapNode(tab('Herd'));
   await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
   const n = await ui();
@@ -1149,7 +1163,7 @@ await step('map-offline', 'Map: internet cut, mock reachable: "background unavai
     // the notice says "animals and borders are shown": prove it from the pixels
     await tapNode(MAP.recenter).catch(() => {});
     const m2 = await mapShot('map-offline-herd');
-    await assertDrawn(m2, 'map-offline-drawn', 'Without internet the animals and the paddock border ARE drawn on the plain background (colours at the fit positions)', {});
+    await assertDrawn(m2, 'map-offline-drawn', 'Without internet the animals and the paddock border ARE drawn on the plain background (colours at the fit positions)', { plain: true });
     return { detail: `${statText(m)}`, evidence: m.file };
   } finally {
     if (cut) { try { await cutOff(); report.note('network restored (iptables rules deleted)'); } catch (e) { report.note(`NETWORK NOT RESTORED: ${e.message}`); } }
@@ -1181,7 +1195,7 @@ await step('map-offline-cold', 'Map: cold start with no internet and no cached m
     // show the herd, then judge the camera by the picture: animals and the paddock must be drawn without the base map
     await tapNode(MAP.recenter);
     const b = await mapShot('map-offline-cold-herd');
-    await assertDrawn(b, 'map-offline-cold-drawn', 'Cold start without internet: animals and the paddock border are drawn at the herd fit (own colours at the fit positions)', {});
+    await assertDrawn(b, 'map-offline-cold-drawn', 'Cold start without internet: animals and the paddock border are drawn at the herd fit (own colours at the fit positions)', { plain: true });
     // + and - right after Retry (the retry remounts the map: a late style event must not break the controls)
     if (find(await ui(), MAP.retry)) {
       await tapNode(MAP.retry);
