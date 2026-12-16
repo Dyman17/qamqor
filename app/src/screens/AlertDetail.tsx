@@ -16,7 +16,8 @@ import { useTopPad } from '../state/useTopPad';
 import { toMapFences } from '../map/convert';
 import { MiniMap } from '../map/MiniMap';
 import { sentence } from '../i18n/sentence';
-import { Button, Banner, LabelValueRow, TopBar } from '../ui';
+import { Button, Banner, LabelValueRow, ListRow, TopBar } from '../ui';
+import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { AlertMark, alertInk } from './alertRow';
 import type { Tx } from '../i18n/types';
 import type { AlertItem } from '../types';
@@ -107,9 +108,9 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
         {item.status !== 'RESOLVED' ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: margin, paddingTop: 24, paddingBottom: 8 }}>
             {item.status === 'ACTIVE' ? (
-              <Button testID="alert-ack" style={{ flexGrow: 1 }} label={tr('alerts.ack')} disabled={actionsOff} loading={busy} onPress={() => onStatus(item.id, 'ACKNOWLEDGED')} />
+              <Button testID="alert-ack" style={{ flexGrow: 1, flexBasis: 160 }} label={tr('alerts.ack')} disabled={actionsOff} loading={busy} onPress={() => onStatus(item.id, 'ACKNOWLEDGED')} />
             ) : null}
-            <Button testID="alert-close" variant="outlined" style={{ flexGrow: 1 }} label={tr('alerts.close')} disabled={actionsOff} loading={busy && item.status !== 'ACTIVE'} onPress={() => onStatus(item.id, 'RESOLVED')} />
+            <Button testID="alert-close" variant="outlined" style={{ flexGrow: 1, flexBasis: 160 }} label={tr('alerts.close')} disabled={actionsOff} loading={busy && item.status !== 'ACTIVE'} onPress={() => onStatus(item.id, 'RESOLVED')} />
           </View>
         ) : null}
 
@@ -131,8 +132,10 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
         </View>
 
         {item.animalId ? (
-          <View style={{ paddingHorizontal: margin - 14, paddingTop: 24 }}>
-            <Button testID="alert-profile" variant="text" label={tr('profile.open')} onPress={() => navigation.navigate('Profile', { animalId: item.animalId })} />
+          <View style={{ paddingTop: 8 }}>
+            <ListRow single margin={margin} testID="alert-profile" trailing={<CaretRight size={20} color={colors.ink2} weight="regular" />} onPress={() => navigation.navigate('Profile', { animalId: item.animalId })}>
+              <Text style={typography.bodyL}>{tr('profile.open')}</Text>
+            </ListRow>
           </View>
         ) : null}
       </ScrollView>

@@ -546,7 +546,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
           {miniMap(shownServer, 'fe-rv-map')}
           <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-            {legend(true, t('fe.rv.legend.new'), 'n')}
+            {legend(true, t('fe.rv.legend.new', { n }), 'n')}
             {shownServer ? legend(false, t('fe.rv.legend.old'), 'o') : null}
           </View>
           {!penId ? (
@@ -556,13 +556,11 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
           ) : (
             <LabelValueRow label={t('fe.rv.pen')} value={penName} />
           )}
-          <LabelValueRow label={t('fe.rv.points.l')} value={t('fe.rv.of', { n, max: COLLAR_MAX_VERTICES })} divider />
           {penId ? <LabelValueRow label={t('fe.rv.animals.l')} value={String(herdCount)} divider /> : null}
           {warn ? <Banner testID="fe-outside" kind="warning" text={warn} /> : null}
           {overlap ? <Banner testID="fe-overlap" kind="warning" text={t('fe.rv.overlap', { name: overlap })} /> : null}
-          <View style={{ paddingHorizontal: 16, paddingTop: 16, rowGap: 8 }}>
-            <Text style={[typography.body, { color: colors.ink2 }]}>{t('fe.rv.saveNow')}</Text>
-            <Text style={[typography.body, { color: colors.ink2 }]}>{penId && herdCount === 0 ? t('fe.rv.collarsNew') : !penId ? t('fe.rv.collarsNew') : t('fe.rv.collars')}</Text>
+          <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+            <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t(!penId || herdCount === 0 ? 'fe.rv.note.empty' : 'fe.rv.note.herd')}</Text>
           </View>
           {failBanner()}
           {draftFailed ? <Banner kind="warning" text={t('fe.draft.failed')} /> : null}

@@ -955,7 +955,7 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the "Сервер пока не отправляет" banner on the Alerts screen', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the "Push-уведомления пока не работают" banner on the Alerts screen', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -964,8 +964,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await backToTabs();
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
-  const b = await waitFor([{ any: /Сервер пока не отправляет/ }], { timeout: 40000 });
-  expect(/Сервер пока не отправляет/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  const b = await waitFor([{ any: /Push-уведомления пока не работают/ }], { timeout: 40000 });
+  expect(/Push-уведомления пока не работают/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   await ctlRaw({ pushRoutes: true });
   return { shot: 'push-no-routes' };
 }, { needs: ['push-enable'] });

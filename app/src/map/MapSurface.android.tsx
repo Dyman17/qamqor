@@ -329,10 +329,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           <Layer
             id="fence-name"
             type="symbol"
-            // the name hangs just inside the pen's TOP edge (the point is on the edge, see topEdgePoint), where animals rarely stand. It is BELOW the animals
-            // and has no overlap permission, and the animal icons take part in the collision (icon-ignore-placement is false on 'animal-icon'; MapLibre
-            // places the top layer first), so a name that an animal would still touch is hidden, never drawn under it and cut
-            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.5], 'text-optional': true, 'text-allow-overlap': false, 'text-padding': 4 }}
+            // the name stands just OUTSIDE the pen's top edge (the point is on the edge, see topEdgePoint), where animals rarely are, and the layer is ABOVE
+            // the animals and the clusters: the pen name always wins and is drawn whole
+            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.4], 'text-optional': true, 'text-allow-overlap': true, 'text-padding': 4 }}
             paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
@@ -377,12 +376,12 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             paint={{ 'text-color': colors.surface0 }}
           />
         ) : null}
-        {/* the selected animal: a 56 dp halo, --ok at 18 % with a 2 dp outline */}
+        {/* the selected animal: a white ring with a 2 dp outline in the primary colour under the larger marker */}
         <Layer
           id="animal-selected"
           type="circle"
           filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], selectedId ?? '']]}
-          paint={{ 'circle-radius': 28, 'circle-color': colors.okHalo, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 3 }}
+          paint={{ 'circle-radius': 21, 'circle-color': colors.surface0, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 2 }}
         />
         <Layer
           id="animal-icon"
@@ -390,7 +389,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           filter={['!', ['has', 'point_count']]}
           layout={{
             'icon-image': ['get', 'icon'],
-            'icon-size': ICON_SCALE,
+            // the selected animal is drawn at 32 dp instead of 24 (a white ring and a 2 dp outline under it): never confused with its neighbours
+            'icon-size': ['case', ['==', ['get', 'id'], selectedId ?? ''], ICON_SCALE * (32 / 24), ICON_SCALE],
             'icon-allow-overlap': true,
             // the icons take part in the collision: the pen name (a layer below) is hidden where an icon would cover it
             'icon-ignore-placement': false,
@@ -407,7 +407,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   );
   // names only for an animal outside the pen (white text on a danger halo, the nearest a text layer comes to the plaque of the design) and for the
   // selected one (ink on white); never for the rest, so 50 animals are not 50 words. Without glyphs no text layer is mounted at all.
-  const NAME_OFFSET = ['case', ['==', ['get', 'out'], 1], ['literal', [0, 1.9]], ['literal', [0, 1.35]]] as never;
+  const NAME_OFFSET = ['case', ['==', ['get', 'out'], 1], ['literal', [0, 1.9]], ['literal', [0, 1.9]]] as never;
   const nameLayout = {
     'text-field': ['get', 'label'],
     // upright always; an uncertain position is already told by the half-transparent icon (an italic name read as a rendering fault)
@@ -494,9 +494,10 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         <Camera ref={cameraRef} initialViewState={initial} minZoom={3} maxZoom={18} />
         <Images images={ICONS} />
         {fenceLayers}
-        {fenceNames}
         {trackLayers}
         {animalLayers}
+        {/* the pen name above the animals and clusters, placed first: nothing hides it */}
+        {fenceNames}
         {animalNames}
       </Map>
       <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />

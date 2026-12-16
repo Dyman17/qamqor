@@ -121,7 +121,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const header = (
     <View>
       <TopBar title={tr('nav.alerts')} />
-      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
+      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : push.state === 'unavailable' ? 'neutral' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
       {stale ? (
         // outside the scrolling content of the rows: visible however deep the user has scrolled
         <Banner kind="neutral" text={tr('alerts.stale')} actionLabel={tr('common.retry')} onAction={() => refresh()} />
@@ -220,7 +220,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               {err ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.danger, paddingTop: 4 }]}>{txt(err)}</Text> : null}
               {!two && item.status === 'ACTIVE' ? (
                 <View style={{ paddingTop: 8, alignItems: 'flex-start' }}>
-                  <Button testID={`alert-ack-${item.id}`} variant="tonal" size="sm" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
+                  <Button testID={`alert-ack-${item.id}`} variant="text" size="sm" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
                 </View>
               ) : null}
             </ListRow>

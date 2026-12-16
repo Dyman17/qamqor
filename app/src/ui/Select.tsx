@@ -75,7 +75,7 @@ export const Segmented: React.FC<{
             style={{
               flex: 1,
               minWidth: 0,
-              minHeight: 38,
+              minHeight: 40,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',

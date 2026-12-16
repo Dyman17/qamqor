@@ -7,7 +7,7 @@ import { useTheme } from '../theme/scale';
 import { api } from '../services/api';
 import { errorTx } from '../services/errors';
 import { useI18n } from '../i18n/provider';
-import { LanguageSwitch } from '../i18n/LanguageSwitch';
+import { LanguageLinks } from '../i18n/LanguageLinks';
 import { OFFERED_LANGS } from '../i18n/flags';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
@@ -95,7 +95,7 @@ export const LoginScreen: React.FC = () => {
   const fieldError = (f: 'name' | 'email' | 'password') => (error && target === f ? txt(error) : null);
   // wide: the main button is content-sized and sits on the left edge of the column, so the quiet buttons share that edge (the 12 dp
   // inner padding of a text button is pulled out so the labels, not the invisible boxes, line up); phone: centred under the full-width button
-  const quietStyle = wide ? ({ alignSelf: 'flex-start', marginLeft: -(12 + GLYPH_ROOM) } as const) : ({ alignSelf: 'center' } as const);
+  const quietStyle = { alignSelf: 'flex-start', marginLeft: -(12 + GLYPH_ROOM) } as const; // on the left edge of the form on every width
   const toggleMode = () => {
     setError(null);
     setMode(mode === 'login' ? 'register' : 'login');
@@ -107,9 +107,12 @@ export const LoginScreen: React.FC = () => {
         style={{ flex: 1, backgroundColor: colors.surface0 }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: wide ? 'center' : 'flex-start', paddingTop: topPad, paddingBottom: 24, paddingHorizontal: 16 }}
       >
-        <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', rowGap: 24 }}>
+        <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center', rowGap: 16 }}>
           <View style={{ rowGap: 4 }}>
-            <Text style={{ ...typography.title1, fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primary }}>Qamqor</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 8 }}>
+              <Text style={{ ...typography.title1, fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.primary }}>Qamqor</Text>
+              <View style={{ marginRight: -8 }}>{OFFERED_LANGS.length > 1 ? <LanguageLinks /> : null}</View>
+            </View>
             <Text style={[typography.body, { color: colors.ink2 }]}>{tr('login.subtitle')}</Text>
           </View>
 
@@ -123,8 +126,6 @@ export const LoginScreen: React.FC = () => {
           )}
 
           {pendingOpen ? <Banner testID="login-pending-open" kind="neutral" text={tr('push.login')} /> : null}
-
-          {OFFERED_LANGS.length > 1 && <LanguageSwitch />}
 
           {mode === 'register' && (
             <>

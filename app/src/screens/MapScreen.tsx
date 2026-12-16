@@ -356,7 +356,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
             <Text style={typography.bodyL}>{tr('pens.sheetRow')}</Text>
             {deviating ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDev', { n: deviating })}</Text> : null}
           </View>
-          <Text style={[typography.bodyL, typography.tabular, { color: colors.ink2 }]}>{pens.data.length}</Text>
+          <Text style={[typography.bodyL, typography.tabular, { color: colors.ink2 }]}>{tr('pens.count', { n: pens.data.length })}</Text>
           <CaretRight size={20} color={colors.ink2} weight="regular" />
         </Touch>
       ) : null}
@@ -400,7 +400,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           {note ? <Text style={[typography.bodySm, { color: note.error ? colors.danger : colors.ok }]}>{note.sent ? tr('sim.sent', { details: responseDetails(tr, note.sent) }) : note.text ? txt(note.text) : ''}</Text> : null}
         </View>
       ) : null}
-      {freshText ? <FreshLine testID="map-fresh" live={fresh.kind === 'live'} text={freshText} paddingLeft={margin} paddingRight={margin} /> : null}
+      {freshText && !selected ? <FreshLine testID="map-fresh" live={fresh.kind === 'live'} text={freshText} paddingLeft={margin} paddingRight={margin} /> : null}
     </>
   );
 

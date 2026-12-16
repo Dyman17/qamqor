@@ -32,13 +32,14 @@ export const FreshStrip: React.FC<{ text: string; onRetry?: () => void; retryLab
   );
 };
 
-/** The quiet last line of the map sheet: a green dot 8 when the data is live, a clock otherwise, and the words. A live region, so a change of state is said once. */
+/** The quiet last line of the map sheet: no mark when the data is live, a clock otherwise, and the words. A live region, so a change of state is said once. */
 export const FreshLine: React.FC<{ live: boolean; text: string; paddingLeft: number; paddingRight: number; testID?: string }> = ({ live, text, paddingLeft, paddingRight, testID }) => {
   const { colors, typography } = useTheme();
   return (
     <View testID={testID} accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8, paddingLeft, paddingRight, paddingVertical: 4, minHeight: 32 }}>
-      {live ? <View importantForAccessibility="no" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ok, marginHorizontal: 6 }} /> : <Clock size={20} color={colors.ink} weight="regular" />}
-      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: colors.ink }]}>{text}</Text>
+      {/* live data: just the words (green already means "in the zone" on the map); a clock only when the data is not live */}
+      {live ? null : <Clock size={20} color={colors.ink} weight="regular" />}
+      <Text style={[typography.caption, { flex: 1, minWidth: 0, color: live ? colors.ink2 : colors.ink, fontWeight: '400' }]}>{text}</Text>
     </View>
   );
 };
