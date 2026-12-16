@@ -1304,7 +1304,7 @@ await step('offline-download', 'Offline area (blocking): "Сохранить о�
   const meta = find(n, [{ id: 'offline-row-meta' }])?.text ?? '';
   expect(/^Готова · [\d.,]+ МБ · \S+/.test(meta), `the ready area does not show size and date: "${meta}"`);
   expect(find(n, [{ text: 'Тестовая ферма (Мангистау)' }]), 'the area has no name (the farm name)');
-  expect(!find(n, [{ any: /не готова/ }]), 'a not-ready area is listed');
+  expect(!find(n, [{ any: /Не загрузилась|На паузе|Слишком большая|Загружается/ }]), 'a not-ready area is listed');
   // the area is saved: the button now UPDATES it instead of making a second copy
   await waitUntil((x) => { const b = find(x, [{ id: 'offline-start' }]); return !!b && /Обновить область/.test(`${b.text} ${b.desc}`); }, { timeout: 20000, what: 'the button reading "Обновить область"' });
   expect(!find(await ui(), [{ id: 'offline-start', desc: /Сохранить область фермы/ }]), 'the button still offers a second copy');

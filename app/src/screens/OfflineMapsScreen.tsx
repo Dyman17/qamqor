@@ -95,9 +95,10 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   };
 
   const start = async () => {
-    if (!plan || !plan.ok || starting || live) return;
+    if (!plan || !plan.ok || starting || (live && !live.errored)) return;
     setStarting(true);
     setNotice(null);
+    setLive(null); // a failed attempt is over: the new one starts clean
     try {
       const meta: PackMeta = { app: 'qamqor', name: farm?.farmName ?? t('offline.areaDefault'), createdAt: new Date().toISOString() };
       const id = await createPack({ styleUrl: STYLE_URL, bounds: plan.bounds, minZoom: plan.minZoom, maxZoom: plan.maxZoom, meta }, onProgress, onError);
@@ -111,6 +112,11 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
       void refresh();
     }
   };
+  // "Повторить": the failed copy goes and the same save starts again (the native pack of a failed download is not resumed: it is replaced)
+  const retry = async (id: string) => {
+    await remove(id);
+    await start();
+  };
   const pause = async () => {
     if (!live) return;
     replaces.current.delete(live.id); // a paused update is not an update any more: the old area stays, the new one can be deleted
@@ -119,7 +125,8 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   };
 
   const shown: Row[] = (rows ?? []).map((r) => (live && live.id === r.id ? toRow({ id: r.id, meta: { app: 'qamqor', name: r.name, createdAt: r.createdAt ?? '' }, bounds: r.bounds, status: live.status }, { errored: live.errored, paused: live.paused }) ?? r : r));
-  const busy = !!live && !shown.some((r) => r.id === live.id && r.ui === 'ready');
+  // a download that FAILED is not running: the button works again at once (the failed row stays, with Retry and Delete)
+  const busy = !!live && !live.errored && !shown.some((r) => r.id === live.id && r.ui === 'ready');
   // a pack counts as saved by what it is NOW (shown merges the live status): the one that just finished in this session too
   const decision = area ? decideStart(area, shown.map((r) => ({ id: r.id, bounds: r.bounds, ready: r.ui === 'ready' }))) : { kind: 'save' as const };
   const updating = decision.kind === 'update';
@@ -156,6 +163,12 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
                   </View>
                   {live && live.id === r.id && r.ui === 'downloading'
                     ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} style={ROW_BUTTON} />
+                    : r.ui === 'failed' && allowed && plan && plan.ok ? (
+                      <>
+                        <Button testID="offline-retry" size="sm" variant="tonal" label={t('common.retry')} disabled={busy || starting} onPress={() => void retry(r.id)} style={ROW_BUTTON} />
+                        <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => setConfirmId(r.id)} style={ROW_BUTTON} />
+                      </>
+                    )
                     : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => setConfirmId(r.id)} style={ROW_BUTTON} />}
                 </View>
               </View>

@@ -788,10 +788,10 @@ export const ru = {
   'offline.progress': 'Загружено {pct}% · плиток: {tiles}',
   'offline.areaDefault': 'Область фермы',
   'offline.state.downloading': 'Загружается',
-  'offline.state.paused': 'На паузе, не готова',
+  'offline.state.paused': 'На паузе',
   'offline.state.ready': 'Готова',
-  'offline.state.failed': 'Не загрузилась, не готова',
-  'offline.state.tooLarge': 'Слишком большая, не готова',
+  'offline.state.failed': 'Не загрузилась',
+  'offline.state.tooLarge': 'Слишком большая',
   'offline.err.tooLarge': 'Область оказалась слишком большой: одна загрузка занимает не больше {mb} МБ. Загрузка остановлена, область удалена.',
   'offline.err.failed': 'Не удалось загрузить область. Проверьте связь и попробуйте снова.',
 } as const satisfies Record<string, string | PluralForms>;

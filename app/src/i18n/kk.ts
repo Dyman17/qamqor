@@ -791,10 +791,10 @@ export const kk: KkDict = {
   'offline.progress': 'Жүктелді {pct}% · тақта: {tiles}', // Н draft
   'offline.areaDefault': 'Ферма аймағы', // Н draft
   'offline.state.downloading': 'Жүктелуде', // Н draft
-  'offline.state.paused': 'Кідіртілген, дайын емес', // Н draft
+  'offline.state.paused': 'Кідіртілген', // Н draft
   'offline.state.ready': 'Дайын', // Н draft
-  'offline.state.failed': 'Жүктелмеді, дайын емес', // Н draft
-  'offline.state.tooLarge': 'Тым үлкен, дайын емес', // Н draft
+  'offline.state.failed': 'Жүктелмеді', // Н draft
+  'offline.state.tooLarge': 'Тым үлкен', // Н draft
   'offline.err.tooLarge': 'Аймақ тым үлкен болып шықты: бір жүктеу {mb} МБ-тан аспайды. Жүктеу тоқтатылды, аймақ жойылды.', // Н draft
   'offline.err.failed': 'Аймақты жүктеу мүмкін болмады. Байланысты тексеріп, қайта көріңіз.', // Н draft
 };
