@@ -56,7 +56,7 @@ export const PensScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                   {p.isDemo ? <DemoBadge /> : null}
                   <Text style={[typography.bodySm, typography.tabular, { color: colors.ink2, flexShrink: 1 }]}>{`${countText} · ${area}`}</Text>
                 </View>
-                {tally ? <Text testID={`pens-tally-${p.id}`} style={[typography.bodySm, { fontWeight: tally.tone === 'quiet' ? '400' : '500', color: tally.tone === 'danger' ? colors.danger : tally.tone === 'strong' ? colors.ink : colors.ink2 }]}>{tally.text}</Text> : null}
+                {tally ? <Text testID={`pens-tally-${p.id}`} style={[typography.bodySm, { fontWeight: tally.tone === 'danger' ? '500' : '400', color: tally.tone === 'danger' ? colors.danger : colors.ink2 }]}>{tally.text}</Text> : null}
               </ListRow>
             </View>
           );

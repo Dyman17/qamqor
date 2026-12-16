@@ -32,6 +32,8 @@ const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
  * not proven). Every animal is therefore drawn as its own icon (outside animals on top); the totals are in the sheet.
  */
 const NATIVE_CLUSTERING = true;
+/** a small herd: only markers whose centres are closer than about a marker (24 dp) merge */
+const SMALL_CLUSTER_RADIUS = 24;
 /** every marker image is a 128 px canvas = 48 dp (scripts/gen-map-icons.mjs), the shape centred in it; 0.41 instead of 0.375 so the in-zone circle (22 dp with its white outline in the asset) reads as 24 dp */
 const ICON_SCALE = 0.41;
 /** the finger target around a drawn animal (dp): 24 each side of the centre, a 48 dp target for the 24 dp marker */
@@ -85,7 +87,17 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // ---- the background: the real style, or a plain one with the data still drawn -----------------------------
   const [fallback, setFallback] = useState(false);
   // without the provider there are no glyphs: no text layer is mounted at all (the cluster count is an image, not text)
-  const cluster = NATIVE_CLUSTERING && !fallback && shouldCluster(drawn);
+  // the animals that may merge into a numbered disc are the quiet ones; an animal OUT of its zone and the selected one are never merged: they are drawn
+  // from their own unclustered source (a cluster source cannot exclude features)
+  const split = useMemo(() => {
+    const solo = (f: (typeof gj.collection.features)[number]) => f.properties.out === 1 || f.properties.id === selectedId;
+    return {
+      merge: { ...gj.collection, features: gj.collection.features.filter((f) => !solo(f)) },
+      solo: { ...gj.collection, features: gj.collection.features.filter(solo) },
+    };
+  }, [gj.collection, selectedId]);
+  // clustering is on for ANY herd size (the render needs the provider's glyphs for the numbers): with up to CLUSTER_ABOVE animals only dots that really overlap merge
+  const cluster = NATIVE_CLUSTERING && !fallback && split.merge.features.length > 1;
   const textOk = !fallback;
   const [mapKey, setMapKey] = useState(0);
   const [mapReady, setMapReady] = useState(false);
@@ -352,7 +364,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   );
 
   // the radius is in dp and follows the size of the map, so the same herd clusters alike on a phone and a tablet (48 dp on a 393 dp wide phone, 72 at 800 dp)
-  const clusterRadius = clusterRadiusDp(box.w, box.h);
+  const clusterRadius = shouldCluster(drawn) ? clusterRadiusDp(box.w, box.h) : SMALL_CLUSTER_RADIUS;
   const clusterProps = { cluster, clusterRadius, clusterMaxZoom: 16, clusterProperties: { outside: ['max', ['get', 'out']] as ['max', ['get', string]] } };
   const animalLayers = useMemo(
     () => (
@@ -361,7 +373,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         key={cluster ? `animals-clustered-${clusterRadius}` : 'animals-plain'}
         ref={animalsSrc}
         id="animals"
-        data={gj.collection as never}
+        data={split.merge as never}
         {...clusterProps}
         hitbox={HITBOX}
         onPress={onAnimalPress as never}
@@ -377,13 +389,6 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           type="circle"
           filter={['has', 'point_count']}
           paint={{ 'circle-radius': 20, 'circle-color': colors.ok, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 3 }}
-        />
-        {/* the selected animal: a white ring with a 2 dp outline in the primary colour under the larger marker */}
-        <Layer
-          id="animal-selected"
-          type="circle"
-          filter={['all', ['!', ['has', 'point_count']], ['==', ['get', 'id'], selectedId ?? '']]}
-          paint={{ 'circle-radius': 21, 'circle-color': colors.surface0, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 2 }}
         />
         <Layer
           id="animal-icon"
@@ -405,14 +410,42 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     ),
     // onAnimalPress reads everything through `live`, so it is deliberately not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gj.collection, cluster, clusterRadius, textOk, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
+    [split, cluster, clusterRadius, textOk, colors.danger, colors.ok, colors.okHalo, colors.surface0],
+  );
+  // the animals that never merge: outside their zone, and the selected one. Drawn above the clusters, each its own marker.
+  const soloLayers = useMemo(
+    () => (
+      <GeoJSONSource id="animals-solo" data={split.solo as never} hitbox={HITBOX} onPress={onAnimalPress as never}>
+        {/* the selected animal: a white ring with a 2 dp outline in the primary colour under the larger marker */}
+        <Layer
+          id="animal-selected"
+          type="circle"
+          filter={['==', ['get', 'id'], selectedId ?? '']}
+          paint={{ 'circle-radius': 21, 'circle-color': colors.surface0, 'circle-stroke-color': colors.ok, 'circle-stroke-width': 2 }}
+        />
+        <Layer
+          id="animal-icon-solo"
+          type="symbol"
+          layout={{
+            'icon-image': ['get', 'icon'],
+            'icon-size': ['case', ['==', ['get', 'id'], selectedId ?? ''], ICON_SCALE * (32 / 24), ICON_SCALE],
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': false,
+            'symbol-sort-key': ['case', ['==', ['get', 'out'], 1], 1, 0],
+          }}
+          paint={{ 'icon-opacity': ['case', ['==', ['get', 'uncertain'], 1], 0.5, 1] }}
+        />
+      </GeoJSONSource>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [split, selectedId, colors.ok, colors.surface0],
   );
   // the cluster numbers sit in their own source over the pen name layer: the name is placed AFTER them and moves aside (variable anchor) instead of
   // lying over a number; the discs themselves are in 'animals' below. Same data and same cluster settings, so the clusters are the same.
   const clusterCounts = useMemo(
     () =>
       cluster && textOk ? (
-        <GeoJSONSource key={`animals-counts-${clusterRadius}`} id="animals-counts" data={gj.collection as never} {...clusterProps}>
+        <GeoJSONSource key={`animals-counts-${clusterRadius}`} id="animals-counts" data={split.merge as never} {...clusterProps}>
           <Layer
             id="cluster-count"
             type="symbol"
@@ -441,7 +474,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   } as never;
   const animalNames = useMemo(
     () =>
-      textOk && !cluster ? (
+      textOk ? (
         <GeoJSONSource id="animal-labels" data={gj.collection as never}>
           <Layer
             id="animal-name-selected"
@@ -518,6 +551,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {trackLayers}
         {animalLayers}
         {clusterCounts}
+        {soloLayers}
         {/* the pen name: always drawn, above the pen's top edge, on top of everything */}
         {fenceNames}
         {animalNames}

@@ -78,13 +78,13 @@ const PEND = sync({ state: 'PENDING', pendingReason: 'NEW_VERSION' });
 const REJ = sync({ state: 'PENDING', rejection: { version: 1, reason: 'GEOMETRY', at: '2026-12-15T09:20:00Z' } });
 
 test('pen lines: tally by kind (quiet norm, strong mix, red refusal)', () => {
-  assert.deepEqual(penTally(ru, pen([collar('1', SYN), collar('2', SYN)])), { text: 'В ошейниках: 2 из 2', tone: 'quiet' });
-  assert.deepEqual(penTally(ru, pen([collar('1', SYN), collar('2', PEND)])), { text: 'В ошейниках: 1 из 2', tone: 'strong' });
+  assert.deepEqual(penTally(ru, pen([collar('1', SYN), collar('2', SYN)])), { text: 'Граница в ошейниках: 2 из 2', tone: 'quiet' });
+  assert.deepEqual(penTally(ru, pen([collar('1', SYN), collar('2', PEND)])), { text: 'Граница в ошейниках: 1 из 2', tone: 'strong' });
   assert.deepEqual(penTally(ru, pen([collar('1', SYN), collar('2', REJ)])), { text: 'Ошейник не принял границу: 1', tone: 'danger' });
   assert.deepEqual(penTally(ru, pen([collar('1', undefined)])), { text: 'Нет данных о границе в ошейниках', tone: 'quiet' });
   assert.equal(penTally(ru, pen([])), null);
   assert.equal(penTally(ru, penDelivery([{ id: 'a', name: 'A', collarId: 'c' }], null, NOW)), null, 'collars not loaded: nothing is claimed');
-  assert.deepEqual(penTally(kk, pen([collar('1', SYN), collar('2', PEND)])), { text: 'Қарғыбауларда: 1/2', tone: 'strong' });
+  assert.deepEqual(penTally(kk, pen([collar('1', SYN), collar('2', PEND)])), { text: 'Шекара қарғыбауларда: 1/2', tone: 'strong' });
 });
 
 test('pen lines: the headline is "N of M" with one honest sentence; never green words for a save alone', () => {

@@ -26,6 +26,7 @@ import { resolveAlertPane } from '../services/alertView';
 import { listBack } from '../navigation/backLevels';
 import { leavingTwoPane, paneAnimalId } from '../navigation/herdPane';
 import { useHardwareBack } from '../state/useHardwareBack';
+import { SettingsLink } from '../ui/SettingsLink';
 import { Banner, Button, Chip, Divider, EmptyState, ListRow, TopBar } from '../ui';
 import { AlertDetail, alertStatusKey } from './AlertDetail';
 import { AlertMark, alertInk } from './alertRow';
@@ -121,7 +122,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const header = (
     <View>
-      <TopBar title={tr('nav.alerts')} />
+      <TopBar title={tr('nav.alerts')} end={<SettingsLink navigation={navigation} />} />
       {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
       {stale ? (
         // outside the scrolling content of the rows: visible however deep the user has scrolled
@@ -221,6 +222,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               {err ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.danger, paddingTop: 4 }]}>{txt(err)}</Text> : null}
               {!two && item.status === 'ACTIVE' ? (
                 <View style={{ paddingTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 }}>
+                  <Button testID={`alert-ack-${item.id}`} variant="outlined" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
                   {item.animalId ? (
                     <Button
                       testID={`alert-map-${item.id}`}
@@ -230,7 +232,6 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                       onPress={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: { focusAnimalId: item.animalId } } })}
                     />
                   ) : null}
-                  <Button testID={`alert-ack-${item.id}`} variant="outlined" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
                 </View>
               ) : null}
             </ListRow>

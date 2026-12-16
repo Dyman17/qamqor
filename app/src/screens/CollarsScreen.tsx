@@ -27,6 +27,7 @@ import { listBack } from '../navigation/backLevels';
 import { useHardwareBack } from '../state/useHardwareBack';
 import { cleanCode, collarKey, deviceGone, gatewayKey } from '../services/deviceView';
 import { Banner, Button, Divider, EmptyState, Fab, Field, ListRow, SectionTitle, Skeleton, Snackbar, TopBar } from '../ui';
+import { SettingsLink } from '../ui/SettingsLink';
 import { DeviceDetail } from './DeviceDetail';
 
 /** the mark of a collar in a row: only a deviation has one (the norm has no mark): the ring of a collar that is silent, the broken link of one that belongs to
@@ -150,7 +151,7 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
   // a failed first load: the title stays "Ошейники"; the failure is told by the banner under it, once
   const header = (
     <View>
-      <TopBar title={tr('collars.title')} count={collarKind === 'unavailable' ? null : `${countText(collarKind, items.length)}${collarNote ? ` · ${tr(collarNote)}` : ''}`} />
+      <TopBar title={tr('collars.title')} end={<SettingsLink navigation={navigation} />} count={collarKind === 'unavailable' ? null : `${countText(collarKind, items.length)}${collarNote ? ` · ${tr(collarNote)}` : ''}`} />
       {collars.error ? <Banner kind="danger" text={collars.error} actionLabel={tr('common.retry')} onAction={collars.reload} /> : null}
     </View>
   );

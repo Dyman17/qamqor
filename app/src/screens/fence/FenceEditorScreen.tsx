@@ -666,7 +666,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
           )}
         </View>
         {/* the way forward is where the thumb is: under "put a point", not in the corner of the title bar */}
-        {!selPoint ? <Button testID="fe-next" block label={t('fe.next')} disabled={status.blocks || n === 0} onPress={goReview} /> : null}
+        {!selPoint ? <Button testID="fe-next" block variant="tonal" label={t('fe.next')} disabled={status.blocks || n === 0} onPress={goReview} /> : null}
       </View>
     );
     const map = (

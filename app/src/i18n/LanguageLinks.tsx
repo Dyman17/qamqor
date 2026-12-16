@@ -27,7 +27,7 @@ export const LanguageLinks: React.FC = () => {
               accessibilityState={{ checked: on, selected: on }}
               style={{ minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 8 }}
             >
-              <Text style={[typography.body, { fontWeight: on ? '500' : '400', color: on ? colors.ink : colors.ink2 }]}>{LANG_NAME[l]}</Text>
+              <Text style={[typography.body, { fontWeight: on ? '500' : '400', color: on ? colors.ink : colors.ink2, paddingVertical: 2, borderBottomWidth: 2, borderBottomColor: on ? colors.primary : 'transparent' }]}>{LANG_NAME[l]}</Text>
             </Touch>
           </React.Fragment>
         );

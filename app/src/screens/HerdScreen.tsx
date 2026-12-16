@@ -27,6 +27,7 @@ import { useHerdSelection } from '../state/herdSelection';
 import { animalGone, detailKind, leavingTwoPane, paneAnimalId, rowTap } from '../navigation/herdPane';
 import { AnimalDetail } from './AnimalProfileScreen';
 import { useHardwareBack } from '../state/useHardwareBack';
+import { SettingsLink } from '../ui/SettingsLink';
 import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, FreshStrip, ListRow, SearchField, TopBar, useMinuteNow } from '../ui';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
 import { majorityPen, showPen, visibleHerd } from './herdRows';
@@ -147,7 +148,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
         <TopBar
           title={tr('herd.title')}
           count={headerCount}
-          end={canEditBoundaries && all.length > 0 ? <Button variant="text" label={tr('herd.select')} onPress={() => setSelecting(true)} /> : undefined}
+          end={<View style={{ flexDirection: 'row', alignItems: 'center' }}>{canEditBoundaries && all.length > 0 ? <Button variant="text" label={tr('herd.select')} onPress={() => setSelecting(true)} /> : null}<SettingsLink navigation={navigation} /></View>}
         />
       )}
 

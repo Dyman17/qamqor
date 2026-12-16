@@ -239,6 +239,14 @@ async function assertDrawn(m, id, title, { mode = 'fit', soft = true } = {}) {
     }
     out.markers = hit.filter((h) => h[1]).length >= Math.ceil(hit.length * 0.6);
     facts.push(`markers by their colour near the fit position: ${hit.filter((h) => h[1]).length}/${hit.length} (${hit.map((h) => h[0] + (h[1] ? '+' : '-')).join(' ')})`);
+    // dots that overlap (centres closer than a marker, 24 dp) merge into a numbered disc: where the projection says two quiet animals overlap, a disc WITH
+    // its number is expected; where none do, no bare disc may stand. Out-of-zone animals never merge (own source). Soft: the projection is an estimate.
+    const quiet = mock.getAnimals().filter((x) => x.lat != null && x.status !== 'danger').map((x) => pr.px(x.lng, x.lat));
+    let pairs = 0;
+    for (let i = 0; i < quiet.length; i++) for (let j = i + 1; j < quiet.length; j++) if (Math.hypot(quiet[i].x - quiet[j].x, quiet[i].y - quiet[j].y) < 24 * pr.k) pairs++;
+    const cd = clusterDiscs(m.img, { l: pr.rect.l, t: pr.rect.t + 140 * pr.k, r: pr.rect.r - 70 * pr.k, b: pr.rect.b }, pr.k);
+    const numbered = cd.discs.length - cd.bare.length;
+    report.add(`${id}-overlap`, 'Map: overlapping quiet dots merge into a numbered disc; no disc without a number', cd.bare.length === 0 && (pairs === 0 || numbered >= 1) ? 'pass' : 'fail', `overlapping quiet pairs by the projection: ${pairs}; discs with a number ${numbered}, without ${cd.bare.length} (light px ${cd.discs.map((d) => d.light).join(',') || '-'}; need ${cd.need})`, { soft: true, evidence: m.file });
     const ring = mock.getPen().polygon.coordinates[0];
     let edgesOk = 0;
     for (let e = 0; e < 4; e++) {
@@ -962,7 +970,7 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the "Телефон не присылает срочные уведомления" banner on the Alerts screen', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the "Срочные уведомления на телефон пока не приходят" banner on the Alerts screen', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -971,8 +979,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await backToTabs();
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
-  const b = await waitFor([{ any: /Телефон не присылает срочные уведомления/ }], { timeout: 40000 });
-  expect(/Телефон не присылает срочные уведомления/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  const b = await waitFor([{ any: /Срочные уведомления на телефон пока не приходят/ }], { timeout: 40000 });
+  expect(/Срочные уведомления на телефон пока не приходят/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   await ctlRaw({ pushRoutes: true });
   return { shot: 'push-no-routes' };
 }, { needs: ['push-enable'] });
