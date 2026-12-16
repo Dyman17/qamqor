@@ -35,9 +35,11 @@ export function fitPointsOf(animals, ring) {
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
   const w = Math.min(...xs), e = Math.max(...xs), s = Math.min(...ys), n = Math.max(...ys);
   const reach = Math.max(0.003, e - w, n - s);
+  const mid = (n + s) / 2;
+  const limit = Math.min(3000, 3 * Math.max(hav([w, mid], [e, mid]), hav([w, s], [w, n])));
   const keep = located.filter((a) => {
     const p = [a.lng, a.lat];
-    if (a.status === 'danger') return hav(p, [Math.min(e, Math.max(w, p[0])), Math.min(n, Math.max(s, p[1]))]) <= 3000;
+    if (a.status === 'danger') return hav(p, [Math.min(e, Math.max(w, p[0])), Math.min(n, Math.max(s, p[1]))]) <= limit;
     return p[0] >= w - reach && p[0] <= e + reach && p[1] >= s - reach && p[1] <= n + reach;
   });
   return [...ring, ...keep.map((a) => [a.lng, a.lat])];

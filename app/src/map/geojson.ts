@@ -106,14 +106,22 @@ function penBox(fences: FeatureCollection<PolygonFeature>): Box | null {
 /** metres from a point to the pens' box (0 inside it) */
 const distToBox = (p: Position, b: Box): number => metresBetween(p, [Math.min(b.e, Math.max(b.w, p[0])), Math.min(b.n, Math.max(b.s, p[1]))]);
 
-/** the animals that are OUT of their zone and farther than FAR_OUTSIDE_M from the pens: they are not in the fit, the screen points at them from the edge */
+/** how far an out-of-zone animal may stand from the pens and still be in the first fit: three pen sizes (the larger side of the pens' box), at most FAR_OUTSIDE_M */
+export function strayLimitM(b: Box): number {
+  const mid = (b.n + b.s) / 2;
+  const side = Math.max(metresBetween([b.w, mid], [b.e, mid]), metresBetween([b.w, b.s], [b.w, b.n]));
+  return Math.min(FAR_OUTSIDE_M, 3 * side);
+}
+
+/** the animals that are OUT of their zone and farther than strayLimitM from the pens: they are not in the fit, the screen points at them from the edge */
 export function farOutsiders(animals: FeatureCollection<PointFeature>, fences: FeatureCollection<PolygonFeature>): Array<{ id: string; label: string; position: Position; distanceM: number }> {
   const box = penBox(fences);
   if (!box) return [];
+  const limit = strayLimitM(box);
   return animals.features
     .filter((f) => f.properties.out === 1)
     .map((f) => ({ id: f.properties.id, label: f.properties.label, position: f.geometry.coordinates, distanceM: distToBox(f.geometry.coordinates, box) }))
-    .filter((x) => x.distanceM > FAR_OUTSIDE_M)
+    .filter((x) => x.distanceM > limit)
     .sort((a, b) => a.distanceM - b.distanceM);
 }
 
@@ -126,9 +134,10 @@ export function fitPoints(animals: FeatureCollection<PointFeature>, fences: Feat
   const pen: Position[] = [];
   fences.features.forEach((f) => f.geometry.coordinates[0].forEach((p) => pen.push(p)));
   const reach = Math.max(OUTLIER_MIN_DEG, box.e - box.w, box.n - box.s);
+  const limit = strayLimitM(box);
   const keep = all.filter((f) => {
     const p = f.geometry.coordinates;
-    if (f.properties.out === 1) return distToBox(p, box) <= FAR_OUTSIDE_M;
+    if (f.properties.out === 1) return distToBox(p, box) <= limit;
     return p[0] >= box.w - reach && p[0] <= box.e + reach && p[1] >= box.s - reach && p[1] <= box.n + reach;
   });
   return [...pen, ...keep.map((f) => f.geometry.coordinates)];

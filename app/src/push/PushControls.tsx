@@ -40,12 +40,14 @@ export const PushSettingsRow: React.FC<{ navigation: any; farmName: string }> = 
     return () => clearTimeout(id);
   }, [checking]);
   const text = checking && !slow ? { word: '', sub: '', tone: 'quiet' as const, action: null } : pushRowText(push.state, t, farmName);
-  const on = push.state === 'on' || push.state === 'unavailable' || push.state === 'failed' || push.state === 'denied' || push.state === 'channelOff';
+  // "on" only while the urgent notifications can really arrive; every other state is off or unavailable
+  const on = push.state === 'on';
+  const cannot = push.state === 'unavailable' || push.state === 'noGoogle';
   const wordColor = text.tone === 'danger' ? colors.danger : text.tone === 'warning' ? colors.warning : text.tone === 'offline' ? colors.offline : colors.ink;
   const label = actionLabel(text.action, t);
   // the switch asks for the explanation when off, and turns the choice off when on
   const flip = () => {
-    if (push.state === 'noGoogle' || push.state === 'checking') return;
+    if (cannot || push.state === 'checking') return;
     if (push.consent) void push.disable();
     else navigation.navigate('PushExplain');
   };
@@ -54,9 +56,9 @@ export const PushSettingsRow: React.FC<{ navigation: any; farmName: string }> = 
       <ListRow
         testID="settings-push"
         leading={<BellRinging size={24} color={colors.ink2} weight="regular" />}
-        trailing={push.state === 'noGoogle' ? null : <SwitchMark on={push.consent && on} />}
+        trailing={push.state === 'noGoogle' ? null : <SwitchMark on={push.consent && on} disabled={cannot} unavailable={cannot} />}
         accessibilityRole="switch"
-        accessibilityState={{ checked: push.consent && on }}
+        accessibilityState={{ checked: push.consent && on, disabled: cannot }}
         accessibilityLabel={`${t('push.title')}. ${text.word}. ${text.sub}`}
         onPress={flip}
       >

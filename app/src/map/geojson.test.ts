@@ -121,3 +121,12 @@ test('the pen name is anchored on the top edge, in the middle of the width', asy
   const pts = fenceLabelPoints(fencesToGeoJSON([fence("f", [[1, 2], [1, 4], [3, 4], [3, 2]])]).collection); // the helper takes [lat, lng]
   assert.deepEqual(pts.features[0].geometry.coordinates, [3, 3]);
 });
+test('the out-of-zone limit is three pen sizes at most 3 km: a small pen does not stretch the fit to a far stray', () => {
+  const f = fencesToGeoJSON([fence('f', [[43.8985, 51.599], [43.8985, 51.6016], [43.904, 51.6016], [43.904, 51.599]])]).collection;
+  const near = an('near', 43.906, 51.6, { status: 'danger' }); // a few hundred metres
+  const stray = an('stray', 43.93, 51.65, { status: 'danger' }); // several km
+  const col = animalsToGeoJSON([near, stray]).collection;
+  assert.deepEqual(farOutsiders(col, f).map((x) => x.id), ['stray']);
+  const b = herdBounds(col, f)!;
+  assert.ok(b[3] >= 43.906 && b[3] < 43.92, 'the near stray is in the fit, the far one is not');
+});

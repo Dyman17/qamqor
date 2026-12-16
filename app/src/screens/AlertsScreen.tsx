@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { Bell } from 'phosphor-react-native/lib/module/icons/Bell';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
@@ -121,7 +122,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const header = (
     <View>
       <TopBar title={tr('nav.alerts')} />
-      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : push.state === 'unavailable' ? 'neutral' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
+      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
       {stale ? (
         // outside the scrolling content of the rows: visible however deep the user has scrolled
         <Banner kind="neutral" text={tr('alerts.stale')} actionLabel={tr('common.retry')} onAction={() => refresh()} />
@@ -219,8 +220,17 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </View>
               {err ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.danger, paddingTop: 4 }]}>{txt(err)}</Text> : null}
               {!two && item.status === 'ACTIVE' ? (
-                <View style={{ paddingTop: 8, alignItems: 'flex-start' }}>
-                  <Button testID={`alert-ack-${item.id}`} variant="text" size="sm" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
+                <View style={{ paddingTop: 8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 }}>
+                  {item.animalId ? (
+                    <Button
+                      testID={`alert-map-${item.id}`}
+                      variant="text"
+                      icon={MapTrifold}
+                      label={tr('profile.onMap')}
+                      onPress={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: { focusAnimalId: item.animalId } } })}
+                    />
+                  ) : null}
+                  <Button testID={`alert-ack-${item.id}`} variant="outlined" label={tr('alerts.ack')} loading={busy} onPress={() => setStatus(item.id, 'ACKNOWLEDGED')} />
                 </View>
               ) : null}
             </ListRow>

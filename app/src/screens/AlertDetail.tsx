@@ -117,7 +117,6 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
         <View style={{ paddingTop: 8 }}>
           {!isBase ? <LabelValueRow margin={margin} label={tr('alerts.f.animal')} value={item.animalName ?? sentence(tr('alerts.f.none'))} /> : null}
           {!isBase ? <LabelValueRow margin={margin} divider label={tr('alerts.f.pen')} value={item.penName ?? sentence(tr('alerts.f.none'))} /> : null}
-          <LabelValueRow margin={margin} divider={!isBase} label={tr('alerts.f.time')} value={fmt.dateTime(item.createdAt) || sentence(tr('alerts.f.none'))} />
           {isBase ? (
             <>
               {item.gatewayName ? <LabelValueRow margin={margin} divider label={tr('alerts.f.base')} value={item.gatewayName} /> : null}

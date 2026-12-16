@@ -19,14 +19,12 @@ export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] 
     if (compact && h.kind === 'unknown') {
       const short = (() => {
         if (h.reasons.includes('gateway')) return t('headline.gateway');
-        if (h.reasons.includes('stale')) {
-          const now = Date.now();
-          const stale = animals.filter((a) => positionConfidence(a, now) === 'stale');
-          return stale.length === 1 ? t('headline.staleName', { name: stale[0].name }) : t('headline.staleMany', { n: h.counts.stale });
-        }
+        // collars that went quiet are named by their own row in the sheet ("Жұлдыз: нет связи"): no banner for them, it said the same thing twice
         if (h.reasons.includes('critical')) return t('headline.critical');
+        if (h.reasons.includes('stale')) return 'none';
         return null;
       })();
+      if (short === 'none') return { text: null as string | null, full: null as string | null };
       if (short) return { text: short, full: fullText };
     }
     return { text: fullText, full: null as string | null };

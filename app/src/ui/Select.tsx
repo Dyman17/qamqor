@@ -137,7 +137,8 @@ export const RadioMark: React.FC<{ checked: boolean }> = ({ checked }) => {
 };
 
 /** Switch, 52 x 32. */
-export const SwitchMark: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, disabled }) => {
+/** `unavailable`: it cannot work now (not a choice the person made): a clearly grey outline and thumb at full opacity, never an "on" look */
+export const SwitchMark: React.FC<{ on: boolean; disabled?: boolean; unavailable?: boolean }> = ({ on, disabled, unavailable }) => {
   const { colors } = useTheme();
   return (
     <View
@@ -152,11 +153,11 @@ export const SwitchMark: React.FC<{ on: boolean; disabled?: boolean }> = ({ on, 
         justifyContent: on ? 'flex-end' : 'flex-start',
         paddingHorizontal: on ? 4 : 8,
         borderWidth: on ? 0 : 2,
-        borderColor: disabled ? colors.borderSubtle : colors.line,
+        borderColor: disabled && !unavailable ? colors.borderSubtle : colors.line,
       }}
     >
       <Fill color={on ? (disabled ? colors.line : colors.primary) : null} radius={16} />
-      <View style={{ width: on ? 24 : 16, height: on ? 24 : 16, borderRadius: 12, backgroundColor: on ? colors.onPrimary : disabled ? colors.borderSubtle : colors.line }} />
+      <View style={{ width: on ? 24 : 16, height: on ? 24 : 16, borderRadius: 12, backgroundColor: on ? colors.onPrimary : unavailable ? colors.offline : disabled ? colors.borderSubtle : colors.line }} />
     </View>
   );
 };

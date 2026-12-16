@@ -4,7 +4,7 @@ import { GearSix } from 'phosphor-react-native/lib/module/icons/GearSix';
 import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
 import { Minus } from 'phosphor-react-native/lib/module/icons/Minus';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
-import { Crosshair } from 'phosphor-react-native/lib/module/icons/Crosshair';
+import { CornersOutIcon as CornersOut } from 'phosphor-react-native/lib/module/icons/CornersOut';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 import { Polygon } from 'phosphor-react-native/lib/module/icons/Polygon';
@@ -39,8 +39,8 @@ import { isLngLat } from '../map/geojson';
 import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 import { Banner, Button, Chip, Divider, FreshLine, IconButton, ListRow, Touch } from '../ui';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
-import { deviatingCollars, penDelivery } from '../services/delivery';
-import { nameList, outAnimals, summaryCounts, summaryLine } from './mapSummary';
+import { penDelivery } from '../services/delivery';
+import { nameList, outAnimals, summaryCounts } from './mapSummary';
 import { sortHerd } from './herdRows';
 
 // The map surface is loaded only when this screen is shown, so the native map module is not evaluated at startup. If it is
@@ -114,7 +114,9 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const freshText = freshWords(fresh, tr, fmt, 'line');
   const deviating = useMemo(() => {
     if (!pens.data || !animals.data || !collars.data) return null;
-    return deviatingCollars(pens.data.map((p) => penDelivery(animals.data!.filter((a) => a.penId === p.id), collars.data, now)));
+    // the SAME numbers as the pen screen: collars that confirmed the border / all collars in pens (sum over the pens)
+    const all = pens.data.map((p) => penDelivery(animals.data!.filter((a) => a.penId === p.id), collars.data, now));
+    return { confirmed: all.reduce((n, d) => n + d.confirmed, 0), total: all.reduce((n, d) => n + d.total, 0) };
   }, [pens.data, animals.data, collars.data, now]);
   // unknown is not zero: a dash until a successful response, "outdated" after a failed refresh
   const kind = countKind(animals);
@@ -273,12 +275,11 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const openHerd = () => navigation.navigate('Herd', { filter: 'danger', stamp: Date.now() });
   const outNames = nameList(out.map((a) => demoName(a.name, a.isDemo)));
   const outSub = out.length === 1 ? `${outNames.shown[0]} · ${ago(out[0].lastSeenAt)}` : `${outNames.shown.join(', ')}${outNames.more ? ` ${tr('map.more', { n: outNames.more })}` : ''}`;
-  const summaryPairs = [
-    tr('map.sum.online', { n: cnt(online), total: cnt(list.length) }),
-    ...(counts.danger === 0 ? [tr('map.sum.out', { n: cnt(0) })] : []),
-    tr('map.sum.noPen', { n: cnt(counts.noPen) }),
-    tr('map.sum.offline', { n: cnt(counts.offline) }),
-  ];
+  // the sheet (audit 3, item 2): the animal outside the pen, the collars without connection, the pens with the delivery of the border; the numbers of
+  // the old quiet line live in the Herd (it said the same things a second time)
+  const outTitle = out.length === 1 ? tr('map.out.one', { name: demoName(out[0].name, out[0].isDemo) }) : tr('map.out.many', { n: out.length });
+  const lostList = known ? list.filter((a) => a.status === 'offline' || positionConfidence(a, now) === 'stale') : [];
+  const lostTitle = lostList.length === 1 ? tr('map.lost.one', { name: demoName(lostList[0].name, lostList[0].isDemo), ago: ago(lostList[0].lastSeenAt) }) : tr('map.lost.many', { n: lostList.length });
   const problemRow =
     known && out.length > 0 ? (
       <Touch
@@ -286,19 +287,33 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         radius={0}
         onPress={openHerd}
         accessibilityRole="button"
-        accessibilityLabel={`${tr('map.openHerd.a11y', { status: statusLabel(tr, 'danger'), n: out.length })}. ${outSub}`}
+        accessibilityLabel={`${outTitle}. ${outSub}`}
         style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 12, paddingHorizontal: margin }}
       >
         <StatusMark status="danger" />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[typography.bodyL, { fontWeight: '500', color: colors.danger }]}>{statusLabel(tr, 'danger')}</Text>
-          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{outSub}</Text>
+          <Text style={[typography.bodyL, { fontWeight: '500', color: colors.danger }]}>{outTitle}</Text>
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{out.length === 1 ? ago(out[0].lastSeenAt) : outSub}</Text>
         </View>
-        <Text style={[typography.title1, { fontWeight: '500', color: colors.danger }]}>{out.length}</Text>
+        {out.length > 1 ? <Text style={[typography.title1, { fontWeight: '500', color: colors.danger }]}>{out.length}</Text> : null}
         <CaretRight size={20} color={colors.ink2} weight="regular" />
       </Touch>
     ) : null;
-  const summaryText = known ? summaryLine(summaryPairs) : null;
+  const lostRow =
+    lostList.length > 0 ? (
+      <Touch
+        testID="map-lost-row"
+        radius={0}
+        onPress={() => navigation.navigate('Herd', { filter: 'offline', stamp: Date.now() })}
+        accessibilityRole="button"
+        accessibilityLabel={lostTitle}
+        style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 8, paddingHorizontal: margin }}
+      >
+        <StatusMark status="offline" />
+        <Text style={[typography.bodyL, { flex: 1, minWidth: 0 }]}>{lostTitle}</Text>
+        <CaretRight size={20} color={colors.ink2} weight="regular" />
+      </Touch>
+    ) : null;
 
   const motionText = motionLine(tr, selMotion);
   const selectedBlock = selected ? (
@@ -341,7 +356,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         <>
           {emptyText ? <Text accessibilityLiveRegion="polite" style={[typography.body, { paddingHorizontal: margin, paddingTop: 8, paddingBottom: 16 }]}>{emptyText}</Text> : null}
           {problemRow}
-          {summaryText && !emptyText ? <Text style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingLeft: problemRow ? margin + 40 : margin, paddingVertical: 8 }]}>{summaryText}</Text> : null}
+          {!emptyText ? lostRow : null}
           {cNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingVertical: 8 }]}>{tr(cNote)}</Text> : null}
         </>
       ) : null}
@@ -351,13 +366,13 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
           radius={0}
           onPress={() => navigation.navigate('Pens')}
           accessibilityRole="button"
-          accessibilityLabel={`${tr('pens.sheetRow.a11y', { n: pens.data.length })}${deviating ? `. ${tr('pens.sheetDev', { n: deviating })}` : ''}`}
+          accessibilityLabel={`${tr('pens.sheetRow.a11y', { n: pens.data.length })}${deviating && deviating.total > 0 ? `. ${tr('pens.sheetDelivery', { n: deviating.confirmed, m: deviating.total })}` : ''}`}
           style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 8, paddingHorizontal: margin }}
         >
           <Polygon size={24} color={colors.ink} weight="regular" />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={typography.bodyL}>{tr('pens.sheetRow')}</Text>
-            {deviating ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDev', { n: deviating })}</Text> : null}
+            {deviating && deviating.total > 0 ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDelivery', { n: deviating.confirmed, m: deviating.total })}</Text> : null}
           </View>
           <Text style={[typography.bodyL, typography.tabular, { color: colors.ink2 }]}>{tr('pens.count', { n: pens.data.length })}</Text>
           <CaretRight size={20} color={colors.ink2} weight="regular" />
@@ -454,9 +469,17 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   ) : null;
 
   // one column on the right: the zoom plaque (two zones 56 x 48 in one white plate, radius 16), below it "show the herd" 56 x 56, a 16 gap
+  // with the sheet expanded the column must not climb under the farm bar or the status bar: bottom = min(sheetH + 16, windowH - 96 - columnH);
+  // when even that does not fit, the zoom plate goes (the pinch zoom stays) and "show the herd" stays above the sheet
+  const ZOOM_PLATE_H = 113;
+  const fullColH = ZOOM_PLATE_H + 12 + 56;
+  const sheetBottom = sheetH + 16;
+  const zoomFits = wide || sheetBottom <= layout.h - 96 - fullColH;
+  const colH = zoomFits ? fullColH : 56;
+  const ctlBottom = wide ? 24 : Math.min(sheetBottom, layout.h - 96 - colH);
   const controls = caps.zoom ? (
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: margin, bottom: wide ? 24 : sheetH + 16, rowGap: 12, alignItems: 'flex-end', zIndex: 5 }}>
-      <View style={{ width: 56, borderRadius: radius.lg, backgroundColor: colors.surface0, boxShadow: elevation.e2 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: margin, bottom: ctlBottom, rowGap: 12, alignItems: 'flex-end', zIndex: 5 }}>
+      {zoomFits ? <View style={{ width: 56, borderRadius: radius.lg, backgroundColor: colors.surface0, boxShadow: elevation.e2 }}>
         <View style={{ borderRadius: radius.lg, overflow: 'hidden' }}>
           <Touch testID="map-zoom-in" onPress={() => surfaceRef.current?.zoomBy(1)} accessibilityRole="button" accessibilityLabel={tr('map.ctl.zoomIn')} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
             <Plus size={24} color={colors.ink} weight="regular" />
@@ -466,7 +489,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
             <Minus size={24} color={colors.ink} weight="regular" />
           </Touch>
         </View>
-      </View>
+      </View> : null}
       <Touch
         testID="map-recenter"
         radius={radius.lg}
@@ -475,14 +498,14 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         accessibilityLabel={tr('map.ctl.showHerd')}
         style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface0, boxShadow: elevation.e2 }}
       >
-        <Crosshair size={24} color={colors.primary} weight="regular" />
+        <CornersOut size={24} color={colors.ink} weight="regular" />
       </Touch>
     </View>
   ) : null;
 
   const collapsedText = selected
     ? `${demoName(selected.name, selected.isDemo)} · ${statusLabel(tr, selected.status)}`
-    : summaryText ?? (cNote ? tr(cNote) : tr('map.sheet.title'));
+    : known && out.length > 0 ? outTitle : cNote ? tr(cNote) : tr('map.sheet.title');
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>

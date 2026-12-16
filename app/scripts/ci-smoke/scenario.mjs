@@ -932,7 +932,7 @@ await step('push-explain', 'Notifications: the settings switch opens the explana
   return { shot: 'push-after-later', evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); a build without Firebase reads "Пока не работают" with no retry', async () => {
+await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); a build without Firebase reads "Недоступны" with no retry', async () => {
   await openPushRow();
   await tapNode(PUSH.row);
   await tapNode(PUSH.enable);
@@ -950,12 +950,12 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   const word = wordOf(await waitFor(PUSH.word, { timeout: 30000 }));
   const ev = await shot('push-enabled');
   // without google-services.json the token cannot exist: the cause is the build, shown as the server not sending, and no "Повторить" loop
-  expect(/Пока не работают|Включены на этом телефоне|Не работают на этом телефоне/.test(word), `the state after allowing is "${word}"`);
-  if (/Пока не работают/.test(word)) expect(!find(await ui(), PUSH.action), 'a "Повторить" / action button is offered for a build without Firebase');
+  expect(/Недоступны|Включены на этом телефоне|Не работают на этом телефоне/.test(word), `the state after allowing is "${word}"`);
+  if (/Недоступны/.test(word)) expect(!find(await ui(), PUSH.action), 'a "Повторить" / action button is offered for a build without Firebase');
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the "Push-уведомления пока не работают" banner on the Alerts screen', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the "Телефон не присылает срочные уведомления" banner on the Alerts screen', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -964,8 +964,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await backToTabs();
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
-  const b = await waitFor([{ any: /Push-уведомления пока не работают/ }], { timeout: 40000 });
-  expect(/Push-уведомления пока не работают/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  const b = await waitFor([{ any: /Телефон не присылает срочные уведомления/ }], { timeout: 40000 });
+  expect(/Телефон не присылает срочные уведомления/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   await ctlRaw({ pushRoutes: true });
   return { shot: 'push-no-routes' };
 }, { needs: ['push-enable'] });
