@@ -234,7 +234,16 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
 
   // ---- taps --------------------------------------------------------------------------------------------------
   const positions = useMemo(() => Object.fromEntries(gj.collection.features.map((f) => [f.properties.id, [f.geometry.coordinates[0], f.geometry.coordinates[1]] as [number, number]])) as Record<string, [number, number]>, [gj.collection]);
-  const herdCentre = useMemo<[number, number] | null>(() => (bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : null), [bounds]);
+  // the zoom buttons keep the HERD in view: the middle of the pens and the animals in their zone. The fitted bounds also hold an animal outside, up
+  // to 3 km away; zooming about their middle pushed the pen out of the visible area (the zoom-in picture on the tablet showed one pen corner)
+  const herdCentre = useMemo<[number, number] | null>(() => {
+    const pts: [number, number][] = [];
+    fj.collection.features.forEach((f) => f.geometry.coordinates[0].forEach((p) => pts.push([p[0], p[1]])));
+    gj.collection.features.forEach((f) => { if (f.properties.out !== 1) pts.push([f.geometry.coordinates[0], f.geometry.coordinates[1]]); });
+    if (pts.length === 0) return bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : null;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  }, [bounds, fj.collection, gj.collection]);
   const penRings = useMemo(() => fj.collection.features.map((f) => ({ id: f.properties.id, xy: f.geometry.coordinates[0].map(([x, y]) => ({ x, y })) })), [fj.collection]);
   const live = useRef({ placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre, onSelectFence, penRings });
   live.current = { placing, selectedId, draggableIds, onPlace, onSelectAnimal, positions, herdCentre, onSelectFence, penRings };
@@ -329,9 +338,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           <Layer
             id="fence-name"
             type="symbol"
-            // the name stands just OUTSIDE the pen's top edge (the point is on the edge, see topEdgePoint), where animals rarely are, and the layer is ABOVE
-            // the animals and the clusters: the pen name always wins and is drawn whole
-            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -0.4], 'text-optional': true, 'text-allow-overlap': true, 'text-padding': 4 }}
+            // the name stands just OUTSIDE the pen's top edge (the point is on the edge, see topEdgePoint), where animals rarely are; if a cluster number is
+            // there it tries the other sides of the point (variable anchor) and is drawn over the discs, never over a number
+            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-variable-anchor': ['bottom', 'bottom-left', 'bottom-right', 'top', 'top-left', 'top-right'], 'text-radial-offset': 0.4, 'text-allow-overlap': false, 'text-padding': 3 }}
             paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
@@ -366,16 +375,6 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           filter={['has', 'point_count']}
           paint={{ 'circle-radius': 20, 'circle-color': colors.ok, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 3 }}
         />
-        {/* a cluster always shows how many animals it holds */}
-        {textOk ? (
-          <Layer
-            id="cluster-count"
-            type="symbol"
-            filter={['has', 'point_count']}
-            layout={{ 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT_REGULAR, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': false, 'text-padding': 12 } as never}
-            paint={{ 'text-color': colors.surface0 }}
-          />
-        ) : null}
         {/* the selected animal: a white ring with a 2 dp outline in the primary colour under the larger marker */}
         <Layer
           id="animal-selected"
@@ -404,6 +403,25 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     // onAnimalPress reads everything through `live`, so it is deliberately not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gj.collection, cluster, clusterRadius, textOk, selectedId, colors.danger, colors.ok, colors.okHalo, colors.surface0],
+  );
+  // the cluster numbers sit in their own source over the pen name layer: the name is placed AFTER them and moves aside (variable anchor) instead of
+  // lying over a number; the discs themselves are in 'animals' below. Same data and same cluster settings, so the clusters are the same.
+  const clusterCounts = useMemo(
+    () =>
+      cluster && textOk ? (
+        <GeoJSONSource key={`animals-counts-${clusterRadius}`} id="animals-counts" data={gj.collection as never} {...clusterProps}>
+          <Layer
+            id="cluster-count"
+            type="symbol"
+            filter={['has', 'point_count']}
+            layout={{ 'text-field': ['get', 'point_count_abbreviated'], 'text-font': FONT_REGULAR, 'text-size': 14, 'text-allow-overlap': true, 'text-ignore-placement': false, 'text-padding': 16 } as never}
+            paint={{ 'text-color': colors.surface0 }}
+          />
+        </GeoJSONSource>
+      ) : null,
+    // clusterProps is a constant of the render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gj.collection, cluster, clusterRadius, textOk, colors.surface0],
   );
   // names only for an animal outside the pen (white text on a danger halo, the nearest a text layer comes to the plaque of the design) and for the
   // selected one (ink on white); never for the rest, so 50 animals are not 50 words. Without glyphs no text layer is mounted at all.
@@ -496,8 +514,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {fenceLayers}
         {trackLayers}
         {animalLayers}
-        {/* the pen name above the animals and clusters, placed first: nothing hides it */}
+        {/* the pen name over the discs, but placed after the cluster numbers: it moves aside, never covers a number */}
         {fenceNames}
+        {clusterCounts}
         {animalNames}
       </Map>
       <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />

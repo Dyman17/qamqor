@@ -99,8 +99,10 @@ export function clockSec(s) {
   return m ? ((+m[1] * 31 + +m[2]) * 24 + +m[3]) * 3600 + +m[4] * 60 + +m[5] : null;
 }
 
-/** The only ReactNativeJS errors that a planned network cut explains: MapLibre cannot resolve the host (style, glyph ranges). Exactly these two. */
+/** The only ReactNativeJS errors that a planned network cut explains: MapLibre cannot resolve or reach the tile host (style, glyph ranges, the vector source).
+ *  Seen in the CI logs of the offline-airplane step: with the DNS answer cached the connection itself fails ("Failed to connect to tiles.openfreemap.org/<ip>:443"). */
 export const CUT_PATTERNS = [
+  /MapLibre Native \[ERROR\] \[Mbgl\].*Failed to load (?:source|glyph range|sprite|style)\b.*Failed to connect to tiles\.openfreemap\.org/,
   /MapLibre Native \[ERROR\] \[Mbgl\].*loading style failed: .*Unable to resolve host/,
   /MapLibre Native \[ERROR\] \[Mbgl\].*Failed to load glyph range .*Unable to resolve host/,
 ];

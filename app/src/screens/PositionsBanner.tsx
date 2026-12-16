@@ -13,23 +13,28 @@ import type { Animal, Gateway, AlertItem } from '../types';
  */
 export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] | null; alerts?: AlertItem[]; /** the read of the bases FAILED (not "there are none"): said out loud, never shown as an empty list of bases */ gatewaysFailed?: boolean; /** false where the animals outside the zone are already said by their own row (the map sheet): no duplicate */ withOutside?: boolean; /** the small sheet: ONE short line (what is stale, by name or by number), the full text only in the expanded sheet; text is never cut */ compact?: boolean }> = ({ animals, gateways, alerts = [], gatewaysFailed = false, withOutside = true, compact = false }) => {
   const { t, fmt } = useI18n();
-  const text = useMemo(() => {
+  const { text, full } = useMemo(() => {
     const h = computeHeadline(animals, gateways, alerts, Date.now());
+    const fullText = headlineWarning(h, withOutside && h.counts.danger > 0 ? [t('headline.outside', { n: h.counts.danger })] : [], t, fmt);
     if (compact && h.kind === 'unknown') {
-      if (h.reasons.includes('gateway')) return t('headline.gateway');
-      if (h.reasons.includes('stale')) {
-        const now = Date.now();
-        const stale = animals.filter((a) => positionConfidence(a, now) === 'stale');
-        return stale.length === 1 ? t('headline.staleName', { name: stale[0].name }) : t('headline.staleMany', { n: h.counts.stale });
-      }
-      if (h.reasons.includes('critical')) return t('headline.critical');
+      const short = (() => {
+        if (h.reasons.includes('gateway')) return t('headline.gateway');
+        if (h.reasons.includes('stale')) {
+          const now = Date.now();
+          const stale = animals.filter((a) => positionConfidence(a, now) === 'stale');
+          return stale.length === 1 ? t('headline.staleName', { name: stale[0].name }) : t('headline.staleMany', { n: h.counts.stale });
+        }
+        if (h.reasons.includes('critical')) return t('headline.critical');
+        return null;
+      })();
+      if (short) return { text: short, full: fullText };
     }
-    return headlineWarning(h, withOutside && h.counts.danger > 0 ? [t('headline.outside', { n: h.counts.danger })] : [], t, fmt);
+    return { text: fullText, full: null as string | null };
   }, [animals, gateways, alerts, t, fmt, withOutside, compact]);
   if (!text && !gatewaysFailed) return null;
   return (
     <View>
-      {!!text && <Banner kind="warning" text={text} />}
+      {!!text && (full ? <View accessible accessibilityLabel={full}><Banner kind="warning" text={text} /></View> : <Banner kind="warning" text={text} />)}
       {gatewaysFailed && <Banner kind="warning" text={t('gw.readFailed')} />}
     </View>
   );

@@ -1373,7 +1373,8 @@ let logText = '';
 try { logText = await adb.shell('logcat -d -v threadtime', { timeout: 90000 }); fs.writeFileSync(path.join(OUT, 'logcat.txt'), logText); } catch (e) { report.note(`logcat dump failed: ${e.message}`); }
 if (logText) {
   const a = analyzeLogcat(logText, PKG, cutWindows);
-  if (a.allowed.length) report.note(`logcat: ${a.allowed.length} MapLibre network errors inside the planned network cuts (${cutWindows.map((c) => `${c.from}..${c.to}`).join('; ')}) were expected and not counted; only the style-load and glyph-range "Unable to resolve host" patterns are allowed there`);
+  if (cutWindows.length) report.note(`planned network cuts (device clock, for judging the logcat): ${cutWindows.map((c) => `${c.from}..${c.to}`).join('; ')}`);
+  if (a.allowed.length) report.note(`logcat: ${a.allowed.length} MapLibre network errors inside the planned network cuts (${cutWindows.map((c) => `${c.from}..${c.to}`).join('; ')}) were expected and not counted; only the style-load / glyph-range "Unable to resolve host" and the source "Failed to connect to tiles.openfreemap.org" patterns are allowed there`);
   report.add('log-fatal', 'Whole run: no FATAL EXCEPTION, ANR, ReactNativeJS error, NoClassDefFoundError or ExceptionInInitializerError', a.fatal.length + a.anr.length + a.js.length + a.classInit.length ? 'fail' : 'pass',
     a.fatal.length + a.anr.length + a.js.length + a.classInit.length ? [...a.fatal, ...a.anr, ...a.js, ...a.classInit].slice(0, 3).join(' || ') : `ReactNativeJS warnings: ${a.warn.length}`, { evidence: 'logcat.txt' });
   report.add('log-prod-host', 'Logcat never mentions the production API host', mentionsHost(logText, PROD_HOST) ? 'fail' : 'pass', '', { evidence: 'logcat.txt' });

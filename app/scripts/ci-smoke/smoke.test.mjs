@@ -245,6 +245,17 @@ test('logcat: only the two MapLibre network errors inside a cut window are allow
   assert.equal(a.js.length, 2); // the unrelated error and the style error OUTSIDE the window
   assert.ok(inCutWindow('12-14 21:23:15.000', cuts) && !inCutWindow('12-14 21:23:30.000', cuts));
 });
+test('logcat: "Failed to load source ... Failed to connect to tiles.openfreemap.org" is allowed only inside a cut window', () => {
+  const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
+  const src = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Style]: Failed to load source openmaptiles: Failed to connect to tiles.openfreemap.org/104.26.6.23:443';
+  const srcV6 = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Style]: Failed to load source openmaptiles: Failed to connect to tiles.openfreemap.org/[2606:4700:20::681a:717]:443';
+  const otherHost = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Style]: Failed to load source openmaptiles: Failed to connect to evil.example.com/1.2.3.4:443';
+  const cuts = [{ from: '12-16 00:50:40', to: '12-16 00:51:55' }];
+  const text = [l('12-16 00:51:23.335', src), l('12-16 00:51:26.211', srcV6), l('12-16 00:51:24.000', otherHost), l('12-16 00:53:30.000', src)].join('\n');
+  const a = analyzeLogcat(text, 'kz.qamqor.app', cuts);
+  assert.equal(a.allowed.length, 2, 'both tile-host lines inside the window');
+  assert.equal(a.js.length, 2, 'another host inside the window and the tile host outside it are counted');
+});
 test('png: blobs and white pixels find a disc with a digit', async () => {
   const W = 80, H = 80, px = Buffer.alloc(W * H * 3, 200);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
