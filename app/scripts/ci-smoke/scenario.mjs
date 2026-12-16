@@ -850,7 +850,12 @@ await step('fence-create', 'Fence editor: a new pen from 4 points by the crossha
   expect(/Точек: 4/.test(`${four.text || ''} ${four.desc || ''}`), `the status after four points is "${four.text || four.desc}", expected "Точек: 4 ..."`);
   // audit 4, item 6: the area of the border while drawing (hectares with a decimal comma, or m2 for a tiny pen) and the length of the next side
   const four4 = `${four.text || ''} ${four.desc || ''}`;
-  report.add('fence-area', 'Fence editor: the status says the area of the border ("Точек: 4 · 1,2 га") and the next side', /Точек: 4 · \d[\d\s]*(,\d)?\s(га|м²)/.test(four4) && /Следующая сторона: \d/.test((find(await ui(), [{ id: 'fe-status-sub' }])?.text) || (find(await ui(), [{ id: 'fe-status-sub' }])?.desc) || '') ? 'pass' : 'fail', four4, { soft: true });
+  report.add('fence-area', 'Fence editor: the status says the area of the border ("Точек: 4 · 1,2 га")', /Точек: 4 · \d[\d\s]*(,\d)?\s(га|м²)/.test(four4) ? 'pass' : 'fail', four4, { soft: true });
+  // the next side is hidden while the crosshair is on the point just placed (under 5 m, by design): it is judged only after the map was moved
+  await dragMap(-120, 0);
+  const subNode = find(await ui(), [{ id: 'fe-status-sub' }]);
+  const subText = `${subNode?.text || ''} ${subNode?.desc || ''}`;
+  report.add('fence-next-side', 'Fence editor: after the map is moved the status names the length of the next side ("Следующая сторона: 84 м")', /Следующая сторона: \d/.test(subText) ? 'pass' : 'fail', subText.trim() || 'no status sub line', { soft: true });
   await assertWordsWhole('the fence editor');
   await tapNode(FE.next);
   const nameField = await waitFor([{ id: 'fe-name' }, { desc: 'Название загона' }], { timeout: 30000 });
