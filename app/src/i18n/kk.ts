@@ -146,7 +146,7 @@ export const kk: KkDict = {
   'herd.detail.goneTitle': 'Жануар қолжетімсіз', // Н draft
   'herd.detail.gone': 'Бұл жануар енді қолжетімсіз: тізімде жоқ. Басқасын таңдаңыз.', // Н draft
   'herd.select': 'Таңдау', // С draft
-  'herd.fab': 'Жануар', // С glossary
+  'herd.fab': 'Жануар қосу', // Н draft
   'herd.empty.add': 'Жануар қосу', // Н draft
   'herd.search.placeholder': 'Лақап аты немесе бирка', // С site
   'herd.search.a11y': 'Жануарды іздеу', // С site
@@ -230,7 +230,7 @@ export const kk: KkDict = {
   'profile.onMap.a11y': 'Картада көрсету: {name}', // Н draft
   'profile.check': 'Тексеру', // Н draft
   'profile.bpm': '{n} соғу/мин', // С site
-  'profile.steer': 'Ауыстыру', // С glossary
+  'profile.steer': 'Жануарды ауыстыру', // Н draft
   'profile.unbind': 'Қарғыбауды ажырату', // С site
   'profile.bindTitle': 'Қарғыбауды байлау', // С site
   'profile.noFree': 'Бос қарғыбау жоқ. Иесі қарғыбауды «Қарғыбаулар» бөлімінде код арқылы қосады.', // С site
@@ -283,7 +283,7 @@ export const kk: KkDict = {
   'alerts.detail.emptyTitle': 'Оқиға таңдалмаған', // Н draft
   'alerts.empty.hint': 'Жануар шекарадан шықса немесе қарғыбау байланысын жоғалтса, оқиға осы жерде пайда болады.', // Н draft
   'alerts.onMap.a11y': 'Оқиға орнын картада көрсету', // Н draft
-  'profile.open': 'Жануар профилі', // Н draft
+  'profile.open': 'Профильді ашу', // Н draft
   'alerts.detail.stale': 'Бұл оқиға тізімнің соңғы жаңартуында жоқ. Оның соңғы белгілі көшірмесі көрсетілген; ол қайта шыққанша әрекеттер өшірулі.', // Н draft
   'alerts.f.time': 'Уақыты', // Н draft
   'alerts.f.kind': 'Түрі', // Н draft
@@ -318,7 +318,7 @@ export const kk: KkDict = {
 
   // --- collars and bases
   'collars.title': 'Қарғыбаулар', // Н draft
-  'collars.fab': 'Қарғыбау', // Н draft
+  'collars.fab': 'Қарғыбау қосу', // Н draft
   'collars.code.a11y': 'Қарғыбау коды, 8 сан', // С site
   'collars.code.label': 'Қарғыбау коды', // Н draft
   'collars.code.help': '8 цифр', // Н draft
@@ -699,7 +699,7 @@ export const kk: KkDict = {
   'fe.cf.keepServer': 'Серверден шекараны қалдыру', // Н draft
   'fe.cf.back': 'Түзетуге оралу', // Н draft
   'fe.edit': 'Шекараны өзгерту', // Н draft
-  'fe.addPen': 'Қора', // Н draft
+  'fe.addPen': 'Қора қосу', // Н draft
   'fe.del': 'Қораны жою', // Н draft
   'fe.del.t': '«{name}» қорасын жою керек пе?', // Н draft
   'fe.del.body': 'Жануарлар фермада қалады, бірақ қорасыз. Мұны болдырмау мүмкін емес.', // Н draft
@@ -770,18 +770,15 @@ export const kk: KkDict = {
   'motion.dir.NW': 'солтүстік-батысқа', // Н draft
   'offline.section': 'Телефондағы карта', // Н draft
   'offline.title': 'Интернетсіз карта', // Н draft
-  'offline.lead': 'Ферма аймағын телефонға сақтаңыз, карта байланыссыз ашылады. Бір жүктеу 50 МБ-тан аспайды.', // Н draft
+  'offline.lead': 'Ферма аймағын телефонға сақтаңыз, карта байланыссыз ашылады. 50 МБ-қа дейін.', // Н draft
   'offline.unavailable': 'Бұл терезеде интернетсіз карта қолжетімсіз. Ол Android қосымшасында жұмыс істейді.', // Н draft
-  'offline.saved': 'Сақталған аймақтар', // Н draft
-  'offline.none': 'Әзірге сақталған аймақ жоқ.', // Н draft
   'offline.loading': 'Жүктелуде…', // Н draft
-  'offline.save': 'Аймақты сақтау', // Н draft
   'offline.noArea': 'Ферма аймағын анықтауға дерек жоқ: кемінде бір қора немесе орны бар жануар керек.', // Н draft
   'offline.fits': 'Ферма аймағы бір жүктеуге сыяды.', // Н draft
-  'offline.detail': '{tiles} · масштабтар {from}–{to}', // Н draft
-  'offline.tiles': { one: '{n} тақта', other: '{n} тақта' }, // Н draft
   'offline.tooBig': 'Ферма аймағы бір жүктеуге тым үлкен.', // Н draft
-  'offline.sizeNote': 'Көлемі жүктеуден кейін ғана белгілі болады. Аймақ {mb} МБ-тан асса, жүктеу тоқтап, аймақ жойылады.', // Н draft
+  'offline.sizeNote': 'Аймақ {mb}\u00A0МБ-тан асса, жүктеу тоқтайды да, аймақ сақталмайды.', // Н draft
+  'offline.del.t': 'Аймақты жою керек пе?', // Н draft
+  'offline.del.body': 'Карта байланыссыз ашылмайтын болады.', // Н draft
   'offline.start': 'Ферма аймағын сақтау', // Н draft
   'offline.update': 'Аймақты жаңарту', // Н draft
   'offline.updateNote': 'Жаңасы жүктелгенше сақталған аймақ жұмыс істей береді. Ескісі содан кейін ғана жойылады.', // Н draft

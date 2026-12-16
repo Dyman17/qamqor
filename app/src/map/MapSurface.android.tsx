@@ -338,9 +338,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           <Layer
             id="fence-name"
             type="symbol"
-            // the name stands just OUTSIDE the pen's top edge (the point is on the edge, see topEdgePoint), where animals rarely are; if a cluster number is
-            // there it tries the other sides of the point (variable anchor) and is drawn over the discs, never over a number
-            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-variable-anchor': ['bottom', 'bottom-left', 'bottom-right', 'top', 'top-left', 'top-right'], 'text-radial-offset': 0.4, 'text-allow-overlap': false, 'text-padding': 3 }}
+            // the pen name is ALWAYS drawn (no collision test): it stands 2 em (24 dp) ABOVE the pen's top edge (the point is on the edge, see topEdgePoint),
+            // above the discs of clusters that stand on the edge (a disc reaches about 20 dp), so it never covers a number
+            layout={{ 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-anchor': 'bottom', 'text-offset': [0, -2], 'text-allow-overlap': true, 'text-ignore-placement': true }}
             paint={{ 'text-color': colors.mapLine, 'text-halo-color': colors.surface0, 'text-halo-width': 1.5 }}
           />
         </GeoJSONSource>
@@ -514,9 +514,9 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {fenceLayers}
         {trackLayers}
         {animalLayers}
-        {/* the pen name over the discs, but placed after the cluster numbers: it moves aside, never covers a number */}
-        {fenceNames}
         {clusterCounts}
+        {/* the pen name: always drawn, above the pen's top edge, on top of everything */}
+        {fenceNames}
         {animalNames}
       </Map>
       <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />

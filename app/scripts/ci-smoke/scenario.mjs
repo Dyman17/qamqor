@@ -188,7 +188,7 @@ const COL = { circle: [0x01, 0x6d, 0x35], diamond: [0xe0, 0x9f, 0x34], triangle:
 const ICON_OF = { ok: 'circle', warning: 'diamond', danger: 'triangle', offline: 'ring' };
 /**
  * what covers the map and where the fit therefore puts things (design v5). Phone: the farm panel on top and the sheet below (its toggle is
- * the sheet's top edge). Tablet / wide window: no sheet, the farm panel and the summary lie in a 360 dp column at the left, so the fit keeps
+ * the sheet's top edge). Tablet / wide window: no sheet, the farm panel and the summary lie in a column at the left (440 dp at 1280 wide), so the fit keeps
  * to the right of it. Estimate: the pads come from what is measured on the screen; 24 dp is the fit's own padding.
  */
 // what the app keeps clear besides the bars and the sheet (MapSurface.android.tsx CHIP_RESERVE / CONTROLS_RESERVE, dp)
@@ -998,10 +998,11 @@ await step('offline-maps', 'Settings: "Карта без интернета" ope
   await waitUntil(isSettingsScreen, { timeout: 30000, what: 'the settings screen' });
   await scrollTo([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
   await tapNode([{ id: 'settings-offline' }, { text: 'Карта без интернета' }]);
-  await waitFor([{ id: 'offline-screen' }, { text: 'Сохранённые области' }], { timeout: 30000 });
+  await waitFor([{ id: 'offline-screen' }, { text: 'Карта без интернета' }], { timeout: 30000 });
   await waitFor([{ id: 'offline-estimate' }, { any: /помещается в одну загрузку/ }, { id: 'offline-noarea' }, { id: 'offline-toobig' }], { timeout: 30000 });
   const n = await ui();
-  expect(find(n, [{ any: /помещается в одну загрузку/ }]) && find(n, [{ any: /плит\S+ · масштабы \d+–\d+/ }]), 'no "fits in one download" line with the tiles and zooms as a detail');
+  expect(find(n, [{ any: /помещается в одну загрузку/ }]), 'no "fits in one download" line');
+  expect(!find(n, [{ any: /плит\S+ · масштабы/ }]), 'the internal tiles-and-zooms line is back');
   expect(find(n, [{ any: /50 МБ/ }]), 'the size limit is not stated');
   const ev = await shot('offline-maps');
   await adb.key(4);
@@ -1234,7 +1235,7 @@ await step('map-base-labels-control', 'Control: the base map at its starting cam
 
 // ---- the offline area end to end (provider terms: 3000 tiles, 50 MB, 4 requests, own User-Agent). The existing offline steps above delete the map
 // cache files (and with them any pack), so these run after them. Order: download (online) -> airplane cold start -> delete -> online again.
-const OFF = { row: [{ id: 'settings-offline' }, { text: 'Карта без интернета' }], screen: [{ id: 'offline-screen' }, { text: 'Сохранённые области' }] };
+const OFF = { row: [{ id: 'settings-offline' }, { text: 'Карта без интернета' }], screen: [{ id: 'offline-screen' }, { id: 'offline-screen' }] };
 async function openOfflineScreen() {
   await backToTabs();
   await openSettings();
@@ -1314,7 +1315,12 @@ await step('offline-delete', 'Offline area: "Удалить" removes the area an
   await openOfflineScreen();
   await waitFor([{ id: 'offline-delete' }, { text: 'Удалить' }], { timeout: 30000 });
   await tapNode([{ id: 'offline-delete' }, { text: 'Удалить' }]);
-  await waitUntil((x) => !find(x, [{ id: 'offline-row' }]) && !!find(x, [{ id: 'offline-empty' }, { any: /Пока нет сохранённых областей/ }]), { timeout: 30000, what: 'the list without the area' });
+  // the deletion asks first: "Удалить область?" with the consequence; only the confirmation deletes
+  await waitFor([{ id: 'offline-delete-dialog' }, { any: /Удалить область\?/ }], { timeout: 20000 });
+  expect(find(await ui(), [{ any: /перестанет открываться без связи/ }]), 'the confirmation does not say what the deletion costs');
+  expect(find(await ui(), [{ id: 'offline-row' }]), 'the area left the list before the confirmation');
+  await tapNode([{ id: 'offline-delete-confirm' }, { text: 'Удалить', clickable: true }]);
+  await waitUntil((x) => !find(x, [{ id: 'offline-row' }]) && !!find(x, [{ id: 'offline-start' }]), { timeout: 30000, what: 'the list without the area (the save button alone)' });
   const ev = await shot('offline-deleted');
   return { detail: 'the area is gone from the list', evidence: ev };
 }, { needs: ['offline-download'] });

@@ -3,6 +3,7 @@ import { View, Text, ScrollView, LayoutChangeEvent } from 'react-native';
 import { GearSix } from 'phosphor-react-native/lib/module/icons/GearSix';
 import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
 import { Minus } from 'phosphor-react-native/lib/module/icons/Minus';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { Crosshair } from 'phosphor-react-native/lib/module/icons/Crosshair';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
@@ -61,7 +62,8 @@ const NO_IDS: ReadonlySet<string> = new Set();
 /** the confidence of a position is re-judged this often (a collar that goes quiet turns "stale" without any new data) */
 const NOW_TICK_MS = 60000;
 /** the farm panel and the summary column of a wide window (system.md 5) */
-const PANEL_W = 360;
+/** the side panel of a wide window: 440 dp at 1280 wide (the summary line and the pen row are one line each), at most 42 % of the window */
+const panelWidth = (w: number): number => Math.min(440, Math.round(w * 0.42));
 const PANEL_MARGIN = 24;
 
 export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
@@ -78,6 +80,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const collars = useLoad(() => api.getCollars(), navigation);
   usePolling(navigation, [animals.poll, pens.poll, collars.poll]);
   const layout = useLayout();
+  const PANEL_W = panelWidth(layout.w);
   const wide = layout.navKind === 'rail';
   const margin = wide ? PANEL_MARGIN : 16;
   const [sheetH, setSheetH] = useState(0);
@@ -416,11 +419,14 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         onPress={changeFarm}
         accessibilityRole={memberships.length < 2 ? undefined : 'button'}
         accessibilityLabel={memberships.length < 2 ? farmLabel : tr('map.farmButton', { name: farmLabel })}
-        style={{ flex: 1, minWidth: 0, minHeight: 56, justifyContent: 'center', paddingLeft: 20, paddingRight: wide ? 20 : 4 }}
+        style={{ flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 8, paddingLeft: 20, paddingRight: wide ? 16 : 8 }}
       >
-        <Text style={[typography.title2, { paddingVertical: 8 }]}>{farmLabel}</Text>
+        <Text numberOfLines={1} style={[typography.title2, { flexShrink: 1, paddingVertical: 8 }]}>{farmLabel}</Text>
+        {/* a chevron only where the farm can be changed (the account has more than one): the panel is a title, not a search field */}
+        {memberships.length > 1 ? <CaretDown size={24} color={colors.ink2} weight="regular" /> : null}
       </Touch>
       {/* with the rail, Settings is its bottom cell: one entry, not two */}
+      {!wide ? <View importantForAccessibility="no" style={{ width: 1, height: 32, backgroundColor: colors.borderSubtle }} /> : null}
       {!wide ? <IconButton testID="map-settings" icon={GearSix} label={tr('settings.title')} onPress={() => navigation.navigate('Settings')} color={colors.ink2} style={{ marginRight: 4 }} /> : null}
     </View>
   );

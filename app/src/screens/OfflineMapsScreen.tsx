@@ -13,7 +13,7 @@ import { columnStyle } from '../navigation/layout';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { STYLE_URL } from '../map/baseMap';
-import { Banner, Button, Divider, SectionTitle, TopBar } from '../ui';
+import { Banner, Button, Dialog, Divider, TopBar } from '../ui';
 import { boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
 import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from '../offline/packState';
 import { decideStart } from '../offline/refresh';
@@ -123,6 +123,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   // a pack counts as saved by what it is NOW (shown merges the live status): the one that just finished in this session too
   const decision = area ? decideStart(area, shown.map((r) => ({ id: r.id, bounds: r.bounds, ready: r.ui === 'ready' }))) : { kind: 'save' as const };
   const updating = decision.kind === 'update';
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const word = (ui: PackUi) => t(`offline.state.${ui}` as const);
   const secondary = (text: string, testID?: string) => <Text testID={testID} style={[typography.bodySm, { color: colors.ink2 }]}>{text}</Text>;
 
@@ -142,9 +143,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
         {offlineSupported() ? (
           <>
-            <SectionTitle>{t('offline.saved')}</SectionTitle>
             {rows === null ? <Text style={[typography.body, { paddingHorizontal: 16 }]}>{t('offline.loading')}</Text> : null}
-            {rows !== null && shown.length === 0 ? <Text testID="offline-empty" style={[typography.body, { paddingHorizontal: 16, color: colors.ink2 }]}>{t('offline.none')}</Text> : null}
             {shown.map((r, i) => (
               <View key={r.id}>
                 {i > 0 ? <Divider /> : null}
@@ -157,36 +156,48 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
                   </View>
                   {live && live.id === r.id && r.ui === 'downloading'
                     ? <Button testID="offline-pause" size="sm" variant="tonal" label={t('offline.pause')} onPress={() => void pause()} style={ROW_BUTTON} />
-                    : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => void remove(r.id)} style={ROW_BUTTON} />}
+                    : <Button testID="offline-delete" size="sm" variant="danger" label={t('offline.delete')} onPress={() => setConfirmId(r.id)} style={ROW_BUTTON} />}
                 </View>
               </View>
             ))}
 
-            <SectionTitle>{updating ? t('offline.update') : t('offline.save')}</SectionTitle>
-            <View style={{ paddingHorizontal: 16, rowGap: 12 }}>
+            <View style={{ paddingHorizontal: 16, paddingTop: shown.length > 0 ? 24 : 8, rowGap: 12 }}>
               {!loaded ? <Text style={typography.body}>{t('offline.loading')}</Text> : null}
               {loaded && !plan ? <Text testID="offline-noarea" style={typography.body}>{t('offline.noArea')}</Text> : null}
               {plan && plan.ok ? (
                 <>
                   <Text testID="offline-estimate" style={typography.bodyL}>{t('offline.fits')}</Text>
-                  <Text testID="offline-detail" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.detail', { tiles: t('offline.tiles', { n: plan.tiles }), from: plan.minZoom, to: plan.maxZoom })}</Text>
                 </>
               ) : null}
               {plan && !plan.ok ? (
                 <Text testID="offline-toobig" style={typography.bodyL}>{plan.reason === 'tooBig' ? t('offline.tooBig') : t('offline.noArea')}</Text>
               ) : null}
-              {plan && plan.ok ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.sizeNote', { mb: MAX_BYTES / 1_000_000 })}</Text> : null}
               {plan && plan.ok && updating ? <Text testID="offline-update-note" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.updateNote')}</Text> : null}
               {allowed ? (
                 <Button testID="offline-start" block label={updating ? t('offline.update') : t('offline.start')} loading={starting} disabled={!plan || !plan.ok || busy} onPress={() => void start()} />
               ) : (
                 <Text testID="offline-disabled" style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.noPolicy')}</Text>
               )}
+              {plan && plan.ok ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.sizeNote', { mb: MAX_BYTES / 1_000_000 })}</Text> : null}
               <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('offline.attribution')}</Text>
             </View>
           </>
         ) : null}
       </ScrollView>
+      <Dialog
+        visible={confirmId !== null}
+        testID="offline-delete-dialog"
+        title={t('offline.del.t')}
+        onClose={() => setConfirmId(null)}
+        actions={
+          <>
+            <Button testID="offline-delete-cancel" size="sm" variant="text" label={t('common.cancel')} onPress={() => setConfirmId(null)} />
+            <Button testID="offline-delete-confirm" size="sm" variant="dangerFilled" label={t('offline.delete')} onPress={() => { const id = confirmId; setConfirmId(null); if (id) void remove(id); }} />
+          </>
+        }
+      >
+        <Text style={[typography.body, { color: colors.ink2 }]}>{t('offline.del.body')}</Text>
+      </Dialog>
     </View>
   );
 };

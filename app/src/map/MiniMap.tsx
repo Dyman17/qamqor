@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
@@ -25,7 +25,9 @@ export const MiniMap: React.FC<{
   testID?: string;
 }> = ({ fence, animals, buttonLabel, accessibilityLabel, onOpen, testID }) => {
   const { colors, typography, radius, elevation } = useTheme();
-  const [box, setBox] = useState({ w: 0, h: 152 });
+  // 152 dp on a phone, 240 on a tablet (a wide card is not a thin strip, audit 3)
+  const H = useWindowDimensions().width >= 840 ? 240 : 152;
+  const [box, setBox] = useState({ w: 0, h: H });
   const ring = fence?.ring ?? [];
   const fit = useMemo(() => fitMini([...ring, ...animals.map((a) => ({ lat: a.lat, lng: a.lng }))], box, { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animals, box]);
   const pts = fit ? fit.xy.slice(0, ring.length) : [];
@@ -37,12 +39,12 @@ export const MiniMap: React.FC<{
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: 152 })}
-      style={{ height: 152, overflow: 'hidden', backgroundColor: colors.mapLand }}
+      onLayout={(e: LayoutChangeEvent) => setBox({ w: e.nativeEvent.layout.width, h: H })}
+      style={{ height: H, overflow: 'hidden', backgroundColor: colors.mapLand }}
     >
       {fit ? (
         <>
-          <Svg width={box.w} height={152} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+          <Svg width={box.w} height={H} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
             {pts.length > 2 ? <Polygon points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill={colors.fenceFill} stroke={colors.mapLine} strokeWidth={1.5} strokeLinejoin="round" /> : null}
           </Svg>
           {marks.map((m, i) => {
