@@ -296,16 +296,16 @@ async function assertNamesDrawn(m, id, title) {
   const ok = problems.length > 0 && missing.length === 0 && extra.length === 0;
   report.add(id, title, ok ? 'pass' : 'fail', `danger-colour text under each marker, ink px / columns (a name of N letters at ${(14 * k).toFixed(0)} px needs the amount in brackets): ${res.map((r) => `${r.a.name} ${r.r.ink}/${r.r.cols} (${r.r.need.ink}/${r.r.need.cols})`).join(', ')}${missing.length ? `; MISSING name for: ${missing.join(', ')}` : ''}${extra.length ? `; a name where there must be none: ${extra.join(', ')}` : ''}${problems.length === 0 ? '; the mock has no animal outside the pen' : ''}`, { soft, evidence: m.file });
 }
-/** the selected animal (inside the pen) shows its name in ink under the marker; the camera is the one of the picture, so the projection is taken now. Soft: the refit after the sheet opens is not proven to be settled on every run */
+/** the selected animal (inside the pen) shows its name in ink ABOVE the marker (audit 4, item 8); the camera is the one of the picture, so the projection is taken now. Soft: the refit after the sheet opens is not proven to be settled on every run */
 async function assertSelectedName(m, name) {
   const pr = await projector();
-  if (!m.img || !pr) { report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', 'not run', 'no image or projection', { soft: true }); return; }
+  if (!m.img || !pr) { report.add('map-name-selected', 'Selected animal: its name is drawn in ink above the marker', 'not run', 'no image or projection', { soft: true }); return; }
   const all = mock.getAnimals().filter((a) => a.lat != null);
   const centres = all.map((a) => pr.px(a.lng, a.lat));
   const i = all.findIndex((a) => a.name === name);
-  if (i < 0 || all[i].status === 'danger') { report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', 'not run', `${name} is not an animal in the zone`, { soft: true }); return; }
-  const r = nameStrip(m.img, centres, i, pr.k, 'ink', [...name].length);
-  report.add('map-name-selected', 'Selected animal: its name is drawn in ink under the marker', r.drawn ? 'pass' : 'fail', `${name}: ink px ${r.ink} (need ${r.need.ink}), columns ${r.cols} (need ${r.need.cols})`, { soft: true, evidence: m.file });
+  if (i < 0 || all[i].status === 'danger') { report.add('map-name-selected', 'Selected animal: its name is drawn in ink above the marker', 'not run', `${name} is not an animal in the zone`, { soft: true }); return; }
+  const r = nameStrip(m.img, centres, i, pr.k, 'ink', [...name].length, true);
+  report.add('map-name-selected', 'Selected animal: its name is drawn in ink above the marker', r.drawn ? 'pass' : 'fail', `${name}: ink px ${r.ink} (need ${r.need.ink}), columns ${r.cols} (need ${r.need.cols})`, { soft: true, evidence: m.file });
 }
 // ---- window size and rotation (the rail takes part of the width in landscape: the map surface is NOT the window)
 let baseWin = null;

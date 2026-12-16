@@ -88,14 +88,19 @@ export function summarize(nodes, max = 120) {
  * narrower than its own height allows for one line. One line of an n-letter word is at least about 0.4 * n * height wide
  * (glyph advance ~0.5 em, line ~1.2 em); a word broken letter by letter is about 0.06..0.15 * n * height. The limit 0.2 sits
  * between them. Density independent (only the node's own width and height are compared). Words inside a wider box
- * (a stretched label) cannot be broken and are never flagged. Returns [{ text, w, h, bounds }].
+ * (a stretched label) cannot be broken and are never flagged; neither is a space-free token whose box spans 60 % of the screen width or more (a long tag). Returns [{ text, w, h, bounds }].
  */
 export function brokenWords(nodes) {
   const out = [];
+  // the screen width: the widest right edge in the dump (a real device is 300+ px wide; a hand-made fixture of a few small nodes is not a screen)
+  const screenW = Math.max(0, ...nodes.filter(isVisible).map((n) => n.bounds.r));
+  const screen = screenW >= 300 ? { w: screenW } : null;
   for (const n of nodes) {
     if (!isVisible(n) || !n.text || /\s/.test(n.text)) continue;
     const letters = Array.from(n.text).length;
     if (letters < 4) continue;
+    // a token with no spaces that fills most of the line (a farm tag, a code) is longer than the line: breaking it is unavoidable, not a fault. A short word broken letter by letter is a narrow box.
+    if (screen && n.bounds.w >= 0.6 * screen.w) continue;
     if (n.bounds.w < 0.2 * letters * n.bounds.h) out.push({ text: n.text, w: n.bounds.w, h: n.bounds.h, bounds: n.bounds });
   }
   return out;

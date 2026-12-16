@@ -130,9 +130,9 @@ export const FenceMap = forwardRef<FenceMapHandle, FenceMapProps>(function Fence
         mapStyle={mapStyle as never}
         logo={false}
         compass={false}
-        // the provider's own scale bar (native, no new code): in the editor only, above the attribution chip, so a border can be drawn to a size
-        scaleBar={!!props.editable}
-        scaleBarPosition={{ bottom: 54, left: 8 }}
+        // no scale bar: the native one follows the phone's locale (feet and miles on an en-US phone) and RN offers no way to force metres; the editor's own line
+        // "Следующая сторона: 84 м" (fence/measure) is the metric scale
+        scaleBar={false}
         attribution={false}
         touchRotate={false}
         touchPitch={false}

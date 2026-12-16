@@ -191,12 +191,15 @@ const isNeutralInk = (r, g, b) => Math.max(r, g, b) < 110 && Math.max(r, g, b) -
  * triangle ends at 20 dp), 40 dp each side. Pixels within 22 dp of ANY marker are left out (a neighbour's marker is not a name).
  * kind 'danger': the danger colour; kind 'ink': neutral dark. Returns the count, the columns, what is needed and the verdict.
  */
-export function nameStrip(img, centres, index, k, kind, chars) {
+export function nameStrip(img, centres, index, k, kind, chars, above = false) {
   const c = centres[index];
   const pred = kind === 'danger' ? isDangerInk : isNeutralInk;
   let ink = 0;
   const cols = new Set();
-  for (let y = Math.round(c.y + 24 * k); y < c.y + 46 * k; y++) {
+  // `above`: the selected animal's name stands ABOVE its marker (anchor bottom, 2.1 em up), the others below
+  const y0 = above ? Math.round(c.y - 48 * k) : Math.round(c.y + 24 * k);
+  const y1 = above ? c.y - 24 * k : c.y + 46 * k;
+  for (let y = y0; y < y1; y++) {
     for (let x = Math.round(c.x - 40 * k); x < c.x + 40 * k; x++) {
       if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
       if (centres.some((m) => Math.hypot(x - m.x, y - m.y) < 22 * k)) continue;

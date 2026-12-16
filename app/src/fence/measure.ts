@@ -44,10 +44,14 @@ export function lengthText(m: number, unitM: string, unitKm: string): string {
   return `${formatNumber(m / 1000, { minFrac: 1, maxFrac: 1 })}\u00A0${unitKm}`;
 }
 
+/** a side shorter than this is not said: the crosshair is still on the point just placed, the number would be noise until the map is moved */
+export const MIN_SIDE_M = 5;
+
 /** the two figures under the editor map: the area of the border so far (3 points or more) and the length of the side the dashed line shows (last point to the crosshair) */
 export function measureTexts(points: readonly Pt[], center: Pt | null, t: TFn): { area: string | null; side: string | null } {
   const area = points.length >= 3 ? areaText(ringAreaM2(points), t('fe.unit.ha'), t('fe.unit.m2')) : '';
   const last = points[points.length - 1];
-  const side = last && center ? lengthText(sideM(last, center), t('map.far.m'), t('map.far.km')) : '';
+  const len = last && center ? sideM(last, center) : NaN;
+  const side = len >= MIN_SIDE_M ? lengthText(len, t('map.far.m'), t('map.far.km')) : '';
   return { area: area || null, side: side || null };
 }

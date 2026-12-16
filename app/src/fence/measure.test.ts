@@ -45,3 +45,9 @@ test('measureTexts: the area from 3 points, the next side from the last point to
   assert.deepEqual(measureTexts([], [51.6, LAT], ru), { area: null, side: null });
   assert.equal(measureTexts(rect, null, ru).side, null);
 });
+
+test('a side under 5 m is not said (the crosshair is on the point just placed)', () => {
+  assert.equal(measureTexts(rect, [rect[3][0] + dLng(1), rect[3][1]], ru).side, null);
+  assert.equal(measureTexts(rect, [rect[3][0] + dLng(4.5), rect[3][1]], ru).side, null);
+  assert.equal(measureTexts(rect, [rect[3][0] + dLng(6), rect[3][1]], ru).side, '6\u00A0м');
+});

@@ -502,3 +502,12 @@ test('uia layoutProblems: sideways overflow, text over text, a word broken into 
   assert.equal(r.overlap.length, 1);
   assert.equal(r.manyLines.length, 1, 'a padded one-word header is not flagged, a narrow paragraph is');
 });
+
+test('brokenWords: a long space-free tag that fills the line is exempt; a short word broken letter by letter is still flagged', () => {
+  const node = (text, l, t, r, b) => ({ text, id: '', desc: '', cls: 'android.widget.TextView', pkg: '', clickable: false, enabled: true, focused: false, selected: false, password: false, bounds: { l, t, r, b, w: r - l, h: b - t, cx: (l + r) / 2, cy: (t + b) / 2 } });
+  const root = node('', 0, 0, 540, 1170);
+  const tag = node('KZ-MNG-БОЗАШЫ-2026-000417-ӨТЕ-ҰЗЫН-БИРКА', 22, 600, 500, 680);
+  const narrow = node('Ошейники', 100, 300, 132, 420);
+  const out = brokenWords([root, tag, narrow]);
+  assert.deepEqual(out.map((b) => b.text), ['Ошейники']);
+});
