@@ -1548,6 +1548,7 @@ if (logText) {
   if (a.allowed.length) report.note(`logcat: ${a.allowed.length} MapLibre network errors inside the planned network cuts (${cutWindows.map((c) => `${c.from}..${c.to}`).join('; ')}) were expected and not counted; only the style-load / glyph-range "Unable to resolve host" and the source "Failed to connect to tiles.openfreemap.org" patterns are allowed there`);
   report.add('log-fatal', 'Whole run: no FATAL EXCEPTION, ANR, ReactNativeJS error, NoClassDefFoundError or ExceptionInInitializerError', a.fatal.length + a.anr.length + a.js.length + a.classInit.length ? 'fail' : 'pass',
     a.fatal.length + a.anr.length + a.js.length + a.classInit.length ? [...a.fatal, ...a.anr, ...a.js, ...a.classInit].slice(0, 3).join(' || ') : `ReactNativeJS warnings: ${a.warn.length}`, { evidence: 'logcat.txt' });
+  report.add('log-tile-timeouts', 'Whole run: at most 20 single tiles timed out or were reset (a slow network is allowed, a broken tile pipeline is not)', a.tileErrors.length > 20 ? 'fail' : 'pass', `${a.tileErrors.length} tile load errors (timeout / connection reset) outside the logcat fatal check${a.tileErrors[0] ? `; first: ${a.tileErrors[0]}` : ''}`, { soft: true, evidence: 'logcat.txt' });
   report.add('log-prod-host', 'Logcat never mentions the production API host', mentionsHost(logText, PROD_HOST) ? 'fail' : 'pass', '', { evidence: 'logcat.txt' });
 } else {
   report.add('log-fatal', 'Whole run: no FATAL EXCEPTION, ANR or ReactNativeJS error', 'not run', 'no logcat');

@@ -243,6 +243,27 @@ test('ime: the VISIBLE keyboard is the ime InsetsSource, not the larger InputMet
   assert.equal(imeFrame('  InsetsSource id=a type=ime frame=[0,1517][1080,2400] visible=false'), null);
   assert.equal(imeFrame('  Window #3 Window{1a2b3c u0 InputMethod}:\n    Frames: frame=[0,136][1080,2400]'), null); // the window alone is no verdict
 });
+test('uia: attributes that contain a double quote are written by uiautomator with single quotes', () => {
+  const xml = '<hierarchy><node index="1" text="" resource-id="" class="android.view.ViewGroup" package="kz.qamqor.app" content-desc=\'Шаруа қожалығы "Маңғыстау-Бозашы" Түпқараған ауданы, Таушық ауылы, Владелец\' clickable="true" bounds="[22,120][518,300]" />'
+    + '<node index="2" text=\'Шаруа қожалығы "Маңғыстау-Бозашы" &amp; &apos;x&apos;\' resource-id="" class="android.widget.TextView" content-desc="" bounds="[49,130][400,200]" /></hierarchy>';
+  const n = parseHierarchy(xml);
+  assert.equal(n.length, 2);
+  assert.equal(n[0].desc, 'Шаруа қожалығы "Маңғыстау-Бозашы" Түпқараған ауданы, Таушық ауылы, Владелец');
+  assert.ok(n[0].clickable);
+  assert.equal(n[0].bounds.b, 300);
+  assert.equal(n[1].text, 'Шаруа қожалығы "Маңғыстау-Бозашы" & \'x\'');
+});
+
+test('logcat: a single tile that timed out or was reset is counted and allowed anywhere; style/glyph errors are not', () => {
+  const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
+  const tile = 'MapLibre Native [ERROR] [Mbgl] {RenderThread 90}[Style]: Failed to load tile 13/5259/2989=>13 for source openmaptiles: timeout';
+  const reset = 'MapLibre Native [ERROR] [Mbgl] {RenderThread 90}[Style]: Failed to load tile 13/5260/2989=>13 for source openmaptiles: Connection reset by peer';
+  const style = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Setup]: loading style failed: Unable to resolve host "tiles.openfreemap.org": No address';
+  const a = analyzeLogcat([l('12-14 21:40:00.000', tile), l('12-14 21:40:01.000', reset), l('12-14 21:40:02.000', style)].join('\n'), 'kz.qamqor.app', []);
+  assert.equal(a.tileErrors.length, 2);
+  assert.equal(a.js.length, 1); // the style error outside a cut window still counts
+});
+
 test('logcat: only the two MapLibre network errors inside a cut window are allowed', () => {
   const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
   const style = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Setup]: loading style failed: Unable to resolve host "tiles.openfreemap.org": No address';

@@ -14,9 +14,10 @@ export function parseHierarchy(xml) {
   let m;
   while ((m = tagRe.exec(xml))) {
     const a = {};
-    const attrRe = /([\w-]+)="([^"]*)"/g;
+    // uiautomator writes a value that contains a double quote with SINGLE quotes (content-desc='Шаруа "Маңғыстау" ...'), everything else with double quotes
+    const attrRe = /([\w-]+)=(?:"([^"]*)"|'([^']*)')/g;
     let x;
-    while ((x = attrRe.exec(m[1]))) a[x[1]] = decode(x[2]);
+    while ((x = attrRe.exec(m[1]))) a[x[1]] = decode(x[2] ?? x[3]);
     const b = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(a.bounds || '');
     const bounds = b ? { l: +b[1], t: +b[2], r: +b[3], b: +b[4] } : { l: 0, t: 0, r: 0, b: 0 };
     bounds.w = bounds.r - bounds.l;

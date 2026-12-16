@@ -47,6 +47,7 @@ export function analyzeLogcat(text, pkg, cuts = []) {
   const warn = [];
   const allowed = [];
   const classInit = [];
+  const tileErrors = [];
   lines.forEach((l, i) => {
     if (/FATAL EXCEPTION/.test(l)) {
       const ctx = lines.slice(i, i + 6).join('\n');
@@ -57,12 +58,13 @@ export function analyzeLogcat(text, pkg, cuts = []) {
     if (new RegExp(`ANR in ${pkg.replace(/\./g, '\\.')}`).test(l)) anr.push(l.trim());
     const m = /^\S+\s+\S+\s+\d+\s+\d+\s+([VDIWEF])\s+ReactNativeJS\s*:\s*(.*)$/.exec(l);
     if (m && m[1] === 'E') {
-      if (CUT_PATTERNS.some((re) => re.test(m[2])) && inCutWindow(l, cuts)) allowed.push(m[2].slice(0, 200));
+      if (TILE_NETWORK_PATTERN.test(m[2])) tileErrors.push(m[2].slice(0, 200)); // a slow tile host at any time: counted, judged by the caller
+      else if (CUT_PATTERNS.some((re) => re.test(m[2])) && inCutWindow(l, cuts)) allowed.push(m[2].slice(0, 200));
       else js.push(m[2].slice(0, 300));
     }
     if (m && m[1] === 'W') warn.push(m[2].slice(0, 200));
   });
-  return { fatal, anr, js, warn, allowed, classInit };
+  return { fatal, anr, js, warn, allowed, classInit, tileErrors };
 }
 
 /** Does the text contain the host (case-insensitive)? */
@@ -106,6 +108,8 @@ export const CUT_PATTERNS = [
   /MapLibre Native \[ERROR\] \[Mbgl\].*loading style failed: .*Unable to resolve host/,
   /MapLibre Native \[ERROR\] \[Mbgl\].*Failed to load glyph range .*Unable to resolve host/,
 ];
+/** A single tile that timed out or was reset: a network condition (slow CI link), MapLibre retries. Allowed anywhere in the run, but counted: style, glyph and sprite errors are NOT covered. */
+export const TILE_NETWORK_PATTERN = /MapLibre Native \[ERROR\] \[Mbgl\].*Failed to load tile \S+ for source openmaptiles: (?:timeout|Connection reset)/;
 export const inCutWindow = (ts, cuts, slackSec = 8) => {
   const t = clockSec(ts);
   return t !== null && cuts.some((c) => { const a = clockSec(c.from), b = clockSec(c.to); return a !== null && b !== null && t >= a - 1 && t <= b + slackSec; });
