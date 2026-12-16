@@ -9,7 +9,7 @@ import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, farOutsiders, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
-import { clampZoom, fitPadding, shouldFit } from './camera';
+import { boundsCamera, clampZoom, fitPadding, shouldFit } from './camera';
 import { EdgeChips, type FarAnimal } from './EdgeChips';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 
@@ -166,7 +166,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // Without this the banner says "shown" over an empty field until "Показать стадо" is pressed.
   const settleFit = () => {
     fitState.current.fittedScope = lastScope.current;
-    const go = () => { if (!fitState.current.userMoved) fitRef.current(0); };
+    console.log(`QamqorFit settle fallback=${fallbackRef.current} userMoved=${fitState.current.userMoved}`);
+    const go = () => { console.log(`QamqorFit go userMoved=${fitState.current.userMoved}`); if (!fitState.current.userMoved) fitRef.current(0); };
     go();
     setTimeout(go, 350);
     setTimeout(go, 1100);
@@ -520,7 +521,13 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   );
   const mapStyle = useMemo(() => (fallback ? fallbackStyle(colors.mapLand) : STYLE_URL), [fallback, colors.mapLand]);
   const initial = useMemo(
-    () => (lastCam.current ? { center: lastCam.current.center, zoom: lastCam.current.zoom } : { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }),
+    () => {
+      // a map that is REMOUNTED (the plain style after a failed load, or Retry) starts ON the herd when the user has not moved the camera (or is entering the plain
+      // style, which discards that): there is then no first camera to override and no move to wait for. Otherwise the camera we left.
+      const onHerd = (fallback || !fitState.current.userMoved) && mapKey > 0 ? boundsCamera(bounds, box, nativeInset) : null;
+      if (onHerd) { console.log(`QamqorFit initial-on-herd key=${mapKey} zoom=${onHerd.zoom.toFixed(2)} box=${Math.round(box.w)}x${Math.round(box.h)}`); return onHerd; }
+      return lastCam.current ? { center: lastCam.current.center, zoom: lastCam.current.zoom } : { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM };
+    },
     // a new key means a new native map: take the camera we left at that moment
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mapKey],

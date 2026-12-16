@@ -17,3 +17,15 @@ test('zoom is clamped', () => {
   assert.equal(clampZoom(99), 18);
   assert.equal(clampZoom(-1), 3);
 });
+
+import { boundsCamera } from './camera.ts';
+test('boundsCamera: the middle of the bounds, a zoom that fits the free area, null without a size or bounds', () => {
+  const b = [51.59, 43.895, 51.605, 43.905] as const;
+  const c = boundsCamera(b, { w: 400, h: 800 }, { top: 100, right: 72, bottom: 250, left: 0 })!;
+  assert.ok(Math.abs(c.center[0] - 51.5975) < 1e-9 && Math.abs(c.center[1] - 43.9) < 1e-9);
+  assert.ok(c.zoom > 13 && c.zoom < 17);
+  const wide = boundsCamera(b, { w: 800, h: 800 }, { top: 0, right: 0, bottom: 0, left: 0 })!;
+  assert.ok(wide.zoom > c.zoom, 'more room, closer');
+  assert.equal(boundsCamera(null, { w: 400, h: 800 }, { top: 0, right: 0, bottom: 0, left: 0 }), null);
+  assert.equal(boundsCamera(b, { w: 0, h: 800 }, { top: 0, right: 0, bottom: 0, left: 0 }), null);
+});
