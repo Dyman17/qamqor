@@ -50,6 +50,9 @@ interface Session {
   selectFarm: (id: string) => void;
   /** go back to the farm picker */
   changeFarm: () => void;
+  /** the picker was opened from a farm: leave it and return to that farm */
+  cancelChangeFarm: () => void;
+  canCancelChangeFarm: boolean;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -73,7 +76,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mode = modeRef.current;
 
   // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
-  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 });
+  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 });
   const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
   if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView, wipeSnapshots: offline ? () => (offline as NonNullable<typeof offline>).clearAll() : undefined });
   const core = coreRef.current;
@@ -100,6 +103,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
+  const cancelChangeFarm = useCallback(() => core.cancelChangeFarm(), [core]);
   const retrySignOut = useCallback(() => void core.retrySignOut(), [core]);
   const retryRestore = useCallback(() => void core.restore(), [core]);
 
@@ -185,8 +189,10 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       signOut,
       selectFarm,
       changeFarm,
+      cancelChangeFarm,
+      canCancelChangeFarm: !!view.previousFarmId && !farmId && memberships.some((m) => m.farmId === view.previousFarmId),
     };
-  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, retrySignOut, retryRestore]);
+  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, cancelChangeFarm, view.previousFarmId, retrySignOut, retryRestore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

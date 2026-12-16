@@ -17,6 +17,8 @@ export interface SessionView {
   user: UserDto | null;
   memberships: MembershipDto[];
   farmId: string | null;
+  /** the farm the user left by "change farm": the picker may return to it without changing anything; null when none (first login, or a farm was chosen since) */
+  previousFarmId: string | null;
   /** the stored session is still being restored */
   restoring: boolean;
   /** the last sign-out may not survive a restart */
@@ -46,6 +48,8 @@ export interface SessionCore {
   signOut(): Promise<void>;
   selectFarm(id: string): void;
   changeFarm(): void;
+  /** leave the picker and return to the farm that was open before changeFarm (no-op when there is none or it is gone) */
+  cancelChangeFarm(): void;
   /** asks the server for the current user and memberships (the record already names the user; this refreshes the rest) */
   refresh(): Promise<void>;
   /** follow the stored record (another tab changed it) */
@@ -54,7 +58,7 @@ export interface SessionCore {
   retrySignOut(): Promise<void>;
 }
 
-const EMPTY: SessionView = { user: null, memberships: [], farmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 };
+const EMPTY: SessionView = { user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 };
 
 export function createSessionCore(deps: {
   store: SessionStore;
@@ -100,7 +104,7 @@ export function createSessionCore(deps: {
       wantedFarm = null;
       api.setAuthToken(null);
       api.setFarmId(null);
-      set({ user: null, memberships: [], farmId: null, restoring: false, saveIssue: null });
+      set({ user: null, memberships: [], farmId: null, previousFarmId: null, restoring: false, saveIssue: null });
       return;
     }
     const s = r.session;
@@ -175,7 +179,7 @@ export function createSessionCore(deps: {
     api.setAuthToken(r.token);
     const farmId = r.memberships.length === 1 ? r.memberships[0].farmId : null;
     api.setFarmId(farmId);
-    set({ user: r.user, memberships: r.memberships, farmId, restoring: false, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false });
+    set({ user: r.user, memberships: r.memberships, farmId, previousFarmId: null, restoring: false, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false });
     const ok = await store.save({ token: r.token, user: r.user, memberships: r.memberships, farmId });
     if (ok || myEpoch !== epoch) return;
     // the record was not stored. A record of an earlier account may still exist: wipe it, so that a restart shows the login
@@ -206,7 +210,7 @@ export function createSessionCore(deps: {
     wantedFarm = null;
     api.setAuthToken(null);
     api.setFarmId(null);
-    set({ user: null, memberships: [], farmId: null, restoring: false, restoreIssue: false, saveIssue: null, signingOut: true });
+    set({ user: null, memberships: [], farmId: null, previousFarmId: null, restoring: false, restoreIssue: false, saveIssue: null, signingOut: true });
     await runClear();
   }
 
@@ -221,14 +225,19 @@ export function createSessionCore(deps: {
     selectFarm(id) {
       wantedFarm = null;
       api.setFarmId(id);
-      set({ farmId: id });
+      set({ farmId: id, previousFarmId: null });
       if (v.user) persist(v.user, v.memberships, id);
     },
     changeFarm() {
       wantedFarm = null;
       api.setFarmId(null);
-      set({ farmId: null });
+      set({ farmId: null, previousFarmId: v.farmId ?? v.previousFarmId });
       if (v.user) persist(v.user, v.memberships, null);
+    },
+    cancelChangeFarm() {
+      const id = v.previousFarmId;
+      if (!v.user || !id || v.farmId || !v.memberships.some((m) => m.farmId === id)) return;
+      this.selectFarm(id);
     },
   };
 }

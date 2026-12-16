@@ -1474,14 +1474,20 @@ async function worstSwitch(farm, pickRe) {
   await sleep(1500);
   // tap the farm NAME (the text of the panel, whichever farm is open), not the middle of the panel; ask again if the picker did not open (the sheet of an empty farm
   // may have been settling under the first tap)
+  // the picker is a full screen titled «Выберите ферму»; never tap the farm name while it is already open (its rows carry the same names and a tap would pick one)
+  const isPicker = (n) => !!find(n, [{ any: /Выберите ферму/ }]);
   let opened = false;
   for (let i = 0; i < 3 && !opened; i++) {
-    await tapNode([{ text: WORST.emptyName }, { text: WORST.longName }, { text: /^Тестовая ферма/ }, { id: 'map-farm' }]);
-    try { await waitFor([{ any: pickRe }], { timeout: 10000 }); opened = true; } catch { /* tap again */ }
+    if (!isPicker(await ui())) await tapNode([{ text: WORST.emptyName }, { text: WORST.longName }, { text: /^Тестовая ферма/ }, { id: 'map-farm' }]);
+    try { await waitUntil(isPicker, { timeout: 10000, what: 'the farm picker' }); opened = true; } catch { /* tap again */ }
   }
-  if (!opened) throw new Error(`the farm picker did not open or does not list ${pickRe}`);
+  if (!opened) throw new Error(`the farm picker did not open (the title "Выберите ферму" is not on screen)`);
+  const rowSeen = await waitFor([{ any: pickRe }], { timeout: 8000 }).then(() => true, () => false);
   await sleep(1500);
   await worstCheck(farm, 'switcher');
+  const backBtn = find(await ui(), [{ id: 'farm-select-back' }]);
+  report.add(`worst-${farm}-switcher-back`, 'The farm picker opened from a farm has a back arrow (returns without changing the farm)', backBtn ? 'pass' : 'fail', backBtn ? 'back arrow shown' : 'no back arrow on the picker', { soft: true });
+  if (!rowSeen) throw new Error(`the picker is open but no row matches ${pickRe}; texts: ${(await ui()).filter((n) => n.text || n.desc).map((n) => JSON.stringify((n.text || n.desc).slice(0, 60))).slice(0, 10).join(", ")}`);
   await tapNode([{ desc: pickRe }, { any: pickRe }]);
   await waitUntil(onMain, { timeout: 40000, what: 'main screen after choosing a farm' });
   await sleep(2500);
@@ -1493,10 +1499,10 @@ await step('worst-case-data', 'Worst-case data (non-blocking): a long-named farm
     await waitUntil(onMain, { timeout: 90000, what: 'main screen with the worst-case account' });
     await sleep(3000);
     await worstTabs('long', { empty: false });
-    await worstSwitch('long', /^Жаңа шаруашылық/);
+    await worstSwitch('long', /^Жаңа[\s\u00a0]+шаруашылық/);
     await worstTabs('empty', { empty: true });
     // the second switcher check is information only: the restore below does not depend on it (reset the mock, relaunch, expect the normal farm)
-    try { await worstSwitch('empty', /^Шаруа қожалығы/); }
+    try { await worstSwitch('empty', /Шаруа[\s\u00a0]+қожалығы/); }
     catch (e) { report.add('worst-empty-switcher', 'Worst data, empty farm, switcher: the picker opens and lists the long-named farm', 'not run', String(e.message).slice(0, 160), { soft: true, evidence: await shot('worst-empty-switcher-failed').catch(() => undefined) }); }
   } finally {
     await ctlRaw({ worst: false }).catch(() => {});

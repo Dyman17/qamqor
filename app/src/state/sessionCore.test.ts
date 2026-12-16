@@ -63,6 +63,26 @@ test('same-user farm change does not sign out; change-farm clears the farm and i
   assert.equal(r.core.view().farmId, null);
 });
 
+test('cancelChangeFarm returns to the farm that was left; nothing to return to at the first login or after a pick', async () => {
+  const s = setup();
+  await s.core.signIn(auth('a', ['f1', 'f2']));
+  s.core.cancelChangeFarm(); // no farm chosen yet: nothing to go back to
+  assert.equal(s.core.view().farmId, null);
+  s.core.selectFarm('f1');
+  s.core.changeFarm();
+  assert.equal(s.core.view().farmId, null);
+  assert.equal(s.core.view().previousFarmId, 'f1');
+  s.core.cancelChangeFarm();
+  assert.equal(s.core.view().farmId, 'f1');
+  assert.equal(s.api.farm, 'f1');
+  assert.equal(s.core.view().previousFarmId, null);
+  s.core.changeFarm();
+  s.core.selectFarm('f2');
+  assert.equal(s.core.view().previousFarmId, null);
+  s.core.cancelChangeFarm();
+  assert.equal(s.core.view().farmId, 'f2');
+});
+
 test('sign-out is durable: a restart shows the login; the caches are gone', async () => {
   const s = setup();
   await s.core.signIn(auth('a'));
