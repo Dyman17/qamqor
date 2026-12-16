@@ -189,7 +189,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
         onRefresh={animals.reload}
         extraData={rel}
         ItemSeparatorComponent={() => <Divider inset={56} />}
-        contentContainerStyle={{ paddingBottom: selecting ? 0 : 88 }}
+        contentContainerStyle={{ paddingBottom: selecting ? 0 : 96 }}
         renderItem={({ item }) => {
           const word = item.status === 'ok' ? null : statusOf(item.status);
           const sub = showPen(item, all, commonPen) ? tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) }) : tr('herd.rowTag', { tag: item.tag });

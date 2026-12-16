@@ -90,7 +90,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const topCover = topPad + 56 + 8; // the farm panel
   const insets = useMemo(
     () => (wide ? { top: topPad, right: 0, bottom: 0, left: PANEL_MARGIN + PANEL_W + 16 } : { top: topCover + 8, right: 0, bottom: sheetH, left: 0 }),
-    [wide, topPad, topCover, sheetH],
+    [wide, topPad, topCover, sheetH, PANEL_W],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [placeMode, setPlaceMode] = useState(false);

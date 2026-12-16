@@ -1317,8 +1317,16 @@ await step('offline-delete', 'Offline area: "Удалить" removes the area an
   await tapNode([{ id: 'offline-delete' }, { text: 'Удалить' }]);
   // the deletion asks first: "Удалить область?" with the consequence; only the confirmation deletes
   await waitFor([{ id: 'offline-delete-dialog' }, { any: /Удалить область\?/ }], { timeout: 20000 });
-  expect(find(await ui(), [{ any: /перестанет открываться без связи/ }]), 'the confirmation does not say what the deletion costs');
-  expect(find(await ui(), [{ id: 'offline-row' }]), 'the area left the list before the confirmation');
+  // the dialog is modal: the list behind it is hidden from the accessibility tree, so the dialog and its two buttons are what is asserted while it is open
+  const dn = await ui();
+  expect(find(dn, [{ any: /перестанет открываться без связи/ }]), 'the confirmation does not say what the deletion costs');
+  expect(find(dn, [{ id: 'offline-delete-cancel' }, { text: 'Отмена' }]) && find(dn, [{ id: 'offline-delete-confirm' }]), 'the dialog lacks its "Отмена" or its "Удалить" button');
+  // "Отмена" first: the dialog closes and the area is still in the list
+  await tapNode([{ id: 'offline-delete-cancel' }, { text: 'Отмена' }]);
+  await waitUntil((x) => !find(x, [{ id: 'offline-delete-dialog' }]) && !!find(x, [{ id: 'offline-row' }]), { timeout: 20000, what: 'the list with the area after "Отмена"' });
+  // then delete for real
+  await tapNode([{ id: 'offline-delete' }, { text: 'Удалить' }]);
+  await waitFor([{ id: 'offline-delete-dialog' }, { any: /Удалить область\?/ }], { timeout: 20000 });
   await tapNode([{ id: 'offline-delete-confirm' }, { text: 'Удалить', clickable: true }]);
   await waitUntil((x) => !find(x, [{ id: 'offline-row' }]) && !!find(x, [{ id: 'offline-start' }]), { timeout: 30000, what: 'the list without the area (the save button alone)' });
   const ev = await shot('offline-deleted');

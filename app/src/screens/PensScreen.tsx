@@ -30,7 +30,7 @@ export const PensScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
   return (
     <View testID="pens-screen" style={{ flex: 1, backgroundColor: colors.surface0 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingTop: topPad, paddingBottom: 64 }, columnStyle('list')]}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingTop: topPad, paddingBottom: canEditBoundaries ? 96 : 64 }, columnStyle('list')]}>
         <TopBar title={tr('pens.title')} count={pens.data ? String(list.length) : null} onBack={() => navigation.goBack()} backLabel={tr('pens.back')} backTestID="pens-back" />
         <StateBox loading={pens.loading && !pens.data} rows={4} error={pens.error} onRetry={reload} empty={pens.data && list.length === 0 ? tr('pens.empty') : null} emptyIcon={Polygon} />
         {pens.data && !collars.loading && collars.error ? <Banner kind="danger" text={collars.error} actionLabel={tr('common.retry')} onAction={collars.reload} /> : null}
