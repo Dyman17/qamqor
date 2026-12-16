@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, DeviceOffline, sleep } from './adb.mjs';
-import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen, layoutProblems } from './uia.mjs';
+import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen, layoutProblems, kazakhLettersSeen, KAZAKH_LOWER, KAZAKH_UPPER, likelyCut } from './uia.mjs';
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
 import { clusterDiscs } from './clusters.mjs';
 import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
@@ -19,6 +19,11 @@ const OUT = path.resolve(arg('--out', 'smoke-out'));
 const PROFILE = arg('--profile', 'phone');
 const PKG = 'kz.qamqor.app';
 const PROD_HOST = 'qamqor-api.onrender.com';
+// `--only passes`: the separate job of the two accessibility passes (login, then the Kazakh and the large-font passes); in a full run those steps are skipped without a line
+const ONLY = arg('--only', '');
+const PASS_IDS = new Set(['kk-login', 'kk-pass', 'font-pass']);
+const ONLY_IDS = new Set(['env', 'install', 'cold-start', 'login-screen', 'type-credentials', 'login', ...PASS_IDS]);
+const kkBag = []; // every node text of the Kazakh screens: which Kazakh-only letters the screens carry (kk-login and kk-pass)
 const DEADLINE = Date.now() + Number(process.env.SMOKE_DEADLINE_MIN || 22) * 60000;
 if (!APK) { console.error('--apk is required'); process.exit(2); }
 fs.mkdirSync(OUT, { recursive: true });
@@ -78,6 +83,7 @@ const onMain = (n) => !!find(n, tab('Map')) || !!find(n, tab('Herd'));
 
 // ---- step runner: failures keep the screenshot and the hierarchy; dependent steps become "not run"
 async function step(id, title, fn, { needs = [], soft = false, after = null } = {}) {
+  if (ONLY === 'passes' ? !ONLY_IDS.has(id) : PASS_IDS.has(id)) return;
   const bad = needs.filter((d) => done.get(d) !== 'pass');
   if (bad.length) { report.add(id, title, 'not run', `needs ${bad.join(', ')} (${bad.map((d) => done.get(d) ?? 'unknown').join(', ')})`, { soft }); done.set(id, 'not run'); return; }
   if (Date.now() > DEADLINE) { report.add(id, title, 'not run', 'time budget of the scenario used up', { soft }); done.set(id, 'not run'); return; }
@@ -472,6 +478,18 @@ async function closeCollarForm() {
   } catch { /* best effort */ }
 }
 const clearFocused = () => adb.shell('input keyevent 123 ' + '67 '.repeat(48), undefined, true); // MOVE_END, then DEL x48
+await step('kk-login', 'Kazakh interface (non-blocking): the login screen with «Қазақша» chosen by the text links; back to «Русский» afterwards', async () => {
+  try {
+    await tapNode([{ any: 'Қазақша' }]);
+    await sleep(1500);
+    kkBag.push(...(await passCheck('kk', 'login', 'Kazakh interface')));
+  } finally {
+    await tapNode([{ any: 'Русский' }]).catch(() => {});
+    await sleep(1000);
+  }
+  return { detail: 'captured' };
+}, { needs: ['login-screen'], soft: true });
+
 await step('type-credentials', 'Credentials typed with the soft keyboard open (a field or button under the keyboard is an app defect)', async () => {
   await tapNode(EMAIL_F);
   await sleep(1500);
@@ -1569,6 +1587,87 @@ await step('worst-case-data', 'Worst-case data (non-blocking): a long-named farm
     if (back?.value === 'pick') { await tapNode([{ desc: /^Тестовая ферма/ }]).catch(() => {}); await waitUntil(onMain, { timeout: 40000, what: 'main screen' }).catch(() => {}); }
   }
   return { detail: 'see the worst-* lines: they list what breaks' };
+}, { needs: ['login'], soft: true });
+
+// ---- two passes the audit listed as "not checked": the Kazakh interface and a large system font (non-blocking: they list what breaks) ------------------------------------
+// They run only in the separate job (`--only passes`, see android-smoke.yml): login, then these. Each puts the phone back (Русский, font scale 1.0) in a finally.
+async function passCheck(tag, screen, what, { fontScale = 1 } = {}) {
+  const nodes = await ui();
+  const k = (await density()) / 160;
+  const p = layoutProblems(nodes, k);
+  const broken = brokenWords(nodes);
+  const cut = fontScale > 1 ? likelyCut(nodes, k, fontScale) : [];
+  const file = await shot(`${tag}-${screen}`);
+  const problems = [...p.overflow.map((x) => `overflow ${x}`), ...p.overlap.map((x) => `overlap ${x}`), ...p.manyLines.map((x) => `lines ${x}`), ...broken.map((b) => `broken word ${JSON.stringify(b.text)} ${b.w}x${b.h}`), ...cut.map((c) => `text probably cut ${JSON.stringify(c.text)} ${c.w}x${c.h}`)];
+  report.add(`${tag}-${screen}`, `${what}, ${screen}: no overflow, no text over text, no broken words${fontScale > 1 ? ', no cut text' : ''}`, problems.length ? 'fail' : 'pass', problems.length ? problems.slice(0, 6).join(' | ') : 'clean', { soft: true, evidence: file });
+  return nodes;
+}
+async function passVisit(tag, what, screen, go, opts, bag) {
+  try {
+    await go();
+    await sleep(2500);
+    const nodes = await passCheck(tag, screen, what, opts);
+    if (bag) bag.push(...nodes);
+  } catch (e) {
+    report.add(`${tag}-${screen}`, `${what}, ${screen}`, 'not run', String(e.message).slice(0, 160), { soft: true });
+    await backToTabs().catch(() => {});
+  }
+}
+/** the language segment of Settings: each name is written in its own language, so the same label works whatever language is on */
+async function setLanguage(label) {
+  await backToTabs();
+  await openSettings();
+  await waitFor([{ any: label }], { timeout: 30000 });
+  await tapNode([{ any: label }]);
+  await sleep(1500);
+}
+/** the screens both passes look at (testIDs and tab ids, never words: the words change with the language) */
+const PASS_GO = {
+  map: async () => { await backToTabs(); await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); },
+  herd: () => tapNode(tab('Herd')),
+  profile: async () => { await tapNode(tab('Herd')); await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); },
+  alerts: () => tapNode(tab('Alerts')),
+  collars: () => tapNode(tab('Collars')),
+  pens: async () => {
+    await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 });
+    if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
+    await tapNode([{ id: 'map-pens-row' }]);
+    await waitFor([{ id: 'pens-screen' }], { timeout: 30000 });
+  },
+  fence: async () => { await PASS_GO.pens(); await tapNode([{ id: 'pens-add' }]); await waitFor(FE.put, { timeout: 40000 }); },
+  settings: async () => { await backToTabs(); await openSettings(); await waitFor([{ any: 'Қазақша' }], { timeout: 30000 }); },
+  offline: async () => { await PASS_GO.settings(); await scrollTo([{ id: 'settings-offline' }]); await tapNode([{ id: 'settings-offline' }]); await waitFor([{ id: 'offline-screen' }], { timeout: 30000 }); },
+};
+const PASS_ORDER = { kk: ['map', 'herd', 'profile', 'alerts', 'collars', 'pens', 'fence', 'settings', 'offline'], font: ['map', 'herd', 'profile', 'alerts', 'fence', 'settings'] };
+const leave = async () => { await adb.key(4).catch(() => {}); await sleep(1000); await backToTabs().catch(() => {}); };
+
+await step('kk-pass', 'Kazakh interface (non-blocking): map with the sheet, herd, profile, alerts, collars, pens, fence editor, settings, offline maps: layout checks, Kazakh letters in the text; back to «Русский» at the end', async () => {
+  try {
+    await setLanguage('Қазақша');
+    for (const name of PASS_ORDER.kk) { await passVisit('kk', 'Kazakh interface', name, PASS_GO[name], {}, kkBag); await leave(); }
+  } finally {
+    await setLanguage('Русский').catch((e) => report.note(`could not switch back to Русский: ${e.message}`));
+    await backToTabs().catch(() => {});
+  }
+  const seen = kazakhLettersSeen(kkBag);
+  const missingLower = Array.from(KAZAKH_LOWER).filter((c) => !seen.lower.includes(c)).join('');
+  const missingUpper = Array.from(KAZAKH_UPPER).filter((c) => !seen.upper.includes(c)).join('');
+  report.add('kk-letters', 'Kazakh interface: the screens carry the Kazakh-only letters (Ә Ғ Қ Ң Ө Ұ Ү Һ І, both cases) in their text. This is the a11y text, NOT a pixel check of the glyphs: look at the kk-* screenshots for boxes', seen.lower.length >= 6 ? 'pass' : 'fail', `lower seen: ${seen.lower || 'none'} (absent from these screens: ${missingLower || 'none'}); upper seen: ${seen.upper || 'none'} (absent: ${missingUpper || 'none'})`, { soft: true });
+  return { detail: 'see the kk-* lines' };
+}, { needs: ['login'], soft: true });
+
+await step('font-pass', 'Large font (non-blocking): system font scale 1.3: map with the sheet, herd, profile, alerts, fence editor, settings: layout checks and cut text; font scale back to 1.0 at the end', async () => {
+  const relaunch = async () => { await forceStop(); await sleep(1500); await launch(); await waitUntil(onMain, { timeout: 90000, what: 'main screen after the font scale changed' }); await sleep(3000); };
+  try {
+    await adb.shell('settings put system font_scale 1.3');
+    await relaunch();
+    report.note(`font scale in the system: ${(await adb.shell('settings get system font_scale')).trim()}`);
+    for (const name of PASS_ORDER.font) { await passVisit('font', 'Font scale 1.3', name, PASS_GO[name], { fontScale: 1.3 }, null); await leave(); }
+  } finally {
+    await adb.shell('settings put system font_scale 1.0').catch(() => {});
+    await relaunch().catch(() => {});
+  }
+  return { detail: 'see the font-* lines' };
 }, { needs: ['login'], soft: true });
 
 await step('sign-out', 'Sign out reaches the login screen', async () => {

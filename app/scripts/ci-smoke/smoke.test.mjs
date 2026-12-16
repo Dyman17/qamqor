@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen, layoutProblems } from './uia.mjs';
+import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen, layoutProblems, kazakhLettersSeen, likelyCut } from './uia.mjs';
 import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
@@ -510,4 +510,21 @@ test('brokenWords: a long space-free tag that fills the line is exempt; a short 
   const narrow = node('Ошейники', 100, 300, 132, 420);
   const out = brokenWords([root, tag, narrow]);
   assert.deepEqual(out.map((b) => b.text), ['Ошейники']);
+});
+
+test('kazakhLettersSeen: finds the Kazakh-only letters in text and in descriptions', () => {
+  const n = (text, desc = '') => ({ text, desc });
+  const r = kazakhLettersSeen([n('Қазақша ұлы'), n('', 'Ұзақ Үй Ғ Әлем Һ Ө Ң І'), n('Русский')]);
+  assert.equal(r.upper, KAZ_ALL_UP);
+  assert.ok(r.lower.includes('қ') && r.lower.includes('ұ'));
+  assert.deepEqual(kazakhLettersSeen([n('Русский')]), { lower: '', upper: '' });
+});
+const KAZ_ALL_UP = 'ӘҒҚҢӨҰҮҺІ';
+test('likelyCut: a one-line box far narrower than its text is cut; a fitting one, a wrapped one and a short one are not', () => {
+  const nd = (text, w, h) => ({ text, desc: '', bounds: { l: 0, t: 0, r: w, b: h, w, h, cx: 0, cy: 0 } });
+  // k 1.375, font scale 1.3: one line is about 36 px high; "Показать на карте" (17 letters) needs at least 17 * 0.38 * 12 * 1.375 * 1.3 = 138 px
+  assert.equal(likelyCut([nd('Показать на карте', 70, 36)], 1.375, 1.3).length, 1);
+  assert.equal(likelyCut([nd('Показать на карте', 300, 36)], 1.375, 1.3).length, 0);
+  assert.equal(likelyCut([nd('Показать на карте', 70, 72)], 1.375, 1.3).length, 0, 'two lines: it wraps, it is not cut');
+  assert.equal(likelyCut([nd('Карта', 20, 36)], 1.375, 1.3).length, 0, 'short text is left to brokenWords');
 });

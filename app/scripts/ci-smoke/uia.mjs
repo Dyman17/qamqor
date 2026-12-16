@@ -106,6 +106,34 @@ export function brokenWords(nodes) {
   return out;
 }
 
+/** the letters of the Kazakh alphabet that Russian does not have: Ә Ғ Қ Ң Ө Ұ Ү Һ І, lower and upper case */
+export const KAZAKH_LOWER = 'әғқңөұүһі';
+export const KAZAKH_UPPER = 'ӘҒҚҢӨҰҮҺІ';
+/** which of those letters appear in the text / content-description of the nodes (a pass that the screen carries them; NOT proof of a drawn glyph) */
+export function kazakhLettersSeen(nodes) {
+  const all = nodes.map((n) => `${n.text} ${n.desc}`).join(' ');
+  const seen = (set) => Array.from(set).filter((ch) => all.includes(ch)).join('');
+  return { lower: seen(KAZAKH_LOWER), upper: seen(KAZAKH_UPPER) };
+}
+
+/**
+ * Large text (font scale > 1): single-line text boxes that are much narrower than even a LOW estimate of their text needs, i.e. text that is cut (numberOfLines, a fixed-width
+ * button). The a11y text keeps the whole string, so only the box can tell. The estimate is deliberately low (0.38 em per letter at 12 sp, the smallest type of the app): it flags heavy cuts
+ * and misses mild ones. `k` = px per dp, `fontScale` = the system font scale. Returns [{ text, w, h }].
+ */
+export function likelyCut(nodes, k = 1, fontScale = 1) {
+  const out = [];
+  for (const n of nodes) {
+    if (!isVisible(n) || !n.text) continue;
+    const chars = Array.from(n.text).length;
+    if (chars < 8) continue;
+    const oneLine = n.bounds.h <= 1.5 * 20 * k * fontScale;
+    const need = chars * 0.38 * 12 * k * fontScale;
+    if (oneLine && n.bounds.w * 1.1 < need) out.push({ text: n.text, w: n.bounds.w, h: n.bounds.h });
+  }
+  return out;
+}
+
 export const describeBroken = (list) => list.map((b) => `${JSON.stringify(b.text)} ${b.w}x${b.h} at [${b.bounds.l},${b.bounds.t}]`).join('; ');
 
 /** The Settings screen itself (its title and its first section heading, both at the top): not one element that may be below the fold. */

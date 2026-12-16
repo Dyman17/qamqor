@@ -113,12 +113,31 @@ jobs:
       matrix:
         include:
           # logical window: phone 393x851 dp portrait; tablet 1280x800 dp landscape (the AVD's native orientation)
-          - profile: phone
+          - name: phone
+            profile: phone
+            scenario_args: ''
             lcd: '540x1170'
             density: '220'
             device: 'Nexus 5' # no display cutout
             gpu: swangle_indirect # the same GL path on both profiles: swiftshader_indirect drew map text as blue blocks (run 49404169549)
-          - profile: tablet
+          - name: tablet
+            profile: tablet
+            scenario_args: ''
+            lcd: '1280x800'
+            density: '160'
+            device: pixel_tablet
+            gpu: swangle_indirect
+          # separate jobs for the Kazakh interface and the large-font passes (--only passes): the full run keeps its own time budget
+          - name: phone-a11y
+            profile: phone
+            scenario_args: '--only passes'
+            lcd: '540x1170'
+            density: '220'
+            device: 'Nexus 5'
+            gpu: swangle_indirect
+          - name: tablet-a11y
+            profile: tablet
+            scenario_args: '--only passes'
             lcd: '1280x800'
             density: '160'
             device: pixel_tablet
@@ -193,25 +212,25 @@ jobs:
         env:
           SMOKE_DEADLINE_MIN: '26'
         run: |
-          node app/scripts/ci-smoke/scenario.mjs --apk apk/app-release.apk --out "smoke-out/${{ matrix.profile }}" --profile "${{ matrix.profile }}"
+          node app/scripts/ci-smoke/scenario.mjs --apk apk/app-release.apk --out "smoke-out/${{ matrix.name }}" --profile "${{ matrix.profile }}" ${{ matrix.scenario_args }}
 
       - name: Step summary
         if: ${{ !cancelled() }}
         run: |
-          R="smoke-out/${{ matrix.profile }}/report-${{ matrix.profile }}.md"
-          if [ -f "$R" ]; then cat "$R" >> "$GITHUB_STEP_SUMMARY"; else echo "No report for ${{ matrix.profile }}: the job stopped before the scenario ran (boot or SDK step)." >> "$GITHUB_STEP_SUMMARY"; fi
+          R="smoke-out/${{ matrix.name }}/report-${{ matrix.profile }}.md"
+          if [ -f "$R" ]; then cat "$R" >> "$GITHUB_STEP_SUMMARY"; else echo "No report for ${{ matrix.name }}: the job stopped before the scenario ran (boot or SDK step)." >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Collect emulator log
         if: ${{ !cancelled() }}
         run: |
-          mkdir -p "smoke-out/${{ matrix.profile }}"
-          cp "$RUNNER_TEMP/emulator.log" "smoke-out/${{ matrix.profile }}/emulator.log" 2>/dev/null || true
+          mkdir -p "smoke-out/${{ matrix.name }}"
+          cp "$RUNNER_TEMP/emulator.log" "smoke-out/${{ matrix.name }}/emulator.log" 2>/dev/null || true
 
       - name: Upload screenshots, logs and report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: android-smoke-${{ matrix.profile }}
-          path: smoke-out/${{ matrix.profile }}/
+          name: android-smoke-${{ matrix.name }}
+          path: smoke-out/${{ matrix.name }}/
           if-no-files-found: warn
           retention-days: 7
