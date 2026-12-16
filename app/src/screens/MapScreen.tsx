@@ -86,6 +86,8 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const wide = layout.navKind === 'rail';
   const margin = wide ? PANEL_MARGIN : 16;
   const [sheetH, setSheetH] = useState(0);
+  // the real height of the sheet's content: the peek state is as tall as its content (up to half the window), so nothing is cut by the sheet edge
+  const [bodyH, setBodyH] = useState(0);
   const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
   const sheet = normalizeSheet(sheetRaw, layout.lowHeight);
   // the map fills the whole area and the sheet (or the panel) lies over it: the camera keeps the herd out of what covers it
@@ -373,10 +375,9 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         >
           <Polygon size={24} color={colors.ink} weight="regular" />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={typography.bodyL}>{tr('pens.sheetRow')}</Text>
+            <Text style={typography.bodyL}>{`${tr('pens.sheetRow')} · ${pens.data.length}`}</Text>
             {deviating && deviating.total > 0 ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDelivery', { n: deviating.confirmed, m: deviating.total })}</Text> : null}
           </View>
-          <Text style={[typography.bodyL, typography.tabular, { color: colors.ink2 }]}>{tr('pens.count', { n: pens.data.length })}</Text>
           <CaretRight size={20} color={colors.ink2} weight="regular" />
         </Touch>
       ) : null}
@@ -544,7 +545,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View
             testID="map-sheet"
-            style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, backgroundColor: colors.surface0, boxShadow: elevation.sheet, maxHeight: sheetMaxHeight(sheet, layout.h) }}
+            style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, backgroundColor: colors.surface0, boxShadow: elevation.sheet, maxHeight: sheet === 'peek' ? Math.min(Math.max(layout.sheet.peek, bodyH + 24), Math.floor(layout.h * 0.5)) : sheetMaxHeight(sheet, layout.h) }}
             onLayout={(e: LayoutChangeEvent) => setSheetH(e.nativeEvent.layout.height)}
           >
             <View style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, overflow: 'hidden', flexShrink: 1 }}>
@@ -568,7 +569,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
                 )}
               </Touch>
               {sheet !== 'collapsed' ? (
-                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded'} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }}>
+                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded'} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }} onContentSizeChange={(_w, h) => setBodyH(h)}>
                   {body}
                 </ScrollView>
               ) : null}
