@@ -1483,6 +1483,8 @@ async function worstSwitch(farm, pickRe) {
   }
   if (!opened) throw new Error(`the farm picker did not open (the title "Выберите ферму" is not on screen)`);
   const rowSeen = await waitFor([{ any: pickRe }], { timeout: 8000 }).then(() => true, () => false);
+  // the raw XML of the picker: the a11y texts of the long-named row went missing once, so keep the evidence (what the device reports, before our parser)
+  try { fs.writeFileSync(path.join(OUT, `worst-${farm}-switcher.xml`), await adb.dump(2)); } catch { /* evidence only */ }
   await sleep(1500);
   await worstCheck(farm, 'switcher');
   const backBtn = find(await ui(), [{ id: 'farm-select-back' }]);

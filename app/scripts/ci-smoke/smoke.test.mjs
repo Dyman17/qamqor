@@ -18,6 +18,16 @@ test('uia: parses nodes, decodes entities, bounds', () => {
   assert.match(n[4].text, /& ё$/);
   assert.deepEqual(screenSize(n), { w: 540, h: 1170 });
 });
+test('uia: quotes and ampersands in text and content-desc (a farm name with \"...\") survive, also next to other attributes', () => {
+  const xml = '<hierarchy><node index="0" text="Шаруа қожалығы &quot;Маңғыстау-Бозашы&quot; Түпқараған ауданы, Таушық ауылы" resource-id="" class="android.widget.TextView" package="p" content-desc="" clickable="false" bounds="[0,0][10,10]" />'
+    + '<node index="1" text="" resource-id="" class="android.view.ViewGroup" package="p" content-desc="Шаруа қожалығы &quot;A&quot; &amp; &#34;B&#34;, Владелец" clickable="true" bounds="[0,10][10,20]" /></hierarchy>';
+  const n = parseHierarchy(xml);
+  assert.equal(n.length, 2);
+  assert.equal(n[0].text, 'Шаруа қожалығы "Маңғыстау-Бозашы" Түпқараған ауданы, Таушық ауылы');
+  assert.equal(n[1].desc, 'Шаруа қожалығы "A" & "B", Владелец');
+  assert.ok(n[1].clickable && n[1].bounds.b === 20);
+});
+
 test('uia: find by testID first, text fallback, hidden nodes are skipped', () => {
   const n = parseHierarchy(fx('login.xml'));
   assert.equal(find(n, [{ id: 'login-password' }, { desc: 'Пароль' }]).password, true);
