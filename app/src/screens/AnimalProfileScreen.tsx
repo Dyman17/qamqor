@@ -5,7 +5,6 @@ import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
 import { SpeakerHigh } from 'phosphor-react-native/lib/module/icons/SpeakerHigh';
-import { BellRinging } from 'phosphor-react-native/lib/module/icons/BellRinging';
 import { Vibrate } from 'phosphor-react-native/lib/module/icons/Vibrate';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
@@ -104,7 +103,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
     }
   };
 
-  const sendTest = (signal: 'SOUND' | 'SPEAKER' | 'BUZZER' | 'VIBRATION') =>
+  const sendTest = (signal: 'SOUND' | 'SPEAKER' | 'VIBRATION') =>
     run(async () => {
       await api.testSignal(a!.collarId!, signal);
       return tx('profile.queued');
@@ -131,7 +130,6 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   const outText = outInfo && a && outsideReliable(positionConfidence(a, Date.now())) ? outsideLine(tr, outInfo) : null;
   const tests = [
     { signal: 'SPEAKER' as const, icon: SpeakerHigh, title: 'profile.speaker' as const, label: 'profile.testSpeaker' as const },
-    { signal: 'BUZZER' as const, icon: BellRinging, title: 'profile.buzzer' as const, label: 'profile.testBuzzer' as const },
     { signal: 'VIBRATION' as const, icon: Vibrate, title: 'profile.motor' as const, label: 'profile.testVibro' as const },
   ];
 

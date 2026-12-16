@@ -45,6 +45,11 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
+      - name: Firebase config (only when the secret is set; never printed)
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GSJ" ]; then printf '%s' "$GSJ" > google-services.json; fi
       - run: npx expo prebuild --platform android --no-install --clean
       - name: Build release APK (signed with debug key, for sideloading)
         id: gradle

@@ -5,6 +5,9 @@ import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLe
 import { SignOut } from 'phosphor-react-native/lib/module/icons/SignOut';
 import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
+import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
+import { Flask } from 'phosphor-react-native/lib/module/icons/Flask';
 import { PencilSimple } from 'phosphor-react-native/lib/module/icons/PencilSimple';
 import { UserCircle } from 'phosphor-react-native/lib/module/icons/UserCircle';
 import { KeyboardShell, FormScroll } from '../keyboard';
@@ -27,7 +30,11 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
   const { colors, typography } = useTheme();
   const topPad = useTopPad(0);
   const { t: tr, tx: txt } = useI18n();
-  const { user, farm, farmId, isOwner, memberships, signOut, changeFarm } = useSession();
+  const { user, farm, farmId, isOwner, memberships, signOut, changeFarm, dataMode } = useSession();
+  // the demo section is closed on every visit (not persisted); a farm that is in a demo mode says so at the top, with a link that opens it
+  const [demoOpen, setDemoOpen] = useState(false);
+  const scroller = React.useRef<any>(null);
+  const inDemo = dataMode === 'MANUAL' || dataMode === 'AUTO';
   const farmData = useLoad(() => api.getFarm(farmId!), navigation);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Tx | null>(null);
@@ -57,7 +64,8 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
         <View style={[columnStyle('form'), { borderBottomWidth: 1, borderBottomColor: scrolled ? colors.borderSubtle : 'transparent' }]}>
           <TopBar title={tr('settings.title')} onBack={() => navigation.goBack()} />
         </View>
-        <FormScroll style={{ flex: 1 }} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 2)} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingBottom: 48 }, columnStyle('form')]}>
+        <FormScroll ref={scroller} style={{ flex: 1 }} onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.y > 2)} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingBottom: 48 }, columnStyle('form')]}>
+          {inDemo ? <Banner testID="settings-demo-notice" kind="warning" compact text={tr('mode.demo.on')} actionLabel={tr('mode.demo.show')} onAction={() => { setDemoOpen(true); setTimeout(() => scroller.current?.scrollToEnd?.({ animated: true }), 100); }} /> : null}
           <SectionTitle first>{tr('settings.farm')}</SectionTitle>
           <ListRow leading={<Barn size={24} color={colors.ink2} weight="regular" />}>
             <Text style={typography.bodyL}>{farm?.farmName}</Text>
@@ -103,8 +111,6 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <Text style={typography.bodyL}>{tr('offline.title')}</Text>
           </ListRow>
 
-          <ModeSection onToast={setToast} />
-
           <SectionTitle>{tr('settings.account')}</SectionTitle>
           <ListRow leading={<UserCircle size={24} color={colors.ink2} weight="regular" />}>
             {user?.fullName ? <Text style={typography.bodyL}>{user.fullName}</Text> : null}
@@ -116,6 +122,15 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <ListRow single leading={<SignOut size={24} color={colors.danger} weight="regular" />} accessibilityRole="button" onPress={signOut} testID="settings-logout">
               <Text style={[typography.bodyL, { color: colors.danger }]}>{tr('settings.logout')}</Text>
             </ListRow>
+          </View>
+
+          {/* the very bottom: one quiet row; the data modes and the simulation are behind it */}
+          <View style={{ paddingTop: 24 }}>
+            <Divider />
+            <ListRow single leading={<Flask size={24} color={colors.ink2} weight="regular" />} trailing={demoOpen ? <CaretUp size={24} color={colors.ink2} weight="regular" /> : <CaretDown size={24} color={colors.ink2} weight="regular" />} accessibilityRole="button" accessibilityState={{ expanded: demoOpen }} onPress={() => setDemoOpen((v) => !v)} testID="settings-demo">
+              <Text style={typography.bodyL}>{tr('mode.demo.row')}</Text>
+            </ListRow>
+            {demoOpen ? <ModeSection onToast={setToast} /> : null}
           </View>
         </FormScroll>
         <Snackbar message={toast ? txt(toast) : null} onDone={() => setToast(null)} testID="settings-toast" />

@@ -55,6 +55,11 @@ jobs:
           # stay in the bundle. It is replaced here, in the CI checkout only; the APK scan below proves nothing is left.
           node scripts/ci-smoke/neutralize-prod-host.mjs . "$PROD_HOST" | tee ../neutralized.json
 
+      - name: Firebase config (only when the secret is set; never printed)
+        env:
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GSJ" ]; then printf '%s' "$GSJ" > google-services.json; fi
       - run: npx expo prebuild --platform android --no-install --clean
 
       - name: Allow cleartext HTTP to 10.0.2.2 in the prebuilt android folder only

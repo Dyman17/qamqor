@@ -3,6 +3,7 @@ import { View, Text, ScrollView } from 'react-native';
 import { LinkBreak } from 'phosphor-react-native/lib/module/icons/LinkBreak';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
+import { useSession } from '../state/session';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { connLabel, DemoBadge, StatusMark } from '../components';
@@ -40,6 +41,8 @@ export interface DeviceDetailProps {
 export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, gateways, navigation, showBack, focusHeading, onFocused }) => {
   const { colors, typography } = useTheme();
   const { t: tr, fmt } = useI18n();
+  const { dataMode } = useSession();
+  const demo = dataMode === 'MANUAL' || dataMode === 'AUTO'; // the control mode is a demo matter: a real farm does not show it
   const topPad = useTopPad(0);
   const deliveryInk = useDeliveryInk();
   const p = parseDeviceKey(deviceKey);
@@ -119,7 +122,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
       ...(bat ? [{ label: tr('collars.f.voltage'), value: tr('collars.f.volts', { v: fmt.num(Math.round(bat.volts * 100) / 100), when: fmt.dateTime(bat.measuredAt) }) }] : []),
       ...(collar.expectedIntervalSec ? [{ label: tr('collars.f.interval'), value: tr('collars.f.sec', { n: collar.expectedIntervalSec }) }] : []),
       { label: tr('collars.f.firmware'), value: collar.firmwareVersion ?? sentence(tr('collars.f.none')) },
-      { label: tr('collars.f.mode'), value: tr(MODE_KEYS[collar.controlMode] ?? 'collars.mode.AUTO') },
+      ...(demo ? [{ label: tr('collars.f.mode'), value: tr(MODE_KEYS[collar.controlMode] ?? 'collars.mode.AUTO') }] : []),
     ];
     const mark = collar.status === 'UNASSIGNED' ? <LinkBreak size={24} color={colors.ink2} weight="regular" /> : <StatusMark status={collar.status === 'ONLINE' ? 'ok' : 'offline'} />;
     return (

@@ -252,8 +252,6 @@ export const kk: KkDict = {
   'profile.testHint': 'Сынақ сигналы серверде кезекке қойылады. Қарғыбау оны келесі байланысқа шыққанда алады.', // С site
   'profile.speaker': 'Сол жақ динамик', // С site
   'profile.testSpeaker': 'Динамикті сынау', // С draft
-  'profile.buzzer': 'Оң жақ зуммер', // С site
-  'profile.testBuzzer': 'Зуммерді сынау', // С draft
   'profile.motor': 'Діріл моторы', // Н draft
   'profile.testVibro': 'Дірілді сынау', // С draft
   'profile.needBind': 'Сынақ сигналын жіберу үшін қарғыбауды байлаңыз.', // С draft
@@ -398,8 +396,8 @@ export const kk: KkDict = {
   'gw.unknownWorker': 'Белгісіз кодтар естіледі: {codes}. Кодты тек ферма иесі қабылдай алады.', // Н draft
   'mode.title': 'Режим', // С draft
   'mode.REAL': 'Нақты', // С draft
-  'mode.MANUAL': 'Пилоттық (қолмен)', // Н draft
-  'mode.AUTO': 'Автоматты', // С draft
+  'mode.MANUAL': 'Демо: қолмен орналастыру', // Н draft
+  'mode.AUTO': 'Демо: автоматты симуляция', // Н draft
   'mode.current': 'Деректер режимі: {mode}. Өзгертуді тек иесі жасай алады.', // С draft
   'mode.simDisabled': 'Демо-режимдер қазір қолжетімсіз.', // С draft
   'mode.realHint': 'Тек нақты қарғыбаулардың деректері көрсетіледі.', // С draft
@@ -409,6 +407,9 @@ export const kk: KkDict = {
   'mode.demo.title': 'Демо режимін қосу керек пе?', // Н draft
   'mode.demo.body': 'Фермаға сынақ жануарлар мен оқиғалар қосылады. Нақты деректерге әсер етпейді, нақты режимге кез келген уақытта қайта аласыз.', // Н draft
   'mode.demo.ok': 'Демоны қосу', // Н draft
+  'mode.demo.on': 'Демо режимі қосулы', // Н draft
+  'mode.demo.show': 'Ашу', // Н draft
+  'mode.demo.row': 'Көрсетілім', // Н draft
   'mode.running': 'Симуляция жүріп жатыр', // С draft
   'mode.stopped': 'Симуляция тоқтатылған', // С draft
   'mode.simStats': '{state} · жануарлар: {animals} · демо-ескертулер: {alerts}', // С draft

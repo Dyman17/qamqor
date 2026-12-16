@@ -60,3 +60,6 @@ site/qa-screenshots/
 # Internal contract notes: the repository is public, keep them local
 /docs/plans/contract-product-requirements.md
 /docs/plans/android-app-v2.md
+
+# Firebase client config (written by CI from the GOOGLE_SERVICES_JSON secret)
+google-services.json
