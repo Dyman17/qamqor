@@ -190,7 +190,8 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
             )}
 
             <View style={{ paddingTop: 8 }}>
-              <LabelValueRow stacked margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />
+              {/* outside the zone with no pen: the status word above already says it; "Не в загоне" would repeat it */}
+              {a.status === 'danger' && !a.penId ? null : <LabelValueRow stacked margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />}
               {/* the collar is shown once: as the row with the 8-digit code below; here only "not bound" */}
               {!a.collarId ? <LabelValueRow stacked margin={margin} divider label={tr('profile.collar')} value={tr('common.unbound')} /> : null}
               {/* the v1 collar has no pulse sensor: a row that says "no data" forever is hidden, shown only when the server really sent a value */}

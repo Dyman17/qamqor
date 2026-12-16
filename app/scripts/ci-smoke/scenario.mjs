@@ -985,7 +985,7 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Push пока не приходят" note at the TOP of the Alerts screen, 48 dp at most', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Push пока не приходят. Смотрите список." note (ONE line at 393 dp) at the TOP of the Alerts screen, 48 dp at most', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -995,7 +995,7 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
   const b = await waitFor([{ any: /Push пока не приходят/ }], { timeout: 40000 });
-  expect(/Push пока не приходят — проверяйте этот список/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  expect(/Push пока не приходят\. Смотрите список\./.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   // the note is a quiet system line, not an alarm: at most 48 dp high, above everything the list shows (the first alert starts under it)
   const k = (await density()) / 160;
   const box = find(await ui(), [{ id: 'alerts-push-banner' }]);

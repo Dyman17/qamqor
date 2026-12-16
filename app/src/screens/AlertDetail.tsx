@@ -113,12 +113,13 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
           </View>
         ) : null}
 
+        {/* actions: a phone (the stack screen) gets two full-width buttons, the main one on top, equal heights whatever the label length; a wide pane one row */}
         {item.status !== 'RESOLVED' ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: margin, paddingTop: 24, paddingBottom: 8 }}>
+          <View style={showBack ? { rowGap: 8, paddingHorizontal: margin, paddingTop: 24, paddingBottom: 8 } : { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 8, paddingHorizontal: margin, paddingTop: 24, paddingBottom: 8 }}>
             {item.status === 'ACTIVE' ? (
-              <Button testID="alert-ack" style={{ flexGrow: 1, flexBasis: 160 }} label={tr('alerts.ack')} disabled={actionsOff} loading={busy} onPress={() => onStatus(item.id, 'ACKNOWLEDGED')} />
+              <Button testID="alert-ack" block={showBack} style={showBack ? undefined : { flexGrow: 1, flexBasis: 160 }} label={tr('alerts.ack')} disabled={actionsOff} loading={busy} onPress={() => onStatus(item.id, 'ACKNOWLEDGED')} />
             ) : null}
-            <Button testID="alert-close" variant="outlined" style={{ flexGrow: 1, flexBasis: 160 }} label={tr('alerts.close')} disabled={actionsOff} loading={busy && item.status !== 'ACTIVE'} onPress={() => onStatus(item.id, 'RESOLVED')} />
+            <Button testID="alert-close" variant="outlined" block={showBack} style={showBack ? undefined : { flexGrow: 1, flexBasis: 160 }} label={tr('alerts.close')} disabled={actionsOff} loading={busy && item.status !== 'ACTIVE'} onPress={() => onStatus(item.id, 'RESOLVED')} />
           </View>
         ) : null}
 
