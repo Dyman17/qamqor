@@ -105,3 +105,34 @@ export const describeBroken = (list) => list.map((b) => `${JSON.stringify(b.text
 /** The Settings screen itself (its title and its first section heading, both at the top): not one element that may be below the fold. */
 // the title and ANY section heading: the list may be scrolled, and a longer list (Уведомления) pushes the first sections out of the dump
 export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: /^(Язык|Доступ|Уведомления|Режим|Аккаунт|Ферма)$/ }]);
+
+/**
+ * Hostile-data layout check on the a11y tree (an approximation, not pixels): text nodes only.
+ *  - overflow: a text box that leaves the screen sideways (horizontal overflow / clipped at the edge).
+ *  - overlap: two text boxes that share more than 4 px in both directions, neither inside the other (text drawn over text).
+ *  - manyLines: a text box taller than its words allow, estimated as height / (20 dp line) > words + 1 (a long word broken letter by letter).
+ * `k` = px per dp. Returns { overflow, overlap, manyLines } with short descriptions; a screen is fine when all three are empty.
+ */
+export function layoutProblems(nodes, k = 1, screen = null) {
+  const s = screen ?? screenSize(nodes);
+  const texts = nodes.filter((n) => isVisible(n) && n.text && n.bounds.w > 0 && n.bounds.h > 0);
+  const overflow = s ? texts.filter((n) => n.bounds.l < -2 || n.bounds.r > s.w + 2).map((n) => `${JSON.stringify(n.text.slice(0, 40))} [${n.bounds.l}..${n.bounds.r}] of ${s.w}`) : [];
+  const overlap = [];
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i].bounds, b = texts[j].bounds;
+      const ix = Math.min(a.r, b.r) - Math.max(a.l, b.l), iy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+      if (ix <= 4 || iy <= 4) continue;
+      const inside = (x, y) => x.l >= y.l - 1 && x.r <= y.r + 1 && x.t >= y.t - 1 && x.b <= y.b + 1;
+      if (inside(a, b) || inside(b, a)) continue;
+      overlap.push(`${JSON.stringify(texts[i].text.slice(0, 30))} x ${JSON.stringify(texts[j].text.slice(0, 30))}`);
+    }
+  }
+  const manyLines = texts
+    .filter((n) => {
+      const words = n.text.trim().split(/\s+/).length;
+      return n.bounds.h / (20 * k) > words + 1.5;
+    })
+    .map((n) => `${JSON.stringify(n.text.slice(0, 40))} ${n.bounds.w}x${n.bounds.h} (~${Math.round(n.bounds.h / (20 * k))} lines for ${n.text.trim().split(/\s+/).length} words)`);
+  return { overflow, overlap, manyLines };
+}

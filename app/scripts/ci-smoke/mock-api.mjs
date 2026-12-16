@@ -204,6 +204,58 @@ const alerts = [
   { id: 'al-2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'an-4', animalName: 'Жұлдыз', penName: 'Загон Степной', message: 'QA-ALERT-2', lat: null, lng: null, createdAt: new Date(now - 600000).toISOString(), isRead: false, isDemo: false },
   { id: 'al-3', type: 'DEVICE_RESTORED', severity: 'INFO', status: 'RESOLVED', animalId: 'an-1', animalName: 'Ақбота', penName: null, message: 'QA-ALERT-3', lat: null, lng: null, createdAt: new Date(now - 3600000).toISOString(), isRead: true, isDemo: false },
 ];
+// ---- the worst-case profile (separate short phase at the end of the scenario, POST /__ctl {"worst":true}) ------------------------------------------------
+// One account, two farms: the first (same id as the normal farm, so the session stays valid) has a very long name and hostile data (long Kazakh names, a long
+// tag, three alerts at once, a collar that was never seen); the second is brand new and empty (no animals, pens, collars, alerts). The data follows x-farm-id.
+export const LONG_FARM_NAME = 'Шаруа қожалығы "Маңғыстау-Бозашы" Түпқараған ауданы, Таушық ауылы';
+export const LONG_ANIMAL = 'Ақбозбайтөбел-Қарақасқа';
+export const LONG_PEN = 'Солтүстік-шығыс қысқы жайылым №12';
+export const EMPTY_FARM = { farmId: 'farm-smoke-empty', farmName: 'Жаңа шаруашылық', role: 'OWNER' };
+let worst = false;
+let savedMemberships = null;
+export const setWorst = (on) => {
+  if (on && !worst) {
+    savedMemberships = memberships.splice(0, memberships.length);
+    memberships.push({ farmId: FARM_ID, farmName: LONG_FARM_NAME, role: 'OWNER' }, EMPTY_FARM);
+  } else if (!on && worst && savedMemberships) {
+    memberships.splice(0, memberships.length, ...savedMemberships);
+    savedMemberships = null;
+  }
+  worst = !!on;
+};
+const WPEN = { ...pen, id: 'pen-w-1', name: LONG_PEN, animalsCount: 2 };
+const wAnimals = [
+  { ...mk(11, LONG_ANIMAL, 'CATTLE', 43.8990, 51.6000, 'ok', WPEN.id, 'wdev-1'), id: 'wan-1', tag: 'KZ-MNG-БОЗАШЫ-2026-000417-ӨТЕ-ҰЗЫН-БИРКА' },
+  { ...mk(12, 'Сарыала', 'CATTLE', 43.8985, 51.6012, 'ok', WPEN.id, 'wdev-2'), id: 'wan-2', tag: 'KZ-MNG-0002' },
+  { ...mk(13, 'Бота', 'CAMEL', 43.9120, 51.6150, 'danger', null, 'wdev-3'), id: 'wan-3', tag: 'KZ-MNG-0003' },
+];
+const wDevices = [
+  { deviceId: 'wdev-1', status: 'ONLINE', animalId: 'wan-1', animalName: LONG_ANIMAL, signalRssi: -71, firmwareVersion: '1.0.0', code: '41000011', sync: 'dev-1' },
+  { deviceId: 'wdev-2', status: 'ONLINE', animalId: 'wan-2', animalName: 'Сарыала', signalRssi: -73, firmwareVersion: '1.0.0', code: '41000012', sync: 'dev-2' },
+  { deviceId: 'wdev-3', status: 'ONLINE', animalId: 'wan-3', animalName: 'Бота', signalRssi: -75, firmwareVersion: '1.0.0', code: '41000013', sync: 'dev-5' },
+  // never seen: no animal, no last signal
+  { deviceId: 'wdev-4', status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, code: '41000014', sync: 'dev-5', never: true },
+].map((d) => ({ ...d, lastSeenAt: null, isDemo: false, controlMode: 'AUTO', positionSource: 'GPS', controlModeSince: null, controlModeExpiresAt: null }));
+const wAlerts = () => [
+  { ...alerts[0], id: 'wal-1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'wan-1', animalName: LONG_ANIMAL, penName: LONG_PEN, message: 'QA-WORST-1', createdAt: new Date(Date.now() - 60000).toISOString() },
+  { ...alerts[1], id: 'wal-2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'wan-2', animalName: 'Сарыала', penName: LONG_PEN, message: 'QA-WORST-2', createdAt: new Date(Date.now() - 600000).toISOString() },
+  { ...alerts[1], id: 'wal-3', type: 'BATTERY_LOW', severity: 'WARNING', status: 'ACTIVE', animalId: 'wan-3', animalName: 'Бота', penName: null, message: 'QA-WORST-3', createdAt: new Date(Date.now() - 1800000).toISOString() },
+];
+function worstRoute(method, p, headers) {
+  if (method !== 'GET') return null;
+  const empty = headers['x-farm-id'] === EMPTY_FARM.farmId;
+  let m;
+  if (p === '/animals') return [200, empty ? [] : wAnimals.map(fresh)];
+  if ((m = p.match(/^\/animals\/([\w-]+)$/))) { const a = empty ? null : wAnimals.find((x) => x.id === m[1]); return a ? [200, fresh(a)] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
+  if (/^\/animals\/[\w-]+\/track$/.test(p)) return [200, { points: [] }];
+  if (p === '/devices') return [200, empty ? [] : wDevices.map((d) => ({ ...d, geofenceSync: syncOf(d.sync), lastSeenAt: d.never ? null : new Date().toISOString() }))];
+  if (p === '/geofences') return [200, empty ? [] : [WPEN]];
+  if ((m = p.match(/^\/geofences\/([\w-]+)$/))) return !empty && m[1] === WPEN.id ? [200, { ...WPEN, editToken: 'tok-0', animalIds: ['wan-1', 'wan-2'] }] : [404, { code: 'NOT_FOUND', message: 'nf' }];
+  if (p === '/alerts') return [200, empty ? [] : wAlerts()];
+  if (p === '/alerts/stats') return [200, { activeTotal: empty ? 0 : 3, activeBreaches: empty ? 0 : 1, offline: empty ? 0 : 1 }];
+  if ((m = p.match(/^\/alerts\/([\w-]+)$/))) { const a = empty ? null : wAlerts().find((x) => x.id === m[1]); return a ? [200, a] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
+  return null;
+}
 const simulation = { dataMode: 'REAL', running: false, speed: 1, herd: 0, until: null, demo: { animals: 0, alerts: 0 }, enabled: false };
 
 const cors = {
@@ -231,6 +283,7 @@ export function route(method, p, headers, bodyText, qs = '') {
       if (c.oldServer !== undefined) oldServer = !!c.oldServer;
       if (c.trackFail !== undefined) trackFail = !!c.trackFail;
       if (c.secondFarm !== undefined) { const i = memberships.findIndex((x) => x.farmId === FARM2.farmId); if (c.secondFarm && i < 0) memberships.push(FARM2); if (!c.secondFarm && i >= 0) memberships.splice(i, 1); }
+      if (c.worst !== undefined) setWorst(c.worst);
       if (c.resetEditor) resetEditor();
       if (c.pushAvailable !== undefined) pushAvailable = !!c.pushAvailable;
       if (c.pushRoutes !== undefined) { pushRoutes = !!c.pushRoutes; installations.clear(); }
@@ -249,6 +302,7 @@ export function route(method, p, headers, bodyText, qs = '') {
   if (!authed) return [401, { code: 'UNAUTHENTICATED', message: 'No or wrong token' }];
   let m;
   if (p === '/auth/me') return [200, { user, memberships }];
+  if (worst) { const r = worstRoute(method, p, headers); if (r) return r; }
   if ((m = p.match(/^\/farms\/([\w-]+)$/))) { const ms = memberships.find((x) => x.farmId === m[1]); return ms ? [200, { ...farm, id: ms.farmId, name: ms.farmName }] : [404, { code: 'NOT_FOUND', message: 'nf' }]; }
   if (/^\/farms\/[\w-]+\/simulation$/.test(p)) return [200, simulation];
   if (method === 'GET' && p === '/animals') return [200, animals.map(fresh)];

@@ -2,12 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen } from './uia.mjs';
+import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen, layoutProblems } from './uia.mjs';
 import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
-import { route, EMAIL, PASSWORD, pushInstallations } from './mock-api.mjs';
+import { route, EMAIL, PASSWORD, pushInstallations, LONG_FARM_NAME, LONG_ANIMAL, LONG_PEN, EMPTY_FARM } from './mock-api.mjs';
 
 const fx = (n) => fs.readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
 
@@ -442,4 +442,32 @@ test('fitPointsOf: the pen, the animals near it and EVERY out-of-zone animal wit
   assert.ok(!pts.some((p) => p[0] === 51.65), 'an in-zone wanderer does not');
   assert.ok(!pts.some((p) => p[0] === 51.7), 'an escaped animal beyond 3 km does not (an edge chip points at it)');
   assert.equal(fitPointsOf(animals, []).length, 4, 'without a pen every located animal counts');
+});
+
+test('worst-case profile: two farms, long names on the first, the second is empty; off again restores the normal account', () => {
+  const h = { authorization: 'Bearer mock-token-not-a-secret' };
+  assert.equal(route('POST', '/__ctl', {}, JSON.stringify({ worst: true }))[0], 200);
+  try {
+    const ms = route('GET', '/auth/me', h)[1].memberships;
+    assert.deepEqual(ms.map((x) => x.farmName), [LONG_FARM_NAME, EMPTY_FARM.farmName]);
+    const long = route('GET', '/animals', h)[1];
+    assert.ok(long.some((a) => a.name === LONG_ANIMAL));
+    assert.equal(route('GET', '/geofences', h)[1][0].name, LONG_PEN);
+    assert.equal(route('GET', '/alerts', h)[1].length, 3);
+    assert.ok(route('GET', '/devices', h)[1].some((d) => d.lastSeenAt === null && !d.animalId), 'a collar that was never seen');
+    const eh = { ...h, 'x-farm-id': EMPTY_FARM.farmId };
+    for (const p of ['/animals', '/geofences', '/alerts', '/devices']) assert.deepEqual(route('GET', p, eh)[1], [], p);
+  } finally {
+    route('POST', '/__ctl', {}, JSON.stringify({ worst: false }));
+  }
+  assert.equal(route('GET', '/auth/me', h)[1].memberships.length, 1);
+  assert.equal(route('GET', '/animals', h)[1].length, 5);
+});
+test('uia layoutProblems: sideways overflow, text over text, a word broken into many lines', () => {
+  const box = (text, l, t, r, b) => ({ text, desc: '', id: '', cls: 'android.widget.TextView', pkg: 'x', bounds: { l, t, r, b, w: r - l, h: b - t, cx: (l + r) / 2, cy: (t + b) / 2 }, visible: true });
+  const nodes = [box('Нормально', 10, 10, 200, 40), box('Выходит за край экрана', 300, 50, 560, 80), box('Первый', 10, 100, 200, 140), box('Второй', 20, 110, 210, 150), box('Ақбозбайтөбел-Қарақасқа', 10, 200, 60, 400)];
+  const r = layoutProblems(nodes, 1, { w: 540, h: 1000 });
+  assert.equal(r.overflow.length, 1);
+  assert.equal(r.overlap.length, 1);
+  assert.equal(r.manyLines.length, 1);
 });

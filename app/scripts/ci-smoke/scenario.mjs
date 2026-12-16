@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Adb, DeviceOffline, sleep } from './adb.mjs';
-import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen } from './uia.mjs';
+import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, describeBroken, isSettingsScreen, layoutProblems } from './uia.mjs';
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
 import { clusterDiscs } from './clusters.mjs';
 import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
@@ -1401,6 +1401,103 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   await assertNotCovered(field, 'collar-code');
   return { detail: `keyboard ${shown}; field y=${field.bounds.cy}, submit y=${submit.bounds.cy}`, evidence: ev };
 }, { needs: ['restart-signed-in'], after: closeCollarForm });
+
+// ---- worst-case data (a short phase before sign-out): two farms, hostile names, an empty farm. NON-BLOCKING: it is a list of what breaks, not a gate yet.
+// The mock switches to its second profile with {worst:true}: the account then has the long-named farm (same id as the normal one, so the session stays valid)
+// and a brand-new empty farm. Each screen is shot and its a11y tree checked (layoutProblems: sideways overflow, text over text, words broken into lines).
+const WORST = {
+  longName: mock.LONG_FARM_NAME, animal: mock.LONG_ANIMAL, pen: mock.LONG_PEN, emptyName: mock.EMPTY_FARM.farmName,
+};
+async function worstCheck(farm, screen) {
+  const nodes = await ui();
+  const k = (await density()) / 160;
+  const p = layoutProblems(nodes, k);
+  const broken = brokenWords(nodes);
+  const file = await shot(`worst-${farm}-${screen}`);
+  const problems = [...p.overflow.map((x) => `overflow ${x}`), ...p.overlap.map((x) => `overlap ${x}`), ...p.manyLines.map((x) => `lines ${x}`), ...broken.map((b) => `broken word ${JSON.stringify(b.text)} ${b.w}x${b.h}`)];
+  report.add(`worst-${farm}-${screen}`, `Worst data, ${farm} farm, ${screen}: no overflow, no text over text, no broken words`, problems.length ? 'fail' : 'pass', problems.length ? problems.slice(0, 6).join(' | ') : 'clean', { soft: true, evidence: file });
+  return nodes;
+}
+/** what the empty farm offers: clickable labels that start an action, and whether an error is on screen instead */
+function emptyOffer(nodes) {
+  const actions = nodes.filter((n) => n.bounds.w > 0 && (n.text || n.desc) && /^(Добавить|Новый|Новая|Создать|Зарегистрировать|Нарисовать)/.test(n.text || n.desc)).map((n) => n.text || n.desc);
+  const error = nodes.find((n) => /Не удалось|Ошибка|Нет связи с сервером|Повторить/.test(n.text || ''));
+  return { actions: [...new Set(actions)], error: error ? error.text : null, texts: nodes.filter((n) => n.text && n.bounds.w > 0).length };
+}
+async function worstTabs(farm, { empty }) {
+  const out = [];
+  const visit = async (screen, go) => {
+    try { await go(); await sleep(2500); const n = await worstCheck(farm, screen); out.push([screen, n]); return n; }
+    catch (e) { report.add(`worst-${farm}-${screen}`, `Worst data, ${farm} farm, ${screen}`, 'not run', String(e.message).slice(0, 160), { soft: true }); return null; }
+  };
+  await visit('map', async () => { await backToTabs(); await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); });
+  const mapNodes = out.find((o) => o[0] === 'map')?.[1];
+  await visit('herd', () => tapNode(tab('Herd')));
+  const herdNodes = out.find((o) => o[0] === 'herd')?.[1];
+  if (!empty) {
+    await visit('profile', async () => { await tapNode([{ desc: /^Ақбозбайтөбел/ }, { any: /^Ақбозбайтөбел/ }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); });
+    await adb.key(4); await sleep(1200);
+  }
+  await visit('alerts', () => tapNode(tab('Alerts')));
+  const alertsNodes = out.find((o) => o[0] === 'alerts')?.[1];
+  await visit('collars', () => tapNode(tab('Collars')));
+  const collarsNodes = out.find((o) => o[0] === 'collars')?.[1];
+  let pensNodes = null;
+  await visit('pens', async () => {
+    await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 });
+    if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
+    await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]);
+    await waitFor([{ id: 'pens-screen' }], { timeout: 30000 });
+  });
+  pensNodes = out.find((o) => o[0] === 'pens')?.[1];
+  if (!empty) {
+    await visit('pen-detail', async () => { await tapNode([{ id: /^pens-row-/ }]); await waitFor([{ id: 'pen-screen' }], { timeout: 30000 }); });
+  }
+  await backToTabs();
+  await visit('settings', async () => { await openSettings(); await waitUntil(isSettingsScreen, { timeout: 30000, what: 'settings' }); });
+  await adb.key(4); await sleep(1200);
+  await backToTabs();
+  if (empty) {
+    // the empty farm: an honest empty state with a next action on each tab, never a blank screen or an error
+    for (const [name, nodes, needsAction] of [['map', mapNodes, false], ['herd', herdNodes, true], ['alerts', alertsNodes, false], ['collars', collarsNodes, true], ['pens', pensNodes, true]]) {
+      if (!nodes) { report.add(`worst-empty-state-${name}`, `Empty farm, ${name}: an honest empty state`, 'not run', 'no screen', { soft: true }); continue; }
+      const o = emptyOffer(nodes);
+      const ok = !o.error && o.texts > 3 && (!needsAction || o.actions.length > 0);
+      report.add(`worst-empty-state-${name}`, `Empty farm, ${name}: an honest empty state${needsAction ? ' with a next action' : ''}, no error, not blank`, ok ? 'pass' : 'fail', `actions: ${o.actions.join(', ') || 'none'}; error text: ${o.error ?? 'none'}; ${o.texts} text nodes`, { soft: true });
+    }
+  }
+}
+/** the farm switcher: the farm panel opens the picker; pick `pickRe` there */
+async function worstSwitch(farm, pickRe) {
+  await backToTabs();
+  await tapNode(tab('Map'));
+  await tapNode([{ id: 'map-farm' }]);
+  await waitFor([{ any: pickRe }], { timeout: 30000 });
+  await sleep(1500);
+  await worstCheck(farm, 'switcher');
+  await tapNode([{ desc: pickRe }, { any: pickRe }]);
+  await waitUntil(onMain, { timeout: 40000, what: 'main screen after choosing a farm' });
+  await sleep(2500);
+}
+await step('worst-case-data', 'Worst-case data (non-blocking): a long-named farm with hostile names and alerts, and an empty farm: every screen shot and checked for overflow, overlap, broken words; the empty farm offers a next action', async () => {
+  try {
+    await ctlRaw({ worst: true });
+    await forceStop(); await sleep(1500); await launch();
+    await waitUntil(onMain, { timeout: 90000, what: 'main screen with the worst-case account' });
+    await sleep(3000);
+    await worstTabs('long', { empty: false });
+    await worstSwitch('long', /^Жаңа шаруашылық/);
+    await worstTabs('empty', { empty: true });
+    await worstSwitch('empty', /^Шаруа қожалығы/);
+  } finally {
+    await ctlRaw({ worst: false }).catch(() => {});
+    await forceStop().catch(() => {}); await sleep(1500); await launch().catch(() => {});
+    // the session may still hold a farm the normal account does not have: the picker is then shown, choose the normal farm
+    const back = await waitUntil((n) => (onMain(n) ? 'main' : find(n, [{ desc: /^Тестовая ферма/ }]) ? 'pick' : null), { timeout: 90000, what: 'main screen or farm picker after the worst-case phase' }).catch(() => null);
+    if (back?.value === 'pick') { await tapNode([{ desc: /^Тестовая ферма/ }]).catch(() => {}); await waitUntil(onMain, { timeout: 40000, what: 'main screen' }).catch(() => {}); }
+  }
+  return { detail: 'see the worst-* lines: they list what breaks' };
+}, { needs: ['login'], soft: true });
 
 await step('sign-out', 'Sign out reaches the login screen', async () => {
   await openSettings();
