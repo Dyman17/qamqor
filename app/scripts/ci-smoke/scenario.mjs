@@ -738,6 +738,8 @@ await step('profile-motion', 'Animal profile: the motion line is an estimate fro
 }, { needs: ['open-animal'], soft: true });
 
 await step('track-screen', 'Animal profile: "Путь животного" opens the track: segments, a gap in words, the outside mark', async () => {
+  // the big "Показать на карте" button pushed the row below the fold of a tablet pane: scroll to it first
+  await scrollTo([{ id: 'profile-track' }, { text: 'Путь животного' }, { any: 'Путь животного' }]);
   await tapNode([{ id: 'profile-track' }, { text: 'Путь животного' }, { any: 'Путь животного' }]);
   await waitFor([{ id: 'track-summary' }, { any: /точек · /}], { timeout: 40000 });
   const n = await ui();
@@ -790,8 +792,13 @@ async function openPenList() {
 }
 /** a drag of the map under the crosshair: the crosshair is the middle of the screen's map area */
 async function dragMap(dx, dy) {
-  const s = screenSize(await ui()) || { w: 540, h: 1170 };
-  const x0 = Math.round(s.w / 2), y0 = Math.round(s.h * 0.4);
+  const n = await ui();
+  const s = screenSize(n) || { w: 540, h: 1170 };
+  // start BELOW the crosshair, on bare map: a drag that starts on a placed point moves that point instead of the map (the drop-down panel made
+  // the map shorter, so 40 % of the screen height is now the crosshair itself). The map node gives the rectangle.
+  const m = find(n, [{ desc: /^Showing a Map/ }]);
+  const x0 = Math.round(s.w / 2);
+  const y0 = m ? Math.round(m.bounds.t + (m.bounds.b - m.bounds.t) * 0.78) : Math.round(s.h * 0.4);
   await adb.swipe(x0, y0, x0 + dx, y0 + dy, 500);
   await sleep(900);
 }
