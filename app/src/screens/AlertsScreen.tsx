@@ -8,6 +8,7 @@ import { api } from '../services/api';
 import { errorText } from '../services/errors';
 import { alertPatchErrorTx, alertPatchNeedsRefresh, cardErrorVisible, type CardError } from '../services/alertStatus';
 import { useAlertHistory } from '../state/useAlertHistory';
+import { usePolling } from '../state/usePolling';
 import { useSession } from '../state/session';
 import { usePush } from '../push/PushProvider';
 import { actionLabel, usePushAction } from '../push/PushControls';
@@ -59,6 +60,9 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       refresh();
     }, [refresh, key]),
   );
+
+  // fresh alerts while the screen is open (and at once when the app comes back to the foreground)
+  usePolling(navigation, [async () => { await refresh(); return true; }]);
 
   // ids with a PATCH in flight: the ref blocks a double tap before the state re-renders
   const pendingRef = useRef(new Set<string>());

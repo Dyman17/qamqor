@@ -138,7 +138,7 @@ export const describeBroken = (list) => list.map((b) => `${JSON.stringify(b.text
 
 /** The Settings screen itself (its title and its first section heading, both at the top): not one element that may be below the fold. */
 // the title and ANY section heading: the list may be scrolled, and a longer list (Уведомления) pushes the first sections out of the dump
-export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: /^(Язык|Доступ|Уведомления|Режим|Аккаунт|Ферма)$/ }]);
+export const isSettingsScreen = (nodes) => !!find(nodes, [{ text: 'Настройки' }]) && !!find(nodes, [{ text: /^(Язык|Доступ|Уведомления|Срочные уведомления|Режим|Аккаунт|Ферма)$/ }]);
 
 /**
  * Hostile-data layout check on the a11y tree (an approximation, not pixels): text nodes only.

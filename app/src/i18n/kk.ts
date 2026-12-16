@@ -85,6 +85,7 @@ export const kk: KkDict = {
   'login.err.credentials': 'Email мен құпиясөзді енгізіңіз', // С draft
   'login.err.name': 'Атыңызды көрсетіңіз', // С site
   'login.err.passwordShort': 'Құпиясөз кемінде 8 таңбадан тұруы керек', // С draft
+  'login.err.passwordLong': 'Құпиясөз тым ұзын: 72 байттан аспауы керек (латынша 72 таңба, кириллицамен 36)', // Н draft
 
   // --- settings
   'settings.title': 'Баптаулар', // С glossary
@@ -99,8 +100,8 @@ export const kk: KkDict = {
 
   // --- shared states and statuses
   'demo.badge': 'Демо', // В site
-  'status.ok': 'Аймақта', // В glossary
-  'status.danger': 'Аймақтан тыс', // В glossary
+  'status.ok': 'Қорада', // Н draft
+  'status.danger': 'Қорадан тыс', // Н draft
   'status.warning': 'Назар аудару керек', // С glossary
   'status.offline': 'Байланыс жоқ', // В glossary
   'status.unknown': 'Күйі белгісіз', // С draft
@@ -118,7 +119,7 @@ export const kk: KkDict = {
   'common.noData': 'дерек жоқ', // С site
   'common.unbound': 'Байланбаған', // С site
   'pen.default': 'Қора', // С glossary
-  'pen.none': 'Қорада емес', // Н draft
+  'pen.none': 'Қорасыз', // Н draft
   'species.CATTLE': 'Сиыр', // В glossary
   'species.HORSE': 'Жылқы', // В glossary
   'species.CAMEL': 'Түйе', // В glossary
@@ -162,11 +163,9 @@ export const kk: KkDict = {
   'herd.clearFilters': 'Сүзгілерді тазалау', // С existing
 
   // --- map
-  'map.changeFarm': 'Ферманы ауыстыру', // С draft
   'map.farmDefault': 'Ферма', // В site
   'map.demoName': '{name} (демо)', // В site
   'map.farmButton': '{name}: ферманы ауыстыру', // С draft
-  'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
   'map.emptyFarm': 'Қоралар мен жануарлар әзірге жоқ.', // Н draft
   'map.empty.draw': 'Қора сызу', // Н draft
@@ -197,13 +196,11 @@ export const kk: KkDict = {
   'outside.dir.W': 'батыста', // Н draft
   'outside.dir.NW': 'солтүстік-батыста', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
-  'map.out.one': '{name} қорада емес', // Н draft
-  'map.out.many': 'Қорада емес: {n}', // Н draft
+  'map.out.one': '{name} қорадан тыс', // Н draft
+  'map.out.many': 'Қорадан тыс: {n}', // Н draft
   'map.lost.one': '{name}: байланыс жоқ, {ago}', // Н draft
   'map.lost.many': 'Байланыс жоқ: {n}', // Н draft
   'pens.sheetDelivery': 'Шекара {n}/{m} қарғыбауға жетті', // Н draft
-  'map.openHerd.a11y': 'Табынды ашу: {status}, {n}', // Н draft
-  'map.ctl.toHerd': 'Табынға', // Н draft
   'map.base.unavailable': 'Карта фонсыз. Жануарлар мен қора бос өрісте көрсетілген.', // Н draft
   'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
@@ -234,7 +231,6 @@ export const kk: KkDict = {
 
   // --- animal profile
   'profile.back': 'Табын тізіміне', // С site
-  'profile.tag': 'Сырға {tag}', // С draft
   'profile.tagLabel': 'Сырға', // С draft
   'profile.pen': 'Қазіргі қора', // С draft
   'profile.collar': 'Қарғыбау', // Н site
@@ -281,6 +277,7 @@ export const kk: KkDict = {
   // --- alerts
   'alerts.filter.a11y': 'Ескерту түрі', // С site
   'map.attribution': '© OpenFreeMap · OpenMapTiles · OpenStreetMap', // С draft
+  'map.attribution.openFailed': 'Сілтемені ашу мүмкін болмады. Мекенжайы: openstreetmap.org/copyright', // Н draft
   'alerts.chip.return': 'Оралды', // Н draft
   'alerts.filter.all': 'Барлығы', // В site
   'alerts.filter.other': 'Басқа', // С draft
@@ -315,7 +312,7 @@ export const kk: KkDict = {
   'alerts.f.baseNone': 'Бұл оқиғада база туралы мәлімет жоқ. Оның күйін «Қарғыбаулар» қойындысынан қараңыз.', // Н draft
   'alerts.f.none': 'дерек жоқ', // Н draft
   'alerts.status.ACTIVE': 'Белсенді', // Н draft
-  'alerts.status.ACKNOWLEDGED': 'Қабылданды', // Н draft
+  'alerts.status.ACKNOWLEDGED': 'Расталды', // Н draft
   'alerts.status.RESOLVED': 'Жабылды', // Н draft
   'alerts.status.unknown': 'Күйі белгісіз', // Н draft
   'alertType.GEOFENCE_BREACH': 'Шекарадан шықты', // В site
@@ -346,7 +343,7 @@ export const kk: KkDict = {
   'collars.empty.hint': 'Қарғыбауды 8 таңбалы код бойынша қосыңыз.', // Н draft
   'collars.detail.emptyTitle': 'Құрылғы таңдалмаған', // Н draft
   'collars.detail.empty': 'Тізімнен қарғыбау немесе базаны таңдаңыз', // Н draft
-  'collars.detail.gone': 'Бұл құрылғы енді қолжетімсіз', // Н draft
+  'collars.detail.gone': 'Бұл қарғыбау енді қолжетімсіз', // Н draft
   'collars.form.title': 'Жаңа қарғыбау', // Н draft
   'collars.code.count': '{n}/8', // Н draft
   'collars.f.code': 'Код', // Н draft
@@ -409,6 +406,9 @@ export const kk: KkDict = {
   'mode.confirm.title': 'Нақты режимге қайту керек пе?', // С draft
   'mode.confirm.body': 'Барлық демо-деректер (жануарлар, қора, ескертулер) жойылады. Нақты деректерге әсер етпейді.', // С draft
   'mode.confirm.ok': 'Демоны жойып, қайту', // С draft
+  'mode.demo.title': 'Демо режимін қосу керек пе?', // Н draft
+  'mode.demo.body': 'Фермаға сынақ жануарлар мен оқиғалар қосылады. Нақты деректерге әсер етпейді, нақты режимге кез келген уақытта қайта аласыз.', // Н draft
+  'mode.demo.ok': 'Демоны қосу', // Н draft
   'mode.running': 'Симуляция жүріп жатыр', // С draft
   'mode.stopped': 'Симуляция тоқтатылған', // С draft
   'mode.simStats': '{state} · жануарлар: {animals} · демо-ескертулер: {alerts}', // С draft
@@ -444,7 +444,7 @@ export const kk: KkDict = {
   'steer.title': 'Табынды ауыстыру', // Н draft
   'steer.noRight': 'Табынды ауыстыру иесіне немесе шекараны өзгертуге құқығы бар жұмысшыға қолжетімді.', // Н draft
   'steer.emptyNoPens': 'Алдымен қора жасау керек: ауыстыратын жер жоқ.', // С draft
-  'steer.emptyNoAnimals': 'Шаруашылықта әзірге жануар жоқ.', // С draft
+  'steer.emptyNoAnimals': 'Фермада әзірге жануар жоқ.', // Н draft
   'steer.stepOf': '{n}-қадам (барлығы 3)', // С draft
   'steer.who': 'Қай малды ауыстырамыз?', // Н draft
   'steer.where': 'Қайда', // С draft
@@ -535,7 +535,6 @@ export const kk: KkDict = {
   'fence.d.removed': 'Қарғыбау растады: онда шекара жоқ.', // Н draft
   'fence.d.nodata': 'Сервер қарғыбауда шекара бар-жоғын хабарлаған жоқ.', // Н draft
   'fence.row': 'Қарғыбаудағы шекара', // Н draft
-  'pens.count': { one: '{n} қора', few: '{n} қора', many: '{n} қора', other: '{n} қора' }, // Н draft
   'pens.title': 'Қоралар', // Н draft
   'pens.back': 'Картаға оралу', // Н draft
   'pens.sheetRow': 'Қоралар', // Н draft
@@ -733,7 +732,7 @@ export const kk: KkDict = {
   'fe.loading': 'Шекара жүктелуде…', // Н draft
   'fe.loadFail': 'Шекараны жүктеу мүмкін болмады.', // Н draft
   'push.title': 'Шұғыл хабарландырулар', // Н draft
-  'push.section': 'Хабарландырулар', // Н draft
+  'push.section': 'Шұғыл хабарландырулар', // Н draft
   'push.channelName': 'Шекарадан шығу', // Н draft
   'push.on.word': 'Осы телефонда қосулы', // Н draft
   'push.on.sub': 'Тек шекарадан шығу туралы, «{farm}» шаруашылығы бойынша.', // Н draft
@@ -756,7 +755,7 @@ export const kk: KkDict = {
   'push.line.nogoogle': 'Телефонда Google Play қызметтері жоқ, шұғыл хабарландырулар жұмыс істемейді. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ban.denied': 'Хабарландыруларға Android баптауларында тыйым салынған. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ban.channel': '«{name}» арнасы Android баптауларында өшірулі. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
-  'push.ban.unavail': 'Push әзірге келмейді. Тізімді қараңыз.', // Н draft
+  'push.ban.unavail': 'Шұғыл хабарландырулар әзірге келмейді', // Н draft
   'push.ban.failed': 'Телефонды шұғыл хабарландыруларға қосу мүмкін болмады. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ex.lead': 'Жануар шекарадан шықса, қосымша жабық болса да бірден біліңіз.', // Н draft
   'push.ex.sample.cap': 'Ол былай көрінеді', // Н draft
@@ -821,4 +820,5 @@ export const kk: KkDict = {
   'offline.state.tooLarge': 'Тым үлкен', // Н draft
   'offline.err.tooLarge': 'Аймақ тым үлкен болып шықты: бір жүктеу {mb} МБ-тан аспайды. Жүктеу тоқтатылды, аймақ жойылды.', // Н draft
   'offline.err.failed': 'Аймақты жүктеу мүмкін болмады. Байланысты тексеріп, қайта көріңіз.', // Н draft
+  'offline.err.list': 'Сақталған аймақтарды оқу мүмкін болмады.', // Н draft
 };

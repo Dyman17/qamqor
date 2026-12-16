@@ -14,6 +14,7 @@ export function errorTarget(key: MsgKey, filled: { email: boolean; password: boo
     case 'login.err.name':
       return 'name';
     case 'login.err.passwordShort':
+    case 'login.err.passwordLong':
       return 'password';
     case 'err.conflict.email':
       return 'email';
@@ -21,3 +22,7 @@ export function errorTarget(key: MsgKey, filled: { email: boolean; password: boo
       return 'form';
   }
 }
+
+/** the server hashes with bcrypt, which reads only the first 72 BYTES: a longer password is refused here with a message instead of silently cut */
+export const PASSWORD_MAX_BYTES = 72;
+export const utf8Bytes = (s: string): number => unescape(encodeURIComponent(s)).length;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countTiles, planPack, boundsOf, overrun, MAX_TILES, MAX_BYTES, type Bounds } from './limits.ts';
+import { areaPoints, countTiles, planPack, boundsOf, overrun, MAX_TILES, MAX_BYTES, type Bounds } from './limits.ts';
 import { packUi, isOurs } from './packState.ts';
 
 test('zoom 0 is one tile; zoom 1 over the whole world is four', () => {
@@ -94,4 +94,17 @@ test('isOurs only accepts packs this app made', () => {
   assert.equal(isOurs({ app: 'qamqor', name: 'x', createdAt: 'y' }), true);
   assert.equal(isOurs({}), false);
   assert.equal(isOurs(null), false);
+});
+
+test('areaPoints: an animal far from every pen (a garbage fix) does not stretch the area; without pens all animals count', () => {
+  const pen = [[51.60, 43.90], [51.61, 43.90], [51.61, 43.91], [51.60, 43.91]] as const;
+  const near: [number, number] = [51.62, 43.905];
+  const garbage: [number, number] = [0, 0];
+  const withPens = areaPoints([pen], [near, garbage]);
+  assert.ok(withPens.some(([x]) => x === 51.62));
+  assert.ok(!withPens.some(([x, y]) => x === 0 && y === 0));
+  assert.equal(planPack(boundsOf(withPens)!).ok, true, 'the real farm area is saveable');
+  assert.equal(planPack(boundsOf([...pen, garbage])!).ok, false, 'with the garbage fix it would be too big');
+  assert.equal(areaPoints([], [near, garbage]).length, 2);
+  assert.equal(areaPoints([pen], [[NaN, 1]]).length, 4);
 });

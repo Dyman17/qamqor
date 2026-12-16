@@ -17,6 +17,9 @@ export class ApiError extends Error {
 
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
+/** a request that has not answered in this long is dropped: a hung connection must not hold a screen (and the poller) forever */
+export const REQUEST_TIMEOUT_MS = 25_000;
+
 export class HttpCore {
   private token: string | null = null;
   private farmId: string | null = null;
@@ -26,7 +29,9 @@ export class HttpCore {
 
   private baseUrl: string;
   private fetchFn: FetchFn;
-  constructor(baseUrl: string, fetchFn: FetchFn) {
+  private timeoutMs: number;
+  constructor(baseUrl: string, fetchFn: FetchFn, timeoutMs = REQUEST_TIMEOUT_MS) {
+    this.timeoutMs = timeoutMs;
     this.baseUrl = baseUrl;
     this.fetchFn = fetchFn;
   }
@@ -61,7 +66,19 @@ export class HttpCore {
     if (this.farmId) headers['x-farm-id'] = this.farmId;
     const sentWithToken = !!this.token;
 
-    const response = await this.fetchFn(`${this.baseUrl}${path}`, { ...options, headers });
+    // the default timeout; a caller that brings its own signal owns the cancelling
+    const own = options.signal != null;
+    const ctl = own ? null : new AbortController();
+    const timer = ctl ? setTimeout(() => ctl.abort(), this.timeoutMs) : null;
+    try {
+      return await this.send<T>(path, own ? { ...options, headers } : { ...options, headers, signal: ctl!.signal }, sentGen, sentWithToken);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private async send<T>(path: string, init: RequestInit, sentGen: number, sentWithToken: boolean): Promise<{ data: T; headers: Headers }> {
+    const response = await this.fetchFn(`${this.baseUrl}${path}`, init);
 
     if (!response.ok) {
       let code = 'HTTP_' + response.status;

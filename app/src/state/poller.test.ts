@@ -125,3 +125,21 @@ test('poller: an answer that arrives after stop() schedules nothing; a throwing 
   assert.equal(n, 2);
   q.stop();
 });
+
+test('poller: stop() and start() clear a request that never answers, so it cannot block the new run', async () => {
+  const t = fakeTimers();
+  let n = 0;
+  const p = createPoller(() => {
+    n++;
+    return n === 1 ? new Promise<boolean>(() => {}) : Promise.resolve(true);
+  }, t.timers);
+  p.start();
+  await t.advance(30_000);
+  assert.equal(p.busy(), true);
+  p.stop();
+  assert.equal(p.busy(), false);
+  p.start();
+  await t.advance(30_000);
+  assert.equal(n, 2);
+  p.stop();
+});

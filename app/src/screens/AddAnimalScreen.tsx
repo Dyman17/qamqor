@@ -10,6 +10,7 @@ import { useLoad } from '../state/useLoad';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { Animal } from '../types';
+import { useSession } from '../state/session';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { Banner, Button, Chip, Field, SelectField, TopBar } from '../ui';
@@ -23,6 +24,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const { colors, typography } = useTheme();
   const { t: tr, tx: txt } = useI18n();
   const topPad = useTopPad(0);
+  const { canEditBoundaries } = useSession();
   const pens = useLoad(() => api.getGeofences());
   const tagRef = useRef<TextInput>(null);
   const breedRef = useRef<TextInput>(null);
@@ -33,10 +35,13 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
   const [penId, setPenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Tx | null>(null);
+  const submitting = useRef(false); // blocks a double tap before the state re-renders
 
   const submit = async () => {
+    if (submitting.current) return;
     if (!name.trim()) return setError(tx('add.err.name'));
     if (!tag.trim()) return setError(tx('add.err.tag'));
+    submitting.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -45,12 +50,13 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
         tag: tag.trim(),
         species,
         ...(breed.trim() ? { breed: breed.trim() } : {}),
-        ...(penId ? { penId } : {}),
+        ...(penId && canEditBoundaries ? { penId } : {}),
       });
       navigation.replace('Profile', { animalId: created.id });
     } catch (e) {
       setError(errorTx(e, 'tag'));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -67,6 +73,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
             label={tr('add.name')}
             error={where === 'name' && error ? txt(error) : null}
             value={name}
+            maxLength={120}
             onChangeText={(v) => {
               setName(v);
               if (where === 'name') setError(null);
@@ -80,6 +87,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
             label={tr('add.tag')}
             error={where === 'tag' && error ? txt(error) : null}
             value={tag}
+            maxLength={60}
             onChangeText={(v) => {
               setTag(v);
               if (where === 'tag') setError(null);
@@ -99,8 +107,8 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
               ))}
             </View>
           </View>
-          <Field ref={breedRef} label={tr('add.breed')} placeholder={tr('add.optional')} value={breed} onChangeText={setBreed} returnKeyType="done" />
-          {penList.length > 0 ? (
+          <Field ref={breedRef} label={tr('add.breed')} placeholder={tr('add.optional')} value={breed} maxLength={120} onChangeText={setBreed} returnKeyType="done" />
+          {canEditBoundaries && penList.length > 0 ? (
             <SelectField
               label={tr('add.pen')}
               pickTitle={tr('add.pen.pick')}

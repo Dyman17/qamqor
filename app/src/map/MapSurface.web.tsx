@@ -271,7 +271,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             return (
               <React.Fragment key={`tl${i}`}>
                 <Polyline points={pts} fill="none" stroke={colors.surface0} strokeWidth={out ? 7 : 6} strokeLinecap="round" strokeLinejoin="round" />
-                <Polyline points={pts} fill="none" stroke={out ? colors.danger : colors.ink} strokeWidth={out ? 4 : 3} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={pts} fill="none" stroke={out ? colors.danger : colors.ink} strokeWidth={out ? 4 : 3} strokeDasharray={out ? '8 6' : undefined} strokeLinecap={out ? 'butt' : 'round'} strokeLinejoin="round" />
               </React.Fragment>
             );
           })}

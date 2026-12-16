@@ -69,7 +69,7 @@ class QamqorApiClient {
   /** All pages of a paged list (deduplicated by id). `truncated` is true when the page cap cut the list. */
   private async loadAll<T extends { id: string }>(base: string, maxPages = MAX_PAGES) {
     const r = await loadAllPages<T>((cursor) => this.requestPage<T>(pagePath(base, cursor)), maxPages);
-    if (r.truncated) console.warn(`[qamqor] ${base}: list truncated at ${r.items.length} rows`);
+    if (r.truncated && __DEV__) console.warn(`[qamqor] ${base}: list truncated at ${r.items.length} rows`);
     return r;
   }
 

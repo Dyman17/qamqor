@@ -65,6 +65,31 @@ export function boundsOf(points: ReadonlyArray<readonly [number, number]>, margi
   return [w - dx, s - dy, e + dx, n + dy];
 }
 
+/** How far from a pen an animal still counts for the area to save (km): one garbage fix far away must not make the whole area too big. */
+export const NEAR_PEN_KM = 3;
+
+/** The points the saved area is built from: every pen vertex, plus the animals within NEAR_PEN_KM of a pen (the box of the pen grown by that distance).
+ *  Without pens: all animals. Animals without a position are skipped. */
+export function areaPoints(pens: ReadonlyArray<ReadonlyArray<readonly [number, number]>>, animals: ReadonlyArray<readonly [number, number]>, nearKm = NEAR_PEN_KM): Array<[number, number]> {
+  const pts: Array<[number, number]> = [];
+  const boxes: Array<{ w: number; s: number; e: number; n: number }> = [];
+  for (const ring of pens) {
+    const own = ring.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+    if (!own.length) continue;
+    for (const [x, y] of own) pts.push([x, y]);
+    const lats = own.map((p) => p[1]);
+    const dLat = nearKm / 111.32;
+    const mid = (Math.min(...lats) + Math.max(...lats)) / 2;
+    const dLng = nearKm / (111.32 * Math.max(0.05, Math.cos((mid * Math.PI) / 180)));
+    boxes.push({ w: Math.min(...own.map((p) => p[0])) - dLng, e: Math.max(...own.map((p) => p[0])) + dLng, s: Math.min(...lats) - dLat, n: Math.max(...lats) + dLat });
+  }
+  for (const [x, y] of animals) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (!boxes.length || boxes.some((b) => x >= b.w && x <= b.e && y >= b.s && y <= b.n)) pts.push([x, y]);
+  }
+  return pts;
+}
+
 export type Overrun = 'tiles' | 'size' | null;
 /** During a download: true as soon as the pack went past a limit. The pack is then stopped and deleted. */
 export function overrun(status: { completedTileCount: number; completedResourceSize: number }): Overrun {

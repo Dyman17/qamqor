@@ -14,7 +14,7 @@ import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { STYLE_URL } from '../map/baseMap';
 import { Banner, Button, Dialog, Divider, TopBar } from '../ui';
-import { boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
+import { areaPoints, boundsOf, overrun, planPack, MAX_BYTES, type Bounds } from '../offline/limits';
 import { isOurs, packUi, type PackMeta, type PackStatusLike, type PackUi } from '../offline/packState';
 import { decideStart } from '../offline/refresh';
 import { createPack, deletePack, listPacks, offlineSupported, pausePack, type SavedPack } from '../offline/native';
@@ -43,6 +43,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
   const [live, setLive] = useState<{ id: string; status: PackStatusLike; paused: boolean; errored: boolean } | null>(null);
   const [notice, setNotice] = useState<'tooLarge' | 'failed' | null>(null);
   const [starting, setStarting] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
   const [allowed, setAllowed] = useState(false);
   useEffect(() => { void downloadAllowed().then(setAllowed); }, []);
   const stopped = useRef<Set<string>>(new Set());
@@ -51,15 +52,16 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
 
   const refresh = useCallback(async () => {
     const packs = await listPacks();
+    // a failed read of the saved areas is not an empty list: it says so and offers a retry (the web build has no offline maps: nothing to read)
+    setListFailed(packs === null && offlineSupported());
     setRows(packs ? packs.map((p) => toRow(p)).filter((r): r is Row => !!r) : []);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const area = useMemo<Bounds | null>(() => {
-    const pts: Array<[number, number]> = [];
-    for (const p of pens.data ?? []) for (const ring of p.polygon.coordinates) for (const c of ring) pts.push([c[0], c[1]]);
-    for (const a of animals.data ?? []) if (a.lat != null && a.lng != null) pts.push([a.lng, a.lat]);
-    return boundsOf(pts);
+    const rings = (pens.data ?? []).flatMap((p) => p.polygon.coordinates.map((ring) => ring.map((c) => [c[0], c[1]] as const)));
+    const at = (animals.data ?? []).filter((a) => a.lat != null && a.lng != null).map((a) => [a.lng as number, a.lat as number] as const);
+    return boundsOf(areaPoints(rings, at)); // the pens, and the animals near them (one wrong fix far away cannot make the area too big)
   }, [pens.data, animals.data]);
   const plan = useMemo(() => (area ? planPack(area) : null), [area]);
   const loaded = !pens.loading && !animals.loading;
@@ -144,6 +146,7 @@ export const OfflineMapsScreen: React.FC<{ navigation: any }> = ({ navigation })
         <View style={{ paddingHorizontal: 16, paddingTop: 8, rowGap: 16 }}>
           <Text style={typography.body}>{t('offline.lead')}</Text>
           {!offlineSupported() ? <Banner kind="neutral" text={t('offline.unavailable')} /> : null}
+          {listFailed ? <Banner testID="offline-list-error" kind="danger" text={t('offline.err.list')} actionLabel={t('common.retry')} onAction={() => void refresh()} /> : null}
           {notice === 'tooLarge' ? <Banner kind="danger" text={t('offline.err.tooLarge', { mb: MAX_BYTES / 1_000_000 })} /> : null}
           {notice === 'failed' ? <Banner kind="danger" text={t('offline.err.failed')} /> : null}
         </View>

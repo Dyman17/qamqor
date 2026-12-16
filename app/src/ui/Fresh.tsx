@@ -24,7 +24,7 @@ export const FreshStrip: React.FC<{ text: string; onRetry?: () => void; retryLab
       <Clock size={20} color={colors.ink} weight="regular" />
       <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: colors.ink, paddingVertical: 4 }]}>{text}</Text>
       {onRetry && retryLabel ? (
-        <Touch radius={radius.btnSm} onPress={onRetry} accessibilityRole="button" style={{ minHeight: 40, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 }}>
+        <Touch radius={radius.btnSm} onPress={onRetry} accessibilityRole="button" hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }} style={{ minHeight: 40, minWidth: 48, justifyContent: 'center', paddingHorizontal: 12 }}>
           <Text style={[typography.labelL, { color: colors.primary, paddingHorizontal: GLYPH_ROOM }]}>{retryLabel}</Text>
         </Touch>
       ) : null}

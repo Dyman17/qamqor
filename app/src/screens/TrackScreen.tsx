@@ -107,10 +107,11 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     if (p.points.length === 1) return tr('track.outPoint');
     return p.outsideFrom === p.outsideTo ? tr('track.outPoint') : tr('track.outRange', { from: hhmm(p.outsideFrom), to: hhmm(p.outsideTo as number) });
   };
-  const pointRow = (pt: TrackPart['points'][number], i: number) => (
+  // an operator-set position (MANUAL) has no measured accuracy, and 0 is not a measurement either
+  const pointRow = (pt: TrackPart['points'][number], i: number, manual: boolean) => (
     <View key={`${pt.at}-${i}`} style={{ paddingLeft: 56, paddingRight: 16, paddingVertical: 6 }}>
       <Text style={[typography.bodySm, typography.tabular, { color: colors.ink }]}>
-        {hhmm(pt.ms)} · {pt.lat.toFixed(5)}, {pt.lng.toFixed(5)}{pt.accuracyM != null ? ` · ${tr('track.accuracy', { n: Math.round(pt.accuracyM) })}` : ''}
+        {hhmm(pt.ms)} · {pt.lat.toFixed(5)}, {pt.lng.toFixed(5)}{!manual && pt.accuracyM != null && pt.accuracyM > 0 ? ` · ${tr('track.accuracy', { n: Math.round(pt.accuracyM) })}` : ''}
       </Text>
       {pt.isOutside ? <Text style={[typography.bodySm, { color: colors.danger }]}>{tr('track.outPoint')}</Text> : null}
       {pt.backfill ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('track.backfill')}</Text> : null}
@@ -146,7 +147,7 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
           <Text style={[typography.bodySm, { color: colors.ink2 }]}>{partLine(tr, p)}</Text>
           {out ? <Text style={[typography.bodySm, { color: colors.danger, fontWeight: '500' }]}>{out}</Text> : null}
         </ListRow>
-        {open ? p.points.slice().reverse().map(pointRow) : null}
+        {open ? p.points.slice().reverse().map((pt, k) => pointRow(pt, k, p.source === 'MANUAL')) : null}
         {i > 0 && gapAfter.has(i - 1) ? (
           <Text testID="track-gap" style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: 16, paddingVertical: 8 }]}>{tr('track.gap', { span: durationText(gapAfter.get(i - 1) as number, tr) })}</Text>
         ) : (
@@ -173,10 +174,13 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const hasIn = model.parts.some((p) => p.drawn.some((d) => d.kind === 'in'));
   const hasOut = model.parts.some((p) => p.drawn.some((d) => d.kind === 'out'));
   const legend = hasPoints && (hasIn || hasOut) ? (
-    <View testID="track-legend" accessible accessibilityLabel={[hasOut ? tr('track.legend.out') : null, hasIn ? tr('track.legend.in') : null].filter(Boolean).join(', ')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 24, rowGap: 4, paddingHorizontal: 16, paddingBottom: 8 }}>
+    <View testID="track-legend" accessible accessibilityLabel={`${tr('track.legend.a11y')}: ${[hasOut ? tr('track.legend.out') : null, hasIn ? tr('track.legend.in') : null].filter(Boolean).join(', ')}`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 24, rowGap: 4, paddingHorizontal: 16, paddingBottom: 8 }}>
       {hasOut ? (
         <View importantForAccessibility="no" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
-          <View style={{ width: 24, height: 4, borderRadius: 2, backgroundColor: colors.danger }} />
+          {/* dashed like the line on the map: three dashes of 6 dp with 3 dp between (the line is dashed too, so it reads without colour) */}
+          <View style={{ width: 24, height: 4, flexDirection: 'row', columnGap: 3 }}>
+            {[0, 1, 2].map((k) => <View key={k} style={{ width: 6, height: 4, backgroundColor: colors.danger }} />)}
+          </View>
           <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('track.legend.out')}</Text>
         </View>
       ) : null}

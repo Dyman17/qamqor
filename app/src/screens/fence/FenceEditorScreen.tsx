@@ -101,6 +101,9 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
   const [draftReady, setDraftReady] = useState(false);
   const [draftFailed, setDraftFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  // the screen is gone (left while a request was on its way): its late answer changes no state, nothing navigates twice
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
   const [fail, setFail] = useState<Fail | null>(null);
   const [conflict, setConflict] = useState<PenFromServer | null>(null);
   const [nameError, setNameError] = useState(false);
@@ -258,13 +261,18 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
   };
 
   // ---- navigation inside the editor -------------------------------------------------------------------------
-  const close = () => navigation.goBack();
+  // while the save request is on its way nothing leaves the editor: the answer would land on a screen that is gone
+  const close = () => {
+    if (saving) return;
+    navigation.goBack();
+  };
   const toDraw = () => {
+    if (saving) return;
     setStep('draw');
     setFail(null);
   };
   const handleBack = (): boolean => {
-    if (draftDialog) return true;
+    if (draftDialog || saving) return true;
     if (step === 'coords') {
       setStep('list');
       return true;
@@ -351,6 +359,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
         navigation.navigate('Main', { screen: 'Map', params: { screen: 'Pen', params: { penId: saved?.id } } });
       }
     } catch (e) {
+      if (!alive.current) return;
       const f = classifySave(e);
       if (f.kind === 'conflict') {
         const plan = conflictPlan(base.ring, f.current);

@@ -41,8 +41,8 @@ export function createPoller(tick: () => Promise<boolean>, timers: Timers = { se
       } catch {
         ok = false;
       }
-      inflight = false;
       if (mine !== gen) return; // stopped (and maybe started again) while the request was on its way
+      inflight = false;
       fails = ok ? 0 : fails + 1;
       schedule();
     }, pollDelay(fails, base, max));
@@ -53,12 +53,14 @@ export function createPoller(tick: () => Promise<boolean>, timers: Timers = { se
       if (running) return;
       running = true;
       gen++;
+      inflight = false; // a request of a stopped run may never answer; it must not block this run
       fails = 0;
       schedule();
     },
     stop() {
       running = false;
       gen++;
+      inflight = false;
       if (handle !== null) timers.clear(handle);
       handle = null;
     },

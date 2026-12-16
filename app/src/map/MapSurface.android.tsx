@@ -170,12 +170,16 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // Every time the map ENTERS the plain (no background) style it is a new native view on the camera we left: the herd is fitted there once, and again
   // a moment later (the camera of a view that has just loaded may not take the first move), unless the user has moved the map since entering.
   // Without this the banner says "shown" over an empty field until "Показать стадо" is pressed.
+  const settleTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  // the delayed fits must not run on a map that is gone
+  useEffect(() => () => { settleTimers.current.forEach(clearTimeout); settleTimers.current = []; }, []);
   const settleFit = () => {
+    settleTimers.current.forEach(clearTimeout);
+    settleTimers.current = [];
     fitState.current.fittedScope = lastScope.current;
     const go = () => { if (!fitState.current.userMoved) fitRef.current(0); };
     go();
-    setTimeout(go, 350);
-    setTimeout(go, 1100);
+    settleTimers.current.push(setTimeout(go, 350), setTimeout(go, 1100));
   };
   const onFailed = () => {
     if (fallbackRef.current || baseRef.current === 'ready') return;
@@ -353,7 +357,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
           <GeoJSONSource id="track-lines" data={tg.lines as never}>
             <Layer id="track-under" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.surface0, 'line-width': ['case', ['==', ['get', 'kind'], 'out'], 7, 6] as never }} />
             <Layer id="track-in" type="line" filter={['==', ['get', 'kind'], 'in']} layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.ink, 'line-width': 3 }} />
-            <Layer id="track-out" type="line" filter={['==', ['get', 'kind'], 'out']} layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': colors.danger, 'line-width': 4 }} />
+            <Layer id="track-out" type="line" filter={['==', ['get', 'kind'], 'out']} layout={{ 'line-join': 'round', 'line-cap': 'butt' }} paint={{ 'line-color': colors.danger, 'line-width': 4, 'line-dasharray': [2, 1.5] }} />
           </GeoJSONSource>
           <GeoJSONSource id="track-dots" data={tg.dots as never}>
             <Layer id="track-dot" type="circle" paint={{ 'circle-radius': 3.5, 'circle-color': colors.offline, 'circle-stroke-color': colors.surface0, 'circle-stroke-width': 1 }} />

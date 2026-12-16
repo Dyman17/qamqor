@@ -94,3 +94,30 @@ test('a late FORBIDDEN_FARM of an earlier user, and one without a token, do not 
   await anon;
   assert.equal(revoked, 0);
 });
+
+test('a request that never answers is cancelled after the timeout and ends as a non-HTTP (network) error', async () => {
+  let aborted = false;
+  const fetchFn = (_u: string, init: RequestInit) =>
+    new Promise<Response>((_res, rej) => {
+      init.signal!.addEventListener('abort', () => {
+        aborted = true;
+        rej(new Error('aborted'));
+      });
+    });
+  const http = new HttpCore('http://x', fetchFn, 20);
+  const err = await http.requestFull('/animals').catch((e) => e);
+  assert.equal(aborted, true);
+  assert.equal((err as { status?: unknown }).status, undefined, 'not an ApiError: the screens show the no-connection line');
+});
+
+test('a caller that brings its own signal keeps it, no timeout is added', async () => {
+  let seen: AbortSignal | null | undefined;
+  const fetchFn = (_u: string, init: RequestInit) => {
+    seen = init.signal;
+    return Promise.resolve(status(200, { ok: 1 }));
+  };
+  const http = new HttpCore('http://x', fetchFn, 5);
+  const own = new AbortController();
+  await http.requestFull('/a', { signal: own.signal });
+  assert.equal(seen, own.signal);
+});

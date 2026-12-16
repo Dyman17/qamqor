@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, LayoutChangeEvent } from 'react-native';
+import { View, Text, ScrollView, LayoutChangeEvent, AppState } from 'react-native';
 import { GearSix } from 'phosphor-react-native/lib/module/icons/GearSix';
 import { Plus } from 'phosphor-react-native/lib/module/icons/Plus';
 import { Minus } from 'phosphor-react-native/lib/module/icons/Minus';
@@ -112,7 +112,14 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
-    return () => clearInterval(id);
+    // back from the background: the interval did not run there, so the ages shown are stale until this (usePolling refreshes the data at once)
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') setNow(Date.now());
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, []);
 
   const list = useMemo(() => animals.data ?? [], [animals.data]);

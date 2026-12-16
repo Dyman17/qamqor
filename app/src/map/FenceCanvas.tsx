@@ -132,9 +132,10 @@ const Disc: React.FC<{
       <Pressable
         testID={testID}
         onPress={editable ? () => live.current.onSelect(index) : undefined}
-        accessibilityRole="button"
+        // a point that cannot be edited (the pen of a viewer) is only read out: it is not a button
+        accessibilityRole={editable ? 'button' : 'text'}
         accessibilityLabel={label}
-        accessibilityState={{ selected }}
+        accessibilityState={editable ? { selected } : undefined}
         style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}
       >
         {selected ? <View pointerEvents="none" style={{ position: 'absolute', width: DISC_SEL + 8, height: DISC_SEL + 8, borderRadius: (DISC_SEL + 8) / 2, backgroundColor: colors.surface0 }} /> : null}

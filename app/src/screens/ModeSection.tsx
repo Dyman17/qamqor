@@ -61,6 +61,7 @@ export const ModeSection: React.FC<{ /** a confirmation of what was done goes to
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tx: Tx; error?: boolean } | null>(null);
   const [confirmReal, setConfirmReal] = useState(false);
+  const [confirmDemo, setConfirmDemo] = useState<DataMode | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [latS, setLatS] = useState('');
   const [lngS, setLngS] = useState('');
@@ -137,6 +138,7 @@ export const ModeSection: React.FC<{ /** a confirmation of what was done goes to
   const changeMode = (m: DataMode) => {
     if (m === dataMode) return;
     if (m === 'REAL') setConfirmReal(true);
+    else if (dataMode === 'REAL') setConfirmDemo(m); // from the real data into a demo: asked first (a demo adds test animals and alerts)
     else applyMode(m);
   };
 
@@ -323,6 +325,29 @@ export const ModeSection: React.FC<{ /** a confirmation of what was done goes to
           <Banner kind="danger" text={txt(msg.tx)} />
         </View>
       ) : null}
+
+      <Dialog
+        visible={confirmDemo !== null}
+        title={tr('mode.demo.title')}
+        onClose={() => setConfirmDemo(null)}
+        actions={
+          <>
+            <Button variant="text" size="sm" label={tr('common.cancel')} onPress={() => setConfirmDemo(null)} />
+            <Button
+              size="sm"
+              testID="mode-confirm-demo"
+              label={tr('mode.demo.ok')}
+              onPress={() => {
+                const m = confirmDemo;
+                setConfirmDemo(null);
+                if (m) applyMode(m);
+              }}
+            />
+          </>
+        }
+      >
+        <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('mode.demo.body')}</Text>
+      </Dialog>
 
       <Dialog
         visible={confirmReal}

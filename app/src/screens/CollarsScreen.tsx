@@ -11,6 +11,7 @@ import { errorTx } from '../services/errors';
 import { tx } from '../i18n/translate';
 import type { Tx } from '../i18n/types';
 import { useLoad } from '../state/useLoad';
+import { usePolling } from '../state/usePolling';
 import { countKind, countNote, countText } from '../state/countState';
 import { useSession } from '../state/session';
 import { connLabel, DemoBadge, StatusMark } from '../components';
@@ -51,7 +52,9 @@ export const CollarsScreen: React.FC<{ navigation: any; route?: any }> = ({ navi
   // read-only status of the bases; null on an old server (no /gateways) or on a failed read: the section is simply absent
   // a failed read is NOT "no bases" (getGateways answers null itself for an old server)
   const gateways = useLoad(() => api.getGateways(), navigation);
+  usePolling(navigation, [collars.poll, gateways.poll]);
   const [adding, setAdding] = useState(false);
+  const submitting = useRef(false); // blocks a double tap before the state re-renders
   // the typed code lives in the screen, above the layout switch: crossing 839 <-> 840 keeps it, with its leading zero (a string, never a number)
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,7 +67,9 @@ export const CollarsScreen: React.FC<{ navigation: any; route?: any }> = ({ navi
   };
 
   const submit = async () => {
+    if (submitting.current) return;
     if (!COLLAR_CODE_RE.test(code)) return setFormError(tx('collars.err.code'));
+    submitting.current = true;
     setBusy(true);
     setFormError(null);
     try {
@@ -77,6 +82,7 @@ export const CollarsScreen: React.FC<{ navigation: any; route?: any }> = ({ navi
     } catch (e) {
       setFormError(errorTx(e, 'collarCode'));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };

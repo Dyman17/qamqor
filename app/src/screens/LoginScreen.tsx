@@ -18,7 +18,7 @@ import { useLayout } from '../navigation/useLayout';
 import { RAIL_FROM } from '../navigation/layout';
 import { usePending } from '../push/pending';
 import { Banner, Button, Field, GLYPH_ROOM, IconButton } from '../ui';
-import { errorTarget } from './loginErrors';
+import { errorTarget, PASSWORD_MAX_BYTES, utf8Bytes } from './loginErrors';
 
 export const LoginScreen: React.FC = () => {
   const { colors, typography } = useTheme();
@@ -69,6 +69,7 @@ export const LoginScreen: React.FC = () => {
     if (mode === 'register') {
       if (!fullName.trim()) return setError(tx('login.err.name'));
       if (password.length < 8) return setError(tx('login.err.passwordShort'));
+      if (utf8Bytes(password) > PASSWORD_MAX_BYTES) return setError(tx('login.err.passwordLong'));
     }
     inFlight.current = true;
     setBusy(true);
@@ -129,8 +130,8 @@ export const LoginScreen: React.FC = () => {
 
           {mode === 'register' && (
             <>
-              <Field ref={nameRef} label={tr('login.name')} error={fieldError('name')} value={fullName} onChangeText={setFullName} autoComplete="name" textContentType="name" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => farmRef.current?.focus()} />
-              <Field ref={farmRef} label={tr('login.farmName')} accessibilityLabel={tr('login.farmName.a11y')} value={farmName} onChangeText={setFarmName} autoComplete="organization" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => emailRef.current?.focus()} />
+              <Field ref={nameRef} label={tr('login.name')} error={fieldError('name')} value={fullName} maxLength={120} onChangeText={setFullName} autoComplete="name" textContentType="name" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => farmRef.current?.focus()} />
+              <Field ref={farmRef} label={tr('login.farmName')} accessibilityLabel={tr('login.farmName.a11y')} value={farmName} maxLength={120} onChangeText={setFarmName} autoComplete="organization" returnKeyType="next" blurOnSubmit={false} onSubmitEditing={() => emailRef.current?.focus()} />
             </>
           )}
 
@@ -140,6 +141,7 @@ export const LoginScreen: React.FC = () => {
             label={tr('login.email')}
             error={fieldError('email')}
             value={email}
+            maxLength={254}
             onChangeText={setEmail}
             keyboardType="email-address"
             inputMode="email"

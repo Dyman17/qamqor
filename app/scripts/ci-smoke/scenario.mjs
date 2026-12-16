@@ -1014,7 +1014,7 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Push пока не приходят. Смотрите список." note (ONE line at 393 dp) at the TOP of the Alerts screen, 48 dp at most', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Срочные уведомления пока не приходят" note (ONE line at 393 dp) at the TOP of the Alerts screen, 48 dp at most', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -1023,8 +1023,8 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await backToTabs();
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
-  const b = await waitFor([{ any: /Push пока не приходят/ }], { timeout: 40000 });
-  expect(/Push пока не приходят\. Смотрите список\./.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  const b = await waitFor([{ any: /Срочные уведомления пока не приходят/ }], { timeout: 40000 });
+  expect(/Срочные уведомления пока не приходят/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
   // the note is a quiet system line, not an alarm: at most 48 dp high, above everything the list shows (the first alert starts under it)
   const k = (await density()) / 160;
   const box = find(await ui(), [{ id: 'alerts-push-banner' }]);
@@ -1089,7 +1089,7 @@ await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
 // An animal outside its pen (Бота): how far from the pen and on which side, said on the map sheet, in the herd row, the profile and the alert; the mini-map has the pen.
 // Soft: the figures are computed on the phone from the mock's positions (the same pen and animal as every other step).
 const OUT_LINE = /В [\d,]+\s(м|км) от загона, к [а-яё-]+/;
-await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd row, the profile and the alert say how far and in which direction; no "Не в загоне" next to "Вне зоны" (soft)', async () => {
+await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd row, the profile and the alert say how far and in which direction; no "Без загона" next to "Вне загона" (soft)', async () => {
   const seen = [];
   await backToTabs();
   await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); await sleep(1500);
@@ -1101,7 +1101,7 @@ await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd r
   await backToTabs();
   await tapNode(tab('Herd'));
   const row = await waitFor([{ any: /Бирка .* · В [\d,]+\s(м|км) от загона/ }], { timeout: 30000 });
-  expect(!find(await ui(), [{ any: /Не в загоне/ }]), 'the herd still says "Не в загоне" next to the status word');
+  expect(!find(await ui(), [{ any: /Без загона/ }]), 'the herd still says "Без загона" next to the status word');
   seen.push(`herd: ${wordOf(row)}`);
   await tapNode([{ text: 'Бота' }, { any: 'Бота' }]);
   const pl = await waitFor([{ id: 'profile-outside' }], { timeout: 30000 });
@@ -1639,7 +1639,8 @@ const PASS_GO = {
   offline: async () => { await PASS_GO.settings(); await scrollTo([{ id: 'settings-offline' }]); await tapNode([{ id: 'settings-offline' }]); await waitFor([{ id: 'offline-screen' }], { timeout: 30000 }); },
 };
 const PASS_ORDER = { kk: ['map', 'herd', 'profile', 'alerts', 'collars', 'pens', 'fence', 'settings', 'offline'], font: ['map', 'herd', 'profile', 'alerts', 'fence', 'settings'] };
-const leave = async () => { await adb.key(4).catch(() => {}); await sleep(1000); await backToTabs().catch(() => {}); };
+// back only off the tab screens: Back on a tab screen closes the app (the next screen then never comes)
+const leave = async () => { if (!onMain(await ui().catch(() => []))) { await adb.key(4).catch(() => {}); await sleep(1000); } await backToTabs().catch(() => {}); };
 
 await step('kk-pass', 'Kazakh interface (non-blocking): map with the sheet, herd, profile, alerts, collars, pens, fence editor, settings, offline maps: layout checks, Kazakh letters in the text; back to «Русский» at the end', async () => {
   try {

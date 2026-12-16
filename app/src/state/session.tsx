@@ -149,10 +149,13 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // FORBIDDEN_ROLE (an owner-only button) keeps it: the worker still works offline.
   useEffect(() => {
     const snaps = offline;
-    if (!snaps) return;
-    api.setFarmRevokedHandler(() => void snaps.clearAll());
+    api.setFarmRevokedHandler(() => {
+      if (snaps) void snaps.clearAll();
+      // re-read the memberships: a farm that is really gone is left (the farm picker), a membership that is still there is kept
+      void core.refresh();
+    });
     return () => api.setFarmRevokedHandler(null);
-  }, []);
+  }, [core]);
 
   // remember the mode the server last confirmed, so an offline start knows which snapshot to open (never a guess, never REAL by default)
   const confirmed = confirmedMode(modeState);

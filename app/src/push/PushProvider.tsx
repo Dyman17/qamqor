@@ -12,6 +12,8 @@ import { pushState, type PushFacts, type PushState } from './state';
 import { setBeforeSignOut } from './registry';
 
 const INST_KEY = 'qamqor.push.inst.v1';
+// set when switching the notifications off (or signing out) could not reach the server: the next start / return to the app tries again
+const UNREG_KEY = 'qamqor.push.unregister.v1';
 const consentKey = (userId: string) => `qamqor.push.consent.v1.${userId}`;
 
 interface PushCtx {
@@ -49,6 +51,27 @@ async function installationId(): Promise<string> {
   return id;
 }
 
+/** Removes this installation from the server when an earlier removal failed. Returns after the attempt; a failure keeps the flag. */
+async function flushUnregister(id: () => Promise<string>): Promise<void> {
+  let pending = false;
+  try {
+    pending = (await AsyncStorage.getItem(UNREG_KEY)) === '1';
+  } catch {
+    /* unreadable = nothing known to retry */
+  }
+  if (!pending) return;
+  try {
+    await api.deletePushInstallation(await id());
+  } catch (e) {
+    if (!(e instanceof ApiError && (e.status === 404 || e.status === 405))) return; // still unreachable: the flag stays, the next start or return tries again
+  }
+  try {
+    await AsyncStorage.removeItem(UNREG_KEY);
+  } catch {
+    /* the removal is repeated once more, harmless */
+  }
+}
+
 export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, farmId } = useSession();
   const { t, lang } = useI18n();
@@ -72,6 +95,8 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     setFacts((f) => ({ ...f, busy: true }));
+    await flushUnregister(async () => (idRef.current ??= await installationId()));
+    if (!live()) return;
     let consent = false;
     try {
       consent = (await AsyncStorage.getItem(consentKey(userId))) === '1';
@@ -123,13 +148,20 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     gen.current++;
     setFacts((f) => ({ ...f, consent: false, registration: 'none', busy: false }));
+    // the server record must go too: if that fails the flag stays and the next start / return to the app retries (sync -> flushUnregister)
+    try {
+      await AsyncStorage.setItem(UNREG_KEY, '1');
+    } catch {
+      /* without the flag a failure below is only retried by the next switch-off */
+    }
     try {
       const id = (idRef.current ??= await installationId());
       const tok = await deviceToken();
       if (tok.ok) await api.putPushInstallation(id, { token: tok.token, locale: langRef.current === 'kk' ? 'kk' : 'ru', consent: false });
       else await api.deletePushInstallation(id);
+      await AsyncStorage.removeItem(UNREG_KEY);
     } catch {
-      /* the local choice is already off; the server record expires */
+      /* the local choice is already off; the flag asks the next sync to remove the record */
     }
   }, [userId]);
 
@@ -157,7 +189,8 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setBeforeSignOut(() => {
       if (!registered.current || !idRef.current) return;
       registered.current = false;
-      void api.deletePushInstallation(idRef.current).catch(() => {});
+      // without the server answer the flag stays: the next sign-in start removes the record
+      void api.deletePushInstallation(idRef.current).catch(() => AsyncStorage.setItem(UNREG_KEY, '1').catch(() => {}));
     });
     return () => setBeforeSignOut(null);
   }, []);
