@@ -222,6 +222,7 @@ export const ru = {
   'profile.pen': 'Текущий загон',
   'profile.collar': 'Ошейник',
   'profile.coords': 'Координаты',
+  'profile.more': 'Подробнее',
   'profile.pulse': 'Пульс',
   'profile.link': 'Последний сигнал',
   'profile.onMap': 'На карте',

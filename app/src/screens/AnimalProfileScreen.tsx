@@ -1,5 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
+import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
 import { MapTrifold } from 'phosphor-react-native/lib/module/icons/MapTrifold';
 import { ArrowsLeftRight } from 'phosphor-react-native/lib/module/icons/ArrowsLeftRight';
 import { SpeakerHigh } from 'phosphor-react-native/lib/module/icons/SpeakerHigh';
@@ -21,7 +23,7 @@ import { focusNode } from '../state/focusNode';
 import { useLayout } from '../navigation/useLayout';
 import { useHerdSelection } from '../state/herdSelection';
 import { enteringTwoPane } from '../navigation/herdPane';
-import { Banner, Button, Divider, LabelValueRow, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
+import { Banner, Button, Divider, LabelValueRow, ListRow, SectionTitle, Snackbar, TopBar, Touch } from '../ui';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
 import { Broadcast } from 'phosphor-react-native/lib/module/icons/Broadcast';
 import { PathIcon as Path } from 'phosphor-react-native/lib/module/icons/Path';
@@ -55,6 +57,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   const { canEditBoundaries } = useSession();
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
 
   // keyed by the animal id: another id in the same mounted screen never shows (or acts on) the previous animal
   const animal = useLoad(() => api.getAnimal(animalId), navigation, animalId);
@@ -176,12 +179,25 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
             )}
 
             <View style={{ paddingTop: 8 }}>
-              <LabelValueRow margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />
+              <LabelValueRow stacked margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />
               {/* the collar is shown once: as the row with the 8-digit code below; here only "not bound" */}
-              {!a.collarId ? <LabelValueRow margin={margin} divider label={tr('profile.collar')} value={tr('common.unbound')} /> : null}
-              <LabelValueRow margin={margin} divider label={tr('profile.coords')} value={a.lat != null && a.lng != null ? fmt.coord(a.lat, a.lng) : tr('common.noData')} />
+              {!a.collarId ? <LabelValueRow stacked margin={margin} divider label={tr('profile.collar')} value={tr('common.unbound')} /> : null}
               {/* the v1 collar has no pulse sensor: a row that says "no data" forever is hidden, shown only when the server really sent a value */}
-              {a.lastHeartRate != null ? <LabelValueRow margin={margin} divider label={tr('profile.pulse')} value={tr('profile.bpm', { n: a.lastHeartRate })} /> : null}
+              {a.lastHeartRate != null ? <LabelValueRow stacked margin={margin} divider label={tr('profile.pulse')} value={tr('profile.bpm', { n: a.lastHeartRate })} /> : null}
+              {/* the coordinates are a technical detail: one collapsed row, the numbers in the Russian notation (a decimal comma) */}
+              <Touch
+                testID="profile-more"
+                radius={0}
+                onPress={() => setMore((m) => !m)}
+                accessibilityRole="button"
+                accessibilityLabel={tr('profile.more')}
+                accessibilityState={{ expanded: more }}
+                style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: margin, columnGap: 16 }}
+              >
+                <Text style={[typography.bodyL, { flex: 1 }]}>{tr('profile.more')}</Text>
+                {more ? <CaretUp size={20} color={colors.ink2} weight="regular" /> : <CaretDown size={20} color={colors.ink2} weight="regular" />}
+              </Touch>
+              {more ? <LabelValueRow stacked margin={margin} label={tr('profile.coords')} value={a.lat != null && a.lng != null ? `${fmt.num(a.lat, { minFrac: 3, maxFrac: 3 })}; ${fmt.num(a.lng, { minFrac: 3, maxFrac: 3 })}` : tr('common.noData')} /> : null}
             </View>
             <View style={{ paddingTop: 8 }}>
               {collar ? (

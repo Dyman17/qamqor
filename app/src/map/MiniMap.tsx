@@ -26,7 +26,7 @@ export const MiniMap: React.FC<{
 }> = ({ fence, animals, buttonLabel, accessibilityLabel, onOpen, testID }) => {
   const { colors, typography, radius, elevation } = useTheme();
   // 152 dp on a phone, 240 on a tablet (a wide card is not a thin strip, audit 3)
-  const H = useWindowDimensions().width >= 840 ? 240 : 152;
+  const H = useWindowDimensions().width >= 840 ? 240 : 160;
   const [box, setBox] = useState({ w: 0, h: H });
   const ring = fence?.ring ?? [];
   const fit = useMemo(() => fitMini([...ring, ...animals.map((a) => ({ lat: a.lat, lng: a.lng }))], box, { right: 8, bottom: 8, w: 112, h: 40 }), [ring, animals, box]);

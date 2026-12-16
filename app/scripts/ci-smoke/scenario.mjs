@@ -220,15 +220,16 @@ async function projector() {
  * edges; mode 'any': only that the colours exist in the map area (for zoomed views, where the projection is not known).
  * Each fact is its own report line, so a failure says what is missing.
  */
-async function assertDrawn(m, id, title, { mode = 'fit', soft = true, plain = false } = {}) {
+async function assertDrawn(m, id, title, { mode = 'fit', soft = true, plain = false, borderOptional = false } = {}) {
   if (!m.img) { report.add(id, title, 'not run', 'no screenshot decoded', { soft }); return null; }
   const rect = m.rect;
   const out = { markers: null, border: null };
   const facts = [];
   const green = countColour(m.img, rect, COL.circle, 28), ink = countColour(m.img, rect, COL.pen, 28);
   if (mode === 'any') {
-    out.markers = green >= 60; out.border = ink >= 200;
-    facts.push(`marker-green px ${green}, ink px ${ink}`);
+    // borderOptional: after zooming in twice into a pen that already fills the screen the border can lie outside the frame: only the markers are required then
+    out.markers = green >= 60; out.border = borderOptional ? true : ink >= 200;
+    facts.push(`marker-green px ${green}, ink px ${ink}${borderOptional ? ' (the border may be outside the frame)' : ''}`);
   } else {
     const pr = await projector();
     if (!pr) { report.add(id, title, 'not run', 'projection unavailable (surface or sheet not found)', { soft }); return null; }
@@ -591,7 +592,7 @@ await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
   expect(await foreground(), 'app left the foreground while zooming');
   const dIn = fit0?.img && a.img ? diffShare(fit0.img, a.img, a.rect) : null;
   report.add('map-zoom-changes-view', 'Zooming in changes the picture (cheap check)', dIn == null ? 'not run' : dIn > 0.02 ? 'pass' : 'fail', dIn == null ? 'no image' : `${(dIn * 100).toFixed(1)}% of the map area differs from the first fit`, { soft: true, evidence: a.file });
-  await assertDrawn(a, 'map-zoomed-drawn', 'Zoomed in: markers and border colours are still on the map (the herd did not slide away)', { mode: 'any' });
+  await assertDrawn(a, 'map-zoomed-drawn', 'Zoomed in twice: marker colours are still on the map (the herd did not slide away; the border may be outside the frame)', { mode: 'any', borderOptional: true });
   lastMap = b;
   return { detail: `zoomed in: ${statText(a)}; back out: ${statText(b)}`, evidence: `${a.file}, ${b.file}` };
 }, { needs: ['map-first-fit'] });

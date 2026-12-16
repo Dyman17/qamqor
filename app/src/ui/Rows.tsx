@@ -81,13 +81,13 @@ export const ListRow: React.FC<ListRowProps> = ({ leading, children, trailing, o
 
 /** "label: value" row (profile, details): the label column is 112 wide, all values start at one edge, label and value on one baseline. A long label (over 16
  *  characters) or a 150 % font puts the label over the value. */
-export const LabelValueRow: React.FC<{ label: string; value: string; margin?: number; divider?: boolean; testID?: string; children?: React.ReactNode }> = ({ label, value, margin = 16, divider, testID, children }) => {
+export const LabelValueRow: React.FC<{ label: string; value: string; margin?: number; divider?: boolean; testID?: string; children?: React.ReactNode; /** the label above the value, one left edge (a profile) */ stacked?: boolean }> = ({ label, value, margin = 16, divider, testID, children, stacked }) => {
   const { colors, typography } = useTheme();
   const fontScale = useFontScale();
-  const stack = label.length > 16 || fontScale >= BIG_FONT;
+  const stack = stacked || label.length > 16 || fontScale >= BIG_FONT;
   return (
-    <View testID={testID} accessible={!children} accessibilityLabel={children ? undefined : `${label}: ${value}`} style={divider ? { borderTopWidth: 1, borderTopColor: colors.borderSubtle, marginLeft: margin } : { marginLeft: margin }}>
-      <View style={{ minHeight: 56, flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'baseline', columnGap: 16, rowGap: 4, paddingVertical: 16, paddingRight: margin }}>
+    <View testID={testID} accessible={!children} accessibilityLabel={children ? undefined : `${label}: ${value}`} style={divider ? { borderTopWidth: 1, borderTopColor: colors.borderSubtle, marginLeft: margin, marginRight: margin } : { marginLeft: margin }}>
+      <View style={{ minHeight: 56, flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'baseline', columnGap: 16, rowGap: stacked ? 0 : 4, paddingVertical: stacked ? 8 : 16, paddingRight: divider ? 0 : margin }}>
         <Text style={[typography.bodySm, { color: colors.ink2, width: stack ? undefined : 112 * Math.max(1, fontScale) }]}>{label}</Text>
         <Text style={[typography.body, typography.tabular, { flex: stack ? undefined : 1, minWidth: 0, color: colors.ink }]}>{value}</Text>
         {children}

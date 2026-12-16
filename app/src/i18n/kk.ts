@@ -224,6 +224,7 @@ export const kk: KkDict = {
   'profile.tag': 'Сырға {tag}', // С draft
   'profile.pen': 'Қазіргі қора', // С draft
   'profile.collar': 'Қарғыбау', // Н site
+  'profile.more': 'Толығырақ', // Н draft
   'profile.coords': 'Координаттар', // С draft
   'profile.pulse': 'Тамыр соғуы', // С site
   'profile.link': 'Соңғы сигнал', // Н draft
