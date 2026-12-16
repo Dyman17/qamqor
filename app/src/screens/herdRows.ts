@@ -42,3 +42,13 @@ export function visibleHerd<T extends { status: string; name: string; tag: strin
   const searchMatches = q ? all.filter((a) => a.name.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q)) : [...all];
   return { searchMatches, shown: sortHerd(filter === 'all' ? searchMatches : searchMatches.filter((a) => a.status === filter)) };
 }
+
+/**
+ * The third line of a row, one of: 'out' (tag and the distance from the pen), 'pen' (tag and the pen's name), 'tag' (the tag alone). An animal that is out of its zone
+ * already says so in the status word above: its line never repeats it as "Не в загоне" (no pen), it gives the distance when it is known, else only the tag.
+ */
+export function rowSubKind(a: { status: string; penId: string | null }, penShown: boolean, hasDistance: boolean): 'out' | 'pen' | 'tag' {
+  if (a.status === 'danger' && hasDistance) return 'out';
+  if (penShown && !(a.status === 'danger' && !a.penId)) return 'pen';
+  return 'tag';
+}

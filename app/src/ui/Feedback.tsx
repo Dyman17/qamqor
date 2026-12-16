@@ -27,7 +27,9 @@ export const Banner: React.FC<{
   alert?: boolean;
   /** a card over a map: white, radius 16, the e2 shadow (system.md 5: the map banner) */
   floating?: boolean;
-}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, action2Label, onAction2, action2TestID, alert, floating }) => {
+  /** a permanent system note that is not about an animal (e.g. "push are not delivered yet"): 48 dp at most for one or two lines, a 20 dp icon, no amber */
+  compact?: boolean;
+}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, action2Label, onAction2, action2TestID, alert, floating, compact }) => {
   const { colors, typography, radius, elevation } = useTheme();
   const danger = kind === 'danger';
   const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
@@ -37,19 +39,19 @@ export const Banner: React.FC<{
       testID={testID}
       accessibilityRole={(alert ?? kind !== 'neutral') ? 'alert' : undefined}
       style={{
-        minHeight: 56,
+        minHeight: compact ? 48 : 56,
         flexDirection: 'row',
         alignItems: 'center',
-        columnGap: 16, // the icon in the 16..40 column, the text on the 56 edge like every list row
-        paddingVertical: 8,
+        columnGap: compact ? 12 : 16, // the icon in the 16..40 column, the text on the 56 edge like every list row
+        paddingVertical: compact ? 4 : 8,
         paddingLeft: 16,
         paddingRight: (actionLabel && onAction) || (action2Label && onAction2) ? 4 : 16,
         backgroundColor: floating ? colors.surface0 : danger ? colors.dangerContainer : kind === 'warning' ? colors.warningContainer : colors.surface1,
         ...(floating ? { borderRadius: radius.lg, boxShadow: elevation.e2 } : null),
       }}
     >
-      <Glyph size={24} color={fg} weight="regular" />
-      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: 8 }]}>{text}</Text>
+      <Glyph size={compact ? 20 : 24} color={fg} weight="regular" />
+      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: compact ? 0 : 8 }]}>{text}</Text>
       {(actionLabel && onAction) || (action2Label && onAction2) ? (
         <View style={{ alignItems: 'flex-end' }}>
       {actionLabel && onAction ? (

@@ -15,6 +15,8 @@ import { focusNode } from '../state/focusNode';
 import { useTopPad } from '../state/useTopPad';
 import { toMapFences } from '../map/convert';
 import { MiniMap } from '../map/MiniMap';
+import { outsideFrom } from '../map/outside';
+import { outsideLine } from '../services/outsideText';
 import { sentence } from '../i18n/sentence';
 import { Button, Banner, LabelValueRow, ListRow, TopBar } from '../ui';
 import { CaretRight } from 'phosphor-react-native/lib/module/icons/CaretRight';
@@ -58,12 +60,17 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
   const text = alertDetail(tr, fmt, lang, item);
   const actionsOff = stale || busy;
   // the pen is drawn only when the event names exactly one pen of the farm (a name alone could match two)
-  const pens = useLoad(() => (place && item.penName ? api.getGeofences() : Promise.resolve([])), navigation, item.id);
-  const fence = useMemo(() => {
-    if (!place || !item.penName) return null;
-    const same = (pens.data ?? []).filter((p) => p.name === item.penName);
-    return same.length === 1 ? toMapFences(same, (p) => p.name)[0] ?? null : null;
-  }, [pens.data, place?.lat, place?.lng, item.penName]);
+  // the pens are read for a breach too (its own pen may be unnamed): the mini-map then shows the nearest one and the line tells how far the event was from it
+  const isBreach = item.type === 'GEOFENCE_BREACH';
+  const pens = useLoad(() => (place && (item.penName || isBreach) ? api.getGeofences() : Promise.resolve([])), navigation, item.id);
+  const { fence, outInfo } = useMemo(() => {
+    if (!place) return { fence: null, outInfo: null };
+    const all = toMapFences(pens.data ?? [], (p) => p.name);
+    const same = item.penName ? (pens.data ?? []).filter((p) => p.name === item.penName) : [];
+    const named = same.length === 1 ? toMapFences(same, (p) => p.name)[0] ?? null : null;
+    const info = isBreach ? outsideFrom({ lat: place.lat, lng: place.lng }, named ? [named] : all) : null;
+    return { fence: named ?? (info ? all.find((f) => f.id === info.fenceId) ?? null : null), outInfo: info };
+  }, [pens.data, place?.lat, place?.lng, item.penName, isBreach]);
   const mapStatus = item.severity === 'CRITICAL' ? 'danger' : item.severity === 'WARNING' ? 'warning' : 'ok';
   const ink = alertInk(item, { danger: colors.danger, warning: colors.warning, ink: colors.ink, ink2: colors.ink2 });
   const when = [fmt.ago(item.createdAt), fmt.time(item.createdAt)].filter(Boolean).join(' · ');
@@ -95,6 +102,7 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
               accessibilityLabel={tr('alerts.onMap.a11y')}
               onOpen={() => navigation.navigate('Main', { screen: 'Map', params: { screen: 'MapHome', params: item.animalId ? { focusAnimalId: item.animalId } : undefined } })}
             />
+            {outInfo ? <Text testID="alert-outside" style={[typography.bodyL, { color: colors.ink, fontWeight: '500' }]}>{outsideLine(tr, outInfo)}</Text> : null}
             <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('alerts.f.placeNote')}</Text>
           </View>
         ) : null}
@@ -116,7 +124,7 @@ export const AlertDetail: React.FC<AlertDetailProps> = ({ item, stale, busy, err
 
         <View style={{ paddingTop: 8 }}>
           {!isBase ? <LabelValueRow margin={margin} label={tr('alerts.f.animal')} value={item.animalName ?? sentence(tr('alerts.f.none'))} /> : null}
-          {!isBase ? <LabelValueRow margin={margin} divider label={tr('alerts.f.pen')} value={item.penName ?? sentence(tr('alerts.f.none'))} /> : null}
+          {!isBase && item.penName ? <LabelValueRow margin={margin} divider label={tr('alerts.f.pen')} value={item.penName} /> : null}
           {isBase ? (
             <>
               {item.gatewayName ? <LabelValueRow margin={margin} divider label={tr('alerts.f.base')} value={item.gatewayName} /> : null}

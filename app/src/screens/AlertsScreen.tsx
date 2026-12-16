@@ -122,7 +122,7 @@ export const AlertsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const header = (
     <View>
       <TopBar title={tr('nav.alerts')} end={<SettingsLink navigation={navigation} />} />
-      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" kind={push.state === 'failed' ? 'danger' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
+      {pushText && place === 'banner' ? <Banner testID="alerts-push-banner" compact={push.state === 'unavailable'} kind={push.state === 'failed' ? 'danger' : push.state === 'unavailable' ? 'neutral' : 'warning'} text={pushText.text} actionLabel={actionLabel(pushText.action, tr) ?? undefined} onAction={() => runPush(pushText.action)} /> : null}
       {stale ? (
         // outside the scrolling content of the rows: visible however deep the user has scrolled
         <Banner kind="neutral" text={tr('alerts.stale')} actionLabel={tr('common.retry')} onAction={() => refresh()} />

@@ -168,7 +168,8 @@ export const kk: KkDict = {
   'map.farmButton': '{name}: ферманы ауыстыру', // С draft
   'map.markerDrag': '{name}, жылжыту үшін сүйреңіз', // С draft
   'map.empty': 'Координаталары бар қоралар мен жануарлар жоқ', // С draft
-  'map.emptyFarm': 'Фермада әзірге жануарлар мен қоралар жоқ. Олар пайда болғанда, осында көрінеді.', // Н draft
+  'map.emptyFarm': 'Қоралар мен жануарлар әзірге жоқ.', // Н draft
+  'map.empty.draw': 'Қора сызу', // Н draft
   'gw.readFailed': 'Базалардың күйін оқу мүмкін болмады: байланыс туралы мәліметтер толық болмауы мүмкін.', // Н draft
   'map.hint.selected': 'Таңдалды: {name}. Қою үшін картаға тиіңіз немесе сүйреңіз', // Н draft
   'map.hint.drag': 'Жануарды сүйреңіз', // С draft
@@ -183,6 +184,18 @@ export const kk: KkDict = {
   'map.far.a11y': 'Картадан тыс: {name}, {dist}. Картада көрсету', // Н draft
   'map.far.m': 'м', // Н draft
   'map.far.km': 'км', // Н draft
+  'outside.line': 'Қорадан {dist} қашықтықта, {dir}', // Н draft
+  'herd.rowOut': 'Сырға {tag} · {line}', // Н draft
+  'outside.short': 'Қорадан {dist} қашықтықта', // Н draft
+  'outside.withSignal': '{line} · сигнал {ago}', // Н draft
+  'outside.dir.N': 'солтүстікте', // Н draft
+  'outside.dir.NE': 'солтүстік-шығыста', // Н draft
+  'outside.dir.E': 'шығыста', // Н draft
+  'outside.dir.SE': 'оңтүстік-шығыста', // Н draft
+  'outside.dir.S': 'оңтүстікте', // Н draft
+  'outside.dir.SW': 'оңтүстік-батыста', // Н draft
+  'outside.dir.W': 'батыста', // Н draft
+  'outside.dir.NW': 'солтүстік-батыста', // Н draft
   'map.sheet.problems': 'Назар аударуды қажет етеді', // Н draft
   'map.out.one': '{name} қорада емес', // Н draft
   'map.out.many': 'Қорада емес: {n}', // Н draft
@@ -734,7 +747,7 @@ export const kk: KkDict = {
   'push.line.nogoogle': 'Телефонда Google Play қызметтері жоқ, шұғыл хабарландырулар жұмыс істемейді. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ban.denied': 'Хабарландыруларға Android баптауларында тыйым салынған. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ban.channel': '«{name}» арнасы Android баптауларында өшірулі. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
-  'push.ban.unavail': 'Шұғыл хабарландырулар телефонға әзірге келмейді. Осы тізімді тексеріп тұрыңыз.', // Н draft
+  'push.ban.unavail': 'Push әзірге келмейді — осы тізімді тексеріп тұрыңыз', // Н draft
   'push.ban.failed': 'Телефонды шұғыл хабарландыруларға қосу мүмкін болмады. «Ескертулер» бөліміне өзіңіз кіріңіз.', // Н draft
   'push.ex.lead': 'Жануар шекарадан шықса, қосымша жабық болса да бірден біліңіз.', // Н draft
   'push.ex.sample.cap': 'Ол былай көрінеді', // Н draft

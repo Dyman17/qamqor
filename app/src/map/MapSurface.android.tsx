@@ -6,11 +6,12 @@ import { Camera, GeoJSONSource, Images, Layer, Map } from '@maplibre/maplibre-re
 import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-native';
 import { AttributionChip } from './AttributionChip';
 import { useTheme } from '../theme/scale';
-import { animalsToGeoJSON, farOutsiders, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
+import { animalsToGeoJSON, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
 import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { boundsCamera, clampZoom, fitPadding, shouldFit } from './camera';
 import { EdgeChips, type FarAnimal } from './EdgeChips';
+import { outsideAnimals } from './outside';
 import type { BaseMapState, MapSurfaceHandle, MapSurfaceProps } from './types';
 
 // Aktau; shown only until the first data arrives
@@ -63,7 +64,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fl = useMemo(() => fenceLabelPoints(fj.collection), [fj.collection]);
   const drawn = gj.collection.features.length;
   const tg = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
-  const far = useMemo<FarAnimal[]>(() => farOutsiders(gj.collection, fj.collection).map((x) => ({ id: x.id, label: x.label, position: x.position, distanceM: x.distanceM })), [gj.collection, fj.collection]);
+  // every animal outside its zone, nearest to the pen first: EdgeChips shows a chip for each one that is not on the visible part of the map
+  const far = useMemo<FarAnimal[]>(() => outsideAnimals(animals, fences).map((x) => ({ id: x.id, label: x.label, position: x.position, distanceM: x.distanceM })), [animals, fences]);
   const flyTo = (a: FarAnimal) => {
     fitState.current.userMoved = true; // the user's own choice: a later resize does not refit over it
     try { cameraRef.current?.easeTo({ center: a.position, zoom: 14, duration: 600 }); } catch { /* the camera is not ready: the tap does nothing */ }
@@ -420,7 +422,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             // with overlap allowed a HIGHER key is drawn on top: an animal outside its fence is never hidden under another
             'symbol-sort-key': ['case', ['==', ['get', 'out'], 1], 1, 0],
           }}
-          paint={{ 'icon-opacity': ['case', ['==', ['get', 'uncertain'], 1], 0.5, 1] }}
+          paint={{ 'icon-opacity': ['case', ['==', ['get', 'dim'], 1], 0.5, 1] }}
         />
       </GeoJSONSource>
     ),
@@ -449,7 +451,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             'icon-ignore-placement': false,
             'symbol-sort-key': ['case', ['==', ['get', 'out'], 1], 1, 0],
           }}
-          paint={{ 'icon-opacity': ['case', ['==', ['get', 'uncertain'], 1], 0.5, 1] }}
+          paint={{ 'icon-opacity': ['case', ['==', ['get', 'dim'], 1], 0.5, 1] }}
         />
       </GeoJSONSource>
     ),
@@ -579,7 +581,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {animalNames}
       </Map>
       <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />
-      {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={insets} onFly={flyTo} />}
+      {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={nativeInset} onFly={flyTo} />}
     </View>
   );
 });

@@ -39,7 +39,7 @@ const CollarMark: React.FC<{ status: Collar['status'] }> = ({ status }) => {
   return <View style={{ width: 24, height: 24 }} />;
 };
 
-export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
+export const CollarsScreen: React.FC<{ navigation: any; route?: any }> = ({ navigation, route }) => {
   const { colors, typography } = useTheme();
   const { t: tr, tx: txt, fmt } = useI18n();
   const topPad = useTopPad(0);
@@ -80,6 +80,14 @@ export const CollarsScreen: React.FC<{ navigation: any }> = ({ navigation }) => 
       setBusy(false);
     }
   };
+
+  // the map of an empty farm asks for this form (`add` = a stamp, so a second ask counts again); the owner only, as the buttons here
+  const askedAdd = route?.params?.add;
+  useEffect(() => {
+    if (!askedAdd) return;
+    if (isOwner) { sel.close(); setAdding(true); }
+    navigation.setParams?.({ add: undefined });
+  }, [askedAdd]);
 
   const items = collars.data ?? [];
   const collarKind = countKind(collars);

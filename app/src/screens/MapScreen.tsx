@@ -37,6 +37,8 @@ import { nextSheetState, normalizeSheet, sheetMaxHeight, type SheetState } from 
 import { toMapAnimals, toMapFences } from '../map/convert';
 import { positionConfidence } from '../map/confidence';
 import { isLngLat } from '../map/geojson';
+import { outsideFrom, outsideReliable, type OutsideInfo } from '../map/outside';
+import { outsideLine } from '../services/outsideText';
 import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 import { Banner, Button, Chip, Divider, FreshLine, IconButton, ListRow, Touch } from '../ui';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
@@ -73,7 +75,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const { colors, typography, radius, elevation } = t;
   const topPad = useTopPad(8);
   const statusH = useSafeAreaInsets().top;
-  const { farm, farmId, memberships, changeFarm, dataMode, isOwner, user } = useSession();
+  const { farm, farmId, memberships, changeFarm, dataMode, isOwner, canEditBoundaries, user } = useSession();
   const animals = useLoad(() => api.getAnimals(), navigation, undefined, { snapshot: 'animals' });
   const pens = useLoad(() => api.getGeofences(), navigation, undefined, { snapshot: 'geofences' });
   // a failed read is NOT "no bases": getGateways itself answers null for an old server without the route
@@ -182,6 +184,15 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
     [list, now, demoName, tr],
   );
   const mapFences = useMemo(() => toMapFences(pens.data ?? [], (p) => demoName(p.name, p.isDemo)), [pens.data, demoName]);
+  // how far from its pen an animal outside it stands, and on which side: only for a position that can be trusted (a fresh collar report) and with a pen to measure from
+  const outsideOf = useCallback(
+    (a: Animal): OutsideInfo | null => {
+      if (a.status !== 'danger' || a.lat == null || a.lng == null || !outsideReliable(positionConfidence(a, now))) return null;
+      const own = a.penId ? mapFences.filter((f) => f.id === a.penId) : [];
+      return outsideFrom({ lat: a.lat, lng: a.lng }, own.length ? own : mapFences);
+    },
+    [mapFences, now],
+  );
   const draggableIds = useMemo(() => (pilot ? new Set(list.filter((a) => a.isDemo).map((a) => a.id)) : NO_IDS), [pilot, list]);
   const scopeKey = `${user?.id ?? ''}:${farmId ?? ''}`;
   const surfaceLabels = useMemo(() => ({ zoomIn: tr('map.ctl.zoomIn'), zoomOut: tr('map.ctl.zoomOut'), showHerd: tr('map.ctl.showHerd'), surface: tr('nav.map'), attribution: tr('map.attribution') }), [tr]);
@@ -293,13 +304,13 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         radius={0}
         onPress={openHerd}
         accessibilityRole="button"
-        accessibilityLabel={`${outTitle}. ${outSub}`}
+        accessibilityLabel={`${outTitle}. ${out.length === 1 && outsideOf(out[0]) ? outsideLine(tr, outsideOf(out[0])!, ago(out[0].lastSeenAt)) : outSub}`}
         style={{ minHeight: 72, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 12, paddingHorizontal: margin }}
       >
         <StatusMark status="danger" />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[typography.bodyL, { fontWeight: '500', color: colors.danger }]}>{outTitle}</Text>
-          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{out.length === 1 ? ago(out[0].lastSeenAt) : outSub}</Text>
+          <Text testID="map-out-sub" style={[typography.bodySm, { color: colors.ink2 }]}>{out.length === 1 ? (outsideOf(out[0]) ? outsideLine(tr, outsideOf(out[0])!, ago(out[0].lastSeenAt)) : ago(out[0].lastSeenAt)) : outSub}</Text>
         </View>
         {out.length > 1 ? <Text style={[typography.title1, { fontWeight: '500', color: colors.danger }]}>{out.length}</Text> : null}
         <CaretRight size={20} color={colors.ink2} weight="regular" />
@@ -322,6 +333,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
     ) : null;
 
   const motionText = motionLine(tr, selMotion);
+  const selOutside = selected ? outsideOf(selected) : null;
   const selectedBlock = selected ? (
     <View testID="map-selected" style={{ paddingHorizontal: margin, paddingBottom: 16, rowGap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', columnGap: 16 }}>
@@ -331,6 +343,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         <View style={{ flex: 1, minWidth: 0, paddingTop: 0 }}>
           <Text style={[typography.bodyL, { fontWeight: '500' }]}>{demoName(selected.name, selected.isDemo)}</Text>
           <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${statusLabel(tr, selected.status)} · ${tr('map.sel.seen', { ago: ago(selected.lastSeenAt) })}`}</Text>
+          {selOutside ? <Text testID="map-selected-outside" style={[typography.bodySm, { color: colors.ink2 }]}>{outsideLine(tr, selOutside)}</Text> : null}
           {confidenceNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink }]}>{tr(confidenceNote)}</Text> : null}
           {motionText && !confidenceNote ? <Text testID="map-selected-motion" accessibilityLabel={`${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
         </View>
@@ -360,14 +373,25 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
       {selectedBlock}
       {!selected ? (
         <>
-          {emptyText ? <Text accessibilityLiveRegion="polite" style={[typography.body, { paddingHorizontal: margin, paddingTop: 8, paddingBottom: 16 }]}>{emptyText}</Text> : null}
-          {emptyText && emptyFarm ? <View style={{ paddingHorizontal: margin - 12, paddingBottom: 8, alignItems: 'flex-start' }}><Button testID="map-empty-add" variant="text" label={tr('herd.empty.add')} onPress={() => navigation.navigate('AddAnimal')} /></View> : null}
+          {emptyText && !emptyFarm ? <Text accessibilityLiveRegion="polite" style={[typography.body, { paddingHorizontal: margin, paddingTop: 8, paddingBottom: 16 }]}>{emptyText}</Text> : null}
+          {/* a new farm: nothing to read yet, so the sheet leads to the first step. A collar comes first: without one there is no data at all (an animal and a pen follow) */}
+          {emptyText && emptyFarm ? (
+            <View style={{ paddingHorizontal: margin, paddingTop: 8, paddingBottom: 8, rowGap: 12 }}>
+              <Text accessibilityLiveRegion="polite" style={[typography.bodyL, { fontWeight: '500' }]}>{emptyText}</Text>
+              {isOwner ? <Button testID="map-empty-collar" block label={tr('collars.addSubmit')} onPress={() => navigation.navigate('Collars', { add: Date.now() })} /> : null}
+              {canEditBoundaries ? (
+                <View style={{ alignItems: 'flex-start', marginLeft: -12 }}>
+                  <Button testID="map-empty-draw" variant="text" label={tr('map.empty.draw')} onPress={() => navigation.navigate('FenceEditor', { penId: null })} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {problemRow}
           {!emptyText ? lostRow : null}
           {cNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingVertical: 8 }]}>{tr(cNote)}</Text> : null}
         </>
       ) : null}
-      {!selected && pens.data ? (
+      {!selected && pens.data && pens.data.length > 0 ? (
         <Touch
           testID="map-pens-row"
           radius={0}
@@ -381,6 +405,20 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
             <Text style={typography.bodyL}>{`${tr('pens.sheetRow')} · ${pens.data.length}`}</Text>
             {deviating && deviating.total > 0 ? <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('pens.sheetDelivery', { n: deviating.confirmed, m: deviating.total })}</Text> : null}
           </View>
+          <CaretRight size={20} color={colors.ink2} weight="regular" />
+        </Touch>
+      ) : null}
+      {/* no pen yet, but animals: the row that opened the (empty) list of pens becomes the first step itself */}
+      {!selected && pens.data && pens.data.length === 0 && !emptyFarm && canEditBoundaries ? (
+        <Touch
+          testID="map-draw-row"
+          radius={0}
+          onPress={() => navigation.navigate('FenceEditor', { penId: null })}
+          accessibilityRole="button"
+          style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', columnGap: 16, paddingVertical: 8, paddingHorizontal: margin }}
+        >
+          <Polygon size={24} color={colors.ink} weight="regular" />
+          <Text style={[typography.bodyL, { flex: 1, minWidth: 0 }]}>{tr('map.empty.draw')}</Text>
           <CaretRight size={20} color={colors.ink2} weight="regular" />
         </Touch>
       ) : null}

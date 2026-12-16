@@ -985,7 +985,7 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-no-routes', 'Notifications: a server without /push routes shows the "Срочные уведомления на телефон пока не приходят" banner on the Alerts screen', async () => {
+await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Push пока не приходят" note at the TOP of the Alerts screen, 48 dp at most', async () => {
   await ctlRaw({ pushRoutes: false });
   await adb.key(3); await sleep(1500);
   await launch();
@@ -994,8 +994,16 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await backToTabs();
   await tapNode(tab('Alerts'));
   // the banner View has no text of its own: wait for its text child
-  const b = await waitFor([{ any: /Срочные уведомления на телефон пока не приходят/ }], { timeout: 40000 });
-  expect(/Срочные уведомления на телефон пока не приходят/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  const b = await waitFor([{ any: /Push пока не приходят/ }], { timeout: 40000 });
+  expect(/Push пока не приходят — проверяйте этот список/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
+  // the note is a quiet system line, not an alarm: at most 48 dp high, above everything the list shows (the first alert starts under it)
+  const k = (await density()) / 160;
+  const box = find(await ui(), [{ id: 'alerts-push-banner' }]);
+  expect(box, 'the banner node (alerts-push-banner) is not in the hierarchy');
+  const hDp = (box.bounds.b - box.bounds.t) / k;
+  expect(hDp <= 48.5, `the push note is ${hDp.toFixed(1)} dp high (48 at most)`);
+  const firstRow = find(await ui(), [{ any: /Бота|Жұлдыз|QA-ALERT/ }]);
+  expect(!firstRow || firstRow.bounds.t >= box.bounds.b - 2, 'an alert starts above the push note: the note must be the first element under the heading');
   await ctlRaw({ pushRoutes: true });
   return { shot: 'push-no-routes' };
 }, { needs: ['push-enable'] });
@@ -1048,6 +1056,40 @@ await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await assertPillCorners('nav-pill-alerts', 'Alerts tab selected after a switch: the pill has round corners');
   return { shot: 'alerts' };
 }, { needs: ['login'] });
+
+// An animal outside its pen (Бота): how far from the pen and on which side, said on the map sheet, in the herd row, the profile and the alert; the mini-map has the pen.
+// Soft: the figures are computed on the phone from the mock's positions (the same pen and animal as every other step).
+const OUT_LINE = /В [\d,]+\s(м|км) от загона, к [а-яё-]+/;
+await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd row, the profile and the alert say how far and in which direction; no "Не в загоне" next to "Вне зоны" (soft)', async () => {
+  const seen = [];
+  await backToTabs();
+  await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); await sleep(1500);
+  if (!find(await ui(), [{ id: 'map-out-sub' }])) { await tapNode(MAP.toggle); await sleep(1200); }
+  const sub = await waitFor([{ id: 'map-out-sub' }], { timeout: 20000 });
+  expect(OUT_LINE.test(wordOf(sub)) && /сигнал/.test(wordOf(sub)), `the map sheet says "${wordOf(sub)}"`);
+  seen.push(`sheet: ${wordOf(sub)}`);
+  await shot('out-of-zone-sheet');
+  await backToTabs();
+  await tapNode(tab('Herd'));
+  const row = await waitFor([{ any: /Бирка .* · В [\d,]+\s(м|км) от загона/ }], { timeout: 30000 });
+  expect(!find(await ui(), [{ any: /Не в загоне/ }]), 'the herd still says "Не в загоне" next to the status word');
+  seen.push(`herd: ${wordOf(row)}`);
+  await tapNode([{ text: 'Бота' }, { any: 'Бота' }]);
+  const pl = await waitFor([{ id: 'profile-outside' }], { timeout: 30000 });
+  expect(OUT_LINE.test(wordOf(pl)), `the profile says "${wordOf(pl)}"`);
+  expect(find(await ui(), [{ id: 'profile-minimap' }]), 'no mini-map on the profile');
+  seen.push(`profile: ${wordOf(pl)}`);
+  const ev = await shot('out-of-zone-profile');
+  await backToTabs();
+  await tapNode(tab('Alerts'));
+  await tapNode([{ any: /Бота/ }]);
+  const al = await waitFor([{ id: 'alert-outside' }], { timeout: 30000 });
+  expect(OUT_LINE.test(wordOf(al)), `the alert says "${wordOf(al)}"`);
+  seen.push(`alert: ${wordOf(al)}`);
+  const ev2 = await shot('out-of-zone-alert');
+  await backToTabs();
+  return { detail: seen.join(' | '), evidence: `${ev}, ${ev2}` };
+}, { needs: ['nav-alerts'], soft: true, after: backToTabs });
 
 await step('nav-collars', 'Collars tab shows mock collars', async () => {
   await backToTabs();
@@ -1443,7 +1485,9 @@ async function worstTabs(farm, { empty }) {
   await visit('collars', () => tapNode(tab('Collars')));
   const collarsNodes = out.find((o) => o[0] === 'collars')?.[1];
   let pensNodes = null;
-  await visit('pens', async () => {
+  // the empty farm has no pens row on the map (it led to an empty list): its sheet leads to the first step instead, so there is no pens screen to open
+  if (empty) report.add('worst-empty-no-pens-row', 'Empty farm: the map sheet has no "Загоны · 0" dead end', find(mapNodes ?? [], [{ id: 'map-pens-row' }]) ? 'fail' : 'pass', mapNodes ? '' : 'no map nodes', { soft: true });
+  if (!empty) await visit('pens', async () => {
     await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 });
     if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
     await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]);
@@ -1459,7 +1503,7 @@ async function worstTabs(farm, { empty }) {
   await backToTabs();
   if (empty) {
     // the empty farm: an honest empty state with a next action on each tab, never a blank screen or an error
-    for (const [name, nodes, needsAction] of [['map', mapNodes, false], ['herd', herdNodes, true], ['alerts', alertsNodes, false], ['collars', collarsNodes, true], ['pens', pensNodes, true]]) {
+    for (const [name, nodes, needsAction] of [['map', mapNodes, true], ['herd', herdNodes, true], ['alerts', alertsNodes, false], ['collars', collarsNodes, true]]) {
       if (!nodes) { report.add(`worst-empty-state-${name}`, `Empty farm, ${name}: an honest empty state`, 'not run', 'no screen', { soft: true }); continue; }
       const o = emptyOffer(nodes);
       const ok = !o.error && o.texts > 3 && (!needsAction || o.actions.length > 0);

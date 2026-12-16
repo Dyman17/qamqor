@@ -8,7 +8,7 @@ export interface PointFeature {
   type: 'Feature';
   id: string;
   geometry: { type: 'Point'; coordinates: Position };
-  properties: { id: string; label: string; status: string; icon: string; uncertain: number; out: number };
+  properties: { id: string; label: string; status: string; icon: string; uncertain: number; out: number; dim: number };
 }
 export interface PolygonFeature {
   type: 'Feature';
@@ -26,6 +26,10 @@ export const isLngLat = (lng: unknown, lat: unknown): boolean =>
 
 /** a coordinate the map may draw: in range AND not exactly 0,0 (a missing fix is often reported as 0,0: it would pull the whole view to the sea) */
 export const isDrawable = (lng: unknown, lat: unknown): boolean => isLngLat(lng, lat) && !(lng === 0 && lat === 0);
+
+/** An old position is told by a half-transparent marker ONLY for an animal in its zone (status ok). Attention, no connection and out of the zone are never faded: a quiet-looking
+ *  alarm is the one thing the map must not do (the age of the signal is in the sheet instead). 1 = draw at half opacity. */
+export const markerDim = (status: string, confidence: string): number => (status === 'ok' && confidence !== 'fresh' ? 1 : 0);
 
 /** the name of the icon image of a status (one image per shape, drawn by scripts/gen-map-icons.mjs) */
 export const iconName = (status: string): string => `animal-${statusShape(status)}`;
@@ -47,7 +51,7 @@ export function animalsToGeoJSON(animals: readonly MapAnimal[]): { collection: F
       type: 'Feature',
       id: a.id,
       geometry: { type: 'Point', coordinates: [a.lng, a.lat] },
-      properties: { id: a.id, label: a.label, status: a.status, icon: iconName(a.status), uncertain: a.confidence === 'fresh' ? 0 : 1, out: a.status === 'danger' ? 1 : 0 },
+      properties: { id: a.id, label: a.label, status: a.status, icon: iconName(a.status), uncertain: a.confidence === 'fresh' ? 0 : 1, out: a.status === 'danger' ? 1 : 0, dim: markerDim(a.status, a.confidence) },
     });
   }
   return { collection: { type: 'FeatureCollection', features }, skipped, unlocated };

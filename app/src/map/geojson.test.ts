@@ -130,3 +130,11 @@ test('the out-of-zone limit is three pen sizes at most 3 km: a small pen does no
   const b = herdBounds(col, f)!;
   assert.ok(b[3] >= 43.906 && b[3] < 43.92, 'the near stray is in the fit, the far one is not');
 });
+
+test('markerDim: only an in-zone animal with an old position is faded; an alarm, attention or no-connection marker never is', async () => {
+  const { markerDim } = await import('./geojson.ts');
+  assert.equal(markerDim('ok', 'stale'), 1);
+  assert.equal(markerDim('ok', 'unconfirmed'), 1);
+  assert.equal(markerDim('ok', 'fresh'), 0);
+  for (const s of ['danger', 'warning', 'offline']) for (const c of ['fresh', 'stale', 'unconfirmed']) assert.equal(markerDim(s, c), 0, `${s}/${c}`);
+});

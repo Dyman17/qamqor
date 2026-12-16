@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { majorityPen, showPen, visibleHerd } from './herdRows.ts';
+import { majorityPen, showPen, visibleHerd, rowSubKind } from './herdRows.ts';
 
 const herd = (...ids: Array<string | null>) => ids.map((penId) => ({ penId }));
 
@@ -57,4 +57,12 @@ test('visibleHerd: search by name or tag, the status chip, and an empty result k
   const none = visibleHerd(demo, 'сарыала', 'danger');
   assert.equal(none.shown.length, 0);
   assert.equal(none.searchMatches.length, 1);
+});
+
+test('rowSubKind: an out-of-zone animal says the distance, or only its tag; never "no pen" next to the status word', () => {
+  assert.equal(rowSubKind({ status: 'danger', penId: null }, true, true), 'out');
+  assert.equal(rowSubKind({ status: 'danger', penId: null }, true, false), 'tag');
+  assert.equal(rowSubKind({ status: 'danger', penId: 'p2' }, true, false), 'pen');
+  assert.equal(rowSubKind({ status: 'ok', penId: null }, true, false), 'pen');
+  assert.equal(rowSubKind({ status: 'ok', penId: 'p1' }, false, false), 'tag');
 });

@@ -30,7 +30,10 @@ import { useHardwareBack } from '../state/useHardwareBack';
 import { SettingsLink } from '../ui/SettingsLink';
 import { Button, Chip, CheckboxMark, Divider, EmptyState, Fab, FreshStrip, ListRow, SearchField, TopBar, useMinuteNow } from '../ui';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
-import { majorityPen, showPen, visibleHerd } from './herdRows';
+import { majorityPen, rowSubKind, showPen, visibleHerd } from './herdRows';
+import { toMapFences } from '../map/convert';
+import { positionConfidence } from '../map/confidence';
+import { distanceLabel, outsideFrom, outsideReliable } from '../map/outside';
 
 /** a 24 dp fade on the right edge of a horizontal row: strips of the page colour with growing opacity (no gradient dependency) */
 const EdgeFade: React.FC = () => {
@@ -73,6 +76,7 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
   const gateways = useLoad(() => api.getGateways(), navigation, undefined, { snapshot: 'gateways' });
   usePolling(navigation, [animals.poll, pens.poll]);
   const minuteNow = useMinuteNow();
+  const fences = React.useMemo(() => toMapFences(pens.data ?? [], (p) => p.name), [pens.data]);
   const fresh = freshnessOf(combineMeta([animals.meta, pens.meta]), minuteNow);
   const rel = relativeTimeAllowed(fresh);
   const freshText = freshWords(fresh, tr, fmt, 'strip');
@@ -220,7 +224,13 @@ export const HerdScreen: React.FC<{ navigation: any; route?: any }> = ({ navigat
         contentContainerStyle={{ paddingBottom: selecting ? 0 : 96 }}
         renderItem={({ item }) => {
           const word = item.status === 'ok' ? null : statusOf(item.status);
-          const sub = showPen(item, all, commonPen) ? tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) }) : tr('herd.rowTag', { tag: item.tag });
+          // outside the zone: how far from the pen (a trusted position and a pen to measure from), said once; the status word above already says "вне зоны"
+          const outInfo = item.status === 'danger' && item.lat != null && item.lng != null && outsideReliable(positionConfidence(item, minuteNow))
+            ? outsideFrom({ lat: item.lat, lng: item.lng }, item.penId ? fences.filter((f) => f.id === item.penId) : fences)
+            : null;
+          const kind = rowSubKind(item, showPen(item, all, commonPen), !!outInfo);
+          const sub = kind === 'out' ? tr('herd.rowOut', { tag: item.tag, line: tr('outside.short', { dist: distanceLabel(outInfo!.distanceM, tr('map.far.m'), tr('map.far.km')) }) })
+            : kind === 'pen' ? tr('herd.rowSub', { tag: item.tag, pen: penName(item.penId) }) : tr('herd.rowTag', { tag: item.tag });
           const ago = rel ? fmt.ago(item.lastSeenAt) : fmt.stamp(item.lastSeenAt);
           return (
             <ListRow

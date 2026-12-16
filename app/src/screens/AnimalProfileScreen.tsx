@@ -32,6 +32,9 @@ import { profileFenceLine } from '../services/deliveryText';
 import { collarKey } from '../services/deviceView';
 import { MiniMap } from '../map/MiniMap';
 import { toMapFences } from '../map/convert';
+import { positionConfidence } from '../map/confidence';
+import { outsideFrom, outsideReliable } from '../map/outside';
+import { outsideLine } from '../services/outsideText';
 import { useMotion } from '../track/useMotion';
 import { motionLine } from '../services/motionText';
 
@@ -119,7 +122,13 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
 
   const margin = showBack ? 16 : 24;
   const statusInk = a ? (a.status === 'danger' ? colors.danger : a.status === 'warning' ? colors.warning : a.status === 'ok' ? colors.ok : colors.offline) : colors.ink;
+  const allFences = toMapFences(pens.data ?? [], (p) => p.name);
   const pen = a?.penId ? toMapFences((pens.data ?? []).filter((p) => p.id === a.penId), (p) => p.name)[0] ?? null : null;
+  // an animal outside its pen: how far and on which side (from the last position, on the phone). The mini-map then draws the pen it is measured from,
+  // the animal's own pen or, with none, the nearest one. The words only for a position that can be trusted.
+  const outInfo = a && a.status === 'danger' && a.lat != null && a.lng != null ? outsideFrom({ lat: a.lat, lng: a.lng }, pen ? [pen] : allFences) : null;
+  const outFence = outInfo ? allFences.find((f) => f.id === outInfo.fenceId) ?? null : null;
+  const outText = outInfo && a && outsideReliable(positionConfidence(a, Date.now())) ? outsideLine(tr, outInfo) : null;
   const tests = [
     { signal: 'SPEAKER' as const, icon: SpeakerHigh, title: 'profile.speaker' as const, label: 'profile.testSpeaker' as const },
     { signal: 'BUZZER' as const, icon: BellRinging, title: 'profile.buzzer' as const, label: 'profile.testBuzzer' as const },
@@ -148,6 +157,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                     {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })}`}
                   </Text>
                 </View>
+                {outText ? <Text testID="profile-outside" style={[typography.bodySm, { color: colors.ink }]}>{outText}</Text> : null}
                 <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}</Text>
                 {motionText ? <Text testID="profile-motion" accessibilityLabel={motion?.kind === 'unknown' ? undefined : `${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
               </View>
@@ -158,7 +168,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                 <MiniMap
                   testID="profile-minimap"
                   noChip
-                  fence={pen}
+                  fence={outFence ?? pen}
                   animals={[{ status: a.status, lat: a.lat, lng: a.lng }]}
                   buttonLabel={tr('profile.onMap')}
                   accessibilityLabel={tr('profile.onMap.a11y', { name: a.name })}
