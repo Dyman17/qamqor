@@ -151,12 +151,13 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[typography.bodyL, { fontWeight: '500', color: statusInk }]}>{statusLabel(tr, a.status)}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
-                  {a.isDemo && <DemoBadge />}
-                  <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>
-                    {`${a.breed ? `${a.breed} · ` : ''}${tr('profile.tag', { tag: a.tag })}`}
-                  </Text>
-                </View>
+                {/* the tag can be long (a farm's own code): it has its own row below, with the label above it, not a line of the header */}
+                {a.isDemo || a.breed ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+                    {a.isDemo && <DemoBadge />}
+                    {a.breed ? <Text style={[typography.bodySm, { color: colors.ink2, flexShrink: 1 }]}>{a.breed}</Text> : null}
+                  </View>
+                ) : null}
                 {outText ? <Text testID="profile-outside" style={[typography.bodySm, { color: colors.ink }]}>{outText}</Text> : null}
                 <Text style={[typography.bodySm, { color: colors.ink2 }]}>{`${tr('profile.link')}: ${fmt.ago(a.lastSeenAt)}`}</Text>
                 {motionText ? <Text testID="profile-motion" accessibilityLabel={motion?.kind === 'unknown' ? undefined : `${motionText}. ${tr('motion.a11y')}`} style={[typography.bodySm, { color: colors.ink2 }]}>{motionText}</Text> : null}
@@ -190,6 +191,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
             )}
 
             <View style={{ paddingTop: 8 }}>
+              <LabelValueRow stacked testID="profile-tag" margin={margin} label={tr('profile.tagLabel')} value={a.tag} />
               {/* outside the zone with no pen: the status word above already says it; "Не в загоне" would repeat it */}
               {a.status === 'danger' && !a.penId ? null : <LabelValueRow stacked margin={margin} label={tr('profile.pen')} value={fenceLine ? `${penName}\n${fenceLine}` : penName} />}
               {/* the collar is shown once: as the row with the 8-digit code below; here only "not bound" */}

@@ -169,6 +169,26 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
     : null;
   const firstShown = state.points[0]?.at ?? null;
 
+  // the key to the line, once, above the list: the same strokes as the rows below (a red stroke is the part outside the pen); only the kinds that are drawn
+  const hasIn = model.parts.some((p) => p.drawn.some((d) => d.kind === 'in'));
+  const hasOut = model.parts.some((p) => p.drawn.some((d) => d.kind === 'out'));
+  const legend = hasPoints && (hasIn || hasOut) ? (
+    <View testID="track-legend" accessible accessibilityLabel={[hasOut ? tr('track.legend.out') : null, hasIn ? tr('track.legend.in') : null].filter(Boolean).join(', ')} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 24, rowGap: 4, paddingHorizontal: 16, paddingBottom: 8 }}>
+      {hasOut ? (
+        <View importantForAccessibility="no" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
+          <View style={{ width: 24, height: 4, borderRadius: 2, backgroundColor: colors.danger }} />
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('track.legend.out')}</Text>
+        </View>
+      ) : null}
+      {hasIn ? (
+        <View importantForAccessibility="no" style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
+          <View style={{ width: 24, height: 4, borderRadius: 2, backgroundColor: colors.ink }} />
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('track.legend.in')}</Text>
+        </View>
+      ) : null}
+    </View>
+  ) : null;
+
   const panel = (
     <ScrollView testID="track-list" style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 64 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 }}>
@@ -185,6 +205,7 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
           ]}
         />
       </View>
+      {legend}
       {state.status === 'loading' ? <Skeleton rows={4} label={tr('count.loading')} /> : null}
       {state.status === 'error' ? <Banner kind="danger" text={tr('track.error')} actionLabel={tr('common.retry')} onAction={reload} testID="track-error" /> : null}
       {ready && state.stale ? <Banner kind="warning" text={tr('track.errorStale', { when: fmt.stamp(new Date(state.at as number).toISOString()) })} actionLabel={tr('common.retry')} onAction={reload} /> : null}

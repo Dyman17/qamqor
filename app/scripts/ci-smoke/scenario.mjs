@@ -768,6 +768,9 @@ await step('track-screen', 'Animal profile: "Путь животного" opens 
   const n = await ui();
   expect(find(n, [{ any: /Нет точек \d/ }]) || find(await ui(), [{ id: 'track-gap' }]), 'no gap row ("Нет точек ...") in the track list');
   await assertWordsWhole('the track screen', n);
+  // the key to the line (audit 4, item 7): the same strokes as the rows, said once above the list
+  const leg = find(n, [{ id: 'track-legend' }]);
+  report.add('track-legend', 'Track screen: the legend of the line (red = outside the pen, black = inside) is above the list', leg ? 'pass' : 'fail', leg ? (leg.desc || 'legend shown') : 'no track-legend node', { soft: true });
   const ev = await shot('track-day');
   await adb.key(4);
   await sleep(1500);
@@ -845,6 +848,9 @@ await step('fence-create', 'Fence editor: a new pen from 4 points by the crossha
     await shot('fence-four');
   const four = await waitFor(FE.title, { timeout: 20000 });
   expect(/Точек: 4/.test(`${four.text || ''} ${four.desc || ''}`), `the status after four points is "${four.text || four.desc}", expected "Точек: 4 ..."`);
+  // audit 4, item 6: the area of the border while drawing (hectares with a decimal comma, or m2 for a tiny pen) and the length of the next side
+  const four4 = `${four.text || ''} ${four.desc || ''}`;
+  report.add('fence-area', 'Fence editor: the status says the area of the border ("Точек: 4 · 1,2 га") and the next side', /Точек: 4 · \d[\d\s]*(,\d)?\s(га|м²)/.test(four4) && /Следующая сторона: \d/.test((find(await ui(), [{ id: 'fe-status-sub' }])?.text) || (find(await ui(), [{ id: 'fe-status-sub' }])?.desc) || '') ? 'pass' : 'fail', four4, { soft: true });
   await assertWordsWhole('the fence editor');
   await tapNode(FE.next);
   const nameField = await waitFor([{ id: 'fe-name' }, { desc: 'Название загона' }], { timeout: 30000 });

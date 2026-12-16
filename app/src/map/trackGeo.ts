@@ -1,7 +1,9 @@
 // The track as plain GeoJSON for the map layers, [longitude, latitude] order. Pure: node --test runs it, no map module is imported.
 import type { TrackModel, TrackPt } from '../track/segments.ts';
+import { metresBetween } from './geojson.ts';
 
 type Pos = [number, number];
+type Position = Pos;
 export interface LineF { type: 'Feature'; geometry: { type: 'LineString'; coordinates: Pos[] }; properties: { kind: 'in' | 'out' } }
 export interface PointF { type: 'Feature'; geometry: { type: 'Point'; coordinates: Pos }; properties: { kind: string } }
 export interface FC<F> { type: 'FeatureCollection'; features: F[] }
@@ -70,4 +72,17 @@ export function fenceAt<T extends { id: string }>(fences: readonly (T & { xy: re
     if (!best || area < best.area) best = { id: f.id, area };
   }
   return best ? best.id : null;
+}
+
+/** metres in one dp at this zoom and latitude (512 px tiles, as MapLibre) */
+export const metresPerDp = (zoom: number, lat: number): number => (40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
+
+/**
+ * The marks of the track that would pile up under the animal's own marker are not drawn: dots, rings and start rings within `radiusM` of its current position
+ * (the audit: a green dot, two empty rings and a black stroke in one spot cannot be read). The lines stay whole and the list under the map still has every point.
+ */
+export function declutterTrack(g: TrackGeo, at: Position | null, radiusM: number): TrackGeo {
+  if (!at || !(radiusM > 0)) return g;
+  const far = (f: PointF) => metresBetween(f.geometry.coordinates, at) > radiusM;
+  return { ...g, dots: { ...g.dots, features: g.dots.features.filter(far) }, starts: { ...g.starts, features: g.starts.features.filter(far) }, rings: { ...g.rings, features: g.rings.features.filter(far) } };
 }

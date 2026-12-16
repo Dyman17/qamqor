@@ -130,7 +130,9 @@ export const FenceMap = forwardRef<FenceMapHandle, FenceMapProps>(function Fence
         mapStyle={mapStyle as never}
         logo={false}
         compass={false}
-        scaleBar={false}
+        // the provider's own scale bar (native, no new code): in the editor only, above the attribution chip, so a border can be drawn to a size
+        scaleBar={!!props.editable}
+        scaleBarPosition={{ bottom: 54, left: 8 }}
         attribution={false}
         touchRotate={false}
         touchPitch={false}

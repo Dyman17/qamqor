@@ -235,6 +235,7 @@ export const kk: KkDict = {
   // --- animal profile
   'profile.back': 'Табын тізіміне', // С site
   'profile.tag': 'Сырға {tag}', // С draft
+  'profile.tagLabel': 'Сырға', // С draft
   'profile.pen': 'Қазіргі қора', // С draft
   'profile.collar': 'Қарғыбау', // Н site
   'profile.more': 'Толығырақ', // Н draft
@@ -594,6 +595,9 @@ export const kk: KkDict = {
   'track.line.unreliable': '{points} · қабылданған уақыт: қарғыбау нақты уақытты білмеген', // Н draft
   'track.line.unlinked': '{points} · нүктелердің арасындағы байланыс белгісіз', // Н draft
   'track.approx': '≈ {when}', // Н draft
+  'track.legend.a11y': 'Жол сызығының шартты белгілері', // Н draft
+  'track.legend.in': 'қорада', // Н draft
+  'track.legend.out': 'қорадан тыс', // Н draft
   'track.outSince': '{when}-ден бері шекара сыртында', // Н draft
   'track.outRange': 'Шекара сыртында {from}–{to}', // Н draft
   'track.outPoint': 'Шекара сыртында', // Н draft
@@ -633,6 +637,11 @@ export const kk: KkDict = {
   'fe.s.few.t': 'Нүкте саны: {n}', // Н draft
   'fe.s.few.s': 'Жалғастыру үшін кемінде 3 керек.', // Н draft
   'fe.s.ok.t': 'Нүкте саны: {n}/{max}', // Н draft
+  'fe.s.ok.area': 'Нүкте саны: {n} · {area}', // Н draft
+  'fe.s.next': 'Келесі қабырға: {len}', // Н draft
+  'fe.s.few1.s': 'Кемінде 3 нүкте керек. Үзік сызық жаңа нүктенің қайда тұратынын көрсетеді.', // Н draft
+  'fe.unit.ha': 'га', // Н draft
+  'fe.unit.m2': 'м²', // Н draft
   'fe.s.ok.s': 'Нүктелі сызық жаңа нүктенің қайда тұратынын көрсетеді.', // Н draft
   'fe.s.cross.t': 'Шекара өзін қиып өтеді', // Н draft
   'fe.s.cross.s': '{a}–{b} және {c}–{d} қабырғалары. Нүктені жылжытыңыз немесе қадамды болдырмаңыз.', // Н draft

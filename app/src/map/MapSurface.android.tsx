@@ -7,7 +7,7 @@ import type { CameraRef, GeoJSONSourceRef } from '@maplibre/maplibre-react-nativ
 import { AttributionChip } from './AttributionChip';
 import { useTheme } from '../theme/scale';
 import { animalsToGeoJSON, fenceLabelPoints, fencesToGeoJSON, herdBounds, isLngLat, nearestFeature, shouldCluster } from './geojson';
-import { fenceAt, trackBounds, trackToGeoJSON } from './trackGeo';
+import { declutterTrack, fenceAt, metresPerDp, trackBounds, trackToGeoJSON } from './trackGeo';
 import { BASE_TIMEOUT_MS, STYLE_URL, baseMapNext, fallbackStyle, type BaseEvent } from './baseMap';
 import { boundsCamera, clampZoom, fitPadding, shouldFit } from './camera';
 import { EdgeChips, type FarAnimal } from './EdgeChips';
@@ -63,7 +63,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   const fj = useMemo(() => fencesToGeoJSON(fences), [fences]);
   const fl = useMemo(() => fenceLabelPoints(fj.collection), [fj.collection]);
   const drawn = gj.collection.features.length;
-  const tg = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
+  const tgRaw = useMemo(() => (track ? trackToGeoJSON(track) : null), [track]);
   // every animal outside its zone, nearest to the pen first: EdgeChips shows a chip for each one that is not on the visible part of the map
   const far = useMemo<FarAnimal[]>(() => outsideAnimals(animals, fences).map((x) => ({ id: x.id, label: x.label, position: x.position, distanceM: x.distanceM })), [animals, fences]);
   const flyTo = (a: FarAnimal) => {
@@ -145,6 +145,10 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   // the camera the user (or the first fit) left, kept so a style switch does not throw the view away
   const lastCam = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [cam, setCam] = useState<{ center: [number, number]; zoom: number } | null>(null); // the same camera as a state: the edge chips follow it
+  // the marks of the track that would pile up under the animal's own marker (dots, rings, start rings within 12 dp) are not drawn; the radius follows the zoom
+  const here = useMemo<[number, number] | null>(() => { const a = track ? gj.collection.features[0] : null; return a ? [a.geometry.coordinates[0], a.geometry.coordinates[1]] : null; }, [track, gj.collection]);
+  const zoomStep = Math.round((cam?.zoom ?? DEFAULT_ZOOM) * 2) / 2;
+  const tg = useMemo(() => (tgRaw ? declutterTrack(tgRaw, here, here ? 12 * metresPerDp(zoomStep, here[1]) : 0) : null), [tgRaw, here, zoomStep]);
   const fitState = useRef<{ fittedScope: string | null; userMoved: boolean }>({ fittedScope: null, userMoved: false });
   const lastScope = useRef(scopeKey);
   if (lastScope.current !== scopeKey) {
@@ -490,6 +494,10 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
     'text-optional': true,
     'text-allow-overlap': true,
   } as never;
+  // the selected animal's name stands ABOVE its marker (the other animals and the cluster discs of a herd lie below and beside it more often than above) with a wider white
+  // halo, so the letters stay readable when they do cross a dark disc. It is the topmost text layer: it is placed first and never hidden by a cluster number, and the
+  // numbers (allow-overlap) are never hidden by it.
+  const selectedNameLayout = { ...(nameLayout as object), 'text-anchor': 'bottom', 'text-offset': [0, -2.1], 'symbol-sort-key': 0 } as never;
   const animalNames = useMemo(
     () =>
       textOk ? (
@@ -498,8 +506,8 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
             id="animal-name-selected"
             type="symbol"
             filter={['all', ['==', ['get', 'id'], selectedId ?? ''], ['!=', ['get', 'out'], 1]]}
-            layout={nameLayout}
-            paint={{ 'text-color': colors.ink, 'text-halo-color': colors.surface0, 'text-halo-width': 3 }}
+            layout={selectedNameLayout}
+            paint={{ 'text-color': colors.ink, 'text-halo-color': colors.surface0, 'text-halo-width': 3.5 }}
           />
           <Layer
             id="animal-name-out"

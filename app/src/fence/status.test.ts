@@ -16,7 +16,13 @@ test('status: 0, 1-2, normal, 64 points', () => {
   const two = editorStatus(ed([SQ[0], SQ[1]]), ru);
   assert.deepEqual([two.title, two.sub, two.blocks, two.tone], ['Точек: 2', 'Нужно не меньше 3, чтобы продолжить.', true, 'neutral']);
   const ok = editorStatus(ed(SQ), ru);
-  assert.deepEqual([ok.title, ok.sub, ok.blocks], ['Точек: 4 из 64', 'Пунктир показывает, куда встанет новая точка.', false]);
+  // no figures given: the plain counter without the limit and no hint (the dashed line is explained with the first point only)
+  assert.deepEqual([ok.title, ok.sub, ok.blocks], ['Точек: 4', '', false]);
+  const meas = editorStatus(ed(SQ), ru, { area: '85,2\u00A0га', side: '84\u00A0м' });
+  assert.deepEqual([meas.title, meas.sub], ['Точек: 4 · 85,2\u00A0га', 'Следующая сторона: 84\u00A0м']);
+  assert.equal(editorStatus(ed([SQ[0]]), ru).sub, 'Нужно не меньше 3. Пунктир показывает, куда встанет новая точка.');
+  const near: Pt[] = Array.from({ length: 58 }, (_, i) => [51.6 + 0.01 * Math.cos((i / 58) * 2 * Math.PI), 43.9 + 0.01 * Math.sin((i / 58) * 2 * Math.PI)] as Pt);
+  assert.equal(editorStatus(ed(near), ru, { area: '85,2\u00A0га', side: '84\u00A0м' }).title, 'Точек: 58 из 64');
   const circle: Pt[] = Array.from({ length: 64 }, (_, i) => [51.6 + 0.01 * Math.cos((i / 64) * 2 * Math.PI), 43.9 + 0.01 * Math.sin((i / 64) * 2 * Math.PI)] as Pt);
   const max = editorStatus(ed(circle), ru);
   assert.deepEqual([max.title, max.blocks], ['Точек: 64 из 64', false]);

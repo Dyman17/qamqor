@@ -25,6 +25,7 @@ import { UndoPlate, ZoomColumn } from './MapControls';
 import { addPoint, beginDrag, canRedo, canUndo, createEditor, deleteSelected, dragTo, endDrag, cancelDrag, insertOnEdge, redo, select, undo, type EditResult, type EditorState } from '../../fence/editor';
 import { COLLAR_MAX_VERTICES, nearestEdge, overlappingFences, uselessPoint, type Pt } from '../../fence/geometry';
 import { editorStatus, coordError } from '../../fence/status';
+import { measureTexts } from '../../fence/measure';
 import { animalsOutside } from '../../fence/outside';
 import { createDraftStore, draftStatus, type Draft, type KV } from '../../fence/draft';
 import { classifySave, conflictPlan, createBody, newOperationId, openRingOf, parseCoord, patchBody, sameShape, type PenFromServer, type SaveFailure } from '../../fence/save';
@@ -194,7 +195,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
   };
 
   // ---- derived ----------------------------------------------------------------------------------------------
-  const status = useMemo(() => editorStatus(ed, t), [ed, t]);
+  const status = useMemo(() => editorStatus(ed, t, measureTexts(ed.points, center, t)), [ed, t, center]);
   const n = ed.points.length;
   const pointAnimals = useMemo(
     () =>

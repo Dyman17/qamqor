@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trackToGeoJSON, trackBounds, ringContains, fenceAt } from './trackGeo.ts';
+import { trackToGeoJSON, trackBounds, ringContains, fenceAt, declutterTrack, metresPerDp } from './trackGeo.ts';
 import { buildTrack } from '../track/segments.ts';
 import type { TrackPoint } from '../types';
 
@@ -62,4 +62,21 @@ test('fenceAt: the pen under the tap; of nested pens the smallest; none outside'
   assert.equal(fenceAt(pens, 250, 50), 'far');
   assert.equal(fenceAt(pens, 150, 50), null);
   assert.equal(fenceAt([], 1, 1), null);
+});
+
+test('declutterTrack: dots, rings and starts under the animal are dropped, the lines and the far marks stay', () => {
+  const g = trackToGeoJSON(buildTrack([pt(0), pt(5), pt(40, { segmentId: 's9', timeReliable: false })]));
+  assert.ok(g.starts.features.length >= 1 && g.rings.features.length === 1);
+  const here: [number, number] = [51.6 + 40 * 0.0001, 43.9 + 40 * 0.0001];
+  const m12 = 12 * metresPerDp(15, 43.9);
+  const d = declutterTrack(g, here, m12);
+  assert.equal(d.rings.features.length, 0, 'the ring at the animal');
+  assert.equal(d.lines.features.length, g.lines.features.length);
+  assert.equal(d.starts.features.length, g.starts.features.length - g.starts.features.filter((f) => Math.abs(f.geometry.coordinates[0] - here[0]) < 1e-9).length);
+  assert.equal(declutterTrack(g, null, m12), g);
+  assert.equal(declutterTrack(g, here, 0), g);
+});
+test('metresPerDp halves with each zoom step', () => {
+  assert.ok(Math.abs(metresPerDp(15, 43.9) * 2 - metresPerDp(14, 43.9)) < 1e-9);
+  assert.ok(metresPerDp(15, 43.9) > 1.5 && metresPerDp(15, 43.9) < 2);
 });

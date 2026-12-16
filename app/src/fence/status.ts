@@ -28,7 +28,11 @@ export function pickProblem(list: readonly Problem[]): Problem | null {
   return list[0] ?? null;
 }
 
-export function editorStatus(state: EditorState, t: TFn): StatusLine {
+/** the point counter shows its limit only when it is near (from this many points): 64 means nothing to a farmer with 4 */
+export const LIMIT_SHOWN_FROM = COLLAR_MAX_VERTICES - 8;
+
+/** `measure`: the area of the border and the length of the next side as words (fence/measure.measureTexts); missing = not shown */
+export function editorStatus(state: EditorState, t: TFn, measure?: { area: string | null; side: string | null }): StatusLine {
   const n = state.points.length;
   const all = problems(state);
   const badPoints = [...new Set(all.flatMap((p) => p.points ?? []))].sort((a, b) => a - b);
@@ -36,10 +40,14 @@ export function editorStatus(state: EditorState, t: TFn): StatusLine {
   const line = (tone: StatusLine['tone'], title: string, sub: string, blocks: boolean): StatusLine => ({ tone, title, sub, blocks, badPoints, badEdges });
   if (state.readOnly) return line('neutral', t('fe.s.ro.t', { n }), t('fe.s.ro.s'), true);
   if (n === 0) return line('neutral', t('fe.s.empty.t'), t('fe.s.empty.s'), true);
-  if (n < MIN_VERTICES) return line('neutral', t('fe.s.few.t', { n }), t('fe.s.few.s'), true);
+  // the dashed line is explained only while it is new: with the first point; later the length of the side it shows replaces the hint
+  if (n < MIN_VERTICES) return line('neutral', t('fe.s.few.t', { n }), n === 1 ? t('fe.s.few1.s') : t('fe.s.few.s'), true);
   const p = pickProblem(all.filter((x) => x.code !== 'TOO_FEW_POINTS'));
   if (!p) {
-    return n >= COLLAR_MAX_VERTICES ? line('neutral', t('fe.s.max.t', { n, max: COLLAR_MAX_VERTICES }), t('fe.s.max.s'), false) : line('neutral', t('fe.s.ok.t', { n, max: COLLAR_MAX_VERTICES }), t('fe.s.ok.s'), false);
+    if (n >= COLLAR_MAX_VERTICES) return line('neutral', t('fe.s.max.t', { n, max: COLLAR_MAX_VERTICES }), t('fe.s.max.s'), false);
+    const sub = measure?.side ? t('fe.s.next', { len: measure.side }) : '';
+    if (n >= LIMIT_SHOWN_FROM) return line('neutral', t('fe.s.ok.t', { n, max: COLLAR_MAX_VERTICES }), sub, false);
+    return line('neutral', measure?.area ? t('fe.s.ok.area', { n, area: measure.area }) : t('fe.s.few.t', { n }), sub, false);
   }
   switch (p.code) {
     case 'SELF_INTERSECTION': {
