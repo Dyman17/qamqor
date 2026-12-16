@@ -131,7 +131,8 @@ export function layoutProblems(nodes, k = 1, screen = null) {
   const manyLines = texts
     .filter((n) => {
       const words = n.text.trim().split(/\s+/).length;
-      return n.bounds.h / (20 * k) > words + 1.5;
+      // a single word is judged by brokenWords (letters broken across lines); here its box is often a padded header (a settings section title, 83 px high)
+      return words >= 2 && n.bounds.h / (20 * k) > words + 1.5;
     })
     .map((n) => `${JSON.stringify(n.text.slice(0, 40))} ${n.bounds.w}x${n.bounds.h} (~${Math.round(n.bounds.h / (20 * k))} lines for ${n.text.trim().split(/\s+/).length} words)`);
   return { overflow, overlap, manyLines };

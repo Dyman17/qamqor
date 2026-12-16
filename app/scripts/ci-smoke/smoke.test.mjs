@@ -465,9 +465,9 @@ test('worst-case profile: two farms, long names on the first, the second is empt
 });
 test('uia layoutProblems: sideways overflow, text over text, a word broken into many lines', () => {
   const box = (text, l, t, r, b) => ({ text, desc: '', id: '', cls: 'android.widget.TextView', pkg: 'x', bounds: { l, t, r, b, w: r - l, h: b - t, cx: (l + r) / 2, cy: (t + b) / 2 }, visible: true });
-  const nodes = [box('Нормально', 10, 10, 200, 40), box('Выходит за край экрана', 300, 50, 560, 80), box('Первый', 10, 100, 200, 140), box('Второй', 20, 110, 210, 150), box('Ақбозбайтөбел-Қарақасқа', 10, 200, 60, 400)];
+  const nodes = [box('Нормально', 10, 10, 200, 40), box('Выходит за край экрана', 300, 50, 560, 80), box('Первый', 10, 100, 200, 140), box('Второй', 20, 110, 210, 150), box('Ақбозбайтөбел-Қарақасқа', 10, 200, 60, 400), box('Язык', 10, 500, 300, 583), box('Один два три', 10, 600, 40, 800)];
   const r = layoutProblems(nodes, 1, { w: 540, h: 1000 });
   assert.equal(r.overflow.length, 1);
   assert.equal(r.overlap.length, 1);
-  assert.equal(r.manyLines.length, 1);
+  assert.equal(r.manyLines.length, 1, 'a padded one-word header is not flagged, a narrow paragraph is');
 });

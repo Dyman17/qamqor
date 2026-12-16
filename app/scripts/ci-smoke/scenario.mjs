@@ -1471,8 +1471,15 @@ async function worstTabs(farm, { empty }) {
 async function worstSwitch(farm, pickRe) {
   await backToTabs();
   await tapNode(tab('Map'));
-  await tapNode([{ id: 'map-farm' }]);
-  await waitFor([{ any: pickRe }], { timeout: 30000 });
+  await sleep(1500);
+  // tap the farm NAME (the text of the panel, whichever farm is open), not the middle of the panel; ask again if the picker did not open (the sheet of an empty farm
+  // may have been settling under the first tap)
+  let opened = false;
+  for (let i = 0; i < 3 && !opened; i++) {
+    await tapNode([{ text: WORST.emptyName }, { text: WORST.longName }, { text: /^Тестовая ферма/ }, { id: 'map-farm' }]);
+    try { await waitFor([{ any: pickRe }], { timeout: 10000 }); opened = true; } catch { /* tap again */ }
+  }
+  if (!opened) throw new Error(`the farm picker did not open or does not list ${pickRe}`);
   await sleep(1500);
   await worstCheck(farm, 'switcher');
   await tapNode([{ desc: pickRe }, { any: pickRe }]);

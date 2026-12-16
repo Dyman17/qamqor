@@ -535,6 +535,7 @@ export const kk: KkDict = {
   'pens.tally.unknown': 'Қарғыбаулардағы шекара туралы дерек жоқ', // Н draft
   'pens.tally.server': 'Сервер тексереді: {n}', // Н draft
   'pens.empty': 'Фермада қоралар жоқ', // Н draft
+  'pens.empty.hint': 'Картада шекара сызыңыз, сонда қарғыбаулар оны алады.', // Н draft
   'pen.gone': 'Бұл қора табылмады. Мүмкін, ол жойылған.', // Н draft
   'pen.head.count': 'Шекара қарғыбауларға жетті: {n}/{m}', // Н draft
   'pen.head.unknown': 'Қарғыбаулардағы шекара туралы дерек жоқ', // Н draft

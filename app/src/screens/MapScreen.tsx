@@ -361,6 +361,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
       {!selected ? (
         <>
           {emptyText ? <Text accessibilityLiveRegion="polite" style={[typography.body, { paddingHorizontal: margin, paddingTop: 8, paddingBottom: 16 }]}>{emptyText}</Text> : null}
+          {emptyText && emptyFarm ? <View style={{ paddingHorizontal: margin - 12, paddingBottom: 8, alignItems: 'flex-start' }}><Button testID="map-empty-add" variant="text" label={tr('herd.empty.add')} onPress={() => navigation.navigate('AddAnimal')} /></View> : null}
           {problemRow}
           {!emptyText ? lostRow : null}
           {cNote ? <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: colors.ink2, paddingHorizontal: margin, paddingVertical: 8 }]}>{tr(cNote)}</Text> : null}

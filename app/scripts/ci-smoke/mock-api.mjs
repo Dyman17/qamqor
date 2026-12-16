@@ -239,7 +239,7 @@ const wDevices = [
 const wAlerts = () => [
   { ...alerts[0], id: 'wal-1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'wan-1', animalName: LONG_ANIMAL, penName: LONG_PEN, message: 'QA-WORST-1', createdAt: new Date(Date.now() - 60000).toISOString() },
   { ...alerts[1], id: 'wal-2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'wan-2', animalName: 'Сарыала', penName: LONG_PEN, message: 'QA-WORST-2', createdAt: new Date(Date.now() - 600000).toISOString() },
-  { ...alerts[1], id: 'wal-3', type: 'BATTERY_LOW', severity: 'WARNING', status: 'ACTIVE', animalId: 'wan-3', animalName: 'Бота', penName: null, message: 'QA-WORST-3', createdAt: new Date(Date.now() - 1800000).toISOString() },
+  { ...alerts[1], id: 'wal-3', type: 'GPS_LOST', severity: 'WARNING', status: 'ACTIVE', animalId: 'wan-3', animalName: 'Бота', penName: null, message: 'QA-WORST-3', createdAt: new Date(Date.now() - 1800000).toISOString() },
 ];
 function worstRoute(method, p, headers) {
   if (method !== 'GET') return null;
