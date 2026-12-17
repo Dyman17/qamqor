@@ -10,6 +10,7 @@ import { newOperationId } from '../fence/save';
 import { askPermission, deviceToken, ensureChannel, onTokenRotated, pushSupported, readSystem } from './native';
 import { pushState, type PushFacts, type PushState } from './state';
 import { setBeforeSignOut } from './registry';
+import { putWithFreshId } from './installation';
 
 const INST_KEY = 'qamqor.push.inst.v1';
 // set when switching the notifications off (or signing out) could not reach the server: the next start / return to the app tries again
@@ -72,6 +73,16 @@ async function flushUnregister(id: () => Promise<string>): Promise<void> {
   }
 }
 
+/** forgets the stored installation id and keeps a new one */
+async function newInstallationId(): Promise<string> {
+  try {
+    await AsyncStorage.removeItem(INST_KEY);
+  } catch {
+    /* the new id below replaces it */
+  }
+  return installationId();
+}
+
 export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, farmId } = useSession();
   const { t, lang } = useI18n();
@@ -119,7 +130,12 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     try {
       const id = (idRef.current ??= await installationId());
-      const r = await api.putPushInstallation(id, { token: tok.token, locale: langRef.current === 'kk' ? 'kk' : 'ru', consent: true });
+      // an id that belongs to another account (409 INSTALLATION_ID_TAKEN): a new one, once
+      const { result: r } = await putWithFreshId(
+        id,
+        (i) => api.putPushInstallation(i, { token: tok.token, locale: langRef.current === 'kk' ? 'kk' : 'ru', consent: true }),
+        async () => (idRef.current = await newInstallationId()),
+      );
       registered.current = true;
       if (live()) setFacts((f) => ({ ...f, ...base, registration: 'ok', available: !!r.available, busy: false }));
     } catch (e) {
