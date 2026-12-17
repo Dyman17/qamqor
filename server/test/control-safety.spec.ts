@@ -327,7 +327,7 @@ describe('manual modes lapse to AUTO without operator activity', () => {
           findFirst: jest.fn(async () => ({ id: 'd1', deviceId: 'QAM-1', farmId: 'F', controlMode })),
           update: jest.fn(),
         },
-        deviceCommand: { create: jest.fn(async () => ({ id: 'c1' })) },
+        deviceCommand: { count: jest.fn(async () => 0), create: jest.fn(async () => ({ id: 'c1' })) },
       };
       await new DevicesService(prisma).queueTestSignal('u', 'F', 'QAM-1', { signal: 'SOUND' });
       expect(prisma.device.update.mock.calls.length).toBe(touched ? 1 : 0);

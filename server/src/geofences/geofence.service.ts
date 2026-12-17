@@ -262,6 +262,7 @@ export class GeofenceService {
       where: { farmId },
       include: { _count: { select: { animals: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: 2000, // safe hard cap
     });
     return geofences.map((g) => toPenDto(g));
   }

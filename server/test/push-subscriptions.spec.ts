@@ -141,6 +141,14 @@ describe('push subscriptions (10a)', () => {
     expect(rows()[0]).toMatchObject({ userId: 'u3', farmId: farmA.id });
   });
 
+  it('an installation id owned by another account with a DIFFERENT token is not taken over: 409, the row is unchanged', async () => {
+    await put(ID1, good, 'u1', farmA.id);
+    const r = await put(ID1, { ...good, token: TOKEN2 }, 'u3', farmA.id);
+    expect(r.status).toBe(409);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ id: ID1, userId: 'u1', token: good.token });
+  });
+
   it('the same token under ANOTHER installation id never delivers twice: the old row is removed', async () => {
     await put(ID1, good, 'u1', farmA.id);
     await put(ID2, good, 'u3', farmA.id);

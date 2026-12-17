@@ -94,7 +94,7 @@ export class UpdateAnimalInputDto {
 
   @IsOptional()
   @IsISO8601({ strict: true })
-  birthDate?: string;
+  birthDate?: string | null;
 
   @IsOptional()
   @IsUrl({ protocols: ['https', 'http'], require_protocol: true })

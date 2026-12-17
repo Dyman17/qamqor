@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { InstallationDto, PutInstallationDto } from './dto/push.dto';
 import { installationTtlDays } from './push-config';
@@ -26,7 +26,12 @@ export class PushService {
       try {
         row = await this.prisma.$transaction(async (tx: any) => {
           await tx.pushInstallation.deleteMany({ where: { token: dto.token, NOT: { id } } });
-          const existing = await tx.pushInstallation.findUnique({ where: { id }, select: { id: true } });
+          const existing = await tx.pushInstallation.findUnique({ where: { id }, select: { id: true, userId: true, token: true } });
+          // An id owned by another account is not taken over, unless the caller presents the very same device token
+          // (a shared phone after a missed logout): the token itself proves the device.
+          if (existing && existing.userId !== userId && existing.token !== dto.token) {
+            throw new ConflictException({ statusCode: 409, code: 'INSTALLATION_ID_TAKEN', message: 'Этот идентификатор установки уже занят' });
+          }
           if (existing) return tx.pushInstallation.update({ where: { id }, data });
           return tx.pushInstallation.create({ data: { id, ...data } });
         });

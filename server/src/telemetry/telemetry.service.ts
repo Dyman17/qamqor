@@ -32,7 +32,7 @@ import { ConfigRejectionService, loadRejections } from '../collar-config/config-
 import { GatewayPrincipal, gatewayForbiddenDevice } from '../gateways/gateway-auth';
 import { gatewayOnlyViolation } from '../devices/device-auth.guard';
 import { DeviceCommandsService } from '../devices/device-commands.service';
-import { loraConfirmedCadenceSec, loraNextInterval, transportIntervals } from '../devices/intervals';
+import { loraConfirmedCadenceSec, loraNextInterval, testCommandTtlSec, transportIntervals } from '../devices/intervals';
 
 export type ZoneName = 'GREEN' | 'YELLOW' | 'ORANGE' | 'RED' | 'ESCAPE' | 'UNKNOWN';
 
@@ -1203,6 +1203,14 @@ export class TelemetryService {
         orderBy: { createdAt: 'asc' },
       });
       if (!pending) break;
+      // A test signal is only meaningful right now: one queued long ago (the collar was away) is expired, not delivered.
+      if (pending.createdAt && nowMs - new Date(pending.createdAt).getTime() > testCommandTtlSec(device) * 1000) {
+        await this.prisma.deviceCommand.updateMany({
+          where: { id: pending.id, status: 'PENDING' },
+          data: { status: 'EXPIRED' },
+        });
+        continue;
+      }
       const count: number = pending.deliveryCount ?? 0;
       const firstAt: number | null = pending.deliveredAt ? new Date(pending.deliveredAt).getTime() : null;
       if (count >= COMMAND_MAX_DELIVERIES || (count >= 1 && firstAt !== null && nowMs - firstAt > COMMAND_REDELIVER_WINDOW_MS)) {

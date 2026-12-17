@@ -108,3 +108,12 @@ export function collarSilenceMs(lastSeenMs: number, nowMs: number, closed: Outag
   if (openFrom !== null) down += overlap(openFrom, nowMs);
   return Math.max(0, nowMs - lastSeenMs - Math.min(down, capMs));
 }
+
+/**
+ * Max age (seconds) of a queued TEST_* command for a Wi-Fi collar: 2 x the interval it was last told (default 300) + 60 s,
+ * at least 120 s, at most 900 s. An older one is expired instead of delivered when the collar comes back.
+ */
+export function testCommandTtlSec(d: { lastIssuedIntervalSec?: number | null } | null | undefined): number {
+  const interval = d?.lastIssuedIntervalSec && d.lastIssuedIntervalSec > 0 ? d.lastIssuedIntervalSec : 300;
+  return Math.min(900, Math.max(120, 2 * interval + 60));
+}

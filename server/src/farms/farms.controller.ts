@@ -19,6 +19,7 @@ import { CurrentUser, AuthenticatedUser } from '../auth/current-user.decorator';
 import { parseSignalLimits } from './signal-limits';
 import { InvitationsService } from './invitations.service';
 import { CreateInvitationDto } from './dto/invitation.dto';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit';
 
 /**
  * Farm routes address the farm by `:id` (not by x-farm-id); the service checks
@@ -64,6 +65,8 @@ export class FarmsController {
   }
 
   @Post(':id/invitations')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('farm-invite', { limit: 10, windowMs: 60 * 60_000, perUser: true, perIp: false })
   async createInvitation(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) farmId: string,

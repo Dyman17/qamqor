@@ -224,7 +224,7 @@ describe('hardware-v1 phase 3: heartbeat, commands, intervals, alerts (branch ha
       expect(cmds()).toHaveLength(0);
       dev().lastTransport = null; // a Wi-Fi collar
       const ok = await devices.queueTestSignal('u', farmA.id, `QAM-${CODE_A}`, { signal: 'SOUND' });
-      expect(ok).toMatchObject({ state: 'QUEUED', transport: 'WIFI', ttlSec: null });
+      expect(ok).toMatchObject({ state: 'QUEUED', transport: 'WIFI', ttlSec: 660 });
       expect(cmds()[0]).toMatchObject({ command: 'TEST_SOUND', status: 'PENDING', seq: null });
     });
 

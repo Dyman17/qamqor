@@ -9,12 +9,13 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDeviceDto, UpdateDeviceDto, TestSignalDto, CreateCommandDto } from './dto/device.dto';
 import { DeviceCommandsService, LORA_COMMAND_MIN_TTL_SEC, LORA_COMMAND_SET_POLL, toCommandView } from './device-commands.service';
-import { fromProcessEnv, loraConfirmedCadenceSec, loraFloor, transportIntervals } from './intervals';
+import { fromProcessEnv, loraConfirmedCadenceSec, loraFloor, testCommandTtlSec, transportIntervals } from './intervals';
 import { generateDeviceSecret, hashDeviceSecret } from './device-secret';
 import { DeviceStatus } from '@prisma/client';
 import { ConnState, computeConnState, deviceThresholdMs } from './connectivity';
 import { controlModeExpiresAt } from './control-mode';
 import { loadAppConfig } from '../config/config';
+import { resolveCollarAlerts } from '../alerts/alerts.service';
 
 export function controlModeTtlMs(env: Record<string, string | undefined> = process.env): number {
   return loadAppConfig(env).controlModeTtlMin * 60_000;
@@ -23,6 +24,8 @@ import { CfgRejection, loadRejections } from '../collar-config/config-rejection'
 import { isValidBatteryMv } from '../telemetry/battery-range';
 import { CollarConfigService } from '../collar-config/collar-config.service';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
+
+const TEST_COMMANDS = ['TEST_SOUND', 'TEST_SPEAKER', 'TEST_BUZZER', 'TEST_VIBRATION'];
 
 /** Explicit projection: secrets and hashes are never selected. */
 export const COLLAR_SELECT = {
@@ -262,6 +265,7 @@ export class DevicesService {
       where: { farmId },
       select: COLLAR_SELECT,
       orderBy: { deviceId: 'asc' },
+      take: 2000, // safe hard cap
     });
     const rejected = await loadRejections(this.prisma, rows);
     return rows.map((r: any) => toCollarDto(r, rejected.get(r.deviceId) ?? null));
@@ -295,6 +299,11 @@ export class DevicesService {
       if (!animal) throw new NotFoundException('Животное не найдено');
       // A newly registered collar is real; demo animals take only simulated collars.
       if (animal.isDemo) throw new ConflictException('Демо и реальные данные не смешиваются: демо-животному нельзя привязать реальный ошейник');
+      const taken = await this.prisma.device.findFirst({
+        where: { animalId: dto.animalId, ...(existing ? { NOT: { id: existing.id } } : {}) },
+        select: { id: true },
+      });
+      if (taken) throw new ConflictException('У животного уже есть ошейник');
     }
 
     const deviceSecret = generateDeviceSecret();
@@ -319,7 +328,10 @@ export class DevicesService {
         select: COLLAR_SELECT,
       });
     } catch (e: any) {
-      if (e?.code === 'P2002') throw new ConflictException('Устройство с таким кодом уже зарегистрировано');
+      if (e?.code === 'P2002') {
+        const msg = JSON.stringify(e?.meta?.target ?? '');
+        throw new ConflictException(msg.includes('animalId') ? 'У животного уже есть ошейник' : 'Устройство с таким кодом уже зарегистрировано');
+      }
       throw e;
     }
     // A claimed collar needs no secret: the 8-digit code is its identity. The (legacy) secret is
@@ -342,12 +354,19 @@ export class DevicesService {
       if (taken) throw new ConflictException('У животного уже есть ошейник');
     }
 
-    const updated = await this.prisma.device.update({
-      where: { id: device.id },
-      data: {
-        ...(dto.animalId !== undefined && { animalId: dto.animalId }),
-      },
-      select: COLLAR_SELECT,
+    // Unbinding or swapping the animal: the open offline / GPS alerts of the old animal no longer apply (same as unassignCollar).
+    const oldAnimalId: string | null = (device as any).animalId ?? null;
+    const releasing = dto.animalId !== undefined && oldAnimalId && dto.animalId !== oldAnimalId;
+    const updated = await this.prisma.$transaction(async (tx: any) => {
+      const row = await tx.device.update({
+        where: { id: device.id },
+        data: {
+          ...(dto.animalId !== undefined && { animalId: dto.animalId }),
+        },
+        select: COLLAR_SELECT,
+      });
+      if (releasing) await resolveCollarAlerts(tx, oldAnimalId!);
+      return row;
     });
     return toCollarDto(updated, (await loadRejections(this.prisma, [updated])).get((updated as any).deviceId) ?? null);
   }
@@ -388,6 +407,19 @@ export class DevicesService {
     else if (dto.signal === 'VIBRATION') commandStr = 'TEST_VIBRATION';
     else commandStr = 'TEST_SOUND';
 
+    // At most 2 test commands wait for the collar at a time; older stale ones are not delivered (see telemetry) and expire.
+    const waiting = await this.prisma.deviceCommand.count({
+      where: {
+        deviceId: device.deviceId,
+        status: 'PENDING',
+        command: { in: TEST_COMMANDS },
+        createdAt: { gte: new Date(Date.now() - testCommandTtlSec(device) * 1000) }, // stale ones expire in telemetry and do not block
+      },
+    });
+    if (waiting >= 2) {
+      throw new ConflictException({ statusCode: 409, code: 'TEST_SIGNAL_BUSY', message: 'Тест уже ожидает ошейник, дождитесь его выполнения' });
+    }
+
     // An operator command in a manual mode counts as activity (keeps the mode from lapsing).
     if (device.controlMode && device.controlMode !== 'AUTO') {
       await this.prisma.device.update({ where: { id: device.id }, data: { controlActivityAt: new Date() } });
@@ -405,7 +437,7 @@ export class DevicesService {
       state: 'QUEUED' as const,
       transport: 'WIFI' as const,
       expectedDeliveryBy: this.expectedDeliveryBy(device, 0),
-      ttlSec: null,
+      ttlSec: testCommandTtlSec(device), // the same value after which telemetry expires an undelivered test command
     };
   }
 

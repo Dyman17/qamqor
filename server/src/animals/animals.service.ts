@@ -53,6 +53,7 @@ export class AnimalsService {
       where,
       include: ANIMAL_INCLUDE,
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: 2000, // safe hard cap
     });
     const now = Date.now();
     let dtos = rows.map((r) => toAnimalDto(r, now));
@@ -302,7 +303,7 @@ export class AnimalsService {
             ...(dto.species && { species: dto.species }),
             ...(dto.gender && { gender: dto.gender }),
             ...(dto.breed !== undefined && { breed: dto.breed?.trim() }),
-            ...(dto.birthDate !== undefined && { birthDate: new Date(dto.birthDate) }),
+            ...(dto.birthDate !== undefined && { birthDate: dto.birthDate === null ? null : new Date(dto.birthDate) }),
             ...(dto.photoUrl !== undefined && { photoUrl: dto.photoUrl }),
             ...(dto.penId !== undefined && { activeGeofenceId: dto.penId }),
           },

@@ -81,6 +81,8 @@ export class DevicesController {
   }
 
   @Post(':id/test-signal')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('test-signal', { limit: 10, windowMs: MIN, perUser: true, perIp: false }, { limit: 120, windowMs: HOUR, perUser: true, perIp: false })
   @HttpCode(HttpStatus.ACCEPTED)
   async testSignal(
     @CurrentUser() user: AuthenticatedUser,

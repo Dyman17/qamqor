@@ -234,6 +234,7 @@ describe('invitations', () => {
         findUnique: jest.fn(async ({ where }: any) => (where.id === 'o' ? { fullName: 'Owner' } : null)),
       },
       invitation: {
+        count: jest.fn(async () => rows.filter((x) => !x.acceptedAt && !x.revokedAt).length),
         updateMany: jest.fn(async ({ where, data }: any) => {
           const r = rows.filter((x) => x.farmId === where.farmId && x.email === where.email && !x.acceptedAt && !x.revokedAt);
           r.forEach((x) => Object.assign(x, data));
@@ -275,6 +276,12 @@ describe('invitations', () => {
     await svc.create('o', 'F', 'a@b.kz');
     expect(rows[0].revokedAt).toBeInstanceOf(Date);
     expect(rows[1].revokedAt).toBeNull();
+  });
+
+  it('409 TOO_MANY_INVITATIONS when the farm already has 20 active invitations', async () => {
+    const { svc, rows } = invSvc();
+    for (let i = 0; i < 20; i++) rows.push({ id: 'x' + i, email: `x${i}@b.kz`, createdAt: new Date(Date.now() - 3600_000), acceptedAt: null, revokedAt: null, expiresAt: new Date(Date.now() + 1e6) });
+    await expect(svc.create('o', 'F', 'new@b.kz')).rejects.toMatchObject({ status: 409, response: { code: 'TOO_MANY_INVITATIONS' } });
   });
 
   it('status derivation', () => {

@@ -7,6 +7,8 @@ import { MAILER, Mailer } from '../mail/mailer';
 import { invitationMail, inviteLink, pickLang } from '../mail/templates';
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Active (unaccepted, unrevoked, unexpired) invitations one farm may hold. */
+export const MAX_ACTIVE_INVITATIONS = 20;
 
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
 
@@ -60,6 +62,11 @@ export class InvitationsService {
     }
 
     const now = new Date();
+    const activeWhere = { farmId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } };
+    const activeCount = await this.prisma.invitation.count({ where: { ...activeWhere, NOT: { email } } });
+    if (activeCount >= MAX_ACTIVE_INVITATIONS) {
+      throw new ConflictException({ statusCode: 409, code: 'TOO_MANY_INVITATIONS', message: 'Слишком много активных приглашений: отзовите ненужные' });
+    }
     const token = generateToken();
     const inviter = await this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } });
 

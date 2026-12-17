@@ -10,7 +10,7 @@ function makePrisma() {
     rows,
     farmMember: { findUnique: jest.fn(async () => ({ role: 'OWNER' })) },
     animal: { findFirst: jest.fn(async () => null) },
-    deviceCommand: { create: jest.fn(async ({ data }: any) => ({ id: 'cmd-1', ...data })) },
+    deviceCommand: { count: jest.fn(async () => 0), create: jest.fn(async ({ data }: any) => ({ id: 'cmd-1', ...data })) },
     device: {
       findUnique: jest.fn(async ({ where }: any) => rows.find((r) => r.deviceId === where.deviceId) ?? null),
       findFirst: jest.fn(async ({ where }: any) =>
@@ -36,7 +36,41 @@ function makePrisma() {
   };
 }
 
+describe('testCommandTtlSec', () => {
+  it('2 x interval + 60, floor 120, cap 900, default 300', () => {
+    const { testCommandTtlSec } = require('../src/devices/intervals');
+    expect(testCommandTtlSec({})).toBe(660);
+    expect(testCommandTtlSec({ lastIssuedIntervalSec: 10 })).toBe(120);
+    expect(testCommandTtlSec({ lastIssuedIntervalSec: 120 })).toBe(300);
+    expect(testCommandTtlSec({ lastIssuedIntervalSec: 3600 })).toBe(900);
+  });
+});
+
 describe('DevicesService', () => {
+  it('registerDevice with an animal that already has a collar: 409 «У животного уже есть ошейник»', async () => {
+    const prisma = makePrisma();
+    prisma.animal.findFirst = jest.fn(async () => ({ id: 'a1', isDemo: false })) as any;
+    const svc = new DevicesService(prisma as any);
+    prisma.rows.push({ id: 'x', deviceId: 'QAM-1', farmId: 'f', animalId: 'a1' });
+    const f = prisma.device.findFirst.getMockImplementation()!;
+    prisma.device.findFirst = jest.fn(async (args: any) => (args.where.animalId ? prisma.rows.find((r) => r.animalId === args.where.animalId) ?? null : f(args))) as any;
+    await expect(svc.registerDevice('u', 'f', { code: '12345678', animalId: 'a1' } as any)).rejects.toMatchObject({ status: 409, message: 'У животного уже есть ошейник' });
+  });
+
+  it('queueTestSignal: 409 TEST_SIGNAL_BUSY when 2 test commands already wait', async () => {
+    const prisma = makePrisma();
+    const svc = new DevicesService(prisma as any);
+    await svc.registerDevice('u', 'f', { deviceId: 'QAM-0001' } as any);
+    prisma.deviceCommand.count.mockResolvedValue(2);
+    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).rejects.toMatchObject({ status: 409, response: { code: 'TEST_SIGNAL_BUSY' } });
+    expect(prisma.deviceCommand.create).not.toHaveBeenCalled();
+    const cutoff = (prisma.deviceCommand.count.mock.calls[0] as any)[0].where.createdAt.gte as Date;
+    expect(Date.now() - cutoff.getTime()).toBeGreaterThan(659_000); // 2 x 300 + 60 s for a collar with no issued interval
+    expect(Date.now() - cutoff.getTime()).toBeLessThan(661_000);
+    prisma.deviceCommand.count.mockResolvedValue(1);
+    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).resolves.toMatchObject({ state: 'QUEUED' });
+  });
+
   it('returns deviceSecret once on create, stores only the hash, never leaks it in DTO', async () => {
     const prisma = makePrisma();
     const svc = new DevicesService(prisma as any);
@@ -81,7 +115,7 @@ describe('DevicesService', () => {
     const prisma = makePrisma();
     const svc = new DevicesService(prisma as any);
     await svc.registerDevice('u', 'f', { deviceId: 'QAM-0001' } as any);
-    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).resolves.toMatchObject({ commandId: 'cmd-1', state: 'QUEUED', transport: 'WIFI', ttlSec: null });
+    await expect(svc.queueTestSignal('u', 'f', 'QAM-0001', { signal: 'SOUND' })).resolves.toMatchObject({ commandId: 'cmd-1', state: 'QUEUED', transport: 'WIFI', ttlSec: 660 });
     expect(prisma.deviceCommand.create.mock.calls[0][0].data.command).toBe('TEST_SOUND');
     await expect(svc.queueTestSignal('u', 'other', 'QAM-0001', { signal: 'SOUND' })).rejects.toThrow(NotFoundException);
   });

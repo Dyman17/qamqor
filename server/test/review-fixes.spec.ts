@@ -41,6 +41,7 @@ describe('1. the mailer never pretends to send', () => {
       farmMember: { findUnique: jest.fn(async ({ where }: any) => (where.userId_farmId.userId === 'o' ? { role: 'OWNER', farm } : null)) },
       user: { findUnique: jest.fn(async () => null) },
       invitation: {
+        count: jest.fn(async () => 0),
         updateMany: jest.fn(async () => ({ count: 0 })),
         create: jest.fn(async ({ data }: any) => ({ id: 'i1', createdAt: new Date(), acceptedAt: null, revokedAt: null, ...data })),
       },

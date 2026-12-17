@@ -417,6 +417,16 @@ describe('PART 2 command delivery robustness', () => {
     expect(((await svc.processDeviceTelemetry(device, ping())) as any).command.id).toBe('c1');
   });
 
+  it('a test command older than 2 x interval + 60 s is expired, not delivered; a fresh one goes out', async () => {
+    useFakeDate();
+    const { svc, device, commands } = setup();
+    commands.push(cmd({ id: 'old', createdAt: new Date(Date.now() - 661_000) })); // default interval 300: ttl 660 s
+    commands.push(cmd({ id: 'new', command: 'TEST_BUZZER', createdAt: new Date(Date.now() - 300_000) }));
+    const r: any = await svc.processDeviceTelemetry(device, ping());
+    expect(commands[0].status).toBe('EXPIRED');
+    expect(r.command).toEqual({ id: 'new', type: 'TEST_BUZZER' });
+  });
+
   it('a lost race (parallel ping took the delivery) delivers nothing and does not throw', async () => {
     const { svc, device, commands, prisma } = setup();
     commands.push(cmd());

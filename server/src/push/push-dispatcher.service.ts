@@ -28,7 +28,16 @@ export class PushDispatcher implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly prisma: PrismaService, private readonly sender: PushSender, @Optional() private readonly env: Record<string, string | undefined> = process.env) {}
 
   onModuleInit() {
-    if (!this.sender.available) return;
+    if (!this.sender.available) {
+      // No sender (FCM not configured): nothing to send, but stale installations still have to be cleaned up.
+      if (this.env.SCHEDULER_ENABLED !== 'false') {
+        this.timer = setInterval(() => {
+          this.cleanup(new Date()).catch((e) => this.logger.warn(`push cleanup failed: ${(e as Error)?.name ?? 'Error'}`));
+        }, CLEANUP_EVERY_MS);
+        this.timer.unref?.();
+      }
+      return;
+    }
     // Rows left by a previous process are picked up by the first pass.
     this.kick();
     if (this.env.SCHEDULER_ENABLED === 'false') return;
