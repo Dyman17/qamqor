@@ -138,7 +138,7 @@ test('query: 24 h and 7 d windows; "older" asks up to the earliest point already
 
 // ---- durations ---------------------------------------------------------------------------------------------------------------------
 
-test('duration: "2 ч 14 мин", "45 мин", "1 ч", "2 д 3 ч", never a zero part', () => {
+test('duration: "2 ч 14 мин", "45 мин", "1 ч", "2 дн 3 ч", never a zero part', () => {
   assert.deepEqual(durationParts(45 * 60000), [['m', 45]]);
   assert.deepEqual(durationParts(134 * 60000), [['h', 2], ['m', 14]]);
   assert.deepEqual(durationParts(60 * 60000), [['h', 1]]);
@@ -149,5 +149,5 @@ test('duration: "2 ч 14 мин", "45 мин", "1 ч", "2 д 3 ч", never a zero
   const kk = createT('kk');
   assert.equal(durationText(134 * 60000, ru), '2 ч 14 мин');
   assert.equal(durationText(134 * 60000, kk), '2 сағ 14 мин');
-  assert.equal(durationText(3 * 24 * 3600000, ru), '3 д');
+  assert.equal(durationText(3 * 24 * 3600000, ru), '3 дн');
 });

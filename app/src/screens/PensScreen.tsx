@@ -47,7 +47,7 @@ export const PensScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               <ListRow
                 testID={`pens-row-${p.id}`}
                 leading={<PenGlyph kind={d?.kind ?? 'unavailable'} />}
-               
+                accessibilityRole="button"
                 accessibilityLabel={[name, countText, area, tally?.text].filter(Boolean).join(', ')}
                 onPress={() => navigation.navigate('Pen', { penId: p.id })}
               >

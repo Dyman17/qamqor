@@ -118,6 +118,7 @@ export const AddAnimalScreen: React.FC<{ navigation: any }> = ({ navigation }) =
               onChange={(k) => setPenId(k || null)}
             />
           ) : null}
+          {canEditBoundaries && pens.error ? <Banner kind="danger" text={pens.error} actionLabel={tr('common.retry')} onAction={pens.reload} /> : null}
           {where === 'form' && error ? <Banner kind="danger" text={txt(error)} /> : null}
         </FormScroll>
         <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.borderSubtle }}>

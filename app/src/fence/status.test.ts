@@ -47,7 +47,7 @@ test('status: duplicates (1-based names), zero area, extent, read-only', () => {
   assert.equal(editorStatus(ed([[51.0, 43.0], [52.5, 43.0], [51.5, 44.0]]), ru).title, 'Загон слишком большой');
   const many: Pt[] = Array.from({ length: 80 }, (_, i) => [51.6 + 0.01 * Math.cos((i / 80) * 2 * Math.PI), 43.9 + 0.01 * Math.sin((i / 80) * 2 * Math.PI)] as Pt);
   const ro = editorStatus(ed(many, true), ru);
-  assert.equal(ro.title, 'В этой границе 80 точек');
+  assert.equal(ro.title, 'В этой границе 80\u00A0точек');
   assert.equal(ro.blocks, true);
 });
 
