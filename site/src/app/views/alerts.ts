@@ -29,7 +29,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   setHtml(el, html`<div class="in">
     <div class="tools">
-      <div class="chips" role="group" aria-label="${t('a.al.title')}">${(Object.keys(FILTERS) as StatusFilter[]).map((s) => html`<button type="button" class="chip t-label-l${s === st.status ? ' on' : ''}" data-status="${s}" aria-pressed="${s === st.status}"><span>${t(FILTERS[s])}</span></button>`)}</div>
+      <div class="chips" role="group" aria-label="${t('a.al.status')}">${(Object.keys(FILTERS) as StatusFilter[]).map((s) => html`<button type="button" class="chip t-label-l${s === st.status ? ' on' : ''}" data-status="${s}" aria-pressed="${s === st.status}"><span>${t(FILTERS[s])}</span></button>`)}</div>
       <label class="pick t-label-l"><span class="sr-only">${t('a.al.type')}</span><select id="al-type"><option value="">${t('a.al.anyType')}</option>${ALERT_TYPES.map((x) => html`<option value="${x}">${alertTitle(x)}</option>`)}</select>${raw(icon('caret-down', 20))}</label>
     </div>
     <div class="inset c-only read-all-c"><button type="button" class="btn text small t-label-l" data-read-all data-write>${t('a.al.readAll')}</button></div>
@@ -42,10 +42,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const sub = [a.animalName ? who : '', a.penName ?? ''].filter((x) => x !== '');
     const off = offline ? raw(' disabled title="' + t('a.offline.disabled').replace(/"/g, '&quot;') + '"') : '';
     const done = a.status === 'RESOLVED';
+    const title = alertTitle(a.type);
+    const body = alertBody(a);
     return html`<li class="row${done ? ' done' : ''}" data-id="${a.id}">
       <span class="lead">${done ? html`<span class="c-variant">${raw(icon('check', 24))}</span><span class="sr-only">${t('a.al.resolved1')}</span>` : raw(glyph(alertGlyph(a), 24))}</span>
       <span class="main"><span class="t-body-l${a.isRead ? '' : ' w-500'}">${alertTitle(a.type)}${demoTag(a.isDemo)}</span>${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
-        ${sub.length ? html`<span class="t-body-m c-variant">${sub.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : html`<span class="t-body-m c-variant">${alertBody(a)}</span>`}</span>
+        ${sub.length ? html`<span class="t-body-m c-variant">${sub.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : ''}${body && (body !== title || !sub.length) ? html`<span class="t-body-m c-variant">${body}</span>` : ''}</span>
       <span class="trail t-label-m tn when">${timeEl(a.createdAt)}</span>
       ${done ? '' : html`<span class="acts">
         ${a.status === 'ACKNOWLEDGED' ? html`<span class="state t-label-l c-variant">${raw(icon('check', 20))}${t('a.al.accepted')}</span>` : html`<button type="button" class="btn tonal small t-label-l" data-set="ACKNOWLEDGED" data-write ${off}>${t('a.al.accept')}</button>`}

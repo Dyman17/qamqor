@@ -37,9 +37,12 @@ function layout(title: string, form: Safe, extra: Safe | string = ''): Safe {
 }
 
 function setBusy(btn: HTMLButtonElement, busy: boolean, label: string, busyLabel: string): void {
+  const hadFocus = document.activeElement === btn || btn.dataset.hadFocus === '1';
+  if (busy) btn.dataset.hadFocus = hadFocus ? '1' : '';
   btn.disabled = busy;
   btn.setAttribute('aria-busy', String(busy));
   btn.innerHTML = busy ? `<span class="spinner" aria-hidden="true"></span><span>${busyLabel}</span>` : label;
+  if (!busy && btn.dataset.hadFocus === '1') { btn.dataset.hadFocus = ''; if (!btn.disabled) btn.focus(); }
 }
 
 function showErrors(form: HTMLElement, errs: Record<string, string>, summary?: string): void {

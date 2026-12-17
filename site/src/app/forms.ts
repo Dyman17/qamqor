@@ -18,7 +18,10 @@ export function formModal(o: { title: string; body: Safe; submitLabel: string; o
   const form = wrap.querySelector('form')!;
   const handle = openModal(wrap, { opener: document.activeElement as HTMLElement | null, onClose: () => { wrap.remove(); o.onClose?.(); } });
   wrap.querySelector('[data-act="cancel"]')!.addEventListener('click', () => handle.close());
-  wrap.addEventListener('click', (e) => { if (e.target === wrap) handle.close(); });
+  let dirty = false;
+  form.addEventListener('input', () => { dirty = true; });
+  form.addEventListener('change', () => { dirty = true; });
+  wrap.addEventListener('click', (e) => { if (e.target === wrap && !dirty) handle.close(); });
   let busy = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
