@@ -4,6 +4,7 @@ import { openModal } from '../ui/dialog';
 import { icon } from '../ui/icons';
 import { ApiError, type AnimalDto, type AnimalStatus, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
 import { demoTag } from './demo';
+import { fmtClock, fmtDateTime, fmtDayShort } from './datefmt';
 
 export function timeAgo(iso: string | null | undefined): string {
   if (!iso) return t('a.rel.never');
@@ -24,7 +25,7 @@ export function absTime(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const lang = getLang();
-  return d.toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+  return fmtDateTime(d, lang);
 }
 export const timeEl = (iso: string | null | undefined): Safe => html`<time datetime="${iso ?? ''}" title="${absTime(iso)}">${timeAgo(iso)}</time>`;
 
@@ -226,7 +227,7 @@ export function fmtAt(iso: string | number, tz: string): string {
   const zone = tzOf(tz);
   const lang = getLang();
   const day = (x: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(x);
-  const time = new Intl.DateTimeFormat(lang, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-  return day(d) === day(new Date()) ? time : `${new Intl.DateTimeFormat(lang, { timeZone: zone, day: 'numeric', month: 'short' }).format(d)}, ${time}`;
+  const time = fmtClock(d, lang, { timeZone: zone });
+  return day(d) === day(new Date()) ? time : `${fmtDayShort(d, lang, { timeZone: zone })}, ${time}`;
 }
 

@@ -4,6 +4,7 @@ import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, del, get, patch, post, put, setSession, simApi, type AnimalDto, type CollarResponseDto, type DataMode, type FarmDto, type InvitationDto, type MembersResponse, type PenDto, type SignalLimitDto, type SimEvent, type SimSpeed, type SimulationDto } from '../api';
+import { fmtClock } from '../datefmt';
 import { loadHerd } from '../paging';
 import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
 import { confirmDialog, copyText, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
@@ -167,7 +168,7 @@ function dataTab(el: HTMLElement, ctx: AppCtx): void {
         </div>
         ${s.dataMode === 'AUTO' ? html`
           <div class="section"><h2 class="t-title-m">${s.running ? t('a.demo.running') : t('a.demo.stopped')}</h2></div>
-          <p class="sec-note t-body-m num">${t('a.set.data.demoCounts', { animals: s.demo.animals, alerts: s.demo.alerts })}${s.until ? html` · ${t('a.demo.left')}: ${new Date(s.until).toLocaleTimeString()}` : ''}</p>
+          <p class="sec-note t-body-m num">${t('a.set.data.demoCounts', { animals: s.demo.animals, alerts: s.demo.alerts })}${s.until ? html` · ${t('a.demo.left')}: ${fmtClock(new Date(s.until), getLang())}` : ''}</p>
           <div class="inset"><p class="t-label-l c-variant">${t('a.demo.speed')}</p><div class="chips">${SPEEDS.map((sp) => html`<button type="button" class="chip-btn t-label-l" aria-pressed="${speed === sp}" data-speed="${sp}">x${sp}</button>`)}</div></div>
           <div class="pfoot">${s.running
             ? html`<button type="button" class="btn tonal t-title-m" id="btn-stop-sim" ${busy ? raw('disabled') : ''}>${t('a.demo.stop')}</button>`
