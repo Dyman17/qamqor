@@ -23,6 +23,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     return { c, animals, gateways };
   }, ({ c, animals, gateways }) => {
     const free = animals.filter((a) => !a.collarId);
+    const canBind = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
     // hardware v1 blocks exist only where the server speaks hardware v1 (an old server sends neither the fields nor /gateways)
     const hw = c.geofenceSync !== undefined || gateways !== null;
     const link = linkOf(c.deviceId, c.transport, gateways);
@@ -33,7 +34,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <div>
         <div class="phead"><span class="lead ${c.status === 'OFFLINE' ? '' : 'c-variant'}">${c.status === 'OFFLINE' ? raw(glyph('offline', 24)) : raw(icon('broadcast', 24))}</span><div class="main"><p class="t-title-m ${c.status === 'OFFLINE' ? 'c-variant' : ''}">${statusWord}</p>
           <p class="t-body-m c-variant">${t('a.co.animal')}: ${c.animalId ? html`<a class="tlink" href="/app/herd/${c.animalId}">${c.animalName}</a>` : t('a.co.unassigned')}</p></div></div>
-        ${c.animalId ? '' : html`<div class="form assign-form"><div class="field"><label for="pick">${t('a.co.assign')}</label><select class="select" id="pick"><option value="">${t('a.co.pick')}</option>${free.map((a) => html`<option value="${a.id}">${a.name} · ${a.tag}</option>`)}</select></div><button type="button" class="btn tonal small t-label-l" id="assign" data-write>${t('a.co.save')}</button></div>`}
+        ${c.animalId ? '' : !canBind ? html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>` : html`<div class="form assign-form"><div class="field"><label for="pick">${t('a.co.assign')}</label><select class="select" id="pick"><option value="">${t('a.co.pick')}</option>${free.map((a) => html`<option value="${a.id}">${a.name} · ${a.tag}</option>`)}</select></div><button type="button" class="btn tonal small t-label-l" id="assign" data-write>${t('a.co.save')}</button></div>`}
         ${linkBlock(c, link, gateways, hw)}
         ${hw && c.geofenceSync ? fenceBlock(c, link.transport) : ''}
       </div>
@@ -43,11 +44,12 @@ export const mount: AppView['mount'] = (el, ctx) => {
         <div id="test-body">${testRows()}</div>
         <p class="sec-note t-body-m" id="queued" role="status"></p>`}
         ${hw && ctx.isOwner && c.autonomousSignals !== undefined ? autonomousBlock(c) : ''}
-        <div class="section"><h2 class="t-title-m">${t('a.co.dangerTitle')}</h2></div>
+        ${(c.animalId && canBind) || ctx.isOwner ? '' : html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>`}
+        ${(c.animalId && canBind) || ctx.isOwner ? html`<div class="section"><h2 class="t-title-m">${t('a.co.dangerTitle')}</h2></div>
         <div class="pfoot">
-          ${c.animalId ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unassign" data-write>${raw(icon('link-break', 20))}<span>${t('a.co.unassign')}</span></button>` : ''}
+          ${c.animalId && canBind ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unassign" data-write>${raw(icon('link-break', 20))}<span>${t('a.co.unassign')}</span></button>` : ''}
           ${ctx.isOwner ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.co.delete')}</span></button>` : ''}
-        </div>
+        </div>` : ''}
       </div>
     </div>`);
 

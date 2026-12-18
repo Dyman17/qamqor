@@ -3,7 +3,7 @@ import { getLang, langSwitcherHtml, bindLangSwitch, applyI18n, t } from '../../i
 import { navigate } from '../../router';
 import { icon } from '../../ui/icons';
 import type { AppCtx, AppView } from '../app';
-import { ApiError, del, get, patch, post, put, setSession, simApi, type AnimalDto, type CollarResponseDto, type DataMode, type FarmDto, type InvitationDto, type MembersResponse, type PenDto, type SignalLimitDto, type SimEvent, type SimSpeed, type SimulationDto } from '../api';
+import { ApiError, type AuthResponse, del, get, patch, post, put, setSession, simApi, type AnimalDto, type CollarResponseDto, type DataMode, type FarmDto, type InvitationDto, type MembersResponse, type PenDto, type SignalLimitDto, type SimEvent, type SimSpeed, type SimulationDto } from '../api';
 import { fmtClock } from '../datefmt';
 import { loadHerd } from '../paging';
 import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
@@ -406,8 +406,21 @@ function accountTab(el: HTMLElement, ctx: AppCtx): void {
   setHtml(el, html`${info}
     <div class="form"><div class="field"><span class="fl t-label-l">${t('a.set.lang')}</span>${raw(langSwitcherHtml('on-light'))}</div></div>
     ${ctx.isOwner ? '' : html`<p class="sec-note t-body-m">${t('a.set.workerNote')}</p>`}
-    <div class="foot"><button type="button" class="btn text danger has-icon t-title-m" id="out">${raw(icon('sign-out', 24))}<span>${t('a.nav.logout')}</span></button></div>`);
+    <div class="foot"><button type="button" class="btn text danger has-icon t-title-m" id="out">${raw(icon('sign-out', 24))}<span>${t('a.nav.logout')}</span></button>
+    <button type="button" class="btn text danger has-icon t-title-m" id="out-all">${raw(icon('sign-out', 24))}<span>${t('a.set.outAll')}</span></button></div>`);
   bindLangSwitch(el);
   applyI18n(el);
   $('#out', el)!.addEventListener('click', () => { setSession(null); void navigate('/login', { replace: true }); });
+  $('#out-all', el)!.addEventListener('click', async (ev) => {
+    const button = ev.currentTarget as HTMLElement;
+    if (button.hasAttribute('aria-busy')) return;
+    if (!await confirmDialog({ title: t('a.set.outAllTitle'), text: t('a.set.outAllText'), confirmLabel: t('a.set.outAll'), danger: true })) return;
+    await withBusy(button, async () => {
+      try {
+        const r = await post<AuthResponse>('/auth/logout-all');
+        setSession(r.token);
+        toast(t('a.set.outAllOk'));
+      } catch (e) { toast(errText(e)); }
+    });
+  });
 }

@@ -178,6 +178,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     // the manual control modes are a demonstration tool: shown while the farm is in a demo mode (or while the collar is still in one, so it can be put back to AUTO)
     const demoOn = isDemoMode();
     const showModes = demoOn || currentMode !== 'AUTO';
+    const canBind = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
     const modeTabHidden = (m: CollarControlMode): Safe => (demoOn || currentMode === m ? html`` : raw('hidden'));
 
     const kv = (k: string, v: Safe | string, cls = ''): Safe => html`<div class="kv ${cls}"><dt class="k t-body-m">${k}</dt><dd class="v t-body-l">${v}</dd></div>`;
@@ -209,7 +210,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         </dl>` : html`
           <div class="banner compact t-body-m" role="status">${raw(icon('link-break', 24))}<span>${t('a.animal.noCollarNotice')}</span></div>
           <div class="section"><h2 class="t-title-m">${t('a.animal.assignCollarTitle')}</h2></div>
-          ${freeCollars.length === 0 ? html`<p class="sec-note t-body-m">${t('a.animal.noFreeCollars')}</p>` : html`<p class="sec-note t-body-m">${t('a.animal.pickFreeCollar')}</p><div class="list" id="assign-card">${freeCollars.map((c, n) => html`<div class="row one test ${n ? 'rule' : ''}"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l tn">${c.code ?? c.deviceId}</span><button type="button" class="btn tonal small t-label-l" data-write data-assign-collar="${c.deviceId}">${t('a.animal.assignBtn')}</button></div>`)}</div>`}`}
+          ${!canBind ? html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>` : freeCollars.length === 0 ? html`<p class="sec-note t-body-m">${t('a.animal.noFreeCollars')}</p>` : html`<p class="sec-note t-body-m">${t('a.animal.pickFreeCollar')}</p><div class="list" id="assign-card">${freeCollars.map((c, n) => html`<div class="row one test ${n ? 'rule' : ''}"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l tn">${c.code ?? c.deviceId}</span><button type="button" class="btn tonal small t-label-l" data-write data-assign-collar="${c.deviceId}">${t('a.animal.assignBtn')}</button></div>`)}</div>`}`}
         <div id="ctrl-mode-card" ${showModes ? '' : raw('hidden')}>
           <div class="section"><h2 class="t-title-m" id="h-mode">${t('a.animal.modeTitle')}</h2></div>
           ${!ctx.isOwner ? html`<p class="sec-note t-body-m">${t('a.animal.ownerModes')}</p>` : ''}
@@ -231,7 +232,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         <p class="status-line t-body-m" id="cmd-status" role="status"></p>`}
         <div class="section"><h2 class="t-title-m" id="h-ev">${t('a.animal.events')}</h2></div>
         ${ev?.alerts.length ? html`<div class="list events-list">${ev.alerts.map((x) => html`<div class="row"><span class="lead">${raw(glyph(evGlyph(x), 24))}</span><span class="main"><span class="t-body-l">${alertLabel(x)}</span><span class="t-body-m c-variant">${alertBody(x)}</span></span><span class="trail t-label-m">${timeEl(x.createdAt)}</span></div>`)}</div>` : html`<p class="sec-note t-body-m">${t('a.animal.noEvents')}</p>`}
-        <div class="pfoot">${a.collarId ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unlink" data-write>${raw(icon('link-break', 20))}<span>${t('a.animal.unlink')}</span></button>` : ''}<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.animal.delete')}</span></button></div>
+        ${canBind || ctx.isOwner ? '' : html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>`}<div class="pfoot">${a.collarId && canBind ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unlink" data-write>${raw(icon('link-break', 20))}<span>${t('a.animal.unlink')}</span></button>` : ''}${ctx.isOwner ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.animal.delete')}</span></button>` : ''}</div>
       </div>
     </div>`);
     const mini = createMiniMap($('#mini', el)!, a, pen, alive);
@@ -541,7 +542,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     stopNet = onNet(syncWriteControls);
 
     $('#edit')!.addEventListener('click', () => void openAnimalForm(ctx, a, () => void navigate(location.pathname, { replace: true, stay: true })));
-    $('#remove')!.addEventListener('click', async (ev) => {
+    $('#remove')?.addEventListener('click', async (ev) => {
       const button = ev.currentTarget as HTMLElement;
       if (!await confirmDialog({ title: t('a.animal.deleteTitle'), text: t('a.animal.deleteText', { name: a.name }), confirmLabel: t('a.animal.delete'), danger: true })) return;
       if (net.offline || !alive()) return;
