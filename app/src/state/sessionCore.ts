@@ -46,6 +46,8 @@ export interface SessionCore {
   /** `opts.epoch`: the epoch the form was submitted under; an answer of an earlier epoch (logout while the form was open) is refused */
   signIn(r: AuthResponse, opts?: { epoch: number }): Promise<void>;
   signOut(): Promise<void>;
+  /** the SAME user got a new token (POST /auth/logout-all): the token and the memberships are replaced, nothing else is reset. false = not this session's user. */
+  replaceToken(r: AuthResponse): Promise<boolean>;
   selectFarm(id: string): void;
   changeFarm(): void;
   /** leave the picker and return to the farm that was open before changeFarm (no-op when there is none or it is gone) */
@@ -189,6 +191,26 @@ export function createSessionCore(deps: {
     set({ saveIssue: wiped.durable ? 'restartLogin' : 'oldMayReturn' });
   }
 
+  async function replaceToken(r: AuthResponse): Promise<boolean> {
+    if (!v.user || r.user.id !== v.user.id) return false;
+    const myEpoch = epoch;
+    token = r.token;
+    api.setAuthToken(r.token);
+    const keep = v.farmId && r.memberships.some((m) => m.farmId === v.farmId) ? v.farmId : r.memberships.length === 1 ? r.memberships[0].farmId : null;
+    api.setFarmId(keep);
+    set({ user: r.user, memberships: r.memberships, farmId: keep });
+    const ok = await store.save({ token: r.token, user: r.user, memberships: r.memberships, farmId: keep });
+    if (myEpoch !== epoch) return true;
+    if (ok) {
+      if (v.saveIssue) set({ saveIssue: null });
+      return true;
+    }
+    // the new token was not stored and the stored one is revoked now: wipe it, so a restart shows the login screen
+    const wiped = await store.clear();
+    if (myEpoch === epoch) set({ saveIssue: wiped.durable ? 'restartLogin' : 'oldMayReturn' });
+    return true;
+  }
+
   // Limit, recorded here and not fixable from the app: on Android the SecureStore module ignores a failed commit of a write, so
   // a "durable" answer from it can be wrong. The overwrite + delete + the pending state are the most the app can do.
   async function runClear(): Promise<void> {
@@ -219,6 +241,7 @@ export function createSessionCore(deps: {
     restore,
     signIn,
     signOut,
+    replaceToken,
     refresh,
     sync,
     retrySignOut: runClear,

@@ -296,8 +296,15 @@ const send = (res, code, body, extra = {}) => {
 const readBody = (req) => new Promise((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => r(s)); });
 const logLine = (o) => { const LOG = logFile(); if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { /* the log is best effort */ } } };
 
+// ---- the token of this phone changes on POST /auth/logout-all (the server signs every device out and hands this one a new token); the role of the member ----
+let currentToken = TOKEN;
+let tokenSeq = 0;
+const ROLE0 = memberships[0].role;
+const setRole = (r) => { if (!['OWNER', 'WORKER'].includes(r)) throw new Error('unknown role ' + r); memberships[0].role = r; farm.myRole = r; };
+const workerBlocked = () => memberships[0].role === 'WORKER' && !farm.workerCanEditBoundaries;
+const forbiddenRole = () => [403, { code: 'FORBIDDEN_ROLE', message: 'role not allowed' }];
 export function route(method, p, headers, bodyText, qs = '') {
-  const authed = headers.authorization === `Bearer ${TOKEN}`;
+  const authed = headers.authorization === `Bearer ${currentToken}`;
   if (p === '/__health') return [200, { ok: true }];
   // test control (no auth, loopback only): {"dataset":"default"|"herd50"}
   if (method === 'POST' && p === '/__ctl') {
@@ -310,6 +317,9 @@ export function route(method, p, headers, bodyText, qs = '') {
       if (c.secondFarm !== undefined) { const i = memberships.findIndex((x) => x.farmId === FARM2.farmId); if (c.secondFarm && i < 0) memberships.push(FARM2); if (!c.secondFarm && i >= 0) memberships.splice(i, 1); }
       if (c.worst !== undefined) setWorst(c.worst);
       if (c.resetEditor) resetEditor();
+      if (c.role !== undefined) setRole(c.role === null ? ROLE0 : c.role);
+      if (c.workerEdit !== undefined) farm.workerCanEditBoundaries = !!c.workerEdit;
+      if (c.resetToken) { currentToken = TOKEN; tokenSeq = 0; }
       if (c.steerPen !== undefined) setSteerPen(c.steerPen);
       if (c.pushAvailable !== undefined) pushAvailable = !!c.pushAvailable;
       if (c.pushRoutes !== undefined) { pushRoutes = !!c.pushRoutes; installations.clear(); }
@@ -321,7 +331,7 @@ export function route(method, p, headers, bodyText, qs = '') {
   if (method === 'POST' && p === '/auth/login') {
     let b = {};
     try { b = JSON.parse(bodyText || '{}'); } catch { /* bad JSON is a failed login */ }
-    if (b.email === EMAIL && b.password === PASSWORD) return [200, { token: TOKEN, user, memberships }];
+    if (b.email === EMAIL && b.password === PASSWORD) return [200, { token: currentToken, user, memberships }];
     return [401, { code: 'UNAUTHENTICATED', message: 'Invalid credentials' }];
   }
   if (method === 'POST' && p === '/auth/register') return [409, { code: 'CONFLICT', message: 'registration is disabled in the mock' }];
@@ -336,6 +346,15 @@ export function route(method, p, headers, bodyText, qs = '') {
     const a = animals.find((x) => x.id === m[1]);
     return a ? [200, fresh(a)] : [404, { code: 'NOT_FOUND', message: 'nf' }];
   }
+  // like the server: a worker without the farm switch may not (un)assign a collar; deleting an animal is for the OWNER only
+  if (method === 'POST' && p === '/auth/logout-all') {
+    currentToken = TOKEN + '-' + ++tokenSeq; // the old token stops working at once
+    writesLog.push({ method: 'POST', path: '/auth/logout-all', id: null, body: {} });
+    return [200, { token: currentToken, user, memberships }];
+  }
+  if (method === 'PATCH' && (m = p.match(/^\/devices\/([\w-]+)$/))) { if (workerBlocked()) return forbiddenRole(); writesLog.push({ method, path: p, id: m[1], body: bodyText ? JSON.parse(bodyText) : {} }); return [200, { deviceId: m[1] }]; }
+  if (method === 'POST' && /^\/animals\/[\w-]+\/(assign|unassign)-collar$/.test(p)) return workerBlocked() ? forbiddenRole() : [200, {}];
+  if (method === 'DELETE' && /^\/animals\/[\w-]+$/.test(p)) return memberships[0].role !== 'OWNER' ? forbiddenRole() : [204, undefined];
   if (method === 'POST' && p === '/animals/steer') return steerWrite(bodyText);
   if (method === 'GET' && p === '/devices') return [200, devices.map((d, i) => ({ ...d, geofenceSync: syncOf(d.deviceId), lastSeenAt: new Date(Date.now() - (AGE.get(`an-${i + 1}`) ?? 0)).toISOString() }))];
   if (method === 'GET' && (m = p.match(/^\/animals\/([\w-]+)\/track$/))) {

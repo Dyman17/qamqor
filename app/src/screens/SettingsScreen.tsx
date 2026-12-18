@@ -24,13 +24,36 @@ import { PushSettingsRow } from '../push/PushControls';
 import { ModeSection } from './ModeSection';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
-import { Banner, ChoiceRow, Divider, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
+import { tx } from '../i18n/translate';
+import { Banner, Button, ChoiceRow, Dialog, Divider, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, typography } = useTheme();
   const topPad = useTopPad(0);
   const { t: tr, tx: txt } = useI18n();
-  const { user, farm, farmId, isOwner, memberships, signOut, changeFarm, dataMode } = useSession();
+  const { user, farm, farmId, isOwner, memberships, signOut, changeFarm, dataMode, adoptSession } = useSession();
+  // sign out everywhere: one request at a time (the ref blocks a double tap before the state re-renders)
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [allBusy, setAllBusy] = useState(false);
+  const [allError, setAllError] = useState<Tx | null>(null);
+  const allRef = React.useRef(false);
+  const logoutAll = async () => {
+    if (allRef.current) return;
+    allRef.current = true;
+    setAllBusy(true);
+    setAllError(null);
+    setConfirmAll(false);
+    try {
+      const r = await api.logoutAll();
+      await adoptSession(r); // this phone gets the new token; the old one is dead now
+      setToast(tx('settings.logoutAll.done'));
+    } catch (e) {
+      setAllError(errorTx(e));
+    } finally {
+      allRef.current = false;
+      setAllBusy(false);
+    }
+  };
   // the demo section is closed on every visit (not persisted); a farm that is in a demo mode says so at the top, with a link that opens it
   const [demoOpen, setDemoOpen] = useState(false);
   const scroller = React.useRef<any>(null);
@@ -122,6 +145,11 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             <ListRow single leading={<SignOut size={24} color={colors.danger} weight="regular" />} accessibilityRole="button" onPress={signOut} testID="settings-logout">
               <Text style={[typography.bodyL, { color: colors.danger }]}>{tr('settings.logout')}</Text>
             </ListRow>
+            <Divider inset={56} />
+            <ListRow single leading={<SignOut size={24} color={colors.ink2} weight="regular" />} accessibilityRole="button" onPress={allBusy ? undefined : () => setConfirmAll(true)} testID="logout-all">
+              <Text style={typography.bodyL}>{tr('settings.logoutAll')}</Text>
+            </ListRow>
+            {allError ? <Banner kind="danger" text={txt(allError)} /> : null}
           </View>
 
           {/* the very bottom: one quiet row; the data modes and the simulation are behind it */}
@@ -133,6 +161,19 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
             {demoOpen ? <ModeSection onToast={setToast} /> : null}
           </View>
         </FormScroll>
+        <Dialog
+          visible={confirmAll}
+          title={tr('settings.logoutAll.title')}
+          onClose={() => setConfirmAll(false)}
+          actions={
+            <>
+              <Button variant="text" size="sm" label={tr('common.cancel')} onPress={() => setConfirmAll(false)} />
+              <Button variant="dangerFilled" size="sm" testID="logout-all-confirm" label={tr('settings.logoutAll.ok')} onPress={() => void logoutAll()} />
+            </>
+          }
+        >
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{tr('settings.logoutAll.body')}</Text>
+        </Dialog>
         <Snackbar message={toast ? txt(toast) : null} onDone={() => setToast(null)} testID="settings-toast" />
       </View>
     </KeyboardShell>

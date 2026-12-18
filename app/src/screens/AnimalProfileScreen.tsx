@@ -237,7 +237,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
               </ListRow>
             </View>
 
-            {!a.collarId && (
+            {!a.collarId && canEditBoundaries && (
               <View>
                 <SectionTitle margin={margin}>{tr('profile.bindTitle')}</SectionTitle>
                 {bindPanel.kind === 'loading' ? (
@@ -280,10 +280,10 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
                 </View>
               ))
             ) : (
-              <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: margin }]}>{tr('profile.needBind')}</Text>
+              <Text style={[typography.body, { color: colors.ink2, paddingHorizontal: margin }]}>{tr(canEditBoundaries ? 'profile.needBind' : 'profile.bindNoRight')}</Text>
             )}
 
-            {a.collarId ? (
+            {a.collarId && canEditBoundaries ? (
               <View style={{ paddingHorizontal: margin - 14, paddingTop: 32 }}>
                 <Button variant="danger" label={tr('profile.unbind')} disabled={busy} onPress={() => assign(null)} />
               </View>

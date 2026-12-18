@@ -94,6 +94,11 @@ export const ru = {
   'settings.ownerOnly': 'Менять может только владелец.',
   'settings.changeFarm': 'Сменить ферму',
   'settings.logout': 'Выйти из аккаунта',
+  'settings.logoutAll': 'Выйти на всех устройствах',
+  'settings.logoutAll.title': 'Выйти на всех устройствах?',
+  'settings.logoutAll.body': 'Все другие телефоны и браузеры выйдут из аккаунта. Этот телефон останется в системе.',
+  'settings.logoutAll.ok': 'Выйти на всех',
+  'settings.logoutAll.done': 'Другие устройства вышли из аккаунта',
 
   // --- shared states and statuses
   'demo.badge': 'Демо',
@@ -252,6 +257,7 @@ export const ru = {
   'profile.motor': 'Вибромотор',
   'profile.testVibro': 'Тест вибро',
   'profile.needBind': 'Привяжите ошейник, чтобы отправить тестовый сигнал.',
+  'profile.bindNoRight': 'Привязывать и отвязывать ошейники может владелец или работник с правом изменять границы.',
   'profile.queued': 'Команда поставлена в очередь. Ошейник выполнит её при следующем выходе на связь.',
   'profile.bound': 'Ошейник привязан',
   'profile.unbound': 'Ошейник отвязан',

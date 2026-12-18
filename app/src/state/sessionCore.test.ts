@@ -347,3 +347,20 @@ test('the session ended in another tab: the snapshot is wiped here too', async (
   assert.equal(core.view().user, null);
   assert.equal(wipes, 1);
 });
+
+test('replaceToken: the same user keeps the farm, gets the new token, the record follows; another user is refused', async () => {
+  const s = setup();
+  await s.core.signIn(auth('a', ['f1', 'f2']));
+  s.core.selectFarm('f2');
+  await flush();
+  const before = s.resets();
+  const next = { ...auth('a', ['f1', 'f2']), token: 't-a-new' };
+  assert.equal(await s.core.replaceToken(next), true);
+  assert.equal(s.api.token, 't-a-new');
+  assert.equal(s.core.view().farmId, 'f2', 'the farm stays');
+  assert.equal(s.resets(), before, 'nothing is reset: the data on the screens stays');
+  const stored = await s.store.load();
+  assert.equal(stored.status === 'session' ? stored.session.token : null, 't-a-new', 'the record holds the NEW token (a restart restores it)');
+  assert.equal(await s.core.replaceToken(auth('b')), false, 'a token of another user is not adopted');
+  assert.equal(s.api.token, 't-a-new');
+});

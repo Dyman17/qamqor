@@ -31,6 +31,8 @@ interface Session {
   /** a login answer is accepted only under the epoch it was submitted in (logout while the form is open) */
   authEpoch: number;
   retrySignOut: () => void;
+  /** the server gave this device a new token for the same user (logout-all): keep it and the memberships */
+  adoptSession: (r: AuthResponse) => Promise<boolean>;
   /** the stored session could not be read; it was not touched */
   restoreIssue: boolean;
   retryRestore: () => void;
@@ -101,6 +103,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     runBeforeSignOut();
     void core.signOut();
   }, [core]);
+  const adoptSession = useCallback((r: AuthResponse) => core.replaceToken(r), [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
   const cancelChangeFarm = useCallback(() => core.cancelChangeFarm(), [core]);
@@ -180,6 +183,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       signingOut: view.signingOut,
       authEpoch: view.epoch,
       retrySignOut,
+      adoptSession,
       restoreIssue: view.restoreIssue,
       retryRestore,
       dataMode: confirmedMode(modeState),
@@ -195,7 +199,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       cancelChangeFarm,
       canCancelChangeFarm: !!view.previousFarmId && !farmId && memberships.some((m) => m.farmId === view.previousFarmId),
     };
-  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, cancelChangeFarm, view.previousFarmId, retrySignOut, retryRestore]);
+  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, cancelChangeFarm, view.previousFarmId, retrySignOut, retryRestore, adoptSession]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

@@ -552,3 +552,30 @@ test('mock: POST /animals/steer follows the server (every animal moves, silent c
   assert.equal(pens().length, 1);
   assert.equal(route('GET', '/animals', H, '')[1].find((a) => a.id === 'an-3').penId, 'pen-smoke-1', 'reset puts every animal back');
 });
+
+test('mock: POST /auth/logout-all hands out a new token and kills the old one; a worker without the farm switch gets 403 FORBIDDEN_ROLE on (un)assign, PATCH /devices, DELETE /animals', () => {
+  const login = () => route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }))[1];
+  const old = login().token;
+  const H = (t) => ({ authorization: 'Bearer ' + t, 'x-farm-id': 'farm-smoke' });
+  const [code, body] = route('POST', '/auth/logout-all', H(old), '');
+  assert.equal(code, 200);
+  assert.ok(body.token && body.token !== old && body.user && Array.isArray(body.memberships), 'the login shape with a new token');
+  assert.equal(route('GET', '/auth/me', H(old), '')[0], 401, 'the old token is dead');
+  assert.equal(route('GET', '/auth/me', H(body.token), '')[0], 200);
+  assert.equal(route('POST', '/auth/logout-all', {}, '')[0], 401, 'it needs the token');
+  route('POST', '/__ctl', {}, JSON.stringify({ resetToken: true }));
+  const t = login().token;
+  const h = H(t);
+  const dev = '/devices/dev-1';
+  assert.equal(route('PATCH', dev, h, JSON.stringify({ animalId: 'an-1' }))[0], 200, 'the owner may');
+  route('POST', '/__ctl', {}, JSON.stringify({ role: 'WORKER' }));
+  assert.equal(route('PATCH', dev, h, JSON.stringify({ animalId: null }))[1].code, 'FORBIDDEN_ROLE');
+  assert.equal(route('POST', '/animals/an-1/assign-collar', h, '{}')[0], 403);
+  assert.equal(route('POST', '/animals/an-1/unassign-collar', h, '{}')[0], 403);
+  assert.equal(route('DELETE', '/animals/an-1', h, '')[0], 403);
+  route('POST', '/__ctl', {}, JSON.stringify({ workerEdit: true }));
+  assert.equal(route('PATCH', dev, h, JSON.stringify({ animalId: null }))[0], 200, 'the farm switch lets a worker (un)assign');
+  assert.equal(route('DELETE', '/animals/an-1', h, '')[0], 403, 'but deleting an animal stays OWNER-only');
+  route('POST', '/__ctl', {}, JSON.stringify({ role: null, workerEdit: false }));
+  assert.equal(route('DELETE', '/animals/an-1', h, '')[0], 204);
+});

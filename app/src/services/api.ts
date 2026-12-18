@@ -88,6 +88,10 @@ class QamqorApiClient {
       signal,
     });
   }
+  /** POST /auth/logout-all: every other device is signed out; this one gets a new token (same shape as login) */
+  logoutAll() {
+    return this.request<AuthResponse>('/auth/logout-all', { method: 'POST' });
+  }
   me() {
     return this.request<{ user: UserDto; memberships: MembershipDto[] }>('/auth/me');
   }

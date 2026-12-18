@@ -97,6 +97,11 @@ export const kk: KkDict = {
   'settings.ownerOnly': 'Өзгертуді тек ферма иесі жасай алады.', // С draft
   'settings.changeFarm': 'Ферманы ауыстыру', // С draft
   'settings.logout': 'Аккаунттан шығу', // С draft
+  'settings.logoutAll': 'Барлық құрылғылардан шығу', // Н draft
+  'settings.logoutAll.title': 'Барлық құрылғылардан шығу керек пе?', // Н draft
+  'settings.logoutAll.body': 'Барлық басқа телефондар мен браузерлер аккаунттан шығады. Бұл телефон жүйеде қалады.', // Н draft
+  'settings.logoutAll.ok': 'Барлығынан шығу', // Н draft
+  'settings.logoutAll.done': 'Басқа құрылғылар аккаунттан шықты', // Н draft
 
   // --- shared states and statuses
   'demo.badge': 'Демо', // В site
@@ -255,6 +260,7 @@ export const kk: KkDict = {
   'profile.motor': 'Діріл моторы', // Н draft
   'profile.testVibro': 'Дірілді сынау', // С draft
   'profile.needBind': 'Сынақ сигналын жіберу үшін қарғыбауды байлаңыз.', // С draft
+  'profile.bindNoRight': 'Қарғыбауды байлауды және ағытуды иесі немесе шекараны өзгертуге құқығы бар жұмысшы жасай алады.', // Н draft
   'profile.queued': 'Команда кезекке қойылды. Қарғыбау оны келесі байланысқа шыққанда орындайды.', // С site
   'profile.bound': 'Қарғыбау байланды', // С site
   'profile.unbound': 'Қарғыбау ажыратылды', // С site
