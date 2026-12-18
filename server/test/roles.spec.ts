@@ -36,17 +36,19 @@ describe('PermissionsGuard x route matrix', () => {
     [GeofenceController, 'deleteGeofence'],
     [DevicesController, 'deleteDevice'],
     [DevicesController, 'registerDevice'],
+    [AnimalsController, 'deleteAnimal'],
   ];
   const boundary: Array<[any, string]> = [
     [GeofenceController, 'createGeofence'],
     [GeofenceController, 'updateGeofence'],
+    [AnimalsController, 'assignCollar'],
+    [AnimalsController, 'unassignCollar'],
+    [DevicesController, 'updateDevice'],
   ];
   const open: Array<[any, string]> = [
     [AnimalsController, 'listAnimals'],
     [AnimalsController, 'updateAnimal'],
     [AnimalsController, 'createAnimal'],
-    [AnimalsController, 'deleteAnimal'],
-    [DevicesController, 'updateDevice'],
     [DevicesController, 'testSignal'],
     [GeofenceController, 'listGeofences'],
     [AlertsController, 'listAlerts'],

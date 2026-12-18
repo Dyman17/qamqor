@@ -28,7 +28,7 @@ import {
 import { SignalsService } from '../signals/signals.service';
 import { FarmAccessGuard } from '../farms/farm-access.guard';
 import { PermissionsGuard } from '../farms/permissions.guard';
-import { RequireBoundaryEdit } from '../farms/roles.decorator';
+import { FarmRoles, RequireBoundaryEdit } from '../farms/roles.decorator';
 import { FarmId, CanEditBoundaries } from '../farms/farm-context.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from '../auth/current-user.decorator';
@@ -115,6 +115,7 @@ export class AnimalsController {
 
   @Post(':id/assign-collar')
   @HttpCode(HttpStatus.OK)
+  @RequireBoundaryEdit()
   async assignCollar(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) animalId: string,
@@ -126,6 +127,7 @@ export class AnimalsController {
 
   @Post(':id/unassign-collar')
   @HttpCode(HttpStatus.OK)
+  @RequireBoundaryEdit()
   async unassignCollar(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) animalId: string,
@@ -146,6 +148,7 @@ export class AnimalsController {
   }
 
   @Delete(':id')
+  @FarmRoles('OWNER')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteAnimal(
     @CurrentUser() user: AuthenticatedUser,

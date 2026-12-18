@@ -217,6 +217,40 @@ describe('password reset', () => {
   });
 });
 
+describe('logout-all', () => {
+  it('old token rejected, fresh token accepted, push installations removed, shape like login, rate limited 5/h per user', async () => {
+    const { JwtService } = require('@nestjs/jwt');
+    const real = new JwtService({ secret: 'x'.repeat(40), signOptions: { expiresIn: '7d' } });
+    const user: any = { id: 'u1', email: 'a@b.kz', fullName: 'A', passwordChangedAt: null };
+    const prisma: any = {
+      user: {
+        findUnique: jest.fn(async () => user),
+        update: jest.fn(async ({ data }: any) => Object.assign(user, data)),
+      },
+      farmMember: { findMany: jest.fn(async () => []) },
+      pushInstallation: { deleteMany: jest.fn(async (_a?: any) => ({ count: 2 })) },
+      $transaction: jest.fn(async (fn: any) => fn(prisma)),
+    };
+    const svc = new AuthService(prisma, real, mailer() as any, config);
+    const strat = new JwtStrategy({ getOrThrow: () => 'x'.repeat(40) } as any, prisma);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const oldToken = real.sign({ sub: 'u1', email: 'a@b.kz', iat: nowSec }); // issued in the very same second
+    await expect(strat.validate(real.decode(oldToken))).resolves.toMatchObject({ id: 'u1' });
+
+    const res: any = await svc.logoutAll('u1');
+    expect(Object.keys(res).sort()).toEqual(['memberships', 'token', 'user']);
+    expect(res.user).toMatchObject({ id: 'u1', email: 'a@b.kz' });
+    expect(prisma.pushInstallation.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+    expect(user.passwordChangedAt).toBeInstanceOf(Date);
+
+    await expect(strat.validate(real.decode(oldToken))).rejects.toThrow(UnauthorizedException);
+    await expect(strat.validate(real.verify(res.token))).resolves.toMatchObject({ id: 'u1' });
+
+    const meta = Reflect.getMetadata('qamqor:rateLimit', AuthController.prototype.logoutAll);
+    expect(meta.rules).toEqual([{ limit: 5, windowMs: 3600_000, perUser: true, perIp: false }]);
+  });
+});
+
 describe('invitations', () => {
   const farm = { id: 'F', name: 'Farm', ownerId: 'o' };
 

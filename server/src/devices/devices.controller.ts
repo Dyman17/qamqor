@@ -71,6 +71,7 @@ export class DevicesController {
   }
 
   @Patch(':id')
+  @RequireBoundaryEdit()
   async updateDevice(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', DeviceIdPipe) deviceId: string,

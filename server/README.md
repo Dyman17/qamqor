@@ -22,6 +22,7 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 
 - `POST /api/v1/auth/register` — регистрация (пользователь, ферма, членство OWNER в одной транзакции)
 - `POST /api/v1/auth/login` — вход
+- `POST /api/v1/auth/logout-all` — выход на всех устройствах (JWT; новый токен для текущего устройства; 5 в час)
 - `GET /api/v1/auth/me` — профиль и членства
 - `POST /api/v1/auth/password-reset/request` — запрос сброса пароля (всегда 204)
 - `POST /api/v1/auth/password-reset/confirm` — новый пароль по одноразовому токену

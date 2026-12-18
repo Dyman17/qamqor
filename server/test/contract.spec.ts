@@ -35,7 +35,7 @@ import { PushController } from '../src/push/push.controller';
 const V = '/api/v1';
 const EXPECTED_ROUTES = [
   'GET /api/info', 'GET /health',
-  `POST ${V}/auth/register`, `POST ${V}/auth/login`, `GET ${V}/auth/me`,
+  `POST ${V}/auth/register`, `POST ${V}/auth/login`, `POST ${V}/auth/logout-all`, `GET ${V}/auth/me`,
   `POST ${V}/auth/password-reset/request`, `POST ${V}/auth/password-reset/confirm`, `POST ${V}/auth/invitations/accept`,
   `GET ${V}/farms`, `POST ${V}/farms`, `GET ${V}/farms/:id`, `PATCH ${V}/farms/:id`,
   `GET ${V}/farms/:id/members`, `DELETE ${V}/farms/:id/members/:userId`,

@@ -21,6 +21,7 @@ import { CurrentUser, AuthenticatedUser } from './current-user.decorator';
 import { RateLimit, RateLimitGuard } from '../common/rate-limit';
 
 const MIN = 60_000;
+const HOUR = 60 * MIN;
 
 @Controller('api/v1/auth')
 export class AuthController {
@@ -53,6 +54,15 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user.id);
+  }
+
+  /** Ends every session of the user (all devices) and returns a fresh token for the calling device. */
+  @Post('logout-all')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit('logout-all', { limit: 5, windowMs: HOUR, perUser: true, perIp: false })
+  async logoutAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.logoutAll(user.id);
   }
 
   @Post('password-reset/request')
