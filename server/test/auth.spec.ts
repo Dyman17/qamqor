@@ -228,7 +228,7 @@ describe('logout-all', () => {
         update: jest.fn(async ({ data }: any) => Object.assign(user, data)),
       },
       farmMember: { findMany: jest.fn(async () => []) },
-      pushInstallation: { deleteMany: jest.fn(async (_a?: any) => ({ count: 2 })) },
+      pushInstallation: { deleteMany: jest.fn(async (_a?: any) => ({ count: 2 })), updateMany: jest.fn(async (_a?: any) => ({ count: 1 })) },
       $transaction: jest.fn(async (fn: any) => fn(prisma)),
     };
     const svc = new AuthService(prisma, real, mailer() as any, config);
@@ -248,6 +248,52 @@ describe('logout-all', () => {
 
     const meta = Reflect.getMetadata('qamqor:rateLimit', AuthController.prototype.logoutAll);
     expect(meta.rules).toEqual([{ limit: 5, windowMs: 3600_000, perUser: true, perIp: false }]);
+  });
+});
+
+describe('logout-all keepInstallationId', () => {
+  function mk() {
+    const user: any = { id: 'u1', email: 'a@b.kz', fullName: 'A', passwordChangedAt: null };
+    const prisma: any = {
+      user: { update: jest.fn(async ({ data }: any) => Object.assign(user, data)), findUnique: jest.fn(async () => user) },
+      farmMember: { findMany: jest.fn(async () => []) },
+      pushInstallation: { deleteMany: jest.fn(async (_a?: any) => ({ count: 1 })), updateMany: jest.fn(async (_a?: any) => ({ count: 1 })) },
+      $transaction: jest.fn(async (fn: any) => fn(prisma)),
+    };
+    const { JwtService } = require('@nestjs/jwt');
+    const real = new JwtService({ secret: 'x'.repeat(40), signOptions: { expiresIn: '7d' } });
+    return { prisma, svc: new AuthService(prisma, real, mailer() as any, config) };
+  }
+  const KEEP = '3f6b6a52-8a7e-4a3c-9d3e-0b6f2f7c1a11';
+
+  it('keeps only the caller\'s own installation and moves its registeredAt past passwordChangedAt', async () => {
+    const { prisma, svc } = mk();
+    const res: any = await svc.logoutAll('u1', KEEP);
+    expect(Object.keys(res).sort()).toEqual(['memberships', 'token', 'user']);
+    expect(prisma.pushInstallation.updateMany).toHaveBeenCalledWith({
+      where: { id: KEEP, userId: 'u1' },
+      data: { registeredAt: expect.any(Date) },
+    });
+    expect(prisma.pushInstallation.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', id: { not: KEEP } } });
+    const changed = prisma.user.update.mock.calls[0][0].data.passwordChangedAt as Date;
+    expect(prisma.pushInstallation.updateMany.mock.calls[0][0].data.registeredAt.getTime()).toBeGreaterThan(changed.getTime());
+  });
+
+  it('without the id every installation of the user is deleted', async () => {
+    const { prisma, svc } = mk();
+    await svc.logoutAll('u1');
+    expect(prisma.pushInstallation.updateMany).not.toHaveBeenCalled();
+    expect(prisma.pushInstallation.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+  });
+
+  it('DTO: optional UUID only', async () => {
+    const { validate } = require('class-validator');
+    const { plainToInstance } = require('class-transformer');
+    const { LogoutAllDto } = require('../src/auth/dto/auth.dto');
+    expect(await validate(plainToInstance(LogoutAllDto, {}))).toHaveLength(0);
+    expect(await validate(plainToInstance(LogoutAllDto, { keepInstallationId: KEEP }))).toHaveLength(0);
+    expect((await validate(plainToInstance(LogoutAllDto, { keepInstallationId: 'nope' }))).length).toBe(1);
+    expect((await validate(plainToInstance(LogoutAllDto, { keepInstallationId: 5 }))).length).toBe(1);
   });
 });
 

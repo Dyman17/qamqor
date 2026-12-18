@@ -39,6 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: user.email,
       fullName: user.fullName,
       tokenExp: typeof payload.exp === 'number' ? payload.exp : undefined,
+      tokenIat: typeof payload.iat === 'number' ? payload.iat : undefined,
     };
   }
 }

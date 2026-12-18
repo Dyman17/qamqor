@@ -228,15 +228,25 @@ export class AuthService {
 
   /**
    * "Sign out everywhere": every token issued up to now stops working (passwordChangedAt = now, the same
-   * mechanism as a password change) and the push subscriptions are removed. JwtStrategy rejects
+   * mechanism as a password change) and the push subscriptions are removed (except `keepInstallationId`, the calling phone). JwtStrategy rejects
    * iat <= floor(passwordChangedAt / 1000), so the fresh token for this device is issued with
    * iat = that second + 1 (at most one second ahead; jsonwebtoken does not reject a future iat).
    */
-  async logoutAll(userId: string) {
+  async logoutAll(userId: string, keepInstallationId?: string) {
     const now = new Date();
     const user = await this.prisma.$transaction(async (tx) => {
       const u = await tx.user.update({ where: { id: userId }, data: { passwordChangedAt: now } });
-      await tx.pushInstallation.deleteMany({ where: { userId } });
+      if (keepInstallationId) {
+        // The calling phone keeps its subscription (only if it is this user's). The dispatcher drops installations
+        // registered at or before passwordChangedAt, so its registeredAt moves just past it.
+        await tx.pushInstallation.updateMany({
+          where: { id: keepInstallationId, userId },
+          data: { registeredAt: new Date(now.getTime() + 1) },
+        });
+        await tx.pushInstallation.deleteMany({ where: { userId, id: { not: keepInstallationId } } });
+      } else {
+        await tx.pushInstallation.deleteMany({ where: { userId } });
+      }
       return u;
     });
     const iat = Math.floor(now.getTime() / 1000) + 1;

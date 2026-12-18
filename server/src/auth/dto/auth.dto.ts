@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -93,4 +94,11 @@ export class AcceptInvitationDto {
   @IsNotEmpty()
   @MaxLength(120)
   fullName?: string;
+}
+
+/** Optional body of POST /auth/logout-all: the calling phone's push installation, which keeps getting pushes. */
+export class LogoutAllDto {
+  @IsOptional()
+  @IsUUID()
+  keepInstallationId?: string;
 }

@@ -15,6 +15,7 @@ import {
   PasswordResetRequestDto,
   PasswordResetConfirmDto,
   AcceptInvitationDto,
+  LogoutAllDto,
 } from './dto/auth.dto';
 import { JwtAuthGuard, OptionalJwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser, AuthenticatedUser } from './current-user.decorator';
@@ -61,8 +62,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, RateLimitGuard)
   @RateLimit('logout-all', { limit: 5, windowMs: HOUR, perUser: true, perIp: false })
-  async logoutAll(@CurrentUser() user: AuthenticatedUser) {
-    return this.authService.logoutAll(user.id);
+  async logoutAll(@CurrentUser() user: AuthenticatedUser, @Body() dto: LogoutAllDto) {
+    return this.authService.logoutAll(user.id, dto?.keepInstallationId);
   }
 
   @Post('password-reset/request')

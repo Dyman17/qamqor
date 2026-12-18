@@ -126,6 +126,46 @@ describe('PART 1.1 SSE ends on JWT expiry and when membership is lost', () => {
     expect(live.userStreams('u')).toBe(0);
   });
 
+  it('revocation re-check: logout-all / password change after iat closes the stream and frees timers; DB error keeps it', async () => {
+    useFakeDate();
+    const { svc, live, prisma } = setup();
+    const iat = Math.floor(Date.now() / 1000);
+    prisma.user = { findUnique: jest.fn(async () => ({ passwordChangedAt: null })) };
+    let done = false;
+    svc.openStream({ userId: 'u', farmId: 'f1', issuedAtSec: iat }).subscribe({ complete: () => (done = true) });
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'u' }, select: { passwordChangedAt: true } });
+    expect(done).toBe(false);
+
+    prisma.user.findUnique.mockRejectedValueOnce(new Error('db down'));
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(done).toBe(false);
+
+    prisma.user.findUnique.mockResolvedValue({ passwordChangedAt: new Date((iat + 1) * 1000) }); // changed after iat: token revoked? iat <= changed
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(done).toBe(true);
+    expect(live.viewerCount('f1')).toBe(0);
+    expect(live.userStreams('u')).toBe(0);
+    const calls = prisma.user.findUnique.mock.calls.length;
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(prisma.user.findUnique.mock.calls.length).toBe(calls); // timer cleaned
+  });
+
+  it('a token issued after the change (fresh logout-all token) stays; a stream without iat does no user check', async () => {
+    useFakeDate();
+    const { svc, prisma } = setup();
+    const iat = Math.floor(Date.now() / 1000);
+    prisma.user = { findUnique: jest.fn(async () => ({ passwordChangedAt: new Date((iat - 1) * 1000) })) };
+    let done = false;
+    const s1 = svc.openStream({ userId: 'u', farmId: 'f1', issuedAtSec: iat }).subscribe({ complete: () => (done = true) });
+    const s2 = svc.openStream({ userId: 'u2', farmId: 'f1' }).subscribe({});
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(done).toBe(false);
+    expect(prisma.user.findUnique).toHaveBeenCalledTimes(2); // only the stream with iat, every 30 s
+    s1.unsubscribe();
+    s2.unsubscribe();
+  });
+
   it('a database error in the membership check does not end the stream', async () => {
     useFakeDate();
     const { svc, prisma } = setup();

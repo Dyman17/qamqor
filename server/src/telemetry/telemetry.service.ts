@@ -46,6 +46,8 @@ export const DEVICE_WRITE_MIN_MS = 10_000;
 export const ALERT_RECHECK_MS = 15_000;
 /** Interval of the SSE keepalive event. */
 const KEEPALIVE_MS = 15_000;
+/** How often an open stream re-checks that its token was not revoked (logout-all / password change). */
+const REVOCATION_CHECK_MS = 30_000;
 
 /**
  * Per-device state of the last pings, in process memory (single instance). The telemetry table has no
@@ -245,6 +247,8 @@ export class TelemetryService {
     animalId?: string;
     /** JWT `exp` (seconds since epoch). */
     expiresAtSec?: number;
+    /** JWT `iat` (seconds); enables the revocation re-check. */
+    issuedAtSec?: number;
   }): Observable<MessageEvent> {
     const { userId, farmId } = args;
     if (this.live.userStreams(userId) >= MAX_STREAMS_PER_USER) throw tooManyStreams();
@@ -271,6 +275,16 @@ export class TelemetryService {
             else subscriber.complete();
           }),
       );
+      if (typeof args.issuedAtSec === 'number') {
+        const iat = args.issuedAtSec;
+        subs.add(
+          interval(REVOCATION_CHECK_MS)
+            .pipe(concatMap(() => this.tokenRevoked(userId, iat)))
+            .subscribe((revoked) => {
+              if (revoked) subscriber.complete();
+            }),
+        );
+      }
       let expiryTimer: NodeJS.Timeout | undefined;
       if (typeof args.expiresAtSec === 'number') {
         const ms = Math.min(Math.max(args.expiresAtSec * 1000 - Date.now(), 0), 2 ** 31 - 1);
@@ -284,6 +298,18 @@ export class TelemetryService {
         releaseUser();
       };
     });
+  }
+
+  /** Same rule as JwtStrategy: a token with iat <= floor(passwordChangedAt) (or a deleted user) is revoked. DB errors keep the stream. */
+  private async tokenRevoked(userId: string, iatSec: number): Promise<boolean> {
+    try {
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true } });
+      if (!u) return true;
+      return !!u.passwordChangedAt && iatSec <= Math.floor(u.passwordChangedAt.getTime() / 1000);
+    } catch (e) {
+      this.logger.warn(`stream token check failed: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   /** Membership re-check of an open stream. A database error does not end the stream. */
