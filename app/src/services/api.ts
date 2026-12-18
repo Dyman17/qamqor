@@ -89,8 +89,8 @@ class QamqorApiClient {
     });
   }
   /** POST /auth/logout-all: every other device is signed out; this one gets a new token (same shape as login) */
-  logoutAll() {
-    return this.request<AuthResponse>('/auth/logout-all', { method: 'POST' });
+  logoutAll(keepInstallationId?: string) {
+    return this.request<AuthResponse>('/auth/logout-all', { method: 'POST', ...(keepInstallationId ? { body: JSON.stringify({ keepInstallationId }) } : {}) });
   }
   me() {
     return this.request<{ user: UserDto; memberships: MembershipDto[] }>('/auth/me');

@@ -56,7 +56,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   const { t: tr, tx: txt, fmt } = useI18n();
   const { colors, typography } = t;
   const topPad = useTopPad();
-  const { canEditBoundaries } = useSession();
+  const { canEditBoundaries, refreshAccess } = useSession();
   const [feedback, setFeedback] = useState<{ text: Tx; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
@@ -97,6 +97,8 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
       const text = await fn();
       if (currentId.current === mine) setFeedback({ text });
     } catch (e) {
+      // the right was taken away meanwhile: the role and the farm switch are read again, the buttons follow the server
+      if ((e as { code?: unknown })?.code === 'FORBIDDEN_ROLE') refreshAccess();
       if (currentId.current === mine) setFeedback({ text: errorTx(e, conflict), error: true });
     } finally {
       if (currentId.current === mine) setBusy(false);

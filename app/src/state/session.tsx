@@ -31,8 +31,12 @@ interface Session {
   /** a login answer is accepted only under the epoch it was submitted in (logout while the form is open) */
   authEpoch: number;
   retrySignOut: () => void;
-  /** the server gave this device a new token for the same user (logout-all): keep it and the memberships */
+  /** the server gave this device a new token for the same user (logout-all): keep it and the memberships; the mode is read again */
   adoptSession: (r: AuthResponse) => Promise<boolean>;
+  /** moves on adoptSession: what registered under the old token (push) runs again */
+  tokenEpoch: number;
+  /** re-read the memberships and the farm (the role and the farm switch): after a 403 FORBIDDEN_ROLE the buttons follow the server */
+  refreshAccess: () => void;
   /** the stored session could not be read; it was not touched */
   restoreIssue: boolean;
   retryRestore: () => void;
@@ -78,7 +82,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const mode = modeRef.current;
 
   // the session state itself (sign-in, restore, sign-out, farm, storage) lives in sessionCore, which node tests run as it is
-  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 });
+  const [view, setView] = useState<SessionView>({ user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0, tokenEpoch: 0 });
   const coreRef = useRef<ReturnType<typeof createSessionCore> | null>(null);
   if (!coreRef.current) coreRef.current = createSessionCore({ store, api, onReset: () => mode.reset(), onView: setView, wipeSnapshots: offline ? () => (offline as NonNullable<typeof offline>).clearAll() : undefined });
   const core = coreRef.current;
@@ -103,7 +107,6 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     runBeforeSignOut();
     void core.signOut();
   }, [core]);
-  const adoptSession = useCallback((r: AuthResponse) => core.replaceToken(r), [core]);
   const selectFarm = useCallback((id: string) => core.selectFarm(id), [core]);
   const changeFarm = useCallback(() => core.changeFarm(), [core]);
   const cancelChangeFarm = useCallback(() => core.cancelChangeFarm(), [core]);
@@ -124,6 +127,20 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         w.fail();
       });
   }, [farmId, mode, setTimeZone]);
+
+  // setAuthToken moved the generation: answers in flight were dropped, so the mode and the farm are read again
+  const adoptSession = useCallback(
+    async (r: AuthResponse) => {
+      const ok = await core.replaceToken(r);
+      if (ok) refreshMode();
+      return ok;
+    },
+    [core, refreshMode],
+  );
+  const refreshAccess = useCallback(() => {
+    void core.refresh();
+    refreshMode();
+  }, [core, refreshMode]);
 
   useEffect(() => {
     mode.reset();
@@ -184,6 +201,8 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       authEpoch: view.epoch,
       retrySignOut,
       adoptSession,
+      tokenEpoch: view.tokenEpoch,
+      refreshAccess,
       restoreIssue: view.restoreIssue,
       retryRestore,
       dataMode: confirmedMode(modeState),
@@ -199,7 +218,7 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       cancelChangeFarm,
       canCancelChangeFarm: !!view.previousFarmId && !farmId && memberships.some((m) => m.farmId === view.previousFarmId),
     };
-  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, cancelChangeFarm, view.previousFarmId, retrySignOut, retryRestore, adoptSession]);
+  }, [user, memberships, farmId, restoring, view.saveIssue, view.signOutIssue, view.signingOut, view.epoch, view.restoreIssue, modeState, checkingSlow, mode, workerEdit, refreshMode, signIn, signOut, selectFarm, changeFarm, cancelChangeFarm, view.previousFarmId, retrySignOut, retryRestore, adoptSession, view.tokenEpoch, refreshAccess]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };

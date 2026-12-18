@@ -348,8 +348,13 @@ export function route(method, p, headers, bodyText, qs = '') {
   }
   // like the server: a worker without the farm switch may not (un)assign a collar; deleting an animal is for the OWNER only
   if (method === 'POST' && p === '/auth/logout-all') {
+    let b = {};
+    try { b = JSON.parse(bodyText || '{}'); } catch { return [400, { code: 'VALIDATION', message: 'bad body' }]; }
+    if (b.keepInstallationId !== undefined && (typeof b.keepInstallationId !== 'string' || Object.keys(b).length !== 1)) return [400, { code: 'VALIDATION', message: 'bad body' }];
+    // every installation of this account goes, except the one named (this phone)
+    for (const k of [...installations.keys()]) if (k !== b.keepInstallationId) installations.delete(k);
     currentToken = TOKEN + '-' + ++tokenSeq; // the old token stops working at once
-    writesLog.push({ method: 'POST', path: '/auth/logout-all', id: null, body: {} });
+    writesLog.push({ method: 'POST', path: '/auth/logout-all', id: null, body: b });
     return [200, { token: currentToken, user, memberships }];
   }
   if (method === 'PATCH' && (m = p.match(/^\/devices\/([\w-]+)$/))) { if (workerBlocked()) return forbiddenRole(); writesLog.push({ method, path: p, id: m[1], body: bodyText ? JSON.parse(bodyText) : {} }); return [200, { deviceId: m[1] }]; }

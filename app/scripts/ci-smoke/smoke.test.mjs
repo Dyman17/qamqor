@@ -579,3 +579,18 @@ test('mock: POST /auth/logout-all hands out a new token and kills the old one; a
   route('POST', '/__ctl', {}, JSON.stringify({ role: null, workerEdit: false }));
   assert.equal(route('DELETE', '/animals/an-1', h, '')[0], 204);
 });
+
+test('mock: POST /auth/logout-all keeps the installation named in keepInstallationId and drops the others; a bad body is 400', () => {
+  const H = (t) => ({ authorization: 'Bearer ' + t, 'x-farm-id': 'farm-smoke' });
+  route('POST', '/__ctl', {}, JSON.stringify({ resetToken: true, pushRoutes: true }));
+  const t = route('POST', '/auth/login', {}, JSON.stringify({ email: EMAIL, password: PASSWORD }))[1].token;
+  const put = (id) => route('PUT', '/push/installations/' + id, H(t), JSON.stringify({ token: 'x'.repeat(20), locale: 'ru', consent: true }))[0];
+  assert.equal(put('inst-mine'), 200);
+  assert.equal(put('inst-other'), 200);
+  assert.equal(route('POST', '/auth/logout-all', H(t), JSON.stringify({ keepInstallationId: 5 }))[0], 400);
+  const [code, body] = route('POST', '/auth/logout-all', H(t), JSON.stringify({ keepInstallationId: 'inst-mine' }));
+  assert.equal(code, 200);
+  assert.deepEqual(pushInstallations().map((x) => x.id), ['inst-mine']);
+  route('POST', '/__ctl', {}, JSON.stringify({ resetToken: true, pushRoutes: true }));
+  assert.ok(body.token);
+});

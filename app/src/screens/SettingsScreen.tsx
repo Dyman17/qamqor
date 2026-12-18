@@ -25,6 +25,7 @@ import { ModeSection } from './ModeSection';
 import { useTopPad } from '../state/useTopPad';
 import { columnStyle } from '../navigation/layout';
 import { tx } from '../i18n/translate';
+import { storedInstallationId } from '../push/PushProvider';
 import { Banner, Button, ChoiceRow, Dialog, Divider, ListRow, SectionTitle, Snackbar, TopBar } from '../ui';
 
 export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -44,7 +45,7 @@ export const SettingsScreen: React.FC<{ navigation: any }> = ({ navigation }) =>
     setAllError(null);
     setConfirmAll(false);
     try {
-      const r = await api.logoutAll();
+      const r = await api.logoutAll((await storedInstallationId()) ?? undefined); // the server keeps this phone's push installation
       await adoptSession(r); // this phone gets the new token; the old one is dead now
       setToast(tx('settings.logoutAll.done'));
     } catch (e) {

@@ -31,6 +31,8 @@ export interface SessionView {
   signingOut: boolean;
   /** moves on every sign-in, sign-out and change of identity: a login answer captured under an older value is refused */
   epoch: number;
+  /** moves when the same user gets a new token (replaceToken): whatever registered with the old token must run again */
+  tokenEpoch: number;
 }
 
 export interface CoreApi {
@@ -60,7 +62,7 @@ export interface SessionCore {
   retrySignOut(): Promise<void>;
 }
 
-const EMPTY: SessionView = { user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0 };
+const EMPTY: SessionView = { user: null, memberships: [], farmId: null, previousFarmId: null, restoring: true, signOutIssue: false, restoreIssue: false, saveIssue: null, signingOut: false, epoch: 0, tokenEpoch: 0 };
 
 export function createSessionCore(deps: {
   store: SessionStore;
@@ -198,7 +200,7 @@ export function createSessionCore(deps: {
     api.setAuthToken(r.token);
     const keep = v.farmId && r.memberships.some((m) => m.farmId === v.farmId) ? v.farmId : r.memberships.length === 1 ? r.memberships[0].farmId : null;
     api.setFarmId(keep);
-    set({ user: r.user, memberships: r.memberships, farmId: keep });
+    set({ user: r.user, memberships: r.memberships, farmId: keep, tokenEpoch: v.tokenEpoch + 1 });
     const ok = await store.save({ token: r.token, user: r.user, memberships: r.memberships, farmId: keep });
     if (myEpoch !== epoch) return true;
     if (ok) {

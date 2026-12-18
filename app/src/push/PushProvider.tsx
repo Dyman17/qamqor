@@ -36,6 +36,16 @@ export const usePush = (): PushCtx => {
   return c;
 };
 
+/** this phone's stored push installation id, or null when none was made yet (nothing is created) */
+export async function storedInstallationId(): Promise<string | null> {
+  try {
+    const v = await AsyncStorage.getItem(INST_KEY);
+    return v && /^[0-9a-f-]{36}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 async function installationId(): Promise<string> {
   try {
     const v = await AsyncStorage.getItem(INST_KEY);
@@ -84,7 +94,7 @@ async function newInstallationId(): Promise<string> {
 }
 
 export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, farmId } = useSession();
+  const { user, farmId, tokenEpoch } = useSession();
   const { t, lang } = useI18n();
   const userId = user?.id ?? null;
   const supported = pushSupported();
@@ -143,7 +153,7 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const missing = e instanceof ApiError && (e.status === 404 || e.status === 405);
       if (live()) setFacts((f) => ({ ...f, ...base, registration: missing ? 'ok' : 'failed', available: missing ? false : f.available, busy: false }));
     }
-  }, [userId, farmId, supported]);
+  }, [userId, farmId, supported, tokenEpoch]); // a new token (logout-all) = the registration is made again
 
   // at start, on a change of account or farm, on a language change (the locale of the installation), and when the app comes back
   useEffect(() => {
