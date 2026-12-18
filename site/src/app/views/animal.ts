@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import { navigate } from '../../router';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, type AnimalStatus, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
-import { absTime, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
+import { absTime, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, refreshOnRoleDenied, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 import { isDemoMode } from '../demo';
 import { createMiniMap } from '../mini-map';
@@ -559,6 +559,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           void navigate(location.pathname, { replace: true, stay: true });
         } catch (e) {
           toast(errText(e));
+          void refreshOnRoleDenied(e, ctx, () => void navigate(location.pathname, { replace: true, stay: true }));
         }
       });
     });
@@ -575,6 +576,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         toast(errText(err));
         btn.removeAttribute('aria-busy');
         syncWriteControls();
+        void refreshOnRoleDenied(err, ctx, () => void navigate(location.pathname, { replace: true, stay: true }));
       }
     }));
   }, { alive, backHref: '/app/herd', backLabel: t('a.animal.back') });

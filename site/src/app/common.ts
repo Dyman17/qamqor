@@ -2,7 +2,7 @@ import { esc, html, raw, type Safe } from '../dom';
 import { getLang, t } from '../i18n';
 import { openModal } from '../ui/dialog';
 import { icon } from '../ui/icons';
-import { ApiError, type AnimalDto, type AnimalStatus, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
+import { ApiError, get, type FarmDto, type AnimalDto, type AnimalStatus, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
 import { demoTag } from './demo';
 import { fmtClock, fmtDateTime, fmtDayShort } from './datefmt';
 
@@ -28,6 +28,17 @@ export function absTime(iso: string | null | undefined): string {
   return fmtDateTime(d, lang);
 }
 export const timeEl = (iso: string | null | undefined): Safe => html`<time datetime="${iso ?? ''}" title="${absTime(iso)}">${timeAgo(iso)}</time>`;
+
+/** A 403 FORBIDDEN_ROLE means the farm's permissions changed under us: re-read the farm, then let the view re-render with the new rights. */
+export async function refreshOnRoleDenied(e: unknown, ctx: { farm: FarmDto; refreshChrome(): void }, rerender: () => void): Promise<void> {
+  if (!(e instanceof ApiError) || e.code !== 'FORBIDDEN_ROLE') return;
+  try {
+    const cur = (await get<FarmDto[]>('/farms', { farm: false })).find((f) => f.id === ctx.farm.id);
+    if (cur) Object.assign(ctx.farm, cur);
+  } catch { /* the error text is already shown; the next chrome refresh retries */ }
+  ctx.refreshChrome();
+  rerender();
+}
 
 export function errText(e: unknown): string {
   if (e instanceof ApiError) {

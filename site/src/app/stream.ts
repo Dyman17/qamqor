@@ -34,12 +34,14 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
     let stall = 0;
     const startedAt = Date.now();
     try {
+      const sentAuth = authHeaders();
       const res = await fetch(qs ? `${URL_BASE}?${qs}` : URL_BASE, {
-        headers: { Accept: 'text/event-stream', ...authHeaders() },
+        headers: { Accept: 'text/event-stream', ...sentAuth },
         cache: 'no-store',
         signal: mine.signal,
       });
-      if (res.status === 401) { fatal = true; return; }
+      // fatal only when the rejected token is still the current one; a swapped token (sign out everywhere) just reconnects
+      if (res.status === 401) { fatal = JSON.stringify(sentAuth) === JSON.stringify(authHeaders()); return; }
       if (res.status === 403) { nextDelay = MAX_DELAY; throw new Error('stream 403'); }
       if (res.status === 429) {
         const ra = Number(res.headers.get('Retry-After'));

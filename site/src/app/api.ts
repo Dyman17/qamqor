@@ -1,4 +1,5 @@
 import { ssDel, ssGet, ssSet } from '../storage';
+import { shouldClearSession } from './session-guard';
 
 // ---- DTOs (docs/architecture/api-contract.md section 2) ----
 export type DataMode = 'REAL' | 'MANUAL' | 'AUTO';
@@ -170,7 +171,8 @@ export interface Res<T> { data: T; next: string | null }
 export async function request<T>(method: string, path: string, body?: unknown, opts: { farm?: boolean; auth?: boolean; signal?: AbortSignal } = {}): Promise<Res<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
+  const sentToken = opts.auth !== false ? token : null; // what this request is signed with: a 401 is judged against it
+  if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
   if (opts.farm !== false && farmId) headers['x-farm-id'] = farmId;
   // hard timeout so nothing hangs forever; the caller's own signal (if any) still aborts too
   const ctl = new AbortController();
@@ -218,7 +220,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   if (!res.ok) {
     const j = (json ?? {}) as { code?: string; message?: string | string[]; reason?: unknown; current?: unknown; retryAfterSec?: unknown };
     const code = j.code ?? (res.status === 401 ? 'UNAUTHENTICATED' : res.status === 429 ? 'RATE_LIMITED' : res.status >= 500 ? 'SERVER' : 'ERROR');
-    if (res.status === 401 && opts.auth !== false && token) { setSession(null); authListeners.forEach((l) => l()); }
+    if (res.status === 401 && shouldClearSession(sentToken, token)) { setSession(null); authListeners.forEach((l) => l()); }
     if (res.status === 403 && code === 'FORBIDDEN_FARM' && opts.farm !== false && farmId) farmLostListeners.forEach((l) => l());
     throw new ApiError(res.status, code, Array.isArray(j.message) ? j.message.join(', ') : (j.message ?? code), {
       reason: typeof j.reason === 'string' ? j.reason : undefined,

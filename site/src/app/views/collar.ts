@@ -7,7 +7,7 @@ import { ApiError, commandApi, del, get, listGateways, patch, post, type AnimalD
 import { KNOWN_COMMAND_STATES, commandDone, commandRejectReason, commandWord, configRejectReason, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel, type Transport } from '../hw';
 import { ssDel, ssGet, ssSet } from '../../storage';
 import { loadHerd } from '../paging';
-import { absTime, confirmDialog, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
+import { absTime, confirmDialog, errText, loadInto, offlineGuard, refreshOnRoleDenied, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 
 export const mount: AppView['mount'] = (el, ctx) => {
@@ -53,11 +53,11 @@ export const mount: AppView['mount'] = (el, ctx) => {
       </div>
     </div>`);
 
-    $('#unassign', el)?.addEventListener('click', (ev) => withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: null }); reload(); } catch (e) { toast(errText(e)); } }));
+    $('#unassign', el)?.addEventListener('click', (ev) => withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: null }); reload(); } catch (e) { toast(errText(e)); void refreshOnRoleDenied(e, ctx, reload); } }));
     $('#assign', el)?.addEventListener('click', (ev) => {
       const v = $<HTMLSelectElement>('#pick', el)!.value;
       if (!v) return;
-      return withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: v }); reload(); } catch (e) { toast(e instanceof ApiError && e.code === 'CONFLICT' ? e.message : errText(e)); } });
+      return withBusy(ev.currentTarget as HTMLElement, async () => { try { await patch(`/devices/${encodeURIComponent(id)}`, { animalId: v }); reload(); } catch (e) { toast(e instanceof ApiError && e.code === 'CONFLICT' ? e.message : errText(e)); void refreshOnRoleDenied(e, ctx, reload); } });
     });
     const test = (signal: 'SPEAKER' | 'VIBRATION') => (ev: Event) => withBusy(ev.currentTarget as HTMLElement, async () => {
       try { await post(`/devices/${encodeURIComponent(id)}/test-signal`, { signal }); $('#queued', el)!.textContent = t('a.co.queued'); } catch (e) {
