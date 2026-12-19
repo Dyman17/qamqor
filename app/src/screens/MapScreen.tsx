@@ -19,6 +19,7 @@ import { motionLine } from '../services/motionText';
 import { errorTx } from '../services/errors';
 import { useLoad } from '../state/useLoad';
 import { usePolling } from '../state/usePolling';
+import { serverNow } from '../services/serverClock';
 import { useSession } from '../state/session';
 import { StateBox, StatusMark, statusLabel } from '../components';
 import type { Tx } from '../i18n/types';
@@ -109,12 +110,12 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const [usable, setUsable] = useState(true);
   const [skipped, setSkipped] = useState({ animals: 0, fences: 0 });
   const onSkipped = useCallback((n: { animals: number; fences: number }) => setSkipped((p) => (p.animals === n.animals && p.fences === n.fences ? p : n)), []);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    const id = setInterval(() => setNow(serverNow()), NOW_TICK_MS);
     // back from the background: the interval did not run there, so the ages shown are stale until this (usePolling refreshes the data at once)
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') setNow(Date.now());
+      if (st === 'active') setNow(serverNow());
     });
     return () => {
       clearInterval(id);

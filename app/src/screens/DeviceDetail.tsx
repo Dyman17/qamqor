@@ -4,6 +4,7 @@ import { LinkBreak } from 'phosphor-react-native/lib/module/icons/LinkBreak';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
 import { useSession } from '../state/session';
+import { serverNow } from '../services/serverClock';
 import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { connLabel, DemoBadge, StatusMark } from '../components';
@@ -98,7 +99,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
           : when(animal.lastSeenAt);
     // volts WITH the time of the sample, never a percentage; no sample = no row
     const bat = batteryReading(collar.battery);
-    const nowMs = Date.now();
+    const nowMs = serverNow();
     const dInfo = deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, nowMs);
     const dUntil = deliveryUntil(tr, fmt, dInfo);
     const dInk = deliveryInk(dInfo);

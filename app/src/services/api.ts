@@ -16,7 +16,7 @@ import {
   UserDto,
   TrackPoint,
 } from '../types';
-import { ApiError, HttpCore } from './http';
+import { ApiError, HttpCore, type ApiRequestInit } from './http';
 import { MAX_PAGES, loadAllPages, pagePath, type PageResult } from './paging';
 
 // Base URL: EXPO_PUBLIC_API_URL, else app.json extra.apiUrl, else the deployed server.
@@ -53,11 +53,11 @@ class QamqorApiClient {
     return this.core.authGeneration();
   }
 
-  private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, options: ApiRequestInit = {}): Promise<T> {
     return (await this.core.requestFull<T>(path, options)).data;
   }
 
-  private requestFull<T>(path: string, options: RequestInit = {}) {
+  private requestFull<T>(path: string, options: ApiRequestInit = {}) {
     return this.core.requestFull<T>(path, options);
   }
 
@@ -93,7 +93,8 @@ class QamqorApiClient {
     return this.request<AuthResponse>('/auth/logout-all', { method: 'POST', ...(keepInstallationId ? { body: JSON.stringify({ keepInstallationId }) } : {}) });
   }
   me() {
-    return this.request<{ user: UserDto; memberships: MembershipDto[] }>('/auth/me');
+    // the first check after a start may meet a sleeping server: it is given up to a minute
+    return this.request<{ user: UserDto; memberships: MembershipDto[] }>('/auth/me', { timeoutMs: 60_000 });
   }
 
   // --- farm ---

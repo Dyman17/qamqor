@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { alertsPlacement, pushState, type PushFacts } from './state.ts';
 import { decideOpen, parseAlertLink, parseOpenTarget } from './payload.ts';
 import { tokenFailure } from './tokenFailure.ts';
+import { pushRowText } from './texts.ts';
 
 const base: PushFacts = { consent: true, permission: 'granted', channelOff: false, noGoogle: false, noFirebase: false, registration: 'ok', available: true, busy: false };
 const s = (p: Partial<PushFacts>) => pushState({ ...base, ...p });
@@ -56,4 +57,12 @@ test('token failure: no Play services, no Firebase config, other', () => {
   assert.equal(tokenFailure('Google Play services are not available'), 'noGoogle');
   assert.equal(tokenFailure('Default FirebaseApp is not initialized in this process kz.qamqor.app'), 'noFirebase');
   assert.equal(tokenFailure('Fetching the token failed: boom'), 'error');
+});
+test('SERVICE_NOT_AVAILABLE (a transient FCM failure) is an error with a retry, not "no Google"', () => {
+  assert.equal(tokenFailure('SERVICE_NOT_AVAILABLE'), 'error');
+  assert.equal(tokenFailure('java.io.IOException: SERVICE_NOT_AVAILABLE'), 'error');
+  assert.equal(tokenFailure('GOOGLE_PLAY_SERVICES_MISSING'), 'noGoogle');
+  const facts = { consent: true, permission: 'granted' as const, channelOff: false, noGoogle: false, noFirebase: false, registration: 'failed' as const, available: null, busy: false };
+  assert.equal(pushState(facts), 'failed');
+  assert.equal(pushRowText('failed', ((k: string) => k) as never, 'f').action, 'retry');
 });

@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
+import { serverNow } from '../services/serverClock';
 import { View, Text, ScrollView } from 'react-native';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
@@ -82,7 +83,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   }, [a?.id, focusHeading]); // never the detail of another animal
   const collar = a?.collarId ? collars.data?.find((c) => c.deviceId === a.collarId) : undefined;
   const penName = a?.penId ? pens.data?.find((p) => p.id === a.penId)?.name ?? tr('pen.default') : tr('pen.none');
-  const fenceLine = a?.penId && collar && collars.data ? profileFenceLine(tr, fmt, deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, Date.now()), Date.now()) : null;
+  const fenceLine = a?.penId && collar && collars.data ? profileFenceLine(tr, fmt, deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, serverNow()), serverNow()) : null;
   const motion = useMotion(a && a.lat != null && a.lng != null ? a.id : null, a?.lastSeenAt);
   const motionText = motionLine(tr, motion, true);
   const freeCollars = (collars.data ?? []).filter((c) => c.status === 'UNASSIGNED');
@@ -129,7 +130,7 @@ export const AnimalDetail: React.FC<AnimalDetailProps> = ({ animalId, navigation
   // the animal's own pen or, with none, the nearest one. The words only for a position that can be trusted.
   const outInfo = a && a.status === 'danger' && a.lat != null && a.lng != null ? outsideFrom({ lat: a.lat, lng: a.lng }, pen ? [pen] : allFences) : null;
   const outFence = outInfo ? allFences.find((f) => f.id === outInfo.fenceId) ?? null : null;
-  const outText = outInfo && a && outsideReliable(positionConfidence(a, Date.now())) ? outsideLine(tr, outInfo) : null;
+  const outText = outInfo && a && outsideReliable(positionConfidence(a, serverNow())) ? outsideLine(tr, outInfo) : null;
   const tests = [
     { signal: 'SPEAKER' as const, icon: SpeakerHigh, title: 'profile.speaker' as const, label: 'profile.testSpeaker' as const },
     { signal: 'VIBRATION' as const, icon: Vibrate, title: 'profile.motor' as const, label: 'profile.testVibro' as const },

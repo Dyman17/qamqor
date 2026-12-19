@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { serverNow } from '../services/serverClock';
 import { api } from '../services/api';
 import { initTrack, trackReduce } from './trackState.ts';
 import { trackQuery, type TrackRange } from './segments.ts';
@@ -15,9 +16,9 @@ export function useTrack(animalId: string, range: TrackRange) {
     const started = { animalId, range };
     dispatch({ type: 'start', range });
     api
-      .getTrack(animalId, trackQuery(range, Date.now(), null))
+      .getTrack(animalId, trackQuery(range, serverNow(), null))
       .then((points) => {
-        if (live.current.animalId === started.animalId) dispatch({ type: 'ok', range: started.range, points, now: Date.now() });
+        if (live.current.animalId === started.animalId) dispatch({ type: 'ok', range: started.range, points, now: serverNow() });
       })
       .catch(() => {
         if (live.current.animalId === started.animalId) dispatch({ type: 'fail', range: started.range });
@@ -34,7 +35,7 @@ export function useTrack(animalId: string, range: TrackRange) {
     const started = { animalId, range };
     dispatch({ type: 'olderStart' });
     api
-      .getTrack(animalId, trackQuery(range, Date.now(), first.at))
+      .getTrack(animalId, trackQuery(range, serverNow(), first.at))
       .then((points) => {
         if (live.current.animalId === started.animalId && live.current.range === started.range) dispatch({ type: 'olderOk', points });
       })

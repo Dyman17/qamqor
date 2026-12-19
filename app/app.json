@@ -16,6 +16,7 @@
     },
     "android": {
       "package": "kz.qamqor.app",
+      "allowBackup": false,
       "versionCode": 1,
       "permissions": [
         "INTERNET"

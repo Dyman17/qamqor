@@ -23,7 +23,7 @@ export interface AttemptRunner {
   pending(): boolean;
 }
 
-export const WAKING_MS = 6000;
+export const WAKING_MS = 4000;
 export const TIMEOUT_MS = 60000;
 
 export function createAttemptRunner(opts: { timers?: Timers; wakingMs?: number; timeoutMs?: number } = {}): AttemptRunner {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { serverNow } from '../services/serverClock';
 import { api } from '../services/api';
 import { estimateMotion, type Motion } from '../services/motionEstimate.ts';
 
@@ -13,10 +14,10 @@ export function useMotion(animalId: string | null, lastSeenAt: string | null | u
   useEffect(() => {
     if (!animalId) return;
     let live = true;
-    const now = Date.now();
+    const now = serverNow();
     api
       .getTrack(animalId, { from: new Date(now - WINDOW_MS).toISOString(), limit: 2 })
-      .then((pts) => { if (live) setState({ id: animalId, at: key, m: estimateMotion(pts, Date.now()) }); })
+      .then((pts) => { if (live) setState({ id: animalId, at: key, m: estimateMotion(pts, serverNow()) }); })
       .catch(() => { if (live) setState(null); });
     return () => { live = false; };
   }, [animalId, key]);

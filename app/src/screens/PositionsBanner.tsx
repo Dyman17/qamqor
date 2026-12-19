@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { serverNow } from '../services/serverClock';
 import { View } from 'react-native';
 import { Banner } from '../ui/Feedback';
 import { useI18n } from '../i18n/provider';
@@ -14,12 +15,12 @@ import type { Animal, Gateway, AlertItem } from '../types';
 export const PositionsBanner: React.FC<{ animals: Animal[]; gateways: Gateway[] | null; alerts?: AlertItem[]; /** the read of the bases FAILED (not "there are none"): said out loud, never shown as an empty list of bases */ gatewaysFailed?: boolean; /** false where the animals outside the zone are already said by their own row (the map sheet): no duplicate */ withOutside?: boolean; /** the small sheet: ONE short line (what is stale, by name or by number), the full text only in the expanded sheet; text is never cut */ compact?: boolean; /** the herd list: one line of 14/20 in every case; the rows below already say who is out or silent */ short?: boolean }> = ({ animals, gateways, alerts = [], gatewaysFailed = false, withOutside = true, compact = false, short: oneLine = false }) => {
   const { t, fmt } = useI18n();
   const { text, full } = useMemo(() => {
-    const h = computeHeadline(animals, gateways, alerts, Date.now());
+    const h = computeHeadline(animals, gateways, alerts, serverNow());
     if (oneLine) {
       if (h.kind !== 'unknown') return { text: null as string | null, full: null as string | null };
       if (h.reasons.includes('gateway')) return { text: t('headline.gateway'), full: null as string | null };
       if (h.reasons.includes('critical')) return { text: t('headline.critical'), full: null as string | null };
-      const now = Date.now();
+      const now = serverNow();
       const quiet = animals.filter((a) => {
         if (!a.collarId) return false;
         const seen = a.lastSeenAt ? Date.parse(a.lastSeenAt) : NaN;

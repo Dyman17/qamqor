@@ -113,6 +113,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # the API 36 / font 2.0 job is new and its taps at the largest font are unproven: its result is shown but does not fail the run
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -147,9 +149,20 @@ jobs:
             density: '160'
             device: pixel_tablet
             gpu: swangle_indirect
+          # a full run (system back, hardware back, the main pass) on Android 16 with the largest system font; the other jobs stay on API 35 at font 1.0
+          - name: phone-api36-font2
+            profile: phone
+            scenario_args: ''
+            lcd: '540x1170'
+            density: '220'
+            device: 'Nexus 5'
+            gpu: swangle_indirect
+            api: '36'
+            font_scale: '2.0'
+            experimental: true
     env:
-      # API 35 google_apis x86_64 (not in the runner image, installed below). 36 is a one-line change.
-      IMAGE: system-images;android-35;google_apis;x86_64
+      # google_apis x86_64 (not in the runner image, installed below); the API level is per job (matrix.api, default 35)
+      IMAGE: system-images;android-${{ matrix.api || '35' }};google_apis;x86_64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -210,6 +223,12 @@ jobs:
         env:
           EMU_GPU: ${{ matrix.gpu }}
         run: bash app/scripts/ci-smoke/boot-emulator.sh smoke "$RUNNER_TEMP/emulator.log"
+
+      - name: Set the system font scale (${{ matrix.font_scale || 'default' }})
+        if: ${{ matrix.font_scale != '' }}
+        run: |
+          adb shell settings put system font_scale "${{ matrix.font_scale }}"
+          echo "font_scale in the system: $(adb shell settings get system font_scale)"
 
       - name: Run the scenario
         id: scenario

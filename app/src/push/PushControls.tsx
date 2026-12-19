@@ -1,6 +1,7 @@
 // The pieces of the urgent-notification UI shared by the settings and the alerts screen: the action of a state, the settings row.
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { BellRinging } from 'phosphor-react-native/lib/module/icons/BellRinging';
 import { useTheme } from '../theme/scale';
 import { useI18n } from '../i18n/provider';
@@ -69,6 +70,38 @@ export const PushSettingsRow: React.FC<{ navigation: any; farmName: string }> = 
       {label && text.action !== 'enable' ? (
         <View style={{ paddingLeft: 56, paddingRight: 16, paddingBottom: 12, alignItems: 'flex-start' }}>
           <Button testID="settings-push-action" size="sm" variant="tonal" label={label} onPress={() => run(text.action)} />
+        </View>
+      ) : null}
+      {on ? <LateHint /> : null}
+    </View>
+  );
+};
+
+/**
+ * Collapsed block under the notifications row: some phone makers stop apps in the background and the urgent notification comes late.
+ * The names of the vendor menu items ("Автозапуск", "Без ограничений") are the usual ones and NOT verified on every model; the text says
+ * "look for" and leads to the system page of the app. The app asks for no battery permission.
+ */
+const LateHint: React.FC = () => {
+  const { colors, typography } = useTheme();
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+      <Pressable
+        testID="settings-push-late"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      >
+        <Text style={[typography.bodySm, { color: colors.ink, flex: 1 }]}>{t('push.late.title')}</Text>
+        <CaretDown size={20} color={colors.ink2} weight="regular" style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+      </Pressable>
+      {open ? (
+        <View style={{ gap: 8, alignItems: 'flex-start' }}>
+          <Text style={[typography.bodySm, { color: colors.ink2 }]}>{t('push.late.body')}</Text>
+          <Button testID="settings-push-late-open" size="sm" variant="tonal" label={t('push.late.open')} onPress={() => void openAppSettings()} />
         </View>
       ) : null}
     </View>

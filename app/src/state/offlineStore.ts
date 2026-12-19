@@ -92,7 +92,17 @@ export function createOfflineStore(ports: { disk: SnapDisk; keys: Kv; crypto: Cr
   const valid = (scope: SnapScope) => typeof scope?.userId === 'string' && !!scope.userId && typeof scope.farmId === 'string' && !!scope.farmId;
 
   async function getKey(create: boolean): Promise<string | null> {
-    const have = await keys.get(SNAP_KEY_NAME);
+    let have: string | null;
+    try {
+      have = await keys.get(SNAP_KEY_NAME);
+    } catch (e) {
+      // The key store cannot open the key: after a restore from a backup to another phone the Keystore key is not there, and the stored
+      // value cannot be decrypted. Reading just finds no snapshot; a write drops the dead entry and makes a new key (the old records are
+      // removed as damaged the first time they are read).
+      if (!create) throw e;
+      await keys.remove(SNAP_KEY_NAME);
+      have = null;
+    }
     if (have) return have;
     if (!create) return null;
     const fresh = await crypto.newKey();

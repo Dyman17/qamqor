@@ -1,6 +1,7 @@
 // Translation lookup and the bound formatters. Pure (no React): the provider only wires the current language into it.
 import { ru } from './ru.ts';
 import { kk } from './kk.ts';
+import { serverNow } from '../services/serverClock.ts';
 import { agoUnit, formatClock, formatCoord, formatDayTime, formatNumber, interpolate, pickPlural, wallClock, type IntlLike, type NumberOpts } from './format.ts';
 import type { Lang, MsgKey, ParamArgs, ParamValue, PluralForms, TFn, Tx } from './types';
 
@@ -43,7 +44,7 @@ export interface Fmt {
   coord(lat: number, lng: number): string;
 }
 
-export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now: () => number = Date.now): Fmt {
+export function createFmt(t: TFn, timeZone: string | null, intl?: IntlLike, now: () => number = serverNow): Fmt {
   const tt = t as unknown as (k: MsgKey, p?: Params) => string;
   const months = () => tt('format.months').split('|');
   // the farm zone could not be applied: say that this is the device clock instead of passing it off as the farm time

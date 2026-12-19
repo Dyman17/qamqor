@@ -293,3 +293,18 @@ test('clearAll retries a transient failure', async () => {
   await a.store.clearAll();
   assert.equal(a.keys.data.has(SNAP_KEY_NAME), false);
 });
+
+test('a key the key store cannot open (restored backup, lost Keystore key): reading finds nothing, a write makes a new key, the old record is dropped when read', async () => {
+  const { store, disk, keys } = rig();
+  assert.equal(await store.write(A, 'REAL', 'geofences', [pen('p1')]), 'written');
+  const realGet = keys.get.bind(keys);
+  let lost = true;
+  keys.get = async (k: string) => { if (lost && k === SNAP_KEY_NAME) throw new Error('could not decrypt the stored value'); return realGet(k); };
+  const realRemove = keys.remove.bind(keys);
+  keys.remove = async (k: string) => { if (k === SNAP_KEY_NAME) lost = false; return realRemove(k); };
+  assert.equal(await store.read(A, 'REAL', 'geofences'), null, 'no snapshot, and no throw');
+  assert.equal(await store.write(A, 'REAL', 'animals', [animal('a1')]), 'written', 'a write recovers with a new key');
+  assert.notEqual(await store.read(A, 'REAL', 'animals'), null);
+  assert.equal(await store.read(A, 'REAL', 'geofences'), null, 'the record of the lost key is no snapshot');
+  assert.ok(!recordKeys(disk).some((k) => k.includes('geofences')), 'and it is removed from the disk');
+});

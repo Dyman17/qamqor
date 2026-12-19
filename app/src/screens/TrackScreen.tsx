@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { serverNow } from '../services/serverClock';
 import { View, Text, ScrollView, useWindowDimensions } from 'react-native';
 import { CaretDown } from 'phosphor-react-native/lib/module/icons/CaretDown';
 import { CaretUp } from 'phosphor-react-native/lib/module/icons/CaretUp';
@@ -63,7 +64,7 @@ export const TrackScreen: React.FC<{ route: any; navigation: any }> = ({ route, 
   const pen = a && pens.data ? pens.data.find((p) => p.id === a.penId) ?? null : null;
   const fences = useMemo(() => (pen ? toMapFences([pen], (p) => p.name) : []), [pen]);
   const mapAnimals = useMemo(
-    () => (a ? toMapAnimals([a], Date.now(), { label: () => name, a11y: () => name }) : []),
+    () => (a ? toMapAnimals([a], serverNow(), { label: () => name, a11y: () => name }) : []),
     [a, name],
   );
   const two = !!layout.panes;

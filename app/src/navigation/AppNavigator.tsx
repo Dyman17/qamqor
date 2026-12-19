@@ -34,6 +34,8 @@ import { AlertOpenScreen } from '../screens/AlertOpenScreen';
 import { PushOpener } from '../push/PushOpener';
 import { navRef } from './navRef';
 import { noticeShown } from '../state/topPad';
+import { useClockWrong } from '../services/useClockWrong';
+import { useAfter } from '../state/useAfter';
 import { ModeBanner } from './ModeBanner';
 import { HerdSelectionProvider } from '../state/herdSelection';
 import { AlertSelectionProvider } from '../state/alertSelection';
@@ -122,17 +124,20 @@ export function AppNavigator() {
   const insets = useSafeAreaInsets();
   const { spacing, typography } = useTheme();
   const { t } = useI18n();
+  const clockWrong = useClockWrong();
+  const slowStart = useAfter(restoring, 4000); // a sleeping server: the first check may take up to a minute
   if (restoring || signingOut) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface0, justifyContent: 'center', alignItems: 'center', gap: spacing.md }}>
         <ActivityIndicator color={colors.primary} />
         {signingOut && <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink }]}>{t('auth.signingOut')}</Text>}
+        {restoring && slowStart && <Text accessibilityLiveRegion="polite" style={[typography.body, { color: colors.ink2, textAlign: 'center', paddingHorizontal: 24 }]}>{t('login.waking')}</Text>}
       </View>
     );
   }
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
-    {noticeShown(banner, saveIssue) && <ModeBanner kind={banner} save={saveIssue} onRetry={refreshMode} />}
+    {noticeShown(banner, saveIssue, clockWrong) && <ModeBanner kind={banner} save={saveIssue} onRetry={refreshMode} />}
     <HerdSelectionProvider>
     <AlertSelectionProvider>
     <CollarSelectionProvider>
