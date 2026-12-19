@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { authHeaders } from './api';
 
 /**
@@ -8,8 +9,13 @@ import { authHeaders } from './api';
  * and after close(). 403 is retried at the maximum delay (a role or farm change can fix it); 429 waits a minute (or its Retry-After). A 45 s silence
  * (no data and no heartbeat) aborts the connection and reconnects.
  * Only default ("message") events are delivered, like EventSource.onmessage.
+ * Wake-ups: when the tab becomes visible, the network comes back or the page returns from the back/forward cache, the connection is
+ * dropped and re-opened at once and `refetch` (the view's own snapshot poll) runs. After 3 connections in a row that delivered nothing
+ * (stalls or failures) the stream is treated as unavailable: `refetch` runs every 15 s and a small status says so; the stream keeps
+ * trying with the normal backoff and the status goes away with its first message.
  */
 export interface StreamHandle { close(): void }
+export interface StreamHooks { refetch?: () => void }
 
 const URL_BASE = '/api/v1/device/stream';
 const MIN_DELAY = 2000;
@@ -17,17 +23,50 @@ const MAX_DELAY = 30000;
 const STALL_MS = 45000;
 const HEALTHY_MS = 30000;
 const RATE_LIMIT_DELAY = 60000;
+const POLL_FALLBACK_MS = 15000;
+const FAILS_BEFORE_POLLING = 3;
 
-export function openStream(query: Record<string, string>, onMessage: (evt: { data: string }) => void): StreamHandle {
+// one small status for all streams that are currently degraded
+let degraded = 0;
+function renderStatus(): void {
+  let el = document.getElementById('live-status');
+  if (degraded <= 0) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'live-status';
+    el.className = 'live-status t-label-m';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = t('a.live.polling');
+}
+
+export function openStream(query: Record<string, string>, onMessage: (evt: { data: string }) => void, hooks: StreamHooks = {}): StreamHandle {
   let closed = false;
+  let running = false;
+  let forced = false; // the current connection is dropped on purpose (wake-up): reconnect at once, not a failure
+  let fails = 0; // connections in a row that delivered no message
+  let polling = false;
+  let pollTimer = 0;
   let ctl: AbortController | null = null;
   let retryTimer = 0;
   let delay = MIN_DELAY;
   let nextDelay = 0; // one-off wait (403)
   const qs = new URLSearchParams(query).toString();
 
+  const setPolling = (on: boolean): void => {
+    if (on === polling) return;
+    polling = on;
+    degraded += on ? 1 : -1;
+    window.clearInterval(pollTimer);
+    if (on) pollTimer = window.setInterval(() => { if (!document.hidden) hooks.refetch?.(); }, POLL_FALLBACK_MS);
+    renderStatus();
+  };
+
   async function run(): Promise<void> {
-    if (closed) return;
+    if (closed || running) return;
+    running = true;
+    let gotMessage = false;
     ctl = new AbortController();
     const mine = ctl;
     let fatal = false;
@@ -60,6 +99,7 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
         if (l === '') {
           if (data.length && (event === '' || event === 'message')) {
             delay = MIN_DELAY; // a first real message proves the stream works
+            gotMessage = true; fails = 0; setPolling(false);
             try { onMessage({ data: data.join('\n') }); } catch (e) { console.error('stream handler failed:', e); }
           }
           data = []; event = '';
@@ -90,21 +130,44 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
       /* aborted by close(), the stall watchdog, or a network failure: reconnect below */
     } finally {
       window.clearTimeout(stall);
+      running = false;
+      const wasForced = forced;
+      forced = false;
       if (!closed && !fatal) {
+        if (!gotMessage && !wasForced && ++fails >= FAILS_BEFORE_POLLING) setPolling(true);
         if (Date.now() - startedAt >= HEALTHY_MS) delay = MIN_DELAY; // lived long enough: a normal drop, not a flapping server
-        const wait = (nextDelay || delay) * (0.75 + Math.random() * 0.5); // jitter: many tabs do not reconnect in the same instant
+        const wait = wasForced ? 0 : (nextDelay || delay) * (0.75 + Math.random() * 0.5); // jitter: many tabs do not reconnect in the same instant
         nextDelay = 0;
         retryTimer = window.setTimeout(() => void run(), wait);
-        delay = Math.min(delay * 2, MAX_DELAY);
-      }
+        if (!wasForced) delay = Math.min(delay * 2, MAX_DELAY);
+      } else if (fatal) setPolling(false);
     }
   }
+
+  // wake-ups: do not wait for the backoff or the 45 s watchdog
+  function wake(): void {
+    if (closed) return;
+    hooks.refetch?.();
+    if (running) { forced = true; ctl?.abort(); return; }
+    window.clearTimeout(retryTimer);
+    delay = MIN_DELAY;
+    void run();
+  }
+  const onVisible = (): void => { if (!document.hidden) wake(); };
+  const onPageShow = (e: PageTransitionEvent): void => { if (e.persisted) wake(); };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('online', wake);
+  window.addEventListener('pageshow', onPageShow);
 
   void run();
   return {
     close() {
       closed = true;
       window.clearTimeout(retryTimer);
+      setPolling(false);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('pageshow', onPageShow);
       ctl?.abort();
     },
   };

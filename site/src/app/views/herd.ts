@@ -1,3 +1,4 @@
+import { nowMs } from '../clock';
 import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
@@ -91,7 +92,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   let gateways: GatewayDto[] | null = null;
   /** Only a warning, never a reassurance: positions may be outdated (a base is offline or a collar has been silent). */
   function staleNote(): Safe {
-    const h = computeHeadline(st.items, gateways, [], Date.now());
+    const h = computeHeadline(st.items, gateways, [], nowMs());
     return h.kind === 'unknown' ? html`<div class="banner compact t-body-m gw-stale" role="note">${raw(icon('warning', 24))}<span>${headlineText(h, [], (iso) => absTime(iso))}</span></div>` : html``;
   }
   void listGateways().then((g) => { gateways = g; if (alive() && st.loaded && g) draw(); }).catch(() => undefined);

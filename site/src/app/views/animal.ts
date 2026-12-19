@@ -3,10 +3,12 @@ import { t } from '../../i18n';
 import { navigate } from '../../router';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, type AnimalStatus, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
+import { nowMs } from '../clock';
 import { absTime, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, refreshOnRoleDenied, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 import { isDemoMode } from '../demo';
 import { createMiniMap } from '../mini-map';
+import { webgl2Available } from '../webgl';
 import { formModal } from '../forms';
 import { alertBody, alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
@@ -84,7 +86,7 @@ const PROFILE_REFRESH_MS = 5000;
 
 function formatTtl(iso?: string | null): string {
   if (!iso) return '';
-  const ms = new Date(iso).getTime() - Date.now();
+  const ms = new Date(iso).getTime() - nowMs();
   if (ms <= 0) return t('a.units.min', { n: 0 });
   const min = Math.ceil(ms / 60000);
   if (min < 60) return t('a.units.min', { n: min });
@@ -117,7 +119,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     <p class="sec-note t-body-m mode-ttl-badge">${raw(icon('clock', 16))} <b class="w-500">${controlModeLabel(mode)}</b>${a.controlModeSince ? html` · ${t('a.animal.modeSince', { time: absTime(a.controlModeSince) })}` : ''}${a.controlModeExpiresAt ? html` · ${t('a.animal.modeUntil', { time: absTime(a.controlModeExpiresAt) })} · ${t('a.animal.modeAutoTtl', { time: formatTtl(a.controlModeExpiresAt) })}` : ''}</p>`;
 
   const pulseInfo = (hr: number | null | undefined, at: string | null | undefined) => {
-    const isLive = at ? Date.now() - new Date(at).getTime() < 15000 : false;
+    const isLive = at ? nowMs() - new Date(at).getTime() < 15000 : false;
     const val = hr != null ? t('a.animal.bpm', { n: hr }) : '';
     const sub = at
       ? html`${timeEl(at)} ${isLive ? html`<span class="c-primary" title="${t('a.animal.streamTitle')}">${t('a.animal.livePulse')}</span>` : html`<span class="c-variant">(${t('a.animal.noFinger')})</span>`}`
@@ -187,7 +189,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     setHtml(el, html`<div class="in cols two">
       <div>
         <div class="phead"><span class="lead" id="st-glyph">${raw(glyph(a.status, 24))}</span><div class="main"><p class="t-title-m ${WORD_CLS[a.status]}" id="badge-wrap">${statusWord(a.status)}</p><p class="t-body-m c-variant" id="pos-meta">${a.breed ? html`${a.breed} · ` : ''}${t('a.map.penAnimalTag', { tag: a.tag })} · ${speciesName(a.species)} · <span id="pos-seen">${t('a.herd.contact', { time: a.lastSeenAt ? timeAgo(a.lastSeenAt) : t('a.rel.never') })}</span></p></div></div>
-        <a class="where" href="/app?animal=${a.id}" aria-label="${t('a.map.showOnMap')}"><div class="mini" id="mini" aria-hidden="true"></div><span class="open t-label-l">${raw(icon('map-trifold', 20))}<span>${t('a.map.showOnMap')}</span></span></a>
+        ${!webgl2Available() ? (a.lat != null && a.lng != null ? html`<div class="where-text t-body-m"><span>${t('a.map.coordsText')}: <span class="tn">${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}</span></span> <a class="tlink" href="https://www.openstreetmap.org/?mlat=${a.lat}&amp;mlon=${a.lng}#map=16/${a.lat}/${a.lng}" target="_blank" rel="noopener noreferrer">${t('a.map.openOsm')}</a></div>` : '') : html`<a class="where" href="/app?animal=${a.id}" aria-label="${t('a.map.showOnMap')}"><div class="mini" id="mini" aria-hidden="true"></div><span class="open t-label-l">${raw(icon('map-trifold', 20))}<span>${t('a.map.showOnMap')}</span></span></a>`}
         <div class="section"><h2 class="t-title-m" id="h-pos">${t('a.animal.position')}</h2></div>
         <dl aria-labelledby="h-pos">
           ${kv(t('a.animal.pen'), html`${pen ? html`<a href="/app?pen=${pen.id}">${pen.name}</a>` : t('a.herd.noPen')}<span id="zone-wrap">${zoneBadge(a, null, inKnownFence(a))}</span>`)}
@@ -235,7 +237,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         ${canBind || ctx.isOwner ? '' : html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>`}<div class="pfoot">${a.collarId && canBind ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="unlink" data-write>${raw(icon('link-break', 20))}<span>${t('a.animal.unlink')}</span></button>` : ''}${ctx.isOwner ? html`<button type="button" class="btn text danger small has-icon t-label-l" id="remove" data-write>${raw(icon('trash', 20))}<span>${t('a.animal.delete')}</span></button>` : ''}</div>
       </div>
     </div>`);
-    const mini = createMiniMap($('#mini', el)!, a, pen, alive);
+    const mini = createMiniMap($('#mini', el) ?? document.createElement('div'), a, pen, alive);
     miniUpdate = (x) => mini.update(x);
     miniDestroy = () => mini.destroy();
 
@@ -246,7 +248,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       trackRequest?.abort();
       const request = trackRequest = new AbortController();
       setHtml(track, skeleton(3));
-      const from = new Date(Date.now() - days * 86400000).toISOString();
+      const from = new Date(nowMs() - days * 86400000).toISOString();
       const query = new URLSearchParams({ from, limit: String(TRACK_MAX_LIMIT) });
       try {
         const { points } = await get<TrackDto>(`/animals/${id}/track?${query}`, { signal: request.signal });
@@ -402,7 +404,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
             }
           }
         } catch {}
-      });
+      }, { refetch: () => void refreshProfile(true) });
     } catch {}
 
     // 2. Фоновый синхронизатор (каждые 5 сек) для обновления относительного времени и подстраховки SSE

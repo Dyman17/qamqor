@@ -4,6 +4,7 @@ import { openModal } from '../ui/dialog';
 import { icon } from '../ui/icons';
 import { ApiError, get, type FarmDto, type AnimalDto, type AnimalStatus, type CollarControlMode, type CollarDto, type PulseThreatDto } from './api';
 import { demoTag } from './demo';
+import { nowMs } from './clock';
 import { fmtClock, fmtDateTime, fmtDayShort } from './datefmt';
 
 export function timeAgo(iso: string | null | undefined): string {
@@ -11,7 +12,7 @@ export function timeAgo(iso: string | null | undefined): string {
   const d = new Date(iso);
   const time = d.getTime();
   if (Number.isNaN(time)) return t('a.rel.never');
-  const diff = (time - Date.now()) / 1000;
+  const diff = (time - nowMs()) / 1000;
   const abs = Math.abs(diff);
   if (abs < 45) return t('a.rel.now');
   const unit = abs < 3600 ? 'minute' : abs < 86400 ? 'hour' : 'day';

@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { ApiError, type AlertDto, type CfgRejectionDto, type PendingReason, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
 import { absTime, errText } from './common';
+import { nowMs } from './clock';
 import type { Headline } from './headline';
 
 // ---- alert types (known ones get a title, icon and tone; a future type gets a neutral human line, never the raw key) ----
@@ -77,7 +78,7 @@ export const transportLabel = (x: Transport | null): string => (x ? t(`a.co.tr.$
 export type SyncView = { tone: 'ok' | 'warn' | 'off' | 'none'; key: 'serverOnly' | 'synced' | 'pending' | 'stale' | 'unknown' | 'neverApplied' | 'noFence' | 'notPrepared' | 'removalPending' | 'removalDone' | 'rejected' | 'removalRejected' | 'notBuildable' | 'configChanged' | 'expired'; reason?: CfgRejectionDto['reason'] };
 /** A pending fence that a LIVE collar has not confirmed for this long is called "stale" [ПРОВЕРИТЬ: порог, нет данных с поля]. */
 export const SYNC_STALE_MS = 30 * 60 * 1000;
-export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean; pendingReason?: PendingReason | null }, collarOnline: boolean, now = Date.now(), transport?: Transport | null): SyncView {
+export function syncView(s: { state: string; appliedAt: string | null; appliedVersion: number | null; removal?: 'PENDING' | 'CONFIRMED' | null; rejection?: CfgRejectionDto | null; serverOnly?: boolean; pendingReason?: PendingReason | null }, collarOnline: boolean, now = nowMs(), transport?: Transport | null): SyncView {
   if (s.state === 'SYNCED') return { tone: 'ok', key: 'synced' };
   // The collar REFUSED the current version: a fact, shown whether or not it is online. For a removal it says the old boundary may stay.
   if (s.rejection) return { tone: 'warn', key: s.state === 'NO_FENCE' ? 'removalRejected' : 'rejected', reason: s.rejection.reason };

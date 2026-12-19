@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { PenDto } from './api';
 import { toast } from './common';
 import { cssVar, loadMapLibre, STYLE_URL } from './map-shared';
+import { webgl2Available } from './webgl';
 
 export type Vertex = [lng: number, lat: number];
 type Marker = import('maplibre-gl').Marker;
@@ -194,6 +195,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
   ro.observe(host);
   void (async () => {
     try {
+      if (!webgl2Available()) { opts.state('error'); return; }
       ML = await loadMapLibre();
       if (disposed) return;
       map = new ML.Map({

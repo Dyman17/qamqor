@@ -4,7 +4,8 @@
   Tokens only; no colour is written here.
 */
 
-.app-root, .auth-root { min-height: 100dvh; background: var(--surface); }
+.live-status { position: fixed; left: var(--s-3); bottom: calc(var(--nav) + var(--s-3) + env(safe-area-inset-bottom, 0px)); z-index: 40; max-width: calc(100vw - 2 * var(--s-3)); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--surface); color: var(--on-surface); box-shadow: var(--shadow-pop); border: 1px solid var(--outline-variant); }
+.app-root, .auth-root { min-height: 100vh; min-height: 100dvh; background: var(--surface); }
 .boot { padding: var(--s-8) var(--margin); max-width: 640px; margin-inline: auto; }
 body.is-locked { overflow: hidden; }
 
@@ -28,7 +29,7 @@ body.is-locked { overflow: hidden; }
 .nav-badge[hidden] { display: none; }
 .cab .nav .mark, .cab .nav .only-wide { display: none; }
 .cab .nav .lbl-l { display: none; }
-.cab .body { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px)); }
+.cab .body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: calc(var(--nav) + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 600px) {
   .cab .nav .lbl { white-space: normal; }
   .cab .nav { right: auto; top: 0; width: var(--rail); height: auto; flex-direction: column; gap: var(--s-1); padding: var(--s-2) 0 var(--s-4); box-shadow: inset -1px 0 0 var(--outline-variant); }
@@ -63,15 +64,15 @@ body.is-locked { overflow: hidden; }
 .page > .in { min-width: 0; }
 .page > .in.narrow { max-width: 640px; }
 .page.map-page { max-width: none; padding: 0; flex: 1 1 auto; min-height: 0; display: flex; }
-.cab:has(.map-page) .body { height: 100dvh; min-height: 0; }
-.cab:has(.map-page) { height: 100dvh; overflow: hidden; }
+.cab--map .body, .cab:has(.map-page) .body { height: 100vh; height: 100dvh; min-height: 0; }
+.cab--map, .cab:has(.map-page) { height: 100vh; height: 100dvh; overflow: hidden; }
 
 /* a page heading above plain content (More, first-run) */
 .farmhead { padding: var(--s-4) var(--margin) var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
 .farmhead h1, .farmhead .name { overflow-wrap: break-word; }
 
 /* ---------------------------------------------------------------- sign-in pages (one template) */
-.authpage { min-height: 100dvh; display: flex; flex-direction: column; }
+.authpage { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .authtop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-3) var(--page-pad); min-height: var(--header); }
 .brandlink { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--touch); font-size: 22px; line-height: 28px; font-weight: 700; color: var(--primary); text-decoration: none; }
 .auth { display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-6) var(--margin) var(--s-6); max-width: 400px; margin: 0 auto; width: 100%; outline: none; }

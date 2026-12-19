@@ -1,6 +1,7 @@
 import type { AnimalDto, PenDto } from './api';
 import { glyph, MARKER_SIZE } from './glyph';
 import { cssVar, loadMapLibre, STYLE_URL } from './map-shared';
+import { webgl2Available } from './webgl';
 
 type Map = import('maplibre-gl').Map;
 type Marker = import('maplibre-gl').Marker;
@@ -43,6 +44,7 @@ export function createMiniMap(host: HTMLElement, animal: AnimalDto, pen: PenDto 
   }
   function settle(): void { drawPen(); drawMarker(animal); frame(); }
 
+  if (!webgl2Available()) return { update(): void { /* text fallback is rendered by the view */ }, destroy(): void { /* nothing to free */ } };
   void loadMapLibre().then((mod) => {
     if (!alive()) return;
     ML = mod;

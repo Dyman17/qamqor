@@ -8,7 +8,16 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
   const dismissible = opts.dismissible !== false;
   const opener = opts.opener ?? (document.activeElement as HTMLElement | null);
   modal.hidden = false;
-  const items = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.hidden && e.offsetParent !== null);
+  // everything outside the dialog's top-level container is inert while it is open (screen readers and Tab cannot reach the page behind)
+  let top: HTMLElement = modal;
+  while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
+  const madeInert: HTMLElement[] = [];
+  for (const sib of Array.from(document.body.children)) {
+    if (sib === top || !(sib instanceof HTMLElement) || sib.inert || sib.matches('[aria-live], [role="status"], [role="alert"], .toasts') || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) continue;
+    sib.inert = true;
+    madeInert.push(sib);
+  }
+  const items = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.hidden && e.getClientRects().length > 0); // offsetParent is null for position:fixed boxes
   const first = opts.initialFocus ?? items()[0];
   first?.focus();
   const onKey = (e: KeyboardEvent) => {
@@ -32,6 +41,7 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('popstate', onPop);
     modal.hidden = true;
+    for (const el of madeInert) el.inert = false;
     opts.beforeClose?.();
     opener?.focus();
     opts.onClose?.();

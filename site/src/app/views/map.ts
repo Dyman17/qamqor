@@ -1,3 +1,4 @@
+import { nowMs } from '../clock';
 import { $, html, raw, setHtml, type Safe } from '../../dom';
 import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
@@ -15,6 +16,7 @@ import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
 import { commitLivePosition, decideLiveEvent } from '../live-order';
 import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
+import { webgl2Available } from '../webgl';
 import { MARKER_SIZE, glyph } from '../glyph';
 
 /** From this many animals with a position, close markers merge into a count (system.md section 5). */
@@ -43,6 +45,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const canEditBoundaries = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
   ctx.setActions('');
   el.classList.add('map-page');
+  const cabEl = el.closest('.cab'); // class hook for browsers without :has()
+  cabEl?.classList.add('cab--map');
   const stopGuard = offlineGuard(document.body);
   let animals: AnimalDto[] = [];
   let gateways: GatewayDto[] | null = null; // bases, only to say honestly that positions may be outdated (null on an old server)
@@ -85,7 +89,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       <div class="stage">
         <div class="map" id="map" role="region" aria-label="${t('a.map.container')}"></div>
         <p class="empty t-body-l" id="map-loading">${t('a.map.loading')}</p>
-        <div class="topnote" id="map-notice" hidden><div class="banner warn compact" role="status">${raw(icon('warning', 24))}<span>${t('a.map.error')}</span><button type="button" class="btn text small" id="map-retry">${t('a.state.retry')}</button></div></div>
+        <div class="topnote" id="map-notice" hidden><div class="banner warn compact" role="status">${raw(icon('warning', 24))}<span id="map-notice-text">${t('a.map.error')}</span><button type="button" class="btn text small" id="map-retry">${t('a.state.retry')}</button></div></div>
         <p class="map-hint" id="map-hint" hidden>${t('a.demo.hint')}</p>
 
         <div class="map-ctl">
@@ -167,7 +171,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const skel = (n: number): Safe => html`<div class="list" aria-hidden="true">${Array.from({ length: n }, (_, i) => html`<div class="row skel"><span class="lead"><i></i></span><span class="main"><i style="width:${[52, 68, 44, 60, 50, 72][i % 6]}%"></i><i style="width:${[30, 36, 28, 40, 32, 26][i % 6]}%"></i></span></div>`)}</div><p class="sr-only" role="status">${t('a.state.loading')}</p>`;
 
   const staleBanner = (): Safe => {
-    const h = computeHeadline(animals, gateways, [], Date.now());
+    const h = computeHeadline(animals, gateways, [], nowMs());
     if (h.kind !== 'unknown') return html``;
     const full = headlineText(h, [], (iso) => fmtAt(iso, ctx.farm.timezone));
     const lead = t('a.ov.hl.unknown');
@@ -184,7 +188,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     });
     if (animals.some((a) => a.status !== 'ok')) return html`<div class="list">${rows}</div>`;
     // "all in place" only when the headline is not unknown: stale data must never read as good news
-    const h = computeHeadline(animals, gateways, [], Date.now());
+    const h = computeHeadline(animals, gateways, [], nowMs());
     if (h.kind === 'unknown') return html``;
     return html`<div class="row one"><span class="lead c-primary">${raw(icon('check-circle', 24, '', 'fill'))}</span><span class="main t-body-l">${t('a.ov.allOk')}</span></div>`;
   };
@@ -507,6 +511,14 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   }
 
   async function initMap(): Promise<void> {
+    if (!webgl2Available()) {
+      // no WebGL2: say so plainly; the herd list and the panel keep working
+      $('#map-loading', el)?.setAttribute('hidden', '');
+      $('#map-notice-text', el)!.textContent = t('a.map.noGl');
+      $('#map-retry', el)!.hidden = true;
+      showNotice(true);
+      return;
+    }
     try {
       const mod = await loadMapLibre();
       if (disposed) return;
@@ -713,7 +725,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
           }
         }
       } catch { /* a malformed stream line is skipped */ }
-    });
+    }, { refetch: () => void tick() });
   } catch { /* the poll below still updates */ }
 
   // live positions poll (the SSE stream above carries the sub-second updates)
@@ -765,6 +777,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     mqWide.removeEventListener('change', onLayout);
     mqMid.removeEventListener('change', onLayout);
     el.classList.remove('map-page');
+    cabEl?.classList.remove('cab--map');
     ctx.setBar(true);
     stopNet();
     stopGuard();

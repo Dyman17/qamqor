@@ -1,5 +1,7 @@
 import { ssDel, ssGet, ssSet } from '../storage';
 import { shouldClearSession } from './session-guard';
+import { observeServerDate } from './clock';
+export { nowMs } from './clock';
 
 // ---- DTOs (docs/architecture/api-contract.md section 2) ----
 export type DataMode = 'REAL' | 'MANUAL' | 'AUTO';
@@ -168,7 +170,22 @@ export const WRITE_TIMEOUT_MS = 45000;
 
 export interface Res<T> { data: T; next: string | null }
 
+/** A sleeping free-tier server: while the app shows the waking hint, a GET that timed out or failed on the network is retried (2 more times).
+ *  Writes are never repeated: they may already have been applied. */
 export async function request<T>(method: string, path: string, body?: unknown, opts: { farm?: boolean; auth?: boolean; signal?: AbortSignal } = {}): Promise<Res<T>> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestOnce<T>(method, path, body, opts);
+    } catch (e) {
+      const retry = method === 'GET' && attempt < 2 && e instanceof ApiError && e.network && net.waking && !opts.signal?.aborted;
+      if (!retry) throw e;
+      await new Promise((r) => window.setTimeout(r, 1000));
+      if (opts.signal?.aborted) throw e;
+    }
+  }
+}
+
+async function requestOnce<T>(method: string, path: string, body?: unknown, opts: { farm?: boolean; auth?: boolean; signal?: AbortSignal } = {}): Promise<Res<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const sentToken = opts.auth !== false ? token : null; // what this request is signed with: a 401 is judged against it
@@ -195,6 +212,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   let json: unknown = null;
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal, cache: 'no-store' });
+    observeServerDate(res.headers.get('Date'), Date.now(), res.headers.get('Age'));
     if (res.ok) setNet({ server: false, waking: false, offline: false, rateLimited: false, lastOk: Date.now() });
     else setNet({ rateLimited: res.status === 429, server: res.status >= 500, waking: false });
     if (res.status !== 204) {

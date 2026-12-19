@@ -1,3 +1,4 @@
+import { nowMs } from '../clock';
 import { $, $$, html, raw, setHtml, type Safe } from '../../dom';
 import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
@@ -135,7 +136,7 @@ export function mountDemoPanel(box: HTMLElement, host: DemoHost): { update(): vo
   function fmtLeft(): string {
     const until = sim()?.until;
     if (!until) return '–';
-    const s = Math.max(0, Math.round((new Date(until).getTime() - Date.now()) / 1000));
+    const s = Math.max(0, Math.round((new Date(until).getTime() - nowMs()) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 

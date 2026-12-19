@@ -7,6 +7,7 @@ import { ApiError, commandApi, del, get, listGateways, patch, post, type AnimalD
 import { KNOWN_COMMAND_STATES, commandDone, commandRejectReason, commandWord, configRejectReason, hwErrText, linkOf, POLL_MAX, POLL_MIN, syncView, transportLabel, type Transport } from '../hw';
 import { ssDel, ssGet, ssSet } from '../../storage';
 import { loadHerd } from '../paging';
+import { nowMs } from '../clock';
 import { absTime, confirmDialog, errText, loadInto, offlineGuard, refreshOnRoleDenied, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 
@@ -100,7 +101,7 @@ const kv = (k: string, v: Safe | string): Safe => html`<div class="kv"><dt class
 
 function fenceBlock(c: CollarDto, transport: Transport | null): Safe {
   const s = c.geofenceSync!;
-  const v = syncView(s, c.status === 'ONLINE', Date.now(), transport);
+  const v = syncView(s, c.status === 'ONLINE', nowMs(), transport);
   const word = t(`a.co.sync.${v.key}` as 'a.co.sync.synced');
   const hint = t(`a.co.sync.${v.key}H` as 'a.co.sync.syncedH');
   const lead = v.tone === 'ok' ? html`<span class="lead c-primary">${raw(icon('check-circle', 24))}</span>` : v.tone === 'warn' ? html`<span class="lead c-warning">${raw(icon('clock', 24))}</span>` : v.tone === 'off' ? html`<span class="lead">${raw(glyph('offline', 24))}</span>` : html`<span class="lead c-variant">${raw(icon('info', 24))}</span>`;
@@ -153,13 +154,13 @@ function bindPoll(el: HTMLElement, c: CollarDto, owner: boolean): () => void {
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) { ssDel(cmdKey(c.deviceId)); state.textContent = ''; return; }
       }
-      if (Date.now() < until) timer = window.setTimeout(() => void tick(), 5000);
+      if (nowMs() < until) timer = window.setTimeout(() => void tick(), 5000);
       else { state.innerHTML = cmdState('warning', t('a.cmd.lost')).s; }
     };
     void tick();
   };
   const saved = ssGet(cmdKey(c.deviceId));
-  if (saved) { try { const o = JSON.parse(saved) as { id: string; sec: number; until: number }; if (Date.now() < o.until) track(o.id, o.sec, o.until); else ssDel(cmdKey(c.deviceId)); } catch { ssDel(cmdKey(c.deviceId)); } }
+  if (saved) { try { const o = JSON.parse(saved) as { id: string; sec: number; until: number }; if (nowMs() < o.until) track(o.id, o.sec, o.until); else ssDel(cmdKey(c.deviceId)); } catch { ssDel(cmdKey(c.deviceId)); } }
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const input = $<HTMLInputElement>('#poll-sec', el)!;
@@ -171,7 +172,7 @@ function bindPoll(el: HTMLElement, c: CollarDto, owner: boolean): () => void {
         const r = await commandApi.setPoll(c.deviceId, n);
         // the server says how long the command lives (ttlSec); without it, count from the expected delivery time, else a quarter of an hour
         const exp = r.expectedDeliveryBy ? Date.parse(r.expectedDeliveryBy) : NaN;
-        const until = (r.ttlSec != null ? Date.now() + r.ttlSec * 1000 : Number.isFinite(exp) ? exp + 300000 : Date.now() + 15 * 60000) + 60000;
+        const until = (r.ttlSec != null ? nowMs() + r.ttlSec * 1000 : Number.isFinite(exp) ? exp + 300000 : nowMs() + 15 * 60000) + 60000;
         ssSet(cmdKey(c.deviceId), JSON.stringify({ id: r.commandId, sec: n, until }));
         show({ state: r.state, ackedAt: null }, n);
         track(r.commandId, n, until);

@@ -8,6 +8,7 @@ import { icon } from '../ui/icons';
 import { stats } from './stats';
 import { APP_LINKS } from './app-links';
 import { CONTACTS } from './contacts';
+import { webgl2Available } from '../app/webgl';
 import { createDemo, drawMap, frameSpec, type DemoCtl } from './demo-map';
 
 const PUB = '/posters/';
@@ -99,7 +100,7 @@ const platform = (): Safe => html`<section class="sec dim" id="platform" aria-la
     <p class="t-body-m muted" style="margin-top:12px">${t('l.plat.demo')}</p></div>
   <div class="c4"><div class="sec-head" style="margin-bottom:16px"><h2 class="t-headline-l" id="plat-h">${t('l.app.title')}</h2></div>
     <ul class="get">
-      <li><span class="main"><b class="t-title-m">${t('l.app.android')}</b>${APP_LINKS.android ? html`<span class="t-body-m">${t('l.app.android.size')}. ${t('l.app.android.note')}</span>` : html`<span class="t-body-m">${t('l.app.android.status')}</span>`}</span>${APP_LINKS.android ? btn('tonal', t('l.app.android.get'), APP_LINKS.android, { small: true, icon: 'download-simple', attrs: raw('download="qamqor.apk"') }) : ''}</li>
+      <li><span class="main"><b class="t-title-m">${t('l.app.android')}</b>${APP_LINKS.android ? html`<span class="t-body-m">${t('l.app.android.size')}. ${t('l.app.android.note')}</span>${isAndroid() ? '' : html`<span class="t-body-m" id="apk-android-only">${t('l.app.android.only')}</span>`}` : html`<span class="t-body-m">${t('l.app.android.status')}</span>`}</span>${APP_LINKS.android ? btn('tonal', t('l.app.android.get'), APP_LINKS.android, { small: true, icon: 'download-simple', attrs: raw('download="qamqor.apk"') }) : ''}</li>
       <li><span class="main"><b class="t-title-m">${t('l.app.web')}</b></span>${btn('tonal', t('l.app.web.open'), '/login', { small: true })}</li>
       <li><span class="main"><b class="t-title-m">${t('l.app.ios')}</b><span class="t-body-m">${t('l.app.ios.status')}</span></span></li>
     </ul>
@@ -151,14 +152,7 @@ const menu = (): Safe => html`<div class="mmenu" id="mmenu" role="dialog" aria-m
 
 const page = (): Safe => html`<a class="skip btn tonal small t-label-l" href="#main">${t('a11y.skip')}</a>${header()}<main id="main" tabindex="-1">${hero()}${why()}${how()}${collar()}${compare()}${platform()}${honest()}${faq()}${last()}</main>${footer()}${menu()}<span id="nt" hidden>${t('l.contacts.newtab')}</span>`;
 
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return Boolean(gl);
-  } catch { return false; }
-}
+const isAndroid = (): boolean => /Android/i.test(navigator.userAgent);
 
 /** Binds everything on a freshly rendered page. Returns the cleanup. */
 function bind(root: HTMLElement, alive: () => boolean): () => void {
@@ -240,7 +234,7 @@ function bind(root: HTMLElement, alive: () => boolean): () => void {
     if (loading) return;
     if (modelOn) { showModel(false); return; }
     if (viewer) { showModel(true); return; }
-    if (!webglAvailable()) { note.hidden = false; note.textContent = t('l.light.notice'); return; }
+    if (!webgl2Available()) { note.hidden = false; note.textContent = t('l.light.notice'); return; }
     loading = true;
     modelBtn.setAttribute('aria-busy', 'true');
     note.hidden = false; note.textContent = '';

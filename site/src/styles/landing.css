@@ -2,7 +2,7 @@
   Landing, v5 (system-site.md 2). One light page: white and surface-dim sections, no dark sections, no gradients, no glass.
   Roles and sizes come from tokens.css; the only motion is the one-time map scenario in the first screen.
 */
-.landing { background: var(--surface); color: var(--on-surface); min-height: 100dvh; }
+.landing { background: var(--surface); color: var(--on-surface); min-height: 100vh; min-height: 100dvh; }
 html { scroll-padding-top: calc(var(--header) + var(--s-4)); }
 .landing .wrap { max-width: calc(var(--page-max) + 2 * var(--page-pad)); margin: 0 auto; padding: 0 var(--page-pad); }
 .landing .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: var(--s-8); }

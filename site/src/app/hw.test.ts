@@ -8,6 +8,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
   if (/(^|\\/)i18n$/.test(spec) && ctx.parentURL?.endsWith('/hw.ts')) return { url: 'data:text/javascript,export const t = (k) => k;', shortCircuit: true };
   if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String; export const absTime = String;', shortCircuit: true };
+  if (spec === './clock') return next('./clock.ts', ctx);
   return next(spec, ctx);
 }`));
 const { alertBody, headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');

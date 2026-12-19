@@ -8,6 +8,7 @@ import { confirmDialog, emptyState, errText, errorState, skeleton, speciesName, 
 import { loadHerd } from '../paging';
 import { formModal } from '../forms';
 import { createFenceMap, type Vertex } from '../fence-map';
+import { webgl2Available } from '../webgl';
 import { cssVar } from '../map-shared';
 
 const NEW_ID = '__new__';
@@ -46,7 +47,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <div class="fe-stage" role="region" aria-label="${t('a.fence.map')}">
         <div class="fence-map" id="fence-map"></div>
         <p class="empty t-body-l fe-state" id="fence-map-loading" role="status">${t('a.map.loading')}</p>
-        <div class="fe-state fe-error" id="fence-map-error" hidden><div class="banner compact danger t-body-m" role="alert">${raw(icon('warning-circle', 24, '', 'fill'))}<span>${t('a.fence.mapError')}</span><button class="btn text small t-label-l" type="button" id="fence-map-retry">${t('a.state.retry')}</button></div></div>
+        <div class="fe-state fe-error" id="fence-map-error" hidden><div class="banner compact danger t-body-m" role="alert">${raw(icon('warning-circle', 24, '', 'fill'))}<span id="fence-map-error-text">${t('a.fence.mapError')}</span><button class="btn text small t-label-l" type="button" id="fence-map-retry">${t('a.state.retry')}</button></div></div>
         <div class="map-ctl" id="fence-tools" hidden>
           <div class="zoom" role="group" aria-label="${t('a.fence.map')}">
             <button type="button" class="icon-btn" data-map-tool="in" aria-label="${t('a.map.zoomIn')}" title="${t('a.map.zoomIn')}">${raw(icon('plus', 24))}</button>
@@ -115,7 +116,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
 
   function drawList(): void {
     setHtml(list, zones.length ? html`<div class="list fence-zones">${zones.map((z) => {
-      const area = Number.isFinite(z.areaHa) ? new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 }).format(z.areaHa) : null;
+      const area = Number.isFinite(z.areaHa) ? new Intl.NumberFormat(getLang() === 'en' ? 'en' : 'ru', { maximumFractionDigits: 2 }).format(z.areaHa) : null;
       const color = /^#[\da-f]{6}$/i.test(z.color) ? z.color : 'var(--fence)';
       const isNew = z.id === NEW_ID;
       const sub = [area == null ? '' : t('a.fence.area', { n: area }), z.animalsCount == null ? '' : t('a.fence.animals', { n: z.animalsCount })].filter(Boolean).join(' · ');
@@ -391,6 +392,10 @@ export const mount: AppView['mount'] = (el, ctx) => {
     if (ready && ctx.query.get('new') === '1' && !openedNew) { openedNew = true; if (canEdit && loaded) void startNew(); }
     $('#fence-map-loading', el)!.hidden = state !== 'loading';
     $('#fence-map-error', el)!.hidden = state !== 'error';
+    if (state === 'error' && !webgl2Available()) {
+      $('#fence-map-error-text', el)!.textContent = t('a.map.noGl');
+      $('#fence-map-retry', el)!.hidden = true; // retrying cannot help without WebGL
+    }
     $('#fence-tools', el)!.hidden = !ready;
     syncControls();
   }

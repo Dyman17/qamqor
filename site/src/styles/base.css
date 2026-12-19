@@ -64,3 +64,17 @@ a { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .skip-link { transition: none; } }
 
 html [hidden] { display: none; }
+
+/* Windows High Contrast / forced colors: box-shadow borders and background fills disappear, so give the shapes real borders. */
+@media (forced-colors: active) {
+  .list, .row, .card, .inset, .table, table, th, td, .btn, .chip, .chip-btn, .input, .select, textarea, .search, .pick,
+  .dialog, .modal, .float, .sheet, .zoom, .fab, .fab-map, .banner, .toast, .live-status, .badge, .demo-tag, .shot, .switch, .radio, .cluster, .me-dot, .mini, .where, .where-text {
+    border: 1px solid CanvasText;
+  }
+  .tabrow, .edit-bar, .hdr, .ftr, .fold, .bigfacts { border-bottom: 1px solid CanvasText; }
+  .badge .dot, .dot { border: 2px solid CanvasText; forced-color-adjust: none; background: CanvasText; }
+  .chip[aria-pressed="true"], .chip.on, [role="tab"][aria-selected="true"], .btn.filled { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  .input:focus-visible, .select:focus-visible, .search input:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  a { color: LinkText; }
+}
