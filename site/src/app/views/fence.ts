@@ -34,6 +34,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.fence.title'));
   ctx.setBar(false);
   el.classList.add('fence-page');
+  const cabEl = el.closest('.cab'); // class hook for browsers without :has()
+  cabEl?.classList.add('cab--fence');
   setHtml(el, html`
     <div class="fe-wrap">
       <aside class="fe-side" aria-label="${t('a.fence.list')}">
@@ -441,6 +443,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     abort.abort();
     stopNet();
     el.classList.remove('fence-page');
+    cabEl?.classList.remove('cab--fence');
     ctx.setBar(true);
     map?.destroy();
   };

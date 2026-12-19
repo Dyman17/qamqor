@@ -55,6 +55,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.gw.title'));
   ctx.setActions('');
   el.classList.add('bases-page');
+  const cabEl = el.closest('.cab');
+  cabEl?.classList.add('cab--bases');
   const stopGuard = offlineGuard(document.body);
   const alive = () => el.isConnected;
   let list: GatewayDto[] = [];
@@ -208,5 +210,5 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const h = hashOf(fresh);
     if (h !== lastHash) { list = fresh; lastHash = h; draw(); }
   }, 15000);
-  return () => { stopPoll(); stopGuard(); };
+  return () => { stopPoll(); stopGuard(); cabEl?.classList.remove('cab--bases'); };
 };

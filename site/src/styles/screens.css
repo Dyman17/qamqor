@@ -142,6 +142,8 @@ body.is-offline .offline-note { display: block; }
 .edit-bar .field-error { padding-top: var(--s-1); }
 @media (min-width: 600px) { .edit-bar .keys { display: block; } }
 @media (min-width: 1024px) {
+  .cab--fence { height: 100vh; height: 100dvh; overflow: hidden; }
+  .cab--fence .body { height: 100vh; height: 100dvh; min-height: 0; }
   .cab:has(.fence-page) { height: 100vh; height: 100dvh; overflow: hidden; }
   .cab:has(.fence-page) .body { height: 100vh; height: 100dvh; min-height: 0; }
   .page.fence-page { flex: 1 1 auto; min-height: 0; }
@@ -206,7 +208,10 @@ button.row:disabled .main { color: var(--outline); }
 .assign-form { padding-left: var(--margin); padding-right: var(--margin); }
 .banner.inset-banner { margin: 0 var(--margin); }
 .form .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.cab:has(.alerts-page) .bar, .cab:has(.bases-page) .bar { max-width: 840px; }
+.cab--alerts .bar { max-width: 840px; }
+.cab--bases .bar { max-width: 840px; }
+.cab:has(.alerts-page) .bar { max-width: 840px; }
+.cab:has(.bases-page) .bar { max-width: 840px; }
 .gw-card { list-style: none; }
 .gw-unknown { padding-top: var(--s-2); }
 .help { display: flex; justify-content: space-between; gap: var(--s-4); }

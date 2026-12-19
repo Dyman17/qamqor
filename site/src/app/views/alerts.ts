@@ -20,6 +20,8 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.al.title'));
   ctx.setActions(html`<button type="button" class="btn text small t-label-l w-only" data-read-all data-write>${t('a.al.readAll')}</button>`);
   el.classList.add('alerts-page');
+  const cabEl = el.closest('.cab');
+  cabEl?.classList.add('cab--alerts');
   const stop = offlineGuard(document.body);
   const st = { status: 'ACTIVE' as StatusFilter, type: '', items: [] as AlertDto[], next: null as string | null, loaded: false };
   let seq = 0;
@@ -148,5 +150,5 @@ export const mount: AppView['mount'] = (el, ctx) => {
     draw();
     ctx.refreshChrome();
   }, 5000);
-  return () => { seq++; stopPolling(); stop(); };
+  return () => { seq++; stopPolling(); stop(); cabEl?.classList.remove('cab--alerts'); };
 };

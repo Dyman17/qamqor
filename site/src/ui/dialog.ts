@@ -1,3 +1,5 @@
+import { acquireInert, releaseInert } from './inert-refs';
+
 /** Modal helper: focus moves in, Tab is trapped, Esc closes, focus returns to the opener (site-brief 5.3, CLAUDE.md 6). */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -13,10 +15,12 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
   while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
   const madeInert: HTMLElement[] = [];
   for (const sib of Array.from(document.body.children)) {
-    if (sib === top || !(sib instanceof HTMLElement) || sib.inert || sib.matches('[aria-live], [role="status"], [role="alert"], .toasts') || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) continue;
-    sib.inert = true;
-    madeInert.push(sib);
+    if (sib === top || !(sib instanceof HTMLElement) || sib.matches('[aria-live], [role="status"], [role="alert"], .toasts') || /^(SCRIPT|STYLE|LINK)$/.test(sib.tagName)) continue;
+    if (acquireInert(sib)) madeInert.push(sib);
   }
+  // a dialog whose container is removed without close(): release the page anyway
+  const watcher = new MutationObserver(() => { if (!top.isConnected) close(); });
+  watcher.observe(document.body, { childList: true });
   const items = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((e) => !e.hidden && e.getClientRects().length > 0); // offsetParent is null for position:fixed boxes
   const first = opts.initialFocus ?? items()[0];
   first?.focus();
@@ -41,7 +45,8 @@ export function openModal(modal: HTMLElement, opts: { opener?: HTMLElement | nul
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('popstate', onPop);
     modal.hidden = true;
-    for (const el of madeInert) el.inert = false;
+    watcher.disconnect();
+    for (const el of madeInert) releaseInert(el);
     opts.beforeClose?.();
     opener?.focus();
     opts.onClose?.();

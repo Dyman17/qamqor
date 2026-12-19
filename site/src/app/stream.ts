@@ -1,5 +1,6 @@
-import { t } from '../i18n';
+import { onLang, t } from '../i18n';
 import { authHeaders } from './api';
+import { connectionHealthy, wakeDecision } from './stream-logic';
 
 /**
  * Server-Sent Events over fetch + ReadableStream. Native EventSource cannot send the Authorization and
@@ -21,7 +22,6 @@ const URL_BASE = '/api/v1/device/stream';
 const MIN_DELAY = 2000;
 const MAX_DELAY = 30000;
 const STALL_MS = 45000;
-const HEALTHY_MS = 30000;
 const RATE_LIMIT_DELAY = 60000;
 const POLL_FALLBACK_MS = 15000;
 const FAILS_BEFORE_POLLING = 3;
@@ -41,9 +41,15 @@ function renderStatus(): void {
   el.textContent = t('a.live.polling');
 }
 
+onLang(() => renderStatus()); // the status text follows a language switch
+
 export function openStream(query: Record<string, string>, onMessage: (evt: { data: string }) => void, hooks: StreamHooks = {}): StreamHandle {
   let closed = false;
   let running = false;
+  let dead = false; // fatal 401: no wake-up revives the stream
+  let blockedUntil = 0; // end of the 403 / 429 backoff
+  let lastWakeAt = 0;
+  let lastByteAt = 0;
   let forced = false; // the current connection is dropped on purpose (wake-up): reconnect at once, not a failure
   let fails = 0; // connections in a row that delivered no message
   let polling = false;
@@ -66,7 +72,8 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
   async function run(): Promise<void> {
     if (closed || running) return;
     running = true;
-    let gotMessage = false;
+    let gotBytes = false;
+    lastByteAt = 0;
     ctl = new AbortController();
     const mine = ctl;
     let fatal = false;
@@ -99,7 +106,7 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
         if (l === '') {
           if (data.length && (event === '' || event === 'message')) {
             delay = MIN_DELAY; // a first real message proves the stream works
-            gotMessage = true; fails = 0; setPolling(false);
+            fails = 0; setPolling(false);
             try { onMessage({ data: data.join('\n') }); } catch (e) { console.error('stream handler failed:', e); }
           }
           data = []; event = '';
@@ -117,6 +124,8 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
         const { done, value } = await reader.read();
         if (done) break;
         arm();
+        gotBytes = true; lastByteAt = Date.now();
+        if (polling) { fails = 0; setPolling(false); }
         buf += value;
         let m: RegExpExecArray | null;
         while ((m = /\r\n|\n|\r/.exec(buf))) {
@@ -134,20 +143,28 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
       const wasForced = forced;
       forced = false;
       if (!closed && !fatal) {
-        if (!gotMessage && !wasForced && ++fails >= FAILS_BEFORE_POLLING) setPolling(true);
-        if (Date.now() - startedAt >= HEALTHY_MS) delay = MIN_DELAY; // lived long enough: a normal drop, not a flapping server
+        const lived = Date.now() - startedAt;
+        if (connectionHealthy(gotBytes, lived)) fails = 0;
+        else if (!wasForced && ++fails >= FAILS_BEFORE_POLLING) setPolling(true);
+        if (lived >= 30000) delay = MIN_DELAY; // lived long enough: a normal drop, not a flapping server
         const wait = wasForced ? 0 : (nextDelay || delay) * (0.75 + Math.random() * 0.5); // jitter: many tabs do not reconnect in the same instant
+        if (nextDelay) blockedUntil = Date.now() + nextDelay * 0.75;
         nextDelay = 0;
         retryTimer = window.setTimeout(() => void run(), wait);
         if (!wasForced) delay = Math.min(delay * 2, MAX_DELAY);
-      } else if (fatal) setPolling(false);
+      } else if (fatal) { dead = true; setPolling(false); }
     }
   }
 
   // wake-ups: do not wait for the backoff or the 45 s watchdog
   function wake(): void {
     if (closed) return;
+    const now = Date.now();
+    const act = wakeDecision({ dead, blockedUntil, lastWakeAt, running, lastByteAt }, now);
+    if (act === 'ignore') return;
+    lastWakeAt = now;
     hooks.refetch?.();
+    if (act === 'refetch') return;
     if (running) { forced = true; ctl?.abort(); return; }
     window.clearTimeout(retryTimer);
     delay = MIN_DELAY;
