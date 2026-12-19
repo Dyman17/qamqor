@@ -1,0 +1,144 @@
+{
+ "cow": {
+  "base": {
+   "vol_stl_cm3": 97.16980493558145,
+   "vol_voxel_ratio": 1.0032621825108805,
+   "deep_cm3": 15.79571094321518,
+   "mass_full_g": 123.40565226818845,
+   "mass_est_g": 106.35418230498766,
+   "open_edges": 0,
+   "bbox": [
+    167.2,
+    78.2,
+    32.0
+   ],
+   "grams_est": 106.4,
+   "cost_tenge": 1276
+  },
+  "lid": {
+   "vol_stl_cm3": 37.79988481331552,
+   "vol_voxel_ratio": 0.999900401503969,
+   "deep_cm3": 10.060147924591657,
+   "mass_full_g": 48.005853712910714,
+   "mass_est_g": 37.14592402831401,
+   "open_edges": 0,
+   "bbox": [
+    167.2,
+    78.2,
+    4.0
+   ],
+   "grams_est": 37.1,
+   "cost_tenge": 446
+  },
+  "saddle": {
+   "vol_stl_cm3": 72.74382073882678,
+   "vol_voxel_ratio": 1.0006137720748893,
+   "deep_cm3": 16.825470669505076,
+   "mass_full_g": 92.38465233831002,
+   "mass_est_g": 74.2215567505793,
+   "open_edges": 0,
+   "bbox": [
+    157.0,
+    65.0,
+    18.4
+   ],
+   "grams_est": 74.2,
+   "cost_tenge": 891,
+   "centre_thickness_mm": 3.02,
+   "tpu_est_g": 70.7,
+   "tpu_cost_tenge": 1060
+  },
+  "plate_fits": "True",
+  "plate_bbox": [
+   167.2,
+   237.6,
+   32.0
+  ],
+  "cord_mm": 464,
+  "saddle_vs_base": 0.0,
+  "saddle_vs_all": 0.0,
+  "interference_bad": [],
+  "pairs_bad": [],
+  "control_ok": true,
+  "base_vs_lid": 1.2126596023639042e-12
+ },
+ "sheep": {
+  "base": {
+   "vol_stl_cm3": 87.67836582584879,
+   "vol_voxel_ratio": 1.001068288399914,
+   "deep_cm3": 23.92448097105513,
+   "mass_full_g": 111.35152459882796,
+   "mass_est_g": 85.52504739057393,
+   "open_edges": 0,
+   "bbox": [
+    135.3,
+    75.2,
+    30.4
+   ],
+   "grams_est": 85.5,
+   "cost_tenge": 1026
+  },
+  "lid": {
+   "vol_stl_cm3": 30.359146061151755,
+   "vol_voxel_ratio": 0.9997956901913448,
+   "deep_cm3": 8.820197578868045,
+   "mass_full_g": 38.55611549766273,
+   "mass_est_g": 29.034712211274677,
+   "open_edges": 0,
+   "bbox": [
+    135.3,
+    75.2,
+    4.0
+   ],
+   "grams_est": 29.0,
+   "cost_tenge": 348
+  },
+  "saddle": {
+   "vol_stl_cm3": 56.29738902702614,
+   "vol_voxel_ratio": 0.9993669617928753,
+   "deep_cm3": 13.031345434994376,
+   "mass_full_g": 71.4976840643232,
+   "mass_est_g": 57.43034666724677,
+   "open_edges": 0,
+   "bbox": [
+    124.0,
+    62.0,
+    17.9
+   ],
+   "grams_est": 57.4,
+   "cost_tenge": 689,
+   "centre_thickness_mm": 3.02,
+   "tpu_est_g": 54.7,
+   "tpu_cost_tenge": 820
+  },
+  "plate_fits": "True",
+  "plate_bbox": [
+   135.3,
+   228.6,
+   30.4
+  ],
+  "cord_mm": 393,
+  "saddle_vs_base": 0.0,
+  "saddle_vs_all": 0.0,
+  "interference_bad": [],
+  "pairs_bad": [],
+  "control_ok": true,
+  "base_vs_lid": 0.0
+ },
+ "v06": {
+  "qamqor_base.stl": {
+   "vol_stl_cm3": 113.80967120108183,
+   "vol_voxel_ratio": 1.0028264544028695,
+   "deep_cm3": 1.908779873310422,
+   "mass_full_g": 144.53828242537392,
+   "mass_est_g": 142.4777545521353
+  },
+  "qamqor_lid.stl": {
+   "vol_stl_cm3": 57.71298462019154,
+   "vol_voxel_ratio": 0.9865577073966042,
+   "deep_cm3": 0.57817214441978,
+   "mass_full_g": 73.29549046764326,
+   "mass_est_g": 72.6713536377421
+  }
+ }
+}

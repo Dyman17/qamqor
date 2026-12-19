@@ -1,0 +1,79 @@
+==================== cow ====================
+qamqor_v1_cow_base.stl: tri 7700, open edges 0, bbox 167.2 x 78.2 x 32.0 mm, volume 97.2 cm3
+   volume 97.2 cm3 (voxel ratio 1.003), deep infill zone 15.8 cm3
+   PETG solid 123 g | slicer-like estimate 106 g | 1276 tenge
+   down-facing flat levels >= 25 mm2 (bridges / roofs): z=5.7: 8580 mm2, z=26.81: 272 mm2, z=27.21: 177 mm2, z=27.61: 176 mm2, z=28.01: 175 mm2, z=28.41: 173 mm2, z=28.81: 172 mm2, z=29.21: 170 mm2, z=29.61: 169 mm2
+   slanted faces overhanging more than 45 deg: 0 mm2
+qamqor_v1_cow_lid.stl: tri 3624, open edges 0, bbox 167.2 x 78.2 x 4.0 mm, volume 37.8 cm3
+   volume 37.8 cm3 (voxel ratio 1.000), deep infill zone 10.1 cm3
+   PETG solid 48 g | slicer-like estimate 37 g | 446 tenge
+   down-facing flat levels >= 25 mm2 (bridges / roofs): none
+   slanted faces overhanging more than 45 deg: 0 mm2
+   ECHO: "SADDLE neck_radius=190 sag_raw=16.9747 sag=16.9747 R_eff=190 clamped=false"
+qamqor_v1_cow_saddle.stl: tri 1876, open edges 0, bbox 157.0 x 65.0 x 18.4 mm, volume 72.7 cm3
+   volume 72.7 cm3 (voxel ratio 1.001), deep infill zone 16.8 cm3
+   PETG solid 92 g | slicer-like estimate 74 g | 891 tenge
+   thickness at the centre of the bowl: 3.02 mm (requirement >= 3.0 minus facet error 0.05) -> OK
+   TPU 95A (1.21) estimate 70.7 g, ~1060 tenge at 15000/kg [price not verified]
+   down-facing flat levels >= 25 mm2 (bridges / roofs): none
+   slanted faces overhanging more than 45 deg: 2121 mm2
+qamqor_v1_cow_plate.stl: tri 13200, open edges 0, bbox 167.2 x 237.6 x 32.0 mm, volume 207.7 cm3
+   (plate = base + lid + saddle, saddle printed top face down)
+   Bambu A1 256x256: FITS
+groove volume 2.72 cm3 -> centre line ~454 mm; cord with 10 mm overlap ~464 mm
+-- interference (volume in mm3, 0 = none; contact faces count as 0)
+   cell           vs base     0.00   vs lid     0.00
+   board+patch    vs base     0.00   vs lid     0.00
+   charger        vs base     0.00   vs lid     0.00
+   amp            vs base     0.00   vs lid     0.00
+   speaker        vs base     0.00   vs lid     0.00
+   motor          vs base     0.00   vs lid     0.00
+   silica         vs base     0.00   vs lid     0.00
+   antenna        vs base     0.00   vs lid     0.00
+   vent nut zone  vs base     0.00   vs lid     0.00
+   screws         vs base     0.00   vs lid     0.00
+   saddle vs base (placed): 0.00 mm3; saddle vs base+lid+all components: 0.00 mm3
+   base vs lid (placed): 0.00
+   positive control (cell +1 mm vs base): 315.8 mm3 (must be > 0, proves the check can see overlaps)
+   component pairs checked: 45, overlapping: none
+==================== sheep ====================
+qamqor_v1_sheep_base.stl: tri 7296, open edges 0, bbox 135.3 x 75.2 x 30.4 mm, volume 87.7 cm3
+   volume 87.7 cm3 (voxel ratio 1.001), deep infill zone 23.9 cm3
+   PETG solid 111 g | slicer-like estimate 86 g | 1026 tenge
+   down-facing flat levels >= 25 mm2 (bridges / roofs): z=4.4: 3564 mm2, z=25.21: 241 mm2, z=25.61: 149 mm2, z=26.01: 148 mm2, z=26.41: 146 mm2, z=26.81: 145 mm2, z=27.21: 143 mm2, z=27.61: 142 mm2, z=28.01: 141 mm2
+   slanted faces overhanging more than 45 deg: 0 mm2
+qamqor_v1_sheep_lid.stl: tri 3624, open edges 0, bbox 135.3 x 75.2 x 4.0 mm, volume 30.4 cm3
+   volume 30.4 cm3 (voxel ratio 1.000), deep infill zone 8.8 cm3
+   PETG solid 39 g | slicer-like estimate 29 g | 348 tenge
+   down-facing flat levels >= 25 mm2 (bridges / roofs): none
+   slanted faces overhanging more than 45 deg: 0 mm2
+   ECHO: "SADDLE neck_radius=70 sag_raw=37.5038 sag=17 R_eff=121.559 clamped=true"
+qamqor_v1_sheep_saddle.stl: tri 1756, open edges 0, bbox 124.0 x 62.0 x 17.9 mm, volume 56.3 cm3
+   volume 56.3 cm3 (voxel ratio 0.999), deep infill zone 13.0 cm3
+   PETG solid 71 g | slicer-like estimate 57 g | 689 tenge
+   thickness at the centre of the bowl: 3.02 mm (requirement >= 3.0 minus facet error 0.05) -> OK
+   TPU 95A (1.21) estimate 54.7 g, ~820 tenge at 15000/kg [price not verified]
+   down-facing flat levels >= 25 mm2 (bridges / roofs): none
+   slanted faces overhanging more than 45 deg: 1465 mm2
+qamqor_v1_sheep_plate.stl: tri 12676, open edges 0, bbox 135.3 x 228.6 x 30.4 mm, volume 174.3 cm3
+   (plate = base + lid + saddle, saddle printed top face down)
+   Bambu A1 256x256: FITS
+groove volume 2.30 cm3 -> centre line ~383 mm; cord with 10 mm overlap ~393 mm
+-- interference (volume in mm3, 0 = none; contact faces count as 0)
+   cell           vs base     0.00   vs lid     0.00
+   board+patch    vs base     0.00   vs lid     0.00
+   charger        vs base     0.00   vs lid     0.00
+   amp            vs base     0.00   vs lid     0.00
+   speaker        vs base     0.00   vs lid     0.00
+   motor          vs base     0.00   vs lid     0.00
+   silica         vs base     0.00   vs lid     0.00
+   antenna        vs base     0.00   vs lid     0.00
+   vent nut zone  vs base     0.00   vs lid     0.00
+   screws         vs base     0.00   vs lid     0.00
+   saddle vs base (placed): 0.00 mm3; saddle vs base+lid+all components: 0.00 mm3
+   base vs lid (placed): 0.00
+   positive control (cell +1 mm vs base): 282.4 mm3 (must be > 0, proves the check can see overlaps)
+   component pairs checked: 45, overlapping: none
+==================== v0.6 (hardware/enclosure/stl), same voxel method ====================
+qamqor_base.stl: volume 113.8 cm3, PETG solid 145 g, slicer-like estimate 142 g
+qamqor_lid.stl: volume 57.7 cm3, PETG solid 73 g, slicer-like estimate 73 g
