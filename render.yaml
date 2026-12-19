@@ -9,6 +9,7 @@ services:
     buildCommand: rm -rf site-dist && if [ -f ../site/package.json ]; then (cd ../site && npm ci --include=dev && npm run build) && cp -r ../site/dist site-dist; fi && npm ci --include=dev && npx prisma generate && npm run build
     # free plan has no preDeployCommand, so migrations run at start
     startCommand: npx prisma migrate deploy && npm run start:prod
+    # liveness only: a DB probe every few seconds would keep Neon awake and restart the app on a short DB blip; /health/ready is for the external uptime monitor
     healthCheckPath: /health
     autoDeploy: true
     # rootDir alone only deploys on server/ changes; the site is built into the same service
@@ -44,3 +45,6 @@ services:
         value: "300"
       - key: EMERGENCY_PING_INTERVAL_SEC
         value: "15"
+      # Owner decision pending: days to keep telemetry rows. 0 = keep everything; allowed 30..3650 (recommended 180).
+      - key: TELEMETRY_RETENTION_DAYS
+        value: "0"

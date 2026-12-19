@@ -26,6 +26,8 @@ export interface AppConfig {
   simDemoOfflineSec: number;
   /** A MANUAL / GPS_MANUAL collar reverts to AUTO this many minutes after the last operator activity. */
   controlModeTtlMin: number;
+  /** Telemetry rows older than this many days are deleted nightly; 0 = never (default). */
+  telemetryRetentionDays: number;
 }
 
 function intOr(v: string | undefined, def: number): number {
@@ -62,5 +64,6 @@ export function loadAppConfig(env: Record<string, string | undefined> = process.
     simTickSec: intOr(env.SIM_TICK_SEC, 10),
     simDemoOfflineSec: intOr(env.SIM_DEMO_OFFLINE_SEC, 90),
     controlModeTtlMin: intOr(env.CONTROL_MODE_TTL_MIN, 120),
+    telemetryRetentionDays: nonNegIntOr(env.TELEMETRY_RETENTION_DAYS, 0),
   };
 }

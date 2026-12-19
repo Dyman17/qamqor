@@ -21,6 +21,7 @@ import {
   AcceptInvitationDto,
 } from './dto/auth.dto';
 import { generateToken, hashToken, normalizeEmail } from '../common/tokens';
+import { tokenIat } from './token-iat';
 import { MAILER, Mailer } from '../mail/mailer';
 import { passwordResetMail, pickLang } from '../mail/templates';
 
@@ -74,7 +75,7 @@ export class AuthService {
 
   private async authResponse(user: any) {
     return {
-      token: this.generateToken(user.id, user.email),
+      token: this.generateToken(user.id, user.email, tokenIat(new Date(), user.passwordChangedAt)),
       user: this.toUserDto(user),
       memberships: await this.membershipsOf(user.id),
     };
@@ -249,7 +250,7 @@ export class AuthService {
       }
       return u;
     });
-    const iat = Math.floor(now.getTime() / 1000) + 1;
+    const iat = tokenIat(now, user.passwordChangedAt ?? now);
     return {
       token: this.generateToken(user.id, user.email, iat),
       user: this.toUserDto(user),

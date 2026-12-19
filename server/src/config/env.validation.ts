@@ -67,6 +67,14 @@ export function validateEnv(env: Record<string, string | undefined>): Record<str
     }
   }
 
+  const retention = env.TELEMETRY_RETENTION_DAYS;
+  if (retention !== undefined && retention !== '') {
+    const n = Number(retention);
+    if (!(Number.isInteger(n) && (n === 0 || (n >= 30 && n <= 3650)))) {
+      errors.push('TELEMETRY_RETENTION_DAYS must be 0 (off) or an integer between 30 and 3650');
+    }
+  }
+
   const hops = env.TRUST_PROXY_HOPS;
   if (hops !== undefined && hops !== '' && !(Number.isInteger(Number(hops)) && Number(hops) >= 0)) {
     errors.push('TRUST_PROXY_HOPS must be a non-negative integer');

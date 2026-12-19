@@ -16,7 +16,8 @@ NestJS 11 (TypeScript), Prisma 6, PostgreSQL, JWT (Passport), bcrypt (стоим
 Служебные (без авторизации):
 
 - `GET /api/info` — статус сервиса и версия (корень `/` отдаёт сайт `site/dist`, если он собран)
-- `GET /health` — проверка работоспособности
+- `GET /health` — проверка работоспособности (liveness, без базы)
+- `GET /health/ready` — готовность: `SELECT 1` в базе за 5 с; 200 `{status:'ready'}` или 503 `{status:'not_ready'}` (детали только в логе); для внешнего мониторинга (Render проверяет `/health`)
 
 Аутентификация:
 
@@ -105,6 +106,7 @@ Push (срочное оповещение о выходе, Android FCM; без �
 | `WIFI_SIGNAL_REPEAT_RED_SEC`, `WIFI_SIGNAL_REPEAT_YELLOW_ORANGE_SEC` | не чаще какого интервала Wi-Fi/legacy ошейник повторяет сигнал в той же зоне, 60 и 300; 0 = только `SIGNAL_COOLDOWN_SEC` |
 | `OFFLINE_AFTER_MISSED_PINGS` | пропущенных пингов до статуса «нет связи», 3 (порог 3 x 300 = 900 с) |
 | `OFFLINE_CHECK_INTERVAL_SEC`, `SCHEDULER_ENABLED` | период фоновой проверки (60 с) и её отключение |
+| `TELEMETRY_RETENTION_DAYS` | сколько дней хранить строки `telemetry`; `0` (по умолчанию) = не удалять, иначе целое 30..3650. Ночная чистка: пачки по 1000, пауза между ними, не больше 200 000 за запуск, advisory-блокировка (одна копия сервера), отключается и при `SCHEDULER_ENABLED=false`. Рекомендация 180, решение владельца |
 | `TELEMETRY_MAX_AGE_SEC` / `TELEMETRY_MAX_FUTURE_SEC` | окно допустимого `timestamp` пинга, 600 / 120 |
 | `TRUST_PROXY_HOPS` | сколько прокси-узлов доверять для IP клиента (по умолчанию 1 в production, 0 иначе; значение пишется в лог при старте) |
 | `SITE_DIST_DIR` | каталог собранного сайта (по умолчанию `../site/dist` относительно `server/`); если его нет, сайт не раздаётся, API работает. Всё, что не под `/api` и `/health`, отдаёт SPA (fallback на `index.html`). CSP задаётся в `src/config/csp.ts` |

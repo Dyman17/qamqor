@@ -14,6 +14,7 @@ import {
 import { UpdateAlertStatusDto, ListAlertsQueryDto } from '../src/alerts/dto/alerts.dto';
 import { DeviceTelemetryDto } from '../src/telemetry/dto/device-telemetry.dto';
 import { DeviceIdPipe } from '../src/devices/device-id.pipe';
+import { HealthController } from "../src/health.controller";
 import { AppController } from '../src/app.controller';
 import { AuthController } from '../src/auth/auth.controller';
 import { FarmsController } from '../src/farms/farms.controller';
@@ -125,7 +126,7 @@ describe('DTOs reject too long strings, bad ids and unknown fields (400)', () =>
 describe('README documents only routes that exist', () => {
   const norm = (r: string) => r.replace(/:\w+/g, ':p');
   const actual = new Set(
-    [AppController, AuthController, FarmsController, AnimalsController, GeofenceController, DevicesController, AlertsController, AnalyticsController, TelemetryController, SimulationController, GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController, PushController]
+    [AppController, HealthController, AuthController, FarmsController, AnimalsController, GeofenceController, DevicesController, AlertsController, AnalyticsController, TelemetryController, SimulationController, GatewaysController, GatewayConfigController, GatewayHeartbeatController, DeviceGeofenceController, PushController]
       .flatMap(routesOf)
       .map(norm),
   );
