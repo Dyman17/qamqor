@@ -1,3 +1,4 @@
+import { describeError } from './redact';
 import { requestDeviceCode } from '../devices/device-auth.guard';
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 
@@ -68,7 +69,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const { statusCode, body } = toErrorBody(exception);
     if (statusCode >= 500) {
-      this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+      this.logger.error(describeError(exception));
     }
     const http = host.switchToHttp();
     const res = http.getResponse();

@@ -33,3 +33,26 @@ describe('GET /health/ready', () => {
     expect(r.status).toHaveBeenCalledWith(503);
   });
 });
+
+describe('health log hygiene', () => {
+  it('redacts credentials and logs only on state change', async () => {
+    const { Logger } = require('@nestjs/common');
+    const err = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    let fail = true;
+    const prisma: any = { $queryRaw: jest.fn(async () => { if (fail) throw new Error('connect failed postgres://user:pw@host/db'); return []; }) };
+    const c = new HealthController(prisma);
+    await c.getReady(res());
+    await c.getReady(res());
+    await c.getReady(res());
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(String(err.mock.calls[0][0])).not.toContain('pw@');
+    expect(String(err.mock.calls[0][0])).toContain('postgres://***@host/db');
+    fail = false;
+    await c.getReady(res());
+    await c.getReady(res());
+    expect(log).toHaveBeenCalledTimes(1);
+    err.mockRestore();
+    log.mockRestore();
+  });
+});

@@ -361,6 +361,7 @@ model Telemetry {
   @@index([gatewayId, timestamp(sort: Desc)])
   @@index([deviceId, timestamp(sort: Desc)])
   @@index([animalId, timestamp(sort: Desc)])
+  @@index([timestamp])
   @@map("telemetry")
 }
 
