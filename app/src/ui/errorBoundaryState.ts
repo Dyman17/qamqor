@@ -1,8 +1,15 @@
 // The state machine of the error boundary, without React: node --test runs it.
 export interface BoundaryState {
   failed: boolean;
-  /** how many times the tree failed since the app started (a restart shows the screen again if it fails again) */
-  count: number;
 }
-export const BOUNDARY_START: BoundaryState = { failed: false, count: 0 };
-export const boundaryFailed = (s: BoundaryState): BoundaryState => ({ failed: true, count: s.count + 1 });
+export const BOUNDARY_START: BoundaryState = { failed: false };
+/** what getDerivedStateFromError returns: the one place that turns the boundary to "failed" */
+export const boundaryFailed = (_s: BoundaryState = BOUNDARY_START): BoundaryState => ({ failed: true });
+
+/** a second failure within this time means "Перезапустить" does not help: the second action is offered */
+export const REPEAT_WINDOW_MS = 60_000;
+/** the failures kept (their times); returns the new list and whether this one is a repeat */
+export function recordFailure(times: readonly number[], now: number, windowMs = REPEAT_WINDOW_MS): { times: number[]; repeated: boolean } {
+  const recent = times.filter((x) => now - x >= 0 && now - x <= windowMs);
+  return { times: [...recent, now], repeated: recent.length >= 1 };
+}

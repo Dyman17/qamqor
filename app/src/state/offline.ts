@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { aesDecryptAsync, aesEncryptAsync, AESEncryptionKey, AESKeySize, AESSealedData } from 'expo-crypto';
 import { createOfflineStore, SNAP_PREFIX, type CryptoPort, type OfflineStore } from './offlineStore';
 import { secureKv } from './secureKv';
+import { serverNow } from '../services/serverClock';
 
 // Android: the private offline snapshot. Records in AsyncStorage (encrypted), the AES key in the Keystore (SecureStore).
 // Crypto is expo-crypto's AES-GCM: a fresh random 12-byte nonce per record, 16-byte tag checked on decrypt (a changed byte,
@@ -37,6 +38,6 @@ export const offline: OfflineStore | null = secureKv
       },
       keys: secureKv,
       crypto,
-      clock: () => Date.now(),
+      clock: () => serverNow(),
     })
   : null;

@@ -22,6 +22,7 @@ export const ru = {
   'error.title': 'Что-то пошло не так',
   'error.body': 'Приложение остановилось на ошибке. Вы остались в аккаунте, данные не потеряны.',
   'error.restart': 'Перезапустить',
+  'error.signout': 'Выйти и очистить кэш',
 
   // --- errors by server code (an unknown code gets err.generic, never the server's own text)
   'err.UNAUTHENTICATED': 'Неверный email или пароль, либо сессия истекла',

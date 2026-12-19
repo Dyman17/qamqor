@@ -73,6 +73,16 @@ export interface OfflineStore {
   clearAll(): Promise<{ durable: boolean }>;
 }
 
+/**
+ * Is this error of the key store a definite "the key is gone / cannot be decrypted / is invalid"? The words are those of expo-secure-store and the
+ * Android Keystore; they are NOT verified on a real restored phone. A transient word (locked, busy, timeout) wins; an unknown error counts as transient.
+ */
+export function keyIsLost(e: unknown): boolean {
+  const text = `${(e as { code?: unknown })?.code ?? ''} ${(e as { message?: unknown })?.message ?? e}`;
+  if (/lock|unavailable|busy|timeout|timed out|interrupt|not authenticated|network|io ?error/i.test(text)) return false;
+  return /decrypt|invalid.?key|key.{0,20}(missing|not found|invalidated|permanently)|(missing|not found).{0,20}key|bad.?padding|aead/i.test(text);
+}
+
 export function createOfflineStore(ports: { disk: SnapDisk; keys: Kv; crypto: CryptoPort; clock: () => number }): OfflineStore {
   const { disk, keys, crypto, clock } = ports;
   let chain: Promise<unknown> = Promise.resolve();
@@ -96,10 +106,10 @@ export function createOfflineStore(ports: { disk: SnapDisk; keys: Kv; crypto: Cr
     try {
       have = await keys.get(SNAP_KEY_NAME);
     } catch (e) {
-      // The key store cannot open the key: after a restore from a backup to another phone the Keystore key is not there, and the stored
-      // value cannot be decrypted. Reading just finds no snapshot; a write drops the dead entry and makes a new key (the old records are
-      // removed as damaged the first time they are read).
-      if (!create) throw e;
+      // Only a DEFINITE loss of the key (restore from a backup to another phone: the Keystore key is not there, the stored value cannot be
+      // decrypted) drops the dead entry and makes a new key on a write; the old records are removed as damaged when read. Any other error
+      // (device locked at boot, store busy, unknown) is rethrown and deletes nothing: the cache stays and the next try may work.
+      if (!create || !keyIsLost(e)) throw e;
       await keys.remove(SNAP_KEY_NAME);
       have = null;
     }

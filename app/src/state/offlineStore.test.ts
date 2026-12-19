@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { createOfflineStore, SNAP_KEY_NAME, SNAP_PREFIX, type CryptoPort, type SnapDisk } from './offlineStore.ts';
+import { createOfflineStore, keyIsLost, SNAP_KEY_NAME, SNAP_PREFIX, type CryptoPort, type SnapDisk } from './offlineStore.ts';
 import { mem, type Fault } from './sessionTestKit.ts';
 
 // A real authenticated AES-256-GCM with a fresh nonce per call (the app's adapter uses expo-crypto for the same thing).
@@ -307,4 +307,29 @@ test('a key the key store cannot open (restored backup, lost Keystore key): read
   assert.notEqual(await store.read(A, 'REAL', 'animals'), null);
   assert.equal(await store.read(A, 'REAL', 'geofences'), null, 'the record of the lost key is no snapshot');
   assert.ok(!recordKeys(disk).some((k) => k.includes('geofences')), 'and it is removed from the disk');
+});
+
+test('a transient key store error (device locked at boot): nothing is deleted, the write fails, and after the unlock the old snapshot is still readable', async () => {
+  const { store, keys } = rig();
+  assert.equal(await store.write(A, 'REAL', 'geofences', [pen('p1')]), 'written');
+  const realGet = keys.get.bind(keys);
+  const realRemove = keys.remove.bind(keys);
+  let locked = true;
+  let removed = 0;
+  keys.get = async (k: string) => { if (locked) throw new Error('User is locked: keystore unavailable'); return realGet(k); };
+  keys.remove = async (k: string) => { removed++; return realRemove(k); };
+  assert.equal(await store.read(A, 'REAL', 'geofences'), null);
+  assert.equal(await store.write(A, 'REAL', 'animals', [animal('a1')]), 'failed');
+  assert.equal(removed, 0, 'the key was not removed');
+  locked = false;
+  assert.notEqual(await store.read(A, 'REAL', 'geofences'), null, 'the snapshot survived');
+});
+
+test('keyIsLost: a definite loss yes; transient and unknown errors no', () => {
+  assert.equal(keyIsLost(new Error('could not decrypt the stored value')), true);
+  assert.equal(keyIsLost({ code: 'ERR_SECURESTORE_DECRYPT', message: 'x' }), true);
+  assert.equal(keyIsLost(new Error('Key permanently invalidated')), true);
+  assert.equal(keyIsLost(new Error('device is locked, cannot decrypt yet')), false);
+  assert.equal(keyIsLost(new Error('something odd')), false);
+  assert.equal(keyIsLost(undefined), false);
 });

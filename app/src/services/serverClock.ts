@@ -2,10 +2,13 @@
 // position" by the SERVER's time: a phone whose clock is minutes off would otherwise mark every collar silent (or fresh). No React or RN import:
 // node --test runs this code.
 
-/** a skew above this is worth telling the person about */
+/** a skew above this turns the warning on; it turns off only below SKEW_CLEAR_MS (no flicker around the line) */
 export const SKEW_WARN_MS = 2 * 60_000;
+export const SKEW_CLEAR_MS = 90_000;
 const ALPHA = 0.3; // weight of a new sample in the smoothed value
-const MAX_RTT_MS = 10_000; // a slower answer says little about the time of the server
+const MAX_RTT_MS = 10_000; // a slower answer says little about the time of the server: not used at all
+const GOOD_RTT_MS = 3_000; // a slower one than this is used only while there is no sample yet
+const MAX_HALF_RTT_MS = 1_500; // the correction for the way of the answer is capped
 
 export interface ServerClock {
   /** the server's time now, by the phone's clock plus the smoothed difference */
@@ -14,7 +17,7 @@ export interface ServerClock {
   skewMs(): number;
   /** feed one answer: its Date header, and the phone's clock when the request left and when the answer came */
   observe(dateHeader: string | null | undefined, sentAt: number, receivedAt: number): void;
-  /** |skew| above SKEW_WARN_MS */
+  /** on above SKEW_WARN_MS, off below SKEW_CLEAR_MS (hysteresis) */
   wrong(): boolean;
   subscribe(fn: () => void): () => void;
 }
@@ -27,17 +30,19 @@ export function createServerClock(phoneNow: () => number = () => Date.now()): Se
   return {
     now: () => phoneNow() + skew,
     skewMs: () => skew,
-    wrong: () => Math.abs(skew) > SKEW_WARN_MS,
+    wrong: () => wasWrong,
     observe(h, sentAt, receivedAt) {
       if (!h) return;
       const date = Date.parse(h);
       const rtt = receivedAt - sentAt;
       if (!Number.isFinite(date) || !(rtt >= 0) || rtt > MAX_RTT_MS) return;
+      if (seen && rtt > GOOD_RTT_MS) return; // prefer good samples
       // the header has whole seconds (cut, not rounded) and was made about half a round trip before the answer came
-      const sample = date + 500 + rtt / 2 - receivedAt;
+      const sample = date + 500 + Math.min(rtt / 2, MAX_HALF_RTT_MS) - receivedAt;
       skew = seen ? skew + ALPHA * (sample - skew) : sample;
       seen = true;
-      const w = Math.abs(skew) > SKEW_WARN_MS;
+      const a = Math.abs(skew);
+      const w = wasWrong ? a >= SKEW_CLEAR_MS : a > SKEW_WARN_MS;
       if (w !== wasWrong) {
         wasWrong = w;
         subs.forEach((f) => f());

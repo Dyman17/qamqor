@@ -2,14 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Clock } from 'phosphor-react-native/lib/module/icons/Clock';
 import { useTheme } from '../theme/scale';
+import { serverNow } from '../services/serverClock';
 import { Touch } from './Touch';
 import { GLYPH_ROOM } from './Button';
 
 /** "now" that changes once a minute: enough for words that never tick by the second (state/freshness.ts) */
 export function useMinuteNow(): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60000);
+    const id = setInterval(() => setNow(serverNow()), 60000);
     return () => clearInterval(id);
   }, []);
   return now;

@@ -25,6 +25,7 @@ export const kk: KkDict = {
   'error.title': 'Бірдеңе дұрыс болмады', // Н draft
   'error.body': 'Қолданба қатеден тоқтады. Аккаунттан шықпадыңыз, деректер жоғалмады.', // Н draft
   'error.restart': 'Қайта іске қосу', // Н draft
+  'error.signout': 'Шығу және кэшті тазалау', // Н draft
 
   // --- errors by server code
   'err.UNAUTHENTICATED': 'Email немесе құпиясөз қате, не болмаса сессия мерзімі өтті', // С draft

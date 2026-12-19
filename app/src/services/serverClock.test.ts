@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServerClock, SKEW_WARN_MS } from './serverClock.ts';
+import { createServerClock, SKEW_CLEAR_MS, SKEW_WARN_MS } from './serverClock.ts';
 import { HttpCore } from './http.ts';
 
 const hdr = (ms: number) => new Date(ms).toUTCString();
@@ -62,4 +62,31 @@ test('HttpCore feeds the clock from the Date header of an answer, also of an err
   const http2 = new HttpCore('http://x', async () => new Response('{}', { status: 404, headers: { Date: hdr(server) } }), 5000, clock2);
   await http2.requestFull('/a').catch(() => {});
   assert.equal(clock2.wrong(), true);
+});
+
+test('hysteresis: on above 120 s, stays on until below 90 s, then off', () => {
+  const phone = 10_000_000;
+  const c = createServerClock(() => phone);
+  const at = (skew: number) => c.observe(hdr(phone + skew - 500), phone, phone); // rtt 0: sample = skew
+  at(125_000);
+  assert.equal(c.wrong(), true);
+  for (let i = 0; i < 40; i++) at(100_000); // between the two lines: stays on
+  assert.ok(c.skewMs() > SKEW_CLEAR_MS && c.skewMs() < SKEW_WARN_MS);
+  assert.equal(c.wrong(), true);
+  for (let i = 0; i < 40; i++) at(10_000);
+  assert.equal(c.wrong(), false);
+  for (let i = 0; i < 40; i++) at(110_000); // between the lines coming up: stays off
+  assert.equal(c.wrong(), false);
+});
+
+test('the half round trip is capped at 1.5 s; a slow answer (over 3 s) counts only as the very first sample', () => {
+  const phone = 20_000_000;
+  const c = createServerClock(() => phone);
+  c.observe(hdr(phone), phone - 9_000, phone); // first sample, rtt 9 s: used, correction capped (500 + 1.5 s, not 500 + 4.5 s)
+  assert.equal(c.skewMs(), 2_000);
+  const before = c.skewMs();
+  c.observe(hdr(phone + 50_000), phone - 4_000, phone); // rtt 4 s, a sample exists: ignored
+  assert.equal(c.skewMs(), before);
+  c.observe(hdr(phone), phone - 2_000, phone); // rtt 2 s: used (correction 1 s)
+  assert.notEqual(c.skewMs(), before);
 });
