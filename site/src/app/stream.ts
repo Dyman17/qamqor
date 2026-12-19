@@ -50,6 +50,7 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
   let blockedUntil = 0; // end of the 403 / 429 backoff
   let lastWakeAt = 0;
   let lastByteAt = 0;
+  let lastAttemptAt = 0;
   let forced = false; // the current connection is dropped on purpose (wake-up): reconnect at once, not a failure
   let fails = 0; // connections in a row that delivered no message
   let polling = false;
@@ -74,6 +75,7 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
     running = true;
     let gotBytes = false;
     lastByteAt = 0;
+    lastAttemptAt = Date.now();
     ctl = new AbortController();
     const mine = ctl;
     let fatal = false;
@@ -160,14 +162,13 @@ export function openStream(query: Record<string, string>, onMessage: (evt: { dat
   function wake(): void {
     if (closed) return;
     const now = Date.now();
-    const act = wakeDecision({ dead, blockedUntil, lastWakeAt, running, lastByteAt }, now);
+    const act = wakeDecision({ dead, blockedUntil, lastWakeAt, running, lastByteAt, fails, lastAttemptAt }, now);
     if (act === 'ignore') return;
     lastWakeAt = now;
     hooks.refetch?.();
     if (act === 'refetch') return;
     if (running) { forced = true; ctl?.abort(); return; }
-    window.clearTimeout(retryTimer);
-    delay = MIN_DELAY;
+    window.clearTimeout(retryTimer); // the backoff delay itself is kept: a wake only moves one attempt forward
     void run();
   }
   const onVisible = (): void => { if (!document.hidden) wake(); };

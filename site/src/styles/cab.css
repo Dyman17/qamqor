@@ -4,7 +4,7 @@
   Tokens only; no colour is written here.
 */
 
-.live-status { position: fixed; left: var(--s-3); bottom: calc(var(--nav) + var(--s-3) + env(safe-area-inset-bottom, 0px)); z-index: 40; max-width: calc(100vw - 2 * var(--s-3)); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--surface); color: var(--on-surface); box-shadow: var(--shadow-pop); border: 1px solid var(--outline-variant); }
+.live-status { position: fixed; left: var(--s-3); top: calc(var(--bar) + var(--s-2) + env(safe-area-inset-top, 0px)); z-index: 40; pointer-events: none; max-width: calc(100vw - 2 * var(--s-3)); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--surface); color: var(--on-surface); box-shadow: var(--shadow-pop); border: 1px solid var(--outline-variant); }
 .app-root, .auth-root { min-height: 100vh; min-height: 100dvh; background: var(--surface); }
 .boot { padding: var(--s-8) var(--margin); max-width: 640px; margin-inline: auto; }
 body.is-locked { overflow: hidden; }

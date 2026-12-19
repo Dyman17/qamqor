@@ -180,6 +180,7 @@ html[data-motion="on"] .dialog, html[data-motion="on"] .modal { animation: dialo
 .row .num { font-size: 22px; line-height: 28px; font-weight: 500; min-width: 24px; text-align: right; color: var(--on-surface); }
 .row.sel { background: var(--surface-dim); }
 a.row, .row.link { cursor: pointer; }
+.row--acts { flex-wrap: wrap; }
 .row:has(> .acts) { flex-wrap: wrap; }
 .row > .acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--s-2); padding: 0 0 0 calc(var(--s-4) + 24px); margin-top: calc(-1 * var(--s-2)); }
 .kv { display: flex; gap: var(--s-4); padding: var(--s-4) var(--margin); position: relative; min-height: var(--row-1); align-items: baseline; }

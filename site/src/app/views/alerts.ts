@@ -46,7 +46,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const done = a.status === 'RESOLVED';
     const title = alertTitle(a.type);
     const body = alertBody(a);
-    return html`<li class="row${done ? ' done' : ''}" data-id="${a.id}">
+    return html`<li class="row${done ? ' done' : ' row--acts'}" data-id="${a.id}">
       <span class="lead">${done ? html`<span class="c-variant">${raw(icon('check', 24))}</span><span class="sr-only">${t('a.al.resolved1')}</span>` : raw(glyph(alertGlyph(a), 24))}</span>
       <span class="main"><span class="t-body-l${a.isRead ? '' : ' w-500'}">${alertTitle(a.type)}${demoTag(a.isDemo)}</span>${a.isRead ? '' : html`<span class="sr-only">${t('a.al.unread')}</span>`}
         ${sub.length ? html`<span class="t-body-m c-variant">${sub.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</span>` : ''}${body && (body !== title || !sub.length) ? html`<span class="t-body-m c-variant">${body}</span>` : ''}</span>

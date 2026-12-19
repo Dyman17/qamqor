@@ -240,6 +240,6 @@ export function fmtAt(iso: string | number, tz: string): string {
   const lang = getLang();
   const day = (x: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format(x);
   const time = fmtClock(d, lang, { timeZone: zone });
-  return day(d) === day(new Date()) ? time : `${fmtDayShort(d, lang, { timeZone: zone })}, ${time}`;
+  return day(d) === day(new Date(nowMs())) ? time : `${fmtDayShort(d, lang, { timeZone: zone })}, ${time}`;
 }
 

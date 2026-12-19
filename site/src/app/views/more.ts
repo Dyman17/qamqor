@@ -4,6 +4,7 @@ import { icon } from '../../ui/icons';
 import { navigate } from '../../router';
 import type { AppView } from '../app';
 import { fmtAt } from '../common';
+import { nowMs } from '../clock';
 import { loadHerd } from '../paging';
 
 /** /app/more: the phone's fourth tab. A real page (not a sheet) with the screens that do not fit the bottom bar. From 600 px the rail has them all. */
@@ -23,7 +24,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
   void loadHerd().then((animals) => {
     if (!conn.isConnected || !animals.length) return;
     const on = animals.filter((a) => a.status !== 'offline').length;
-    conn.innerHTML = html`<span class="dot ${on < animals.length ? 'off' : ''}"></span><span>${t('a.conn.long', { on, all: animals.length })} · ${t('a.ov.updated', { time: fmtAt(Date.now(), ctx.farm.timezone) })}</span>`.s;
+    conn.innerHTML = html`<span class="dot ${on < animals.length ? 'off' : ''}"></span><span>${t('a.conn.long', { on, all: animals.length })} · ${t('a.ov.updated', { time: fmtAt(nowMs(), ctx.farm.timezone) })}</span>`.s;
     conn.hidden = false;
   }).catch(() => undefined);
 };

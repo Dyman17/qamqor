@@ -68,16 +68,17 @@ html [hidden] { display: none; }
 /* Windows High Contrast / forced colors: box-shadow borders and background fills disappear, so give the shapes real borders.
    Only outer containers get a full border; rows inside them get a bottom separator, so nothing is drawn twice. */
 @media (forced-colors: active) {
-  .list, .card, .inset, table, .btn, .chip, .chip-btn, .input, .select, textarea, .search, .pick,
-  .dialog, .modal, .float, .sheet, .zoom, .fab, .fab-map, .banner, .toast, .live-status, .badge, .demo-tag, .shot, .switch, .radio, .cluster, .me-dot, .where, .where-text {
+  /* the `html` prefix raises specificity above ui.css (.btn { border: 0 } and alike) without !important or import-order tricks */
+  html .list, html .card, html .inset, html table, html .btn, html .chip, html .chip-btn, html .input, html .select, html textarea, html .search, html .pick,
+  html .dialog, html .modal, html .float, html .sheet, html .zoom, html .fab, html .fab-map, html .banner, html .toast, html .live-status, html .badge, html .demo-tag, html .shot, html .switch, html .radio, html .cluster, html .me-dot, html .where, html .where-text {
     border: 1px solid CanvasText;
   }
-  .row, th, td { border-bottom: 1px solid CanvasText; }
-  .list > .row:last-child, .card > .row:last-child, table tr:last-child td { border-bottom: 0; }
-  .tabrow, .edit-bar, .hdr, .ftr, .fold, .bigfacts { border-bottom: 1px solid CanvasText; }
-  .badge .dot, .dot { border: 2px solid currentColor; } /* the status is also written out in the badge text */
-  .chip[aria-pressed="true"], .chip.on, [role="tab"][aria-selected="true"], .btn.filled { background: Highlight; color: HighlightText; forced-color-adjust: none; }
-  :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
-  .input:focus-visible, .select:focus-visible, .search input:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
-  a { color: LinkText; }
+  html .row, html th, html td { border-bottom: 1px solid CanvasText; }
+  html .list > .row:last-child, html .card > .row:last-child, html table tr:last-child td { border-bottom: 0; }
+  html .tabrow, html .edit-bar, html .hdr, html .ftr, html .fold, html .bigfacts { border-bottom: 1px solid CanvasText; }
+  html .badge .dot, html .dot { border: 2px solid currentColor; } /* the status is also written out in the badge text */
+  html .chip[aria-pressed="true"], html .chip.on, html [role="tab"][aria-selected="true"], html .btn.filled { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  html :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  html .input:focus-visible, html .select:focus-visible, html .search input:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  html a { color: LinkText; }
 }

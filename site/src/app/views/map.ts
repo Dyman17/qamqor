@@ -51,7 +51,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   let animals: AnimalDto[] = [];
   let gateways: GatewayDto[] | null = null; // bases, only to say honestly that positions may be outdated (null on an old server)
   let pens: PenDto[] = [];
-  let updatedAt = Date.now();
+  let updatedAt = nowMs();
   let dataReady = false;
   let loadError: unknown = null;
 
@@ -601,7 +601,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       if (disposed || !el.isConnected) return;
       dataReady = true;
       loadError = null;
-      updatedAt = Date.now();
+      updatedAt = nowMs();
       renderPanel();
       demo.update();
       if (mapReady) {
@@ -648,7 +648,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   async function reload(): Promise<void> {
     const [a, p] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
     if (disposed) return;
-    animals = a; pens = p; updatedAt = Date.now();
+    animals = a; pens = p; updatedAt = nowMs();
     if (selected && !animals.some((x) => x.id === selected)) selected = null;
     renderPanel();
     drawPens(); renderMarkers();
@@ -750,7 +750,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
             }
           }
           animals = fresh;
-          updatedAt = Date.now();
+          updatedAt = nowMs();
           renderPanel();
           renderMarkers();
           demo.update();

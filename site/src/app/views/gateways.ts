@@ -81,7 +81,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
       <ul class="list gw-unknown-list">${g.unknownHeard.map((u) => html`<li class="row one"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l"><span class="tn">${u.code}</span> <span class="t-body-m c-variant">${timeEl(u.lastHeardAt)}</span></span>${ctx.isOwner ? html`<span class="trail"><a class="btn text small t-label-l" href="/app/collars/connect?code=${u.code}">${t('a.gw.claim')}</a></span>` : ''}</li>`)}</ul>` : '';
     return html`
       <li class="gw-card ${revoked ? 'gw-revoked' : ''}" data-id="${g.id}">
-        <div class="row" role="group" aria-labelledby="gw-h-${g.id}">
+        <div class="row${ctx.isOwner && !revoked ? ' row--acts' : ''}" role="group" aria-labelledby="gw-h-${g.id}">
           <span class="lead">${offline ? raw(glyph('offline', 24)) : raw(icon('cell-tower', 24))}</span>
           <span class="main"><span class="t-body-l w-500" id="gw-h-${g.id}">${g.name}</span>${word ? html`<span class="t-label-l c-variant">${word}</span>` : ''}
             <span class="t-body-m c-variant">${t('a.gw.keyPrefix', { prefix: g.keyPrefix })}</span>
