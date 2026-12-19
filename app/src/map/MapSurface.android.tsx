@@ -20,7 +20,7 @@ const DEFAULT_ZOOM = 13;
 /** an animal icon is a 64 px image drawn at this scale */
 /** cluster radius in dp from the map's size: at least 48, 9 % of the short side beyond that */
 export const clusterRadiusDp = (w: number, h: number): number => Math.max(48, Math.round(0.09 * Math.min(w || 0, h || 0)));
-/** the attribution chip: 8 dp from the sheet and up to two lines (38 dp): the fit keeps the pen above it */
+/** the attribution chip: 8 dp from the sheet and up to two lines (38 dp; its text grows by 1.2 at most with the system font, so the box stays this size): the fit keeps the pen above it */
 export const CHIP_RESERVE = 46;
 /** the control column on the right: 56 dp and a 16 dp margin */
 export const CONTROLS_RESERVE = 72;

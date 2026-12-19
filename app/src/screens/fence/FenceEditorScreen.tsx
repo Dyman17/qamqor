@@ -696,7 +696,7 @@ const Editor: React.FC<{ route: any; navigation: any }> = ({ route, navigation }
         <View pointerEvents="box-none" style={{ position: 'absolute', right: 12, bottom: 16 }}>
           <ZoomColumn onZoom={(d) => mapRef.current?.zoomBy(d)} onFit={() => { setFit({ key: `fit${Date.now()}`, points: null }); mapRef.current?.fit(); }} labels={{ zoomIn: t('map.ctl.zoomIn'), zoomOut: t('map.ctl.zoomOut'), fit: t('fe.fitAll') }} />
         </View>
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, bottom: 36 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, bottom: 64 }}>
           <UndoPlate canUndo={canUndo(ed)} canRedo={canRedo(ed)} onUndo={() => mutate(undo)} onRedo={() => mutate(redo)} labels={{ undo: t('fe.undo'), redo: t('fe.redo') }} />
         </View>
       </View>

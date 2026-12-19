@@ -9,7 +9,7 @@ import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, desc
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
 import { clusterDiscs } from './clusters.mjs';
 import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
-import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
+import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, focusedPackage, isStrayPackage, freeSwipeStart, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
 import * as mock from './mock-api.mjs';
 
@@ -90,13 +90,22 @@ async function step(id, title, fn, { needs = [], soft = false, after = null } = 
   console.log(`::group::${PROFILE} ${id}`);
   let retried = '';
   const attempt = async () => {
-    try { return (await fn()) || {}; } catch (e) {
+    try { return await checked(await fn()); } catch (e) {
+      if (e.stray) throw e;
       // the device went offline under a tap: it is back (waited for in adb.mjs); the step is run ONCE more from its start. Any other error is the app's and stands.
       if (!(e instanceof DeviceOffline)) throw e;
       retried = `[retried once: ${e.message}] `;
       console.log(`RETRY ${id}: ${e.message}`);
-      return (await fn()) || {};
+      return await checked(await fn());
     }
+  };
+  // a stray tap that opened another app (the map attribution link, a store, Chrome) is the failure of THIS step; back is pressed so it does not cascade
+  const checked = async (r) => {
+    const pkg = await strayPackage();
+    if (!isStrayPackage(pkg, PKG)) return r || {};
+    const err = new Error(`a foreign app (${pkg}) is in the foreground after this step: a tap or swipe left Qamqor (a link under the finger?); back was pressed to return`);
+    err.stray = pkg;
+    throw err;
   };
   try {
     const r = await attempt();
@@ -104,6 +113,7 @@ async function step(id, title, fn, { needs = [], soft = false, after = null } = 
     report.add(id, title, 'pass', retried + (r.detail || ''), { soft, evidence: ev });
     done.set(id, 'pass');
   } catch (e) {
+    const foreign = e.stray || (await strayPackage().catch(() => null));
     const ev = [await shot(`FAIL-${id}`)];
     try {
       const xml = await adb.dump(2);
@@ -114,11 +124,32 @@ async function step(id, title, fn, { needs = [], soft = false, after = null } = 
     if (e.notRun) { report.add(id, title, 'not run', retried + e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'not run'); }
     else { report.add(id, title, 'fail', retried + e.message, { soft, evidence: ev.join(', ') }); done.set(id, 'fail'); }
     console.log(`FAILED ${id}: ${e.message}`);
+    if (isStrayPackage(foreign, PKG)) await recoverStray();
   }
   if (after) await after();
   console.log('::endgroup::');
 }
 const expect = (ok, msg) => { if (!ok) throw new Error(msg); };
+const strayPackage = async () => focusedPackage(await adb.shell('dumpsys window | grep mCurrentFocus', { timeout: 30000 }).catch(() => ''));
+/** back until Qamqor is in front again (up to 3 presses), then start it if that was not enough */
+async function recoverStray() {
+  for (let i = 0; i < 3 && isStrayPackage(await strayPackage(), PKG); i++) { await adb.key(4); await sleep(1200); }
+  if (isStrayPackage(await strayPackage(), PKG)) { await adb.shell(`am start -n ${component}`, { timeout: 60000 }).catch(() => {}); await sleep(2500); }
+}
+/** the system font scale of this run (1.0 unless the job set it) */
+const fontScale = async () => Number((await adb.shell('settings get system font_scale').catch(() => '1')).trim()) || 1;
+/** a swipe that cannot start on the attribution link or a control: the nodes to keep clear of, as rectangles */
+const avoidRects = (nodes) => [{ id: 'map-attribution' }, { desc: /attribution/i }, { id: 'map-zoom-in' }, { id: 'map-zoom-out' }, { id: 'map-recenter' }, { id: 'fe-undo' }, { id: 'fe-redo' }, { id: 'fe-put' }, { id: 'fe-next' }]
+  .flatMap((m) => findAll(nodes, m)).map((n) => ({ l: n.bounds.l, t: n.bounds.t, r: n.bounds.r, b: n.bounds.b }));
+async function safeSwipe(x, y, dx, dy, ms = 500) {
+  const p = freeSwipeStart(avoidRects(await ui()), x, y, dx, dy) || { x, y };
+  await adb.swipe(p.x, p.y, p.x + dx, p.y + dy, ms);
+}
+/** the first mock animal in the Herd list: the list is virtual and at a large font only the first rows are on screen, so it is scrolled to */
+async function seeAnimal1() {
+  await waitUntil((n) => ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].some((a) => find(n, [{ text: a }, { any: a }])), { timeout: 40000, what: 'animal rows of the herd list' });
+  return scrollTo([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]);
+}
 
 // ---- app control
 const foreground = async () => isForeground(await adb.shell('dumpsys activity activities'), PKG) || isForeground(await adb.shell('dumpsys window'), PKG);
@@ -618,7 +649,7 @@ await step('map-zoom', 'Map: zoom in twice, out twice', async () => {
 await step('map-pan', 'Map: pan by a swipe', async () => {
   const s = find(await ui(), MAP.surface);
   const y = Math.round(s.bounds.t + s.bounds.h * 0.45);
-  await adb.swipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, Math.round(s.bounds.l + s.bounds.w * 0.25), y, 500);
+  await safeSwipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, -Math.round(s.bounds.w * 0.5), 0);
   const m = await mapShot('map-panned');
   const d = lastMap?.img && m.img ? diffShare(lastMap.img, m.img, m.rect) : null;
   report.add('map-pan-changes-view', 'Panning changes the picture (cheap check)', d == null ? 'not run' : d > 0.02 ? 'pass' : 'fail', d == null ? 'no image' : `${(d * 100).toFixed(1)}% differs`, { soft: true, evidence: m.file });
@@ -698,7 +729,7 @@ await step('map-memory', 'Map opened 3 times: memory recorded (information)', as
   const rows = [];
   for (let i = 1; i <= 3; i++) {
     await tapNode(tab('Herd'));
-    await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
+    await seeAnimal1();
     await tapNode(tab('Map'));
     await waitFor(MAP.surface, { timeout: 60000 });
     await sleep(4000);
@@ -751,16 +782,18 @@ async function assertPillCorners(id, title) {
 await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   await tapNode(tab('Herd'));
-  await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
+  await seeAnimal1();
   const n = await ui();
   const names = ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].filter((a) => find(n, [{ text: a }, { any: a }]));
-  expect(names.length >= 3, `only ${names.length} of 5 animals visible: ${names.join(', ')}`);
+  // at a large system font only the first rows fit on the screen (the list is virtual); the first animal itself was scrolled to above
+  expect(names.length >= ((await fontScale()) > 1.3 ? 1 : 3), `only ${names.length} of 5 animals visible: ${names.join(', ')}`);
   await assertWordsWhole('the Herd screen (tab labels, filters)', n);
   await assertPillCorners('nav-pill-herd', 'Herd tab selected after a switch: the pill has round corners');
   return { detail: `visible: ${names.join(', ')}`, shot: 'herd' };
 }, { needs: ['login'] });
 
 await step('open-animal', 'An animal opens its profile', async () => {
+  await seeAnimal1();
   const before = findAll(await ui(), { any: ANIMAL1.tag }).length;
   await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]);
   const barGone = (n) => !find(n, tab('Herd'));
@@ -843,7 +876,7 @@ async function dragMap(dx, dy) {
   const m = find(n, [{ desc: /^Showing a Map/ }]);
   const x0 = Math.round(s.w / 2);
   const y0 = m ? Math.round(m.bounds.t + (m.bounds.b - m.bounds.t) * 0.78) : Math.round(s.h * 0.4);
-  await adb.swipe(x0, y0, x0 + dx, y0 + dy, 500);
+  await safeSwipe(x0, y0, dx, dy, 500);
   await sleep(900);
 }
 async function putPoints(n) {
@@ -1030,7 +1063,10 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   const box = find(await ui(), [{ id: 'alerts-push-banner' }]);
   expect(box, 'the banner node (alerts-push-banner) is not in the hierarchy');
   const hDp = (box.bounds.b - box.bounds.t) / k;
-  expect(hDp <= 48.5, `the push note is ${hDp.toFixed(1)} dp high (48 at most)`);
+  // 48 dp is the one-line height at the normal font; at a large system font the same sentence wraps, so the limit grows with the scale
+  const fs1 = await fontScale();
+  const limit = 48.5 * Math.max(1, fs1);
+  expect(hDp <= limit, `the push note is ${hDp.toFixed(1)} dp high (${limit.toFixed(1)} at most at font scale ${fs1})`);
   const firstRow = find(await ui(), [{ any: /Бота|Жұлдыз|QA-ALERT/ }]);
   expect(!firstRow || firstRow.bounds.t >= box.bounds.b - 2, 'an alert starts above the push note: the note must be the first element under the heading');
   await ctlRaw({ pushRoutes: true });
@@ -1156,7 +1192,9 @@ await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd r
   const ev = await shot('out-of-zone-profile');
   await backToTabs();
   await tapNode(tab('Alerts'));
-  await tapNode([{ any: /Бота/ }]);
+  // the row's TOP: at a large font the row is tall and its centre is the "Подтвердить" button
+  const alertRow = await waitFor([{ any: /Бота/ }]);
+  await adb.tap(alertRow.bounds.cx, Math.min(alertRow.bounds.cy, alertRow.bounds.t + 48));
   const al = await waitFor([{ id: 'alert-outside' }], { timeout: 30000 });
   expect(OUT_LINE.test(wordOf(al)), `the alert says "${wordOf(al)}"`);
   seen.push(`alert: ${wordOf(al)}`);
@@ -1219,14 +1257,14 @@ await step('restart-signed-in', 'Force-stop and restart: still signed in', async
 
 await step('back-from-animal', 'System back from an animal returns to the list', async () => {
   await tapNode(tab('Herd'));
-  await waitFor([{ text: ANIMAL1.name }, { any: ANIMAL1.name }], { timeout: 40000 });
+  await seeAnimal1();
   await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]);
   await sleep(2500);
   const ev = await shot('animal-before-back');
   await adb.key(4);
   await sleep(2000);
   expect(await foreground(), 'back left the app (the animal view was the last back level?)');
-  await waitUntil((n) => find(n, tab('Herd')) && find(n, [{ text: ANIMAL1.name }, { any: ANIMAL1.name }]), { timeout: 20000, what: 'tab bar and the animal list after back' });
+  await waitUntil((n) => find(n, tab('Herd')) && ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].some((a) => find(n, [{ text: a }, { any: a }])), { timeout: 20000, what: 'tab bar and the animal list after back' });
   return { detail: `before back: ${ev}`, shot: 'after-back' };
 }, { needs: ['restart-signed-in'] });
 
@@ -1357,7 +1395,7 @@ await step('map-network-lost-pan', 'Map: internet lost after the map loaded, the
     cut = true;
     const s = find(await ui(), MAP.surface);
     const y = Math.round(s.bounds.t + s.bounds.h * 0.45);
-    await adb.swipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, Math.round(s.bounds.l + s.bounds.w * 0.25), y, 500);
+    await safeSwipe(Math.round(s.bounds.l + s.bounds.w * 0.75), y, -Math.round(s.bounds.w * 0.5), 0);
     await tapNode(MAP.zoomIn);
     const after = await mapShot('map-lost-after-pan');
     expect(await foreground(), 'app left the foreground after losing the network on the map');
@@ -1670,7 +1708,7 @@ async function setLanguage(label) {
 const PASS_GO = {
   map: async () => { await backToTabs(); await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); },
   herd: () => tapNode(tab('Herd')),
-  profile: async () => { await tapNode(tab('Herd')); await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); },
+  profile: async () => { await tapNode(tab('Herd')); await seeAnimal1(); await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); },
   alerts: () => tapNode(tab('Alerts')),
   collars: () => tapNode(tab('Collars')),
   pens: async () => {

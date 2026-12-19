@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen, layoutProblems, kazakhLettersSeen, likelyCut } from './uia.mjs';
-import { requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
+import { focusedPackage, isStrayPackage, freeSwipeStart, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
@@ -593,4 +593,25 @@ test('mock: POST /auth/logout-all keeps the installation named in keepInstallati
   assert.deepEqual(pushInstallations().map((x) => x.id), ['inst-mine']);
   route('POST', '/__ctl', {}, JSON.stringify({ resetToken: true, pushRoutes: true }));
   assert.ok(body.token);
+});
+
+test('focusedPackage reads the package of mCurrentFocus; a foreign package is stray, system and own ones are not', () => {
+  assert.equal(focusedPackage('  mCurrentFocus=Window{bc0667 u0 com.android.chrome/org.chromium.chrome.browser.firstrun.FirstRunActivity}'), 'com.android.chrome');
+  assert.equal(focusedPackage('mCurrentFocus=Window{1a u0 kz.qamqor.app/kz.qamqor.app.MainActivity}'), 'kz.qamqor.app');
+  assert.equal(focusedPackage('mCurrentFocus=null'), null);
+  assert.equal(focusedPackage('mCurrentFocus=Window{1a u0 PopupWindow:2b}'), null);
+  assert.equal(isStrayPackage('com.android.chrome', 'kz.qamqor.app'), true);
+  assert.equal(isStrayPackage('kz.qamqor.app', 'kz.qamqor.app'), false);
+  assert.equal(isStrayPackage('com.google.android.permissioncontroller', 'kz.qamqor.app'), false);
+  assert.equal(isStrayPackage(null, 'kz.qamqor.app'), false);
+});
+
+test('freeSwipeStart moves a swipe off a link or a control, nearest free line first; null when nothing is free', () => {
+  const chip = { l: 12, t: 387, r: 418, b: 474 };
+  assert.deepEqual(freeSwipeStart([chip], 405, 200, -270, 0), { x: 405, y: 200 }, 'already free');
+  const p = freeSwipeStart([chip], 405, 430, -270, 0);
+  assert.ok(p && (p.y < 387 - 16 || p.y > 474 + 16), `moved off the chip: ${JSON.stringify(p)}`);
+  const v = freeSwipeStart([{ l: 0, t: 100, r: 200, b: 300 }], 100, 500, 0, -300);
+  assert.ok(v && v.x > 200 + 16, 'a vertical swipe is moved sideways');
+  assert.equal(freeSwipeStart([{ l: -9999, t: -9999, r: 9999, b: 9999 }], 5, 5, 10, 0), null);
 });

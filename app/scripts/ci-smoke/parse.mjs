@@ -114,3 +114,33 @@ export const inCutWindow = (ts, cuts, slackSec = 8) => {
   const t = clockSec(ts);
   return t !== null && cuts.some((c) => { const a = clockSec(c.from), b = clockSec(c.to); return a !== null && b !== null && t >= a - 1 && t <= b + slackSec; });
 };
+
+/** The package that has the input focus according to `dumpsys window` (mCurrentFocus=Window{... u0 pkg/Activity}); null when none is named (a transition, a popup). */
+export function focusedPackage(text) {
+  const m = /mCurrentFocus=Window\{[^}]*?\s([A-Za-z0-9_.]+)\/[^\s}]+\}/.exec(String(text || ''));
+  return m ? m[1] : null;
+}
+/** Packages that may legitimately be in the foreground during a step (system UI, permission dialogs, launcher, keyboard): anything else is a stray tap that left the app (Chrome, a store, mail). */
+const OK_PACKAGES = /^(android|com\.android\.systemui|com\.(google\.)?android\.permissioncontroller|com\.google\.android\.permissioncontroller|com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3|com\.android\.quickstep|com\.google\.android\.inputmethod\.latin|com\.android\.inputmethod\.latin|com\.google\.android\.gms)$/;
+export function isStrayPackage(pkg, own) {
+  return !!pkg && pkg !== own && !OK_PACKAGES.test(pkg);
+}
+
+const overlap = (r, x1, y1, x2, y2, pad) => !(Math.max(x1, x2) < r.l - pad || Math.min(x1, x2) > r.r + pad || Math.max(y1, y2) < r.t - pad || Math.min(y1, y2) > r.b + pad);
+/**
+ * Where a swipe may start so that its path (a straight line, horizontal or vertical) does not touch the given rectangles ({l,t,r,b}): a swipe that starts on a
+ * link (the attribution) or a control is a tap on it, not a pan. The start is moved sideways (across the direction) in steps, nearest first.
+ * Returns {x, y} or null when no place within `limit` is free.
+ */
+export function freeSwipeStart(rects, x, y, dx, dy, { pad = 16, step = 24, limit = 600 } = {}) {
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  for (let k = 0; k * step <= limit; k++) {
+    for (const sign of k === 0 ? [0] : [1, -1]) {
+      const o = sign * k * step;
+      const sx = horizontal ? x : x + o;
+      const sy = horizontal ? y + o : y;
+      if (!rects.some((r) => overlap(r, sx, sy, sx + dx, sy + dy, pad))) return { x: sx, y: sy };
+    }
+  }
+  return null;
+}
