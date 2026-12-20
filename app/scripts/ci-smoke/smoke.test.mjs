@@ -392,6 +392,25 @@ test('pillCorners: a round pill has the bar colour in its corners, a square one 
   assert.deepEqual(pillCorners(make(true), rect, k).rounded, true);
   assert.equal(pillCorners(make(false), rect, k).rounded, false);
 });
+test('pillCorners: a sample under the count badge is left out; a really unfilled body still fails', () => {
+  const W = 160, H = 120, k = 2;
+  const px = Buffer.alloc(W * H * 4, 255);
+  const rect = { l: 20, t: 20, r: 132, b: 84 };
+  for (let y = 24; y < 80; y++) for (let x = 24; x < 128; x++) { const i = (y * W + x) * 4; px[i] = 0xd1; px[i + 1] = 0xf0; px[i + 2] = 0xd8; }
+  // the badge: red over the right sample point
+  for (let y = 40; y < 64; y++) for (let x = 104; x < 128; x++) { const i = (y * W + x) * 4; px[i] = 0xb9; px[i + 1] = 0x1c; px[i + 2] = 0x1e; }
+  const img = { width: W, height: H, bpp: 4, px };
+  assert.equal(pillCorners(img, rect, k).filled, false, 'without the skip the badge fails the check');
+  assert.equal(pillCorners(img, rect, k, undefined, undefined, undefined, [{ l: 104, t: 40, r: 128, b: 64 }]).filled, true, 'with the badge skipped the left sample decides');
+  const empty = { width: W, height: H, bpp: 4, px: Buffer.alloc(W * H * 4, 255) };
+  assert.equal(pillCorners(empty, rect, k, undefined, undefined, undefined, [{ l: 104, t: 40, r: 128, b: 64 }]).filled, false);
+});
+test('freeSwipeStart with a window: the swipe stays inside it even when that means no free start', () => {
+  const win = { l: 0, t: 100, r: 540, b: 480 };
+  const p = freeSwipeStart([{ l: 12, t: 387, r: 418, b: 474 }], 405, 430, -270, 0, { within: win });
+  assert.ok(p && p.y >= win.t && p.y <= win.b && (p.y < 371 || p.y > 490), JSON.stringify(p));
+  assert.equal(freeSwipeStart([{ l: 0, t: 0, r: 9999, b: 9999 }], 405, 430, -270, 0, { within: win }), null);
+});
 test('adb: only "device offline" / "no devices" count as infrastructure, an app error never does', () => {
   assert.equal(isOffline(new Error('error: device offline')), true);
   assert.equal(isOffline({ message: 'x', stderr: 'adb: no devices/emulators found' }), true);

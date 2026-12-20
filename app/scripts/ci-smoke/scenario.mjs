@@ -65,6 +65,11 @@ async function assertWordsWhole(where, nodes = null) {
   const bad = brokenWords(nodes ?? (await ui()));
   if (bad.length) throw new Error(`label(s) broken across lines on ${where}: ${describeBroken(bad)}`);
 }
+/** a tap on a tab of the bar; when the bar is not on screen (Settings, a detail left open by an earlier step) back is pressed until it is */
+async function tapTab(name, o) {
+  for (let i = 0; i < 5 && !find(await ui(), tab(name)); i++) { await adb.key(4); await sleep(1200); }
+  return tapNode(tab(name), o);
+}
 const tapNode = async (matchers, o) => { const n = await waitFor(matchers, o); await assertNotCovered(n, JSON.stringify([].concat(matchers)[0])); await adb.tap(n.bounds.cx, n.bounds.cy); return n; };
 
 // ---- matchers (testID first, labels as fallback; the UI is Russian)
@@ -139,10 +144,16 @@ async function recoverStray() {
 /** the system font scale of this run (1.0 unless the job set it) */
 const fontScale = async () => Number((await adb.shell('settings get system font_scale').catch(() => '1')).trim()) || 1;
 /** a swipe that cannot start on the attribution link or a control: the nodes to keep clear of, as rectangles */
-const avoidRects = (nodes) => [{ id: 'map-attribution' }, { desc: /attribution/i }, { id: 'map-zoom-in' }, { id: 'map-zoom-out' }, { id: 'map-recenter' }, { id: 'fe-undo' }, { id: 'fe-redo' }, { id: 'fe-put' }, { id: 'fe-next' }]
+const avoidRects = (nodes) => [{ id: 'map-sheet' }, { id: 'map-panel' }, { id: 'map-farm' }, { id: 'map-attribution' }, { desc: /attribution/i }, { id: 'map-zoom-in' }, { id: 'map-zoom-out' }, { id: 'map-recenter' }, { id: 'fe-undo' }, { id: 'fe-redo' }, { id: 'fe-put' }, { id: 'fe-next' }]
   .flatMap((m) => findAll(nodes, m)).map((n) => ({ l: n.bounds.l, t: n.bounds.t, r: n.bounds.r, b: n.bounds.b }));
 async function safeSwipe(x, y, dx, dy, ms = 500) {
-  const p = freeSwipeStart(avoidRects(await ui()), x, y, dx, dy) || { x, y };
+  const nodes = await ui();
+  // the swipe stays on the map: below the farm bar and its notices, above the sheet (a swipe on the sheet's handle expands it)
+  const sheet = find(nodes, [{ id: 'map-sheet' }]);
+  const area = find(nodes, [{ id: 'map-surface' }, { desc: /^Showing a Map/ }]);
+  const farm = find(nodes, [{ id: 'map-farm' }, { desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
+  const within = area ? { l: area.bounds.l + 8, r: area.bounds.r - 8, t: Math.max(area.bounds.t, farm ? farm.bounds.b + 8 : 0) + 8, b: (sheet ? sheet.bounds.t : area.bounds.b) - 8 } : null;
+  const p = freeSwipeStart(avoidRects(nodes), x, y, dx, dy, { within }) || { x, y };
   await adb.swipe(p.x, p.y, p.x + dx, p.y + dy, ms);
 }
 /** the first mock animal in the Herd list: the list is virtual and at a large font only the first rows are on screen, so it is scrolled to */
@@ -162,7 +173,7 @@ async function openSettings() {
   const n0 = await ui();
   const rail = find(n0, [{ id: 'rail-settings' }]);
   if (rail) return adb.tap(rail.bounds.cx, rail.bounds.cy);
-  await tapNode(tab('Map'));
+  await tapTab('Map');
   await sleep(1000);
   await tapNode([{ id: /^(settings-button|map-settings)$/ }, { desc: 'Настройки', clickable: true }, { desc: 'Настройки' }]);
 }
@@ -201,7 +212,7 @@ class NotRun extends Error { constructor(m) { super(m); this.notRun = true; } }
 const density = async () => Number(/(\d+)\s*$/.exec(await adb.shell('wm density'))?.[1]) || 160;
 async function gotoMap() {
   const n = await ui();
-  if (!find(n, MAP.surface)) await tapNode(tab('Map'));
+  if (!find(n, MAP.surface)) await tapTab('Map');
   return waitFor(MAP.surface, { timeout: 60000 });
 }
 /** screenshot after the tiles had time to settle, plus colour statistics of the map area (information, never proof) */
@@ -234,7 +245,9 @@ function coverOf(nodes, s, k) {
   const tg = find(nodes, MAP.toggle), farm = find(nodes, [{ id: 'map-farm' }, { desc: /Тестовая ферма/ }, { text: /Тестовая ферма/ }]);
   // the notice under the farm bar (no background / lost connection) is part of what the camera keeps clear of (MapScreen topStackH): its box ends 16 dp under its text
   const notice = find(nodes, MAP.notice);
-  const stackB = Math.max(farm ? farm.bounds.b : 0, notice ? notice.bounds.b + 16 * k : 0);
+  // at a large font the action ("Повторить") lies under the text: the banner ends under it
+  const noticeAct = find(nodes, [{ id: 'map-base-retry' }, { id: 'map-lost-retry' }]);
+  const stackB = Math.max(farm ? farm.bounds.b : 0, notice ? notice.bounds.b + 16 * k : 0, noticeAct && notice && noticeAct.bounds.t >= notice.bounds.b - 4 ? noticeAct.bounds.b + 8 * k : 0);
   if (tg) return { pad: { top: (stackB ? (stackB - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + CHIP_RESERVE, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
   if (!farm) return null;
   return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24 + CONTROLS_RESERVE, bottom: 24 + CHIP_RESERVE, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
@@ -386,7 +399,7 @@ async function backToTabs() {
     const n = await ui();
     if (home(n)) return;
     if (find(n, [{ id: 'fe-screen' }])) { await adb.key(4); await sleep(1200); continue; }
-    if (find(n, tab('Map'))) { await tapNode(tab('Map')); await sleep(1500); continue; }
+    if (find(n, tab('Map'))) { await tapTab('Map'); await sleep(1500); continue; }
     await adb.key(4); await sleep(1200);
   }
   expect(home(await ui()), 'the map home (surface, no pen screen) did not come back');
@@ -596,7 +609,13 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
     const sc = (await density()) / 160;
     if (tgn2 && tabM) {
       const cut = n.filter((x) => (x.text || '').trim() && x.bounds.t >= tgn2.bounds.t && x.bounds.t < tabM.bounds.t && (x.bounds.b > tabM.bounds.t + 1 || x.bounds.b - x.bounds.t < 14 * sc));
-      report.add('map-sheet-text-not-cut', 'Map: no text of the small sheet is clipped (by the sheet edge or the tab bar)', cut.length === 0 ? 'pass' : 'fail', cut.length ? `clipped: ${cut.map((x) => `"${String(x.text).slice(0, 40)}" ${x.bounds.t}..${x.bounds.b} (tab bar top ${tabM.bounds.t})`).join('; ')}` : `all text lines of the sheet end above the tab bar (top ${tabM.bounds.t})`, { evidence: m.file });
+      // the small sheet is as tall as its content up to half the window; past that it scrolls (with its scroll bar shown). A line cut by the bottom edge of a sheet
+      // that sits AT that cap is scrolled-out content (the dump gives it a sliver), not clipping. Anything cut while the sheet has room, or a whole line under the tab bar, still fails.
+      const sheetNode = find(n, [{ id: 'map-sheet' }]);
+      const winH = (screenSize(n) || { h: 1170 }).h;
+      const capped = !!sheetNode && sheetNode.bounds.b - sheetNode.bounds.t >= Math.floor(winH * 0.5) - 4 - (winH - tabM.bounds.t);
+      const real = capped ? cut.filter((x) => x.bounds.b - x.bounds.t >= 14 * sc && x.bounds.b > tabM.bounds.t + 1) : cut;
+      report.add('map-sheet-text-not-cut', 'Map: no text of the small sheet is clipped (by the sheet edge or the tab bar)', real.length === 0 ? 'pass' : 'fail', real.length ? `clipped: ${real.map((x) => `"${String(x.text).slice(0, 40)}" ${x.bounds.t}..${x.bounds.b} (tab bar top ${tabM.bounds.t})`).join('; ')}` : cut.length ? `the sheet is at its half-window cap (large font): ${cut.length} line(s) are scrolled out at the bottom edge, not clipped` : `all text lines of the sheet end above the tab bar (top ${tabM.bounds.t})`, { evidence: m.file });
     }
   }
   expect(find(n, MAP.zoomIn) && find(n, MAP.zoomOut) && find(n, MAP.recenter), 'zoom or show-herd control missing: the native map did not report its capabilities');
@@ -728,9 +747,9 @@ await step('map-memory', 'Map opened 3 times: memory recorded (information)', as
   if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
   const rows = [];
   for (let i = 1; i <= 3; i++) {
-    await tapNode(tab('Herd'));
+    await tapTab('Herd');
     await seeAnimal1();
-    await tapNode(tab('Map'));
+    await tapTab('Map');
     await waitFor(MAP.surface, { timeout: 60000 });
     await sleep(4000);
     const m = await meminfo(`open${i}`);
@@ -775,13 +794,15 @@ async function assertPillCorners(id, title) {
   const file = await shot(id);
   const img = decodePng(fs.readFileSync(path.join(OUT, file)));
   const k = (await density()) / 160;
-  const r = pillCorners(img, pill.bounds, k);
+  // the count badge of a tab (a number on the pill) covers a sample point at a large font: those points are skipped
+  const badges = n.filter((x) => /^\d{1,3}\+?$/.test((x.text || '').trim()) && x.bounds.r > pill.bounds.l && x.bounds.l < pill.bounds.r && x.bounds.b > pill.bounds.t - 4 && x.bounds.t < pill.bounds.b).map((x) => x.bounds);
+  const r = pillCorners(img, pill.bounds, k, undefined, undefined, undefined, badges);
   report.add(id, title, r.rounded && r.filled ? 'pass' : 'fail', `corners show the bar background: ${r.corners.join('/')}; body shows the fill: ${r.body.join('/')}; pill ${pill.bounds.l},${pill.bounds.t}-${pill.bounds.r},${pill.bounds.b}`, { soft: false, evidence: file });
 }
 
 await step('nav-herd', 'Herd tab lists the mock animals', async () => {
   if (find(await ui(), [{ id: 'fe-screen' }, { id: 'pen-screen' }, { id: 'pens-screen' }])) await backToTabs(); // a stray screen of an earlier step must not cascade
-  await tapNode(tab('Herd'));
+  await tapTab('Herd');
   await seeAnimal1();
   const n = await ui();
   const names = ['Ақбота', 'Сарыала', 'Қарашолақ', 'Жұлдыз', 'Бота'].filter((a) => find(n, [{ text: a }, { any: a }]));
@@ -831,7 +852,7 @@ await step('track-screen', 'Animal profile: "Путь животного" opens 
 await step('pens-list', 'Map sheet: the "Загоны" row opens the pen list, a pen shows the delivery of the border ("1 из 4", not green by itself)', async () => {
   // back to the map from the profile
   if (!find(await ui(), tab('Map'))) { await adb.key(4); await sleep(1500); }
-  await tapNode(tab('Map'));
+  await tapTab('Map');
   await waitFor(MAP.surface, { timeout: 40000 });
   if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
   await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]);
@@ -862,7 +883,7 @@ async function openPenList() {
     if (find(n, [{ id: 'pens-add' }]) || find(n, [{ id: 'pens-screen' }])) return;
     if (find(n, [{ id: 'pen-screen' }]) || find(n, [{ id: 'fe-screen' }])) { await adb.key(4); await sleep(1200); continue; }
     if (find(n, [{ id: 'map-pens-row' }])) { await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]); await sleep(1500); continue; }
-    if (find(n, tab('Map'))) { await tapNode(tab('Map')); await sleep(1200); if (!find(await ui(), [{ id: 'map-pens-row' }, { id: 'pens-screen' }, { id: 'pen-screen' }])) { await tapNode(MAP.toggle); await sleep(1200); } continue; }
+    if (find(n, tab('Map'))) { await tapTab('Map'); await sleep(1200); if (!find(await ui(), [{ id: 'map-pens-row' }, { id: 'pens-screen' }, { id: 'pen-screen' }])) { await tapNode(MAP.toggle); await sleep(1200); } continue; }
     await adb.key(4); await sleep(1200);
   }
   await waitFor([{ id: 'pens-screen' }, { id: 'pens-add' }], { timeout: 20000 });
@@ -879,14 +900,26 @@ async function dragMap(dx, dy) {
   await safeSwipe(x0, y0, dx, dy, 500);
   await sleep(900);
 }
+const pointsNow = async () => { const t = find(await ui(), FE.title); return Number((/Точек: (\d+)/.exec(`${t?.text || ''} ${t?.desc || ''}`) || [])[1]) || 0; };
 async function putPoints(n) {
-  // the corners of a rectangle, one drag of the map (about 160 px) between two taps
+  // the corners of a rectangle, one drag of the map (about 160 px) between two taps. A drag the emulator dropped leaves the crosshair on the last point and the next tap is refused
+  // as a duplicate: the count of points is read after every tap, and the drag is repeated (up to 3 times) until a new point stands.
   const d = [[-160, 0], [0, -160], [160, 0], [0, 160]];
   for (let i = 0; i < n; i++) {
-    await tapNode(FE.put);
-    await sleep(700);
+    const had = i === 0 ? 0 : await pointsNow();
+    for (let tries = 0; ; tries++) {
+      await tapNode(FE.put);
+      await sleep(700);
+      if (i === 0 || (await pointsNow()) > had || tries >= 3) break;
+      await dragMap(...d[(i - 1) % 4]);
+    }
     if (i < n - 1) await dragMap(...d[i % 4]);
   }
+}
+/** an editor opened over a saved draft asks "Продолжить черновик?": a step that needs a clean editor drops it */
+async function dropDraftIfAsked() {
+  const dlg = find(await ui(), [{ id: 'fe-draft-dialog' }]);
+  if (dlg) { await tapNode([{ id: 'fe-draft-drop' }, { desc: 'Удалить черновик' }]); await sleep(1000); }
 }
 
 await step('fence-create', 'Fence editor: a new pen from 4 points by the crosshair, review, save (POST with an operationId)', async () => {
@@ -942,6 +975,8 @@ await step('fence-conflict', 'Fence editor: a foreign edit meanwhile gives the s
   await tapNode([{ any: 'Загон Степной' }]);
   await waitFor([{ id: 'pen-edit' }], { timeout: 40000 });
   await tapNode([{ id: 'pen-edit' }]);
+  await sleep(1200);
+  await dropDraftIfAsked();
   await waitFor(FE.put, { timeout: 40000 });
   await dragMap(0, 200);
   await tapNode(FE.put);
@@ -953,6 +988,8 @@ await step('fence-conflict', 'Fence editor: a foreign edit meanwhile gives the s
   await waitFor([{ id: 'fe-conflict' }, { any: /Пока вы рисовали/ }], { timeout: 40000 });
   await assertWordsWhole('the conflict screen');
   const ev = await shot('fence-conflict');
+  // the screen scrolls: at a large font the buttons are below the fold
+  await scrollTo([{ id: 'fe-cf-server' }, { desc: 'Оставить границу с сервера' }], 6, 40);
   await tapNode([{ id: 'fe-cf-server' }, { desc: 'Оставить границу с сервера' }]);
   await waitFor([{ id: 'pen-screen' }], { timeout: 30000 });
   await backToTabs();
@@ -964,6 +1001,8 @@ await step('fence-draft-restore', 'Fence editor: points drawn, the app killed, t
   if (!find(await ui(), [{ id: 'pen-screen' }])) { await openPenList(); await tapNode([{ any: 'Загон Степной' }]); }
   await waitFor([{ id: 'pen-edit' }], { timeout: 40000 });
   await tapNode([{ id: 'pen-edit' }]);
+  await sleep(1200);
+  await dropDraftIfAsked();
   await waitFor(FE.put, { timeout: 40000 });
   await dragMap(0, 200);
   await tapNode(FE.put);
@@ -1054,7 +1093,7 @@ await step('push-no-routes', 'Notifications: a server without /push routes shows
   await sleep(2000);
   // the app restores the screen it was on (Settings): go back to the tabs ourselves
   await backToTabs();
-  await tapNode(tab('Alerts'));
+  await tapTab('Alerts');
   // the banner View has no text of its own: wait for its text child
   const b = await waitFor([{ any: /Срочные уведомления пока не приходят/ }], { timeout: 40000 });
   expect(/Срочные уведомления пока не приходят/.test(wordOf(b)), `the banner says "${wordOf(b)}"`);
@@ -1119,7 +1158,7 @@ await step('steer', 'Group steering (non-blocking): Herd, "Выбрать", two 
   const POST = (n) => n.filter((x) => x.method === 'POST' && x.path === '/animals/steer');
   const seen = POST(mock.writesLog).length;
   try {
-    await tapNode(tab('Herd'));
+    await tapTab('Herd');
     await waitFor([{ text: 'Жұлдыз' }, { any: 'Жұлдыз' }], { timeout: 40000 });
     await tapNode([{ text: 'Выбрать' }, { desc: 'Выбрать' }]);
     await tapNode([{ text: 'Қарашолақ' }, { any: 'Қарашолақ' }]);
@@ -1149,7 +1188,7 @@ await step('steer', 'Group steering (non-blocking): Herd, "Выбрать", two 
     expect(find(after, [{ any: /Жұлдыз/ }]), 'the skipped offline animal (Жұлдыз) is not named in the result');
     await tapNode([{ id: 'steer-done' }]);
     // the online animal lists the new pen in the herd (the herd row names a pen only when it differs from the pen of most of the herd: Степной keeps the first-met tie, so Северный is named)
-    await tapNode(tab('Herd')).catch(() => {});
+    await tapTab('Herd').catch(() => {});
     const row = await waitFor([{ any: /KZ-SM-003 · Загон Северный/ }], { timeout: 30000 });
     return { detail: `body ok (${w[0].body.animalIds.join(', ')} -> pen-smoke-2); skipped offline named; herd row: ${wordOf(row)}`, evidence: ev };
   } finally {
@@ -1160,7 +1199,7 @@ await step('steer', 'Group steering (non-blocking): Herd, "Выбрать", two 
 
 await step('nav-alerts', 'Alerts tab shows mock alerts', async () => {
   await backToTabs();
-  await tapNode(tab('Alerts'));
+  await tapTab('Alerts');
   const a = await waitUntil((n) => find(n, [{ any: /Бота|Жұлдыз|QA-ALERT/ }]), { timeout: 40000, what: 'an alert row (animal name or message)' });
   await assertWordsWhole('the Alerts screen', a.nodes);
   await assertPillCorners('nav-pill-alerts', 'Alerts tab selected after a switch: the pill has round corners');
@@ -1173,14 +1212,14 @@ const OUT_LINE = /В [\d,]+\s(м|км) от загона, к [а-яё-]+/;
 await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd row, the profile and the alert say how far and in which direction; no "Без загона" next to "Вне загона" (soft)', async () => {
   const seen = [];
   await backToTabs();
-  await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); await sleep(1500);
+  await tapTab('Map'); await waitFor(MAP.surface, { timeout: 40000 }); await sleep(1500);
   if (!find(await ui(), [{ id: 'map-out-sub' }])) { await tapNode(MAP.toggle); await sleep(1200); }
   const sub = await waitFor([{ id: 'map-out-sub' }], { timeout: 20000 });
   expect(OUT_LINE.test(wordOf(sub)) && /сигнал/.test(wordOf(sub)), `the map sheet says "${wordOf(sub)}"`);
   seen.push(`sheet: ${wordOf(sub)}`);
   await shot('out-of-zone-sheet');
   await backToTabs();
-  await tapNode(tab('Herd'));
+  await tapTab('Herd');
   const row = await waitFor([{ any: /Бирка .* · В [\d,]+\s(м|км) от загона/ }], { timeout: 30000 });
   expect(!find(await ui(), [{ any: /Без загона/ }]), 'the herd still says "Без загона" next to the status word');
   seen.push(`herd: ${wordOf(row)}`);
@@ -1191,7 +1230,7 @@ await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd r
   seen.push(`profile: ${wordOf(pl)}`);
   const ev = await shot('out-of-zone-profile');
   await backToTabs();
-  await tapNode(tab('Alerts'));
+  await tapTab('Alerts');
   // the row's TOP: at a large font the row is tall and its centre is the "Подтвердить" button
   const alertRow = await waitFor([{ any: /Бота/ }]);
   await adb.tap(alertRow.bounds.cx, Math.min(alertRow.bounds.cy, alertRow.bounds.t + 48));
@@ -1205,7 +1244,7 @@ await step('out-of-zone-context', 'Out-of-zone animal: the map sheet, the herd r
 
 await step('nav-collars', 'Collars tab shows mock collars', async () => {
   await backToTabs();
-  await tapNode(tab('Collars'));
+  await tapTab('Collars');
   const c = await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
   await assertWordsWhole('the Collars screen', c.nodes);
   await assertPillCorners('nav-pill-collars', 'Collars tab selected after a switch: the pill has round corners');
@@ -1256,7 +1295,7 @@ await step('restart-signed-in', 'Force-stop and restart: still signed in', async
 }, { needs: ['login'] });
 
 await step('back-from-animal', 'System back from an animal returns to the list', async () => {
-  await tapNode(tab('Herd'));
+  await tapTab('Herd');
   await seeAnimal1();
   await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]);
   await sleep(2500);
@@ -1535,7 +1574,7 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   await sleep(1000);
   await launch();
   await waitUntil(onMain, { timeout: 90000, what: 'main screen' });
-  await tapNode(tab('Collars'));
+  await tapTab('Collars');
   await waitUntil((n) => find(n, [{ any: /4100000\d/ }]), { timeout: 40000, what: 'a collar code' });
   await tapNode([{ id: 'collar-add' }, { text: /Добавить ошейник|Привязать/ }]);
   await tapNode([{ id: 'collar-code' }, { cls: /EditText$/ }]);
@@ -1584,23 +1623,23 @@ async function worstTabs(farm, { empty }) {
     try { await go(); await sleep(2500); const n = await worstCheck(farm, screen); out.push([screen, n]); return n; }
     catch (e) { report.add(`worst-${farm}-${screen}`, `Worst data, ${farm} farm, ${screen}`, 'not run', String(e.message).slice(0, 160), { soft: true }); return null; }
   };
-  await visit('map', async () => { await backToTabs(); await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); });
+  await visit('map', async () => { await backToTabs(); await tapTab('Map'); await waitFor(MAP.surface, { timeout: 40000 }); });
   const mapNodes = out.find((o) => o[0] === 'map')?.[1];
-  await visit('herd', () => tapNode(tab('Herd')));
+  await visit('herd', () => tapTab('Herd'));
   const herdNodes = out.find((o) => o[0] === 'herd')?.[1];
   if (!empty) {
     await visit('profile', async () => { await tapNode([{ desc: /^Ақбозбайтөбел/ }, { any: /^Ақбозбайтөбел/ }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); });
     await adb.key(4); await sleep(1200);
   }
-  await visit('alerts', () => tapNode(tab('Alerts')));
+  await visit('alerts', () => tapTab('Alerts'));
   const alertsNodes = out.find((o) => o[0] === 'alerts')?.[1];
-  await visit('collars', () => tapNode(tab('Collars')));
+  await visit('collars', () => tapTab('Collars'));
   const collarsNodes = out.find((o) => o[0] === 'collars')?.[1];
   let pensNodes = null;
   // the empty farm has no pens row on the map (it led to an empty list): its sheet leads to the first step instead, so there is no pens screen to open
   if (empty) report.add('worst-empty-no-pens-row', 'Empty farm: the map sheet has no "Загоны · 0" dead end', find(mapNodes ?? [], [{ id: 'map-pens-row' }]) ? 'fail' : 'pass', mapNodes ? '' : 'no map nodes', { soft: true });
   if (!empty) await visit('pens', async () => {
-    await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 });
+    await tapTab('Map'); await waitFor(MAP.surface, { timeout: 40000 });
     if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
     await tapNode([{ id: 'map-pens-row' }, { any: /^Загоны/ }]);
     await waitFor([{ id: 'pens-screen' }], { timeout: 30000 });
@@ -1626,7 +1665,7 @@ async function worstTabs(farm, { empty }) {
 /** the farm switcher: the farm panel opens the picker; pick `pickRe` there */
 async function worstSwitch(farm, pickRe) {
   await backToTabs();
-  await tapNode(tab('Map'));
+  await tapTab('Map');
   await sleep(1500);
   // tap the farm NAME (the text of the panel, whichever farm is open), not the middle of the panel; ask again if the picker did not open (the sheet of an empty farm
   // may have been settling under the first tap)
@@ -1706,13 +1745,13 @@ async function setLanguage(label) {
 }
 /** the screens both passes look at (testIDs and tab ids, never words: the words change with the language) */
 const PASS_GO = {
-  map: async () => { await backToTabs(); await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 }); },
-  herd: () => tapNode(tab('Herd')),
-  profile: async () => { await tapNode(tab('Herd')); await seeAnimal1(); await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); },
-  alerts: () => tapNode(tab('Alerts')),
-  collars: () => tapNode(tab('Collars')),
+  map: async () => { await backToTabs(); await tapTab('Map'); await waitFor(MAP.surface, { timeout: 40000 }); },
+  herd: () => tapTab('Herd'),
+  profile: async () => { await tapTab('Herd'); await seeAnimal1(); await tapNode([{ text: ANIMAL1.name }, { any: ANIMAL1.name }]); await waitFor([{ id: 'profile-show-map' }, { id: 'profile-more' }], { timeout: 30000 }); },
+  alerts: () => tapTab('Alerts'),
+  collars: () => tapTab('Collars'),
   pens: async () => {
-    await tapNode(tab('Map')); await waitFor(MAP.surface, { timeout: 40000 });
+    await tapTab('Map'); await waitFor(MAP.surface, { timeout: 40000 });
     if (!find(await ui(), [{ id: 'map-pens-row' }])) { await tapNode(MAP.toggle); await sleep(1200); }
     await tapNode([{ id: 'map-pens-row' }]);
     await waitFor([{ id: 'pens-screen' }], { timeout: 30000 });

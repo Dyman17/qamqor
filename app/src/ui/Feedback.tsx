@@ -6,7 +6,8 @@ import { Info } from 'phosphor-react-native/lib/module/icons/Info';
 import { useTheme } from '../theme/scale';
 import { Touch } from './Touch';
 import { GLYPH_ROOM } from './Button';
-import { Divider } from './Rows';
+import { BIG_FONT, Divider } from './Rows';
+import { useFontScale } from './useFontScale';
 import { motion, useReducedMotion } from './motion';
 
 /** Banner (system.md 4.6): an icon, what happened and what to do in words, one quiet action. Neutral (the dim surface), an error (the red
@@ -34,6 +35,10 @@ export const Banner: React.FC<{
   const danger = kind === 'danger';
   const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
   const fg = danger ? colors.onDangerContainer : colors.ink;
+  const hasAction = !!((actionLabel && onAction) || (action2Label && onAction2));
+  // at a large system font the text beside an action is squeezed to one word per line: the action goes under the text, from the text's edge
+  const fontScale = useFontScale();
+  const stack = hasAction && fontScale >= BIG_FONT;
   return (
     <View
       testID={testID}
@@ -41,6 +46,7 @@ export const Banner: React.FC<{
       style={{
         minHeight: compact ? 48 : 56,
         flexDirection: 'row',
+        flexWrap: stack ? 'wrap' : 'nowrap',
         alignItems: 'center',
         columnGap: compact ? 12 : 16, // the icon in the 16..40 column, the text on the 56 edge like every list row
         paddingVertical: compact ? 4 : 8,
@@ -52,8 +58,8 @@ export const Banner: React.FC<{
     >
       <Glyph size={compact ? 20 : 24} color={fg} weight="regular" />
       <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: compact ? 0 : 8 }]}>{text}</Text>
-      {(actionLabel && onAction) || (action2Label && onAction2) ? (
-        <View style={{ alignItems: 'flex-end' }}>
+      {hasAction ? (
+        <View style={stack ? { width: '100%', alignItems: 'flex-start', paddingLeft: (compact ? 20 : 24) + (compact ? 12 : 16) } : { alignItems: 'flex-end' }}>
       {actionLabel && onAction ? (
         <Touch
           radius={radius.btnSm}

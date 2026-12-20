@@ -217,11 +217,14 @@ export function nameStrip(img, centres, index, k, kind, chars, above = false) {
  * corners. Corner probes lie 1.5 dp inside each corner of the box, outside a 16 dp radius arc; body probes 8 dp in from the left and right
  * edge at mid height (clear of the icon).
  */
-export function pillCorners(img, rect, k, bg = [255, 255, 255], fill = [0xd1, 0xf0, 0xd8], tol = 12) {
+export function pillCorners(img, rect, k, bg = [255, 255, 255], fill = [0xd1, 0xf0, 0xd8], tol = 12, skip = []) {
   const at = (x, y) => { const i = (Math.round(y) * img.width + Math.round(x)) * img.bpp; return [img.px[i], img.px[i + 1], img.px[i + 2]]; };
   const is = (c, rgb) => Math.abs(c[0] - rgb[0]) <= tol && Math.abs(c[1] - rgb[1]) <= tol && Math.abs(c[2] - rgb[2]) <= tol;
   const e = 1.5 * k, m = 8 * k, midY = (rect.t + rect.b) / 2;
   const corners = [[rect.l + e, rect.t + e], [rect.r - e, rect.t + e], [rect.l + e, rect.b - e], [rect.r - e, rect.b - e]].map(([x, y]) => is(at(x, y), bg));
-  const body = [[rect.l + m, midY], [rect.r - m, midY]].map(([x, y]) => is(at(x, y), fill));
-  return { rounded: corners.every(Boolean), filled: body.every(Boolean), corners, body };
+  // a body sample under something drawn on the pill (the count badge of the Alerts tab, which grows with the font) says nothing about the fill: it is left out
+  const covered = ([x, y]) => skip.some((r) => x >= r.l - 2 && x <= r.r + 2 && y >= r.t - 2 && y <= r.b + 2);
+  const pts = [[rect.l + m, midY], [rect.r - m, midY]];
+  const body = pts.filter((p) => !covered(p)).map(([x, y]) => is(at(x, y), fill));
+  return { rounded: corners.every(Boolean), filled: body.length > 0 && body.every(Boolean), corners, body };
 }

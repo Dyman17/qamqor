@@ -89,6 +89,8 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const wide = layout.navKind === 'rail';
   const margin = wide ? PANEL_MARGIN : 16;
   const [sheetH, setSheetH] = useState(0);
+  // the height of the screen's own box (the window minus the tab bar): the control column is kept under the farm bar and its notices by THIS, not by the window
+  const [areaH, setAreaH] = useState(0);
   // the real height of the sheet's content: the peek state is as tall as its content (up to half the window), so nothing is cut by the sheet edge
   const [bodyH, setBodyH] = useState(0);
   const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
@@ -526,9 +528,11 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const ZOOM_PLATE_H = 113;
   const fullColH = ZOOM_PLATE_H + 12 + 56;
   const sheetBottom = sheetH + 16;
-  const zoomFits = wide || sheetBottom <= layout.h - 96 - fullColH;
+  // the room above the sheet ends under the farm bar and the notices below it (topCover); the window height stands in until the box is measured
+  const roomH = (areaH || layout.h) - topCover - 8;
+  const zoomFits = wide || sheetBottom <= roomH - fullColH;
   const colH = zoomFits ? fullColH : 56;
-  const ctlBottom = wide ? 24 : Math.min(sheetBottom, layout.h - 96 - colH);
+  const ctlBottom = wide ? 24 : Math.max(16, Math.min(sheetBottom, roomH - colH));
   const controls = caps.zoom ? (
     <View pointerEvents="box-none" style={{ position: 'absolute', right: margin, bottom: ctlBottom, rowGap: 12, alignItems: 'flex-end', zIndex: 5 }}>
       {zoomFits ? <View style={{ width: 56, borderRadius: radius.lg, backgroundColor: colors.surface0, boxShadow: elevation.e2 }}>
@@ -560,7 +564,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
     : known && out.length > 0 ? outTitle : cNote ? tr(cNote) : tr('map.sheet.title');
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface0 }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface0 }} onLayout={(e: LayoutChangeEvent) => setAreaH(Math.round(e.nativeEvent.layout.height))}>
       <View testID="map-surface" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.mapLand }}>
         {surface}
         <StateBox
@@ -618,7 +622,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
                 )}
               </Touch>
               {sheet !== 'collapsed' ? (
-                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded'} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }} onContentSizeChange={(_w, h) => setBodyH(h)}>
+                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded' || bodyH + 24 > Math.floor(layout.h * 0.5)} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }} onContentSizeChange={(_w, h) => setBodyH(h)}>
                   {body}
                 </ScrollView>
               ) : null}

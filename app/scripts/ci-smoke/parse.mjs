@@ -132,13 +132,15 @@ const overlap = (r, x1, y1, x2, y2, pad) => !(Math.max(x1, x2) < r.l - pad || Ma
  * link (the attribution) or a control is a tap on it, not a pan. The start is moved sideways (across the direction) in steps, nearest first.
  * Returns {x, y} or null when no place within `limit` is free.
  */
-export function freeSwipeStart(rects, x, y, dx, dy, { pad = 16, step = 24, limit = 600 } = {}) {
+export function freeSwipeStart(rects, x, y, dx, dy, { pad = 16, step = 24, limit = 600, within = null } = {}) {
   const horizontal = Math.abs(dx) >= Math.abs(dy);
   for (let k = 0; k * step <= limit; k++) {
     for (const sign of k === 0 ? [0] : [1, -1]) {
       const o = sign * k * step;
       const sx = horizontal ? x : x + o;
       const sy = horizontal ? y + o : y;
+      // `within` ({l,t,r,b}) is where the whole swipe must stay (the map between the farm bar and the sheet)
+      if (within && (Math.min(sx, sx + dx) < within.l || Math.max(sx, sx + dx) > within.r || Math.min(sy, sy + dy) < within.t || Math.max(sy, sy + dy) > within.b)) continue;
       if (!rects.some((r) => overlap(r, sx, sy, sx + dx, sy + dy, pad))) return { x: sx, y: sy };
     }
   }
