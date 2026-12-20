@@ -63,3 +63,6 @@ site/qa-screenshots/
 
 # Firebase client config (written by CI from the GOOGLE_SERVICES_JSON secret)
 google-services.json
+
+# Qamqor firmware (PlatformIO build output)
+esp/fw/.pio/

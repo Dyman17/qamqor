@@ -1,0 +1,68 @@
+Status: draft (phases P0 and P1 of docs/plans/firmware-v1-implementation.md; nothing here is bench-tested)
+
+# esp/fw: firmware v1 (collar: Heltec Wireless Tracker V2, base: Heltec WiFi LoRa 32 V3)
+
+New PlatformIO project. Does not touch `esp/qamqor_collar/`, `esp/platformio.ini` or `esp/local/`. No third-party libraries: RadioLib is NOT approved and not used; there is no radio driver yet (only the `IRadio` interface and, later, a host fake).
+
+## What exists
+
+| Part | Where |
+|---|---|
+| HAL interfaces (portable) | `src/hal/` |
+| Portable logic (no Arduino/ESP headers, no heap, no logging) | `src/app/`: `nvs_store`, `ident_store`, `selftest`, `collar_boot`; pure P3 modules (host-tested, not yet wired into `collar_main`): `nmea_fix`, `utc_clock`, `battery_policy`, `supervisor` (+ `SupervisorLatch`), `boot_loop_guard`, `sleep_gate`; `hal/sleep.h` (`ISleep`) (`track_policy` and `collar_app` wait for the owner's numbers) |
+| Board-only code | `src/platform/esp32/`: `aead_mbedtls` (mbedTLS 2.28 CCM), `esp_nvs_backend` (partition `qcnv`) |
+| Pin tables | `src/boards/` (`kPinsVerified = false`, unknown pins are `-1`) |
+| Entry points | `src/collar_main.cpp`, `src/base_main.cpp` |
+| Partition tables | `partitions/*.csv` |
+| Host tests, fakes, checks | `tests/` |
+| Vectors generator (Node, from the emulator crypto) | `../emulator/tools/gen-ccm-vectors.mjs` -> `../emulator/test-vectors/ccm-kat.json` |
+
+## Commands (repo root)
+
+```
+node esp/run-all.mjs                 # everything, honest PASS / FAIL / NOT RUN table
+node esp/core/tests/run.mjs          # core tests (187 before and after P0/P1)
+node esp/fw/tests/run.mjs [filter]   # fw host tests
+node esp/fw/tests/check-hal-purity.mjs | check-no-autoerase.mjs | check-partitions.mjs   # add --selftest to run their negative cases
+node esp/emulator/tools/gen-ccm-vectors.mjs [--check]
+pio run -d esp/fw -e collar -e base  # board builds (see below)
+```
+
+### PlatformIO on Windows with a non-ASCII user path
+
+1. `PLATFORMIO_CORE_DIR=C:/pio_core` (ASCII core dir, see `esp/README.md`).
+2. The toolchain cannot open sources given by an absolute non-ASCII path (the core sources are outside the project). Build through an ASCII junction: `cmd /c mklink /J C:\qc_repo "<path to the repo>"` and run `pio run -d C:/qc_repo/esp/fw -e collar` (from a POSIX shell use the `C:/...` form, not `/c/...`, which PlatformIO mangles). `esp/run-all.mjs` does this automatically when `C:/qc_repo` points to the repo.
+3. The first build downloads the ESP32-S3 toolchain into the core dir.
+
+Environments: `collar`, `base` (build), `collar_release`, `base_release` (must FAIL with a `static_assert` until the owner verifies the pins and sets `kPinsVerified = true`).
+
+## Safety rules implemented in P0/P1
+
+- **Pins.** An unverified pin is `-1`. With `kPinsVerified == false` `setup()` prints `PINS_UNVERIFIED` and never enables actuators or the transmitter (there are no such drivers yet either). `*_release` refuse to build.
+- **NVS partition.** Boot counter, identity and key live in the dedicated partition **`qcnv`** (opened by label, see `hal/nvs_backend.h`), not in the default `nvs`: the Arduino core's `initArduino()` erases the default partition on `NO_FREE_PAGES` / `NEW_VERSION_FOUND`. `NvsStore` and `IdentityStore` refuse any backend whose partition is not `qcnv`. `check-no-autoerase.mjs` forbids every NVS erase/format and every default-partition call in `src/`.
+- **Missing data is reported, never re-created.** After the partition was erased by someone else the identity reads `ABSENT`, `CollarLink::init` fails, the radio stays off and nothing is written (tests: `boot_gate_partition_erased...`, `nvs_erased_partition...`).
+- **Boot gate** (`collar_boot`): AES-CCM KAT (RFC 3610 packet vector 1 and a Qamqor-shaped vector, from Node `crypto`) -> identity -> `CollarLink::init` (counter persisted and read back) -> only then the key is installed. A failed KAT, a missing/corrupt identity or any store failure leaves the radio off.
+- **Identity** is one CRC-checked blob (atomic), read back after write; invalid values (zero ids, all-zero key, bad profile) are refused. The key is never logged (no logging calls in `src/app`, enforced by `check-hal-purity.mjs`).
+
+## Checks are lints, not guarantees
+
+`check-hal-purity.mjs` (include whitelist; no delay/millis/heap/printing in `src/app`, `src/hal`), `check-no-autoerase.mjs` (no NVS/flash erase or format; only the `qcnv` partition API called with `kQcPartition`) and `check-partitions.mjs` (alignment, overlaps, the first `data/nvs` row AND the lowest offset must be `nvs`, exactly two `data/nvs`) are text-pattern lints with negative self-tests. They catch the common mistakes and give a regression net; they do not prove that no erase or heap use can happen (macros, generated code and indirect calls are invisible to them).
+
+## Boot-loop guard (plan 2.6) and its deviations
+
+5 crash resets within 30 minutes -> SAFE; SAFE ends after 6 h without a crash (a crash while SAFE restarts the 6 h); 3 SAFE entries within 24 h -> permanent SAFE until `clearPermanent()`; the crash counter saturates at 999. Deviations [Д]: the time base is cumulative RUN seconds (persisted in RTC_NOINIT and as a copy in `qcnv`, key `diag/bl1`, written on state changes only), because RTC wall time after a brownout is not verified (bench B10/B23); run-seconds do not advance in deep sleep, so "6 h" and "24 h" are lower bounds in wall time. With no readable history the count starts from zero (plan 2.6). The 15-minute beacon and the `COLLAR_REBOOT_LOOP` report need `collar_app` and are not implemented. `SleepGate::guardPaused` is read as "the guard task is not running": sleep is refused.
+
+## Testing notes
+
+- `node esp/run-all.mjs` fails a suite that ran zero tests or fewer than the recorded thresholds (core 187, fw 64), prints the sanitizer mode, and checks that the collar ELF really contains `mbedtls_ccm_*`.
+
+- `tests/run.mjs` uses the core's g++ flags (`-std=c++17 -Wall -Wextra -Werror -fno-exceptions -O1 -g -D_GLIBCXX_ASSERTIONS`, UBSan/ASan when available) plus `-Wstack-usage=1024` **only for `src/app`**. The core is not held to this: its functions measure 1152 to 2000 bytes of stack on the host.
+- **appTask stack must be sized from the worst core call chain**, not from the 1024 limit of `src/app`. Proposal [Д]: **12 KiB** for `appTask` until it is measured on the board (bench B14: `uxTaskGetStackHighWaterMark`, margin >= 25 %).
+- The mbedTLS adapter is compiled on the PC against `tests/shim/mbedtls/ccm.h`, a TEST-ONLY software AES-CCM (never linked into the firmware; verified against FIPS-197, RFC 3610 and 253 Node vectors plus 60 emulator frames). On the board the real mbedTLS from the Arduino core is used. Real-AES behaviour is bench item B4.
+- The core's own tests use `MemStore` directly and are not rewritten. `tests/test_core_on_nvs.cpp` runs representative scenarios over `NvsStore` + `FakeNvsBackend`: boot-counter monotonicity, provision refusals and write-failure sweep, power cuts (old/new/torn) around boots, fence install and reload with the reconciliation inhibit, config commit store failure, write budget of a day of uplinks, governor persistence faults, erased partition.
+- Observation: the core does not read `CONFIG_ACTIVE` back at install (only CLEAR does); a damaged write is accepted for the session and rejected at the next boot (test `nvs_link_a_corrupted_config_write...`).
+- Test keys are obvious patterns (`00 01 02 ...`, `c0 c1 ...`), never secrets.
+
+## Not verified (needs the board)
+
+Real AES hardware (B4), NVS under power cuts (B12), real pins (B3), sleep current (B1), everything radio, GNSS, actuators.

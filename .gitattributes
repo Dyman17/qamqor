@@ -1,0 +1,2 @@
+# Keep generated JSON vectors byte-identical on every platform (gen-ccm-vectors --check compares bytes).
+esp/**/*.json text eol=lf
