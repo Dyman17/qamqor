@@ -42,6 +42,8 @@ import { outsideFrom, outsideReliable, type OutsideInfo } from '../map/outside';
 import { outsideLine } from '../services/outsideText';
 import type { BaseMapState, MapSurfaceHandle } from '../map/types';
 import { Banner, Button, Chip, Divider, FreshLine, IconButton, ListRow, Touch } from '../ui';
+import { BIG_FONT } from '../ui/Rows';
+import { useFontScale } from '../ui/useFontScale';
 import { combineMeta, freshWords, freshnessOf, relativeTimeAllowed } from '../state/freshness';
 import { penDelivery } from '../services/delivery';
 import { nameList, outAnimals, summaryCounts } from './mapSummary';
@@ -91,6 +93,8 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
   const [sheetH, setSheetH] = useState(0);
   // the height of the screen's own box (the window minus the tab bar): the control column is kept under the farm bar and its notices by THIS, not by the window
   const [areaH, setAreaH] = useState(0);
+  // the peek sheet is at most half the window; at a large system font it is a third (the rest scrolls): the map keeps room for the herd and the pen
+  const peekCap = Math.floor(layout.h * (useFontScale() >= BIG_FONT ? 0.35 : 0.5));
   // the real height of the sheet's content: the peek state is as tall as its content (up to half the window), so nothing is cut by the sheet edge
   const [bodyH, setBodyH] = useState(0);
   const [sheetRaw, setSheetRaw] = useState<SheetState>('peek');
@@ -502,7 +506,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
 
   const baseNotice =
     baseState === 'unavailable' && caps.tiles ? (
-      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" alert />
+      <Banner floating icon={CloudSlash} text={tr('map.base.unavailable')} shortText={tr('map.base.unavailable.short')} actionLabel={tr('common.retry')} onAction={() => surfaceRef.current?.retryBase()} actionTestID="map-base-retry" alert />
     ) : null;
   const lostBanner =
     fresh.kind === 'lost' ? (
@@ -598,7 +602,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           <View
             testID="map-sheet"
-            style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, backgroundColor: colors.surface0, boxShadow: elevation.sheet, maxHeight: sheet === 'peek' ? Math.min(Math.max(layout.sheet.peek, bodyH + 24), Math.floor(layout.h * 0.5)) : sheetMaxHeight(sheet, layout.h) }}
+            style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, backgroundColor: colors.surface0, boxShadow: elevation.sheet, maxHeight: sheet === 'peek' ? Math.min(Math.max(layout.sheet.peek, bodyH + 24), peekCap) : sheetMaxHeight(sheet, layout.h) }}
             onLayout={(e: LayoutChangeEvent) => setSheetH(e.nativeEvent.layout.height)}
           >
             <View style={{ borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, overflow: 'hidden', flexShrink: 1 }}>
@@ -622,7 +626,7 @@ export const MapScreen: React.FC<{ navigation: any; route?: any }> = ({ navigati
                 )}
               </Touch>
               {sheet !== 'collapsed' ? (
-                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded' || bodyH + 24 > Math.floor(layout.h * 0.5)} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }} onContentSizeChange={(_w, h) => setBodyH(h)}>
+                <ScrollView bounces={false} showsVerticalScrollIndicator={sheet === 'expanded' || bodyH + 24 > peekCap} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 8 }} onContentSizeChange={(_w, h) => setBodyH(h)}>
                   {body}
                 </ScrollView>
               ) : null}

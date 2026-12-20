@@ -212,6 +212,7 @@ export const kk: KkDict = {
   'map.lost.many': 'Байланыс жоқ: {n}', // Н draft
   'pens.sheetDelivery': 'Шекара {n}/{m} қарғыбауға жетті', // Н draft
   'map.base.unavailable': 'Карта фонсыз. Жануарлар мен қора бос өрісте көрсетілген.', // Н draft
+  'map.base.unavailable.short': 'Карта фонсыз', // Н draft
   'map.ctl.zoomIn': 'Картаны жақындату', // Н draft
   'map.ctl.zoomOut': 'Картаны алыстату', // Н draft
   'map.ctl.showHerd': 'Табынды көрсету', // Н draft

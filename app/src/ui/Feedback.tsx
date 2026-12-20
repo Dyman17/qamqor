@@ -30,7 +30,9 @@ export const Banner: React.FC<{
   floating?: boolean;
   /** a permanent system note that is not about an animal (e.g. "push are not delivered yet"): 48 dp at most for one or two lines, a 20 dp icon, no amber */
   compact?: boolean;
-}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, action2Label, onAction2, action2TestID, alert, floating, compact }) => {
+  /** a banner over a map at a large system font: only this headline is shown, the action stays beside it, the full `text` goes to the screen reader (the map must stay visible) */
+  shortText?: string;
+}> = ({ kind = 'neutral', text, actionLabel, onAction, icon, testID, actionTestID, action2Label, onAction2, action2TestID, alert, floating, compact, shortText }) => {
   const { colors, typography, radius, elevation } = useTheme();
   const danger = kind === 'danger';
   const Glyph = icon ?? (kind === 'neutral' ? Info : WarningCircle);
@@ -38,10 +40,13 @@ export const Banner: React.FC<{
   const hasAction = !!((actionLabel && onAction) || (action2Label && onAction2));
   // at a large system font the text beside an action is squeezed to one word per line: the action goes under the text, from the text's edge
   const fontScale = useFontScale();
-  const stack = hasAction && fontScale >= BIG_FONT;
+  const big = fontScale >= BIG_FONT;
+  const short = big && !!shortText;
+  const stack = hasAction && big && !short;
   return (
     <View
       testID={testID}
+      accessibilityLabel={short ? text : undefined}
       accessibilityRole={(alert ?? kind !== 'neutral') ? 'alert' : undefined}
       style={{
         minHeight: compact ? 48 : 56,
@@ -57,7 +62,7 @@ export const Banner: React.FC<{
       }}
     >
       <Glyph size={compact ? 20 : 24} color={fg} weight="regular" />
-      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: compact ? 0 : 8 }]}>{text}</Text>
+      <Text style={[typography.bodySm, { flex: 1, minWidth: 0, color: fg, paddingVertical: compact ? 0 : 8 }]}>{short ? shortText : text}</Text>
       {hasAction ? (
         <View style={stack ? { width: '100%', alignItems: 'flex-start', paddingLeft: (compact ? 20 : 24) + (compact ? 12 : 16) } : { alignItems: 'flex-end' }}>
       {actionLabel && onAction ? (

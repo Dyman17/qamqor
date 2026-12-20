@@ -209,6 +209,7 @@ export const ru = {
   'map.lost.many': 'Нет связи: {n}',
   'pens.sheetDelivery': 'Граница дошла до {n}\u00A0из\u00A0{m} ошейников',
   'map.base.unavailable': 'Карта без фона. Животные и загон показаны на пустом поле.',
+  'map.base.unavailable.short': 'Карта без фона',
   'map.ctl.zoomIn': 'Приблизить карту',
   'map.ctl.zoomOut': 'Отдалить карту',
   'map.ctl.showHerd': 'Показать стадо',
