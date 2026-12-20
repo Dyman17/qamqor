@@ -294,7 +294,7 @@ const send = (res, code, body, extra = {}) => {
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 const readBody = (req) => new Promise((r) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => r(s)); });
-const logLine = (o) => { const LOG = logFile(); if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { /* the log is best effort */ } } };
+const logLine = (o) => { if (/\/__ping$/.test(String(o?.path))) return; /* the readiness probe of the scenario is not a request of the app */ const LOG = logFile(); if (LOG) { try { fs.appendFileSync(LOG, JSON.stringify(o) + '\n'); } catch { /* the log is best effort */ } } };
 
 // ---- the token of this phone changes on POST /auth/logout-all (the server signs every device out and hands this one a new token); the role of the member ----
 let currentToken = TOKEN;

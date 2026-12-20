@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHierarchy, find, findAll, screenSize, matches, brokenWords, isSettingsScreen, layoutProblems, kazakhLettersSeen, likelyCut } from './uia.mjs';
-import { focusedPackage, isStrayPackage, freeSwipeStart, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
+import { probeReached, imeReady, focusedPackage, isStrayPackage, freeSwipeStart, requestedPermissions, isLocationPermission, parseStartW, isForeground, keyboardShown, analyzeLogcat, imeFrame, inCutWindow } from './parse.mjs';
 import { blobs, countWhiteInCircle, countColour, nameInk, nameNeed, nameStrip, pillCorners } from './png.mjs';
 import { isOffline } from './adb.mjs';
 import { Report } from './report.mjs';
@@ -644,4 +644,13 @@ test('freeSwipeStart moves a swipe off a link or a control, nearest free line fi
   const v = freeSwipeStart([{ l: 0, t: 100, r: 200, b: 300 }], 100, 500, 0, -300);
   assert.ok(v && v.x > 200 + 16, 'a vertical swipe is moved sideways');
   assert.equal(freeSwipeStart([{ l: -9999, t: -9999, r: 9999, b: 9999 }], 5, 5, 10, 0), null);
+});
+
+test('probeReached: any HTTP status line from the mock counts, silence or an error does not; imeReady needs the mInputShown field', () => {
+  assert.equal(probeReached('HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\n\r\n{}'), true);
+  assert.equal(probeReached('HTTP/1.0 200 OK\r\n'), true);
+  assert.equal(probeReached(''), false);
+  assert.equal(probeReached('nc: connect: Connection refused'), false);
+  assert.equal(imeReady('  mInputShown=false'), true);
+  assert.equal(imeReady('Can\'t find service: input_method'), false);
 });

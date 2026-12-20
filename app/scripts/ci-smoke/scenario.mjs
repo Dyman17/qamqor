@@ -9,7 +9,7 @@ import { parseHierarchy, find, findAll, screenSize, summarize, brokenWords, desc
 import { decodePng, colourStats, diffShare, countColour, blobs, blobsBy, isDarkNeutral, countWhiteInCircle, nameInk, nameStrip, pillCorners } from './png.mjs';
 import { clusterDiscs } from './clusters.mjs';
 import { fitProjection, boundsOf, fitPointsOf } from './mapmath.mjs';
-import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, focusedPackage, isStrayPackage, freeSwipeStart, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
+import { parseMeminfo, requestedPermissions, isLocationPermission, parseStartW, isForeground, probeReached, imeReady, focusedPackage, isStrayPackage, freeSwipeStart, keyboardShown, analyzeLogcat, mentionsHost, imeFrame } from './parse.mjs';
 import { Report } from './report.mjs';
 import * as mock from './mock-api.mjs';
 
@@ -22,7 +22,7 @@ const PROD_HOST = 'qamqor-api.onrender.com';
 // `--only passes`: the separate job of the two accessibility passes (login, then the Kazakh and the large-font passes); in a full run those steps are skipped without a line
 const ONLY = arg('--only', '');
 const PASS_IDS = new Set(['kk-login', 'kk-pass', 'font-pass']);
-const ONLY_IDS = new Set(['env', 'install', 'cold-start', 'login-screen', 'type-credentials', 'login', ...PASS_IDS]);
+const ONLY_IDS = new Set(['env', 'device-network', 'install', 'cold-start', 'login-screen', 'type-credentials', 'login', ...PASS_IDS]);
 const kkBag = []; // every node text of the Kazakh screens: which Kazakh-only letters the screens carry (kk-login and kk-pass)
 const DEADLINE = Date.now() + Number(process.env.SMOKE_DEADLINE_MIN || 22) * 60000;
 if (!APK) { console.error('--apk is required'); process.exit(2); }
@@ -434,6 +434,24 @@ async function asRoot() {
   return /uid=0/.test(await adb.shell('id'));
 }
 const iptables = async (rules) => { for (const r of rules) await adb.shell(`iptables -w ${r}`); for (const r of rules.filter((x) => !x.includes('-d 10.0.2.2'))) await adb.shell(`ip6tables -w ${r}`).catch(() => {}); };
+/** Can the DEVICE reach the mock (10.0.2.2:PORT)? A raw HTTP request through toybox nc; any status line counts. The mock does not log it (/__ping). */
+const mockReachable = async () => {
+  const out = await adb.shell(`printf 'GET /api/v1/__ping HTTP/1.0\\r\\n\\r\\n' | toybox nc -w 4 10.0.2.2 ${mock.PORT}`, { timeout: 20000 }).catch(() => '');
+  return probeReached(out);
+};
+/** wait (poll) until `fn` is true; returns the seconds waited or null on timeout */
+async function pollSec(fn, limitSec, everyMs = 3000) {
+  const t0 = Date.now();
+  while ((Date.now() - t0) / 1000 < limitSec) { if (await fn().catch(() => false)) return Math.round((Date.now() - t0) / 1000); await sleep(everyMs); }
+  return null;
+}
+/** the input method service answers with its mInputShown field (it is one of the last services of a boot; before that dumpsys fails) */
+const imeUp = async () => imeReady(await adb.shell('dumpsys input_method', { timeout: 30000 }));
+/** keyboard state with retries: a service that is still starting must not fail the step that only asks (null when it never answered) */
+async function keyboardNow() {
+  for (let i = 0; i < 4; i++) { try { return keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 })); } catch { await sleep(2500); } }
+  return null;
+}
 const pingOk = async () => adb.shell('ping -c 1 -W 3 1.1.1.1', { timeout: 20000 }).then(() => true, () => false);
 
 // ================================================================== run
@@ -450,13 +468,37 @@ await step('env', 'Emulator reachable, device facts recorded', async () => {
   await adb.shell('settings put system accelerometer_rotation 0').catch(() => {});
   await adb.shell('settings put system user_rotation 0').catch(() => {});
   await adb.shell('logcat -G 16M').catch(() => {});
+  // The system must be fully up before the first tap: boot_completed comes early, but the overlay manager, the input method and the validated network follow.
+  // Two CI runs started the login too soon (the cutout command and dumpsys input_method failed, DNS and the network check failed for minutes).
+  const sysSec = await pollSec(async () => (await adb.shell('getprop sys.boot_completed')).trim() === '1' && (await imeUp()), 90);
+  report.note(sysSec === null ? 'system readiness: boot_completed / input method NOT ready after 90 s (the run goes on)' : `system readiness: boot_completed and the input method up after ${sysSec} s`);
   // the pixel_5 hardware profile brings a punch-hole cutout (a 136 px inset at a low density): every screenshot gets an unreal empty band. Switch the emulated cutout off.
-  const cutout = await adb.shell('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation com.android.internal.display.cutout.emulation.none').then((o) => o.trim(), (e) => `failed: ${e.message}`);
+  let cutout = '';
+  for (let i = 0; i < 8; i++) {
+    cutout = await adb.shell('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation com.android.internal.display.cutout.emulation.none').then((o) => o.trim(), (e) => `failed: ${e.message}`);
+    if (!cutout.startsWith('failed')) break;
+    await sleep(4000); // the overlay manager is one of the last services to answer after a boot
+  }
   report.note(`display cutout overlay: ${cutout || 'enabled (none)'}`);
   report.note(`device: API ${sdk}, ${abi}, ${density} dpi, profile ${PROFILE}`);
   expect(abi.startsWith('x86_64'), `expected x86_64, got ${abi}`);
   return { detail: `API ${sdk}, ${abi}, ${density} dpi` };
 });
+
+await step('device-network', 'The device reaches the mock API (10.0.2.2) before the app is started', async () => {
+  let sec = await pollSec(mockReachable, 60);
+  let note = '';
+  if (sec === null) {
+    // one recovery: the emulated Wi-Fi switched off and on (the guest's network sometimes stays dead after a boot), then another 45 s
+    await adb.shell('svc wifi disable').catch(() => {}); await sleep(3000); await adb.shell('svc wifi enable').catch(() => {});
+    sec = await pollSec(mockReachable, 45);
+    note = sec === null ? '' : ' (after switching the emulated Wi-Fi off and on)';
+  }
+  const diag = sec === null ? (await adb.shell('dumpsys connectivity | grep -E "NetworkAgentInfo|VALIDATED" | head -5', { timeout: 30000 }).catch(() => '')).trim().slice(0, 300) : '';
+  expect(sec !== null, `the device cannot reach the mock at 10.0.2.2:${mock.PORT} (the emulator's network is down; the app could only say "Нет связи"). ${diag}`);
+  report.note(`device to mock: reachable after ${sec} s${note}`);
+  return { detail: `reachable after ${sec} s${note}` };
+}, { needs: ['env'] });
 
 await step('install', 'Smoke APK installs', async () => {
   const out = await adb.adb(['install', '-r', '-t', path.resolve(APK)], { timeout: 180000 });
@@ -464,7 +506,7 @@ await step('install', 'Smoke APK installs', async () => {
   const pm = await adb.shell(`pm path ${PKG}`);
   expect(pm.includes('package:'), 'pm path found no package');
   return { detail: 'Success' };
-}, { needs: ['env'] });
+}, { needs: ['env', 'device-network'] });
 
 await step('permissions', 'Requested permissions: no location permission', async () => {
   const dump = await adb.shell(`dumpsys package ${PKG}`, { timeout: 60000 });
@@ -525,7 +567,7 @@ await step('login-screen', 'Login screen has email, password and submit', async 
 /** leaves the soft keyboard and an open collar form, whatever the step did: the next steps start from a clean screen */
 async function closeCollarForm() {
   try {
-    if (keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }))) { await adb.key(4); await sleep(1000); }
+    if ((await keyboardNow())) { await adb.key(4); await sleep(1000); }
     const cancel = find(await ui(), [{ id: 'collar-form-close' }]);
     const code = find(await ui(), [{ id: 'collar-code' }]);
     if (cancel && code) { await adb.tap(cancel.bounds.cx, cancel.bounds.cy); await sleep(800); }
@@ -547,7 +589,7 @@ await step('kk-login', 'Kazakh interface (non-blocking): the login screen with �
 await step('type-credentials', 'Credentials typed with the soft keyboard open (a field or button under the keyboard is an app defect)', async () => {
   await tapNode(EMAIL_F);
   await sleep(1500);
-  const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
+  const shown = (await keyboardNow());
   report.add('keyboard-open', 'Soft keyboard is shown when a field is focused', shown === true ? 'pass' : shown === false ? 'fail' : 'not run',
     shown === null ? 'dumpsys input_method has no mInputShown field' : `mInputShown=${shown}`, { soft: true });
   await adb.text(mock.EMAIL);
@@ -587,13 +629,27 @@ await step('type-credentials', 'Credentials typed with the soft keyboard open (a
 }, { needs: ['login-screen'], soft: true });
 
 await step('login', 'Sign in with the mock credentials reaches the main screen', async () => {
-  const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
+  const shown = (await keyboardNow());
   if (shown) { await adb.key(4); await sleep(1000); }
   await scrollTo(SUBMIT);
   await tapNode(SUBMIT);
-  await waitUntil(onMain, { timeout: 90000, what: 'main screen after login' });
+  let retried = '';
+  const first = await waitUntil(onMain, { timeout: 40000, what: 'main screen after login' }).catch(() => null);
+  if (!first) {
+    // the app's own message of a dead network: the app does not retry a failed sign-in by itself (the person taps again), so the scenario taps once more, as a person would,
+    // and says so in the report. Anything else (wrong password, a crash) is not retried.
+    const banner = find(await ui(), [{ any: /Нет связи с сервером/ }]);
+    if (banner) {
+      const reach = await mockReachable();
+      retried = ` [«Нет связи с сервером» after 40 s; the device reaches the mock: ${reach}; the button was tapped once more]`;
+      report.note(`login:${retried}`);
+      await scrollTo(SUBMIT);
+      await tapNode(SUBMIT);
+    }
+    await waitUntil(onMain, { timeout: 60000, what: 'main screen after login' });
+  }
   await sleep(2500);
-  return { shot: 'after-login' };
+  return { shot: 'after-login', detail: retried.trim() };
 }, { needs: ['login-screen'] });
 
 let fit0 = null;
@@ -1597,7 +1653,7 @@ await step('collar-form-keyboard', 'Collars: the registration form with the keyb
   await tapNode([{ id: 'collar-add' }, { text: /Добавить ошейник|Привязать/ }]);
   await tapNode([{ id: 'collar-code' }, { cls: /EditText$/ }]);
   await sleep(1500);
-  const shown = keyboardShown(await adb.shell('dumpsys input_method', { timeout: 30000 }));
+  const shown = (await keyboardNow());
   expect(shown !== false, 'the keyboard did not open for the code field');
   await adb.text('01234567');
   await sleep(800);

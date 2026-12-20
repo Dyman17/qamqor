@@ -151,3 +151,8 @@ export function freeSwipeStart(rects, x, y, dx, dy, { pad = 16, step = 24, limit
   }
   return null;
 }
+
+/** The answer of the mock to a raw HTTP probe sent from the device with nc: any HTTP status line means the device reached the mock. */
+export const probeReached = (out) => /^HTTP\/1\.[01] \d{3}/m.test(String(out || ''));
+/** `dumpsys input_method` is usable when it has the mInputShown field (the service is up); null/false otherwise. */
+export const imeReady = (text) => keyboardShown(text) !== null;
