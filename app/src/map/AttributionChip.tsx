@@ -6,7 +6,7 @@ import { useI18n } from '../i18n/provider';
 import { Touch } from '../ui/Touch';
 import { isStillTap, type Pt } from './tapGuard';
 
-export const AttributionChip: React.FC<{ left: number; bottom: number; maxWidth: number }> = ({ left, bottom, maxWidth }) => {
+export const AttributionChip: React.FC<{ left: number; bottom: number; maxWidth: number; /** the real height of the chip (it grows with the system font): the fit keeps the herd above it */ onHeight?: (h: number) => void }> = ({ left, bottom, maxWidth, onHeight }) => {
   const { colors, typography } = useTheme();
   const { t } = useI18n();
   const label = t('map.attribution');
@@ -16,6 +16,7 @@ export const AttributionChip: React.FC<{ left: number; bottom: number; maxWidth:
   return (
     <Touch
       testID="map-attribution"
+      onLayout={onHeight ? (e) => onHeight(e.nativeEvent.layout.height) : undefined}
       accessibilityRole="link"
       accessibilityLabel={label}
       hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}

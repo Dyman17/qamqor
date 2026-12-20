@@ -528,9 +528,12 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
   );
 
   // what the fit and the camera keep clear of: the bars and the sheet (insets) plus the attribution chip above the sheet and the control column at the right
+  // the chip is 8 dp above the sheet and as tall as its text (up to 46 dp in all at the normal font, taller at a large one): the fit keeps clear of its real height
+  const [chipH, setChipH] = useState(0);
+  const chipReserve = Math.max(CHIP_RESERVE, Math.ceil(chipH) + 8);
   const nativeInset = useMemo(
-    () => ({ top: Math.round(insets.top), right: Math.round(insets.right + CONTROLS_RESERVE), bottom: Math.round(insets.bottom + CHIP_RESERVE), left: Math.round(insets.left) }),
-    [insets.top, insets.right, insets.bottom, insets.left],
+    () => ({ top: Math.round(insets.top), right: Math.round(insets.right + CONTROLS_RESERVE), bottom: Math.round(insets.bottom + chipReserve), left: Math.round(insets.left) }),
+    [insets.top, insets.right, insets.bottom, insets.left, chipReserve],
   );
   const mapStyle = useMemo(() => (fallback ? fallbackStyle(colors.mapLand) : STYLE_URL), [fallback, colors.mapLand]);
   const initial = useMemo(
@@ -592,7 +595,7 @@ export const MapSurface = forwardRef<MapSurfaceHandle, MapSurfaceProps>(function
         {fenceNames}
         {animalNames}
       </Map>
-      <AttributionChip left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />
+      <AttributionChip onHeight={(h) => setChipH((p) => (Math.abs(p - h) > 0.5 ? h : p))} left={Math.round(insets.left + 8)} bottom={Math.round(insets.bottom + 8)} maxWidth={Math.max(120, box.w - insets.left - insets.right - 16 - 80)} />
       {track ? null : <EdgeChips items={far} cam={cam} box={box} insets={nativeInset} onFly={flyTo} />}
     </View>
   );

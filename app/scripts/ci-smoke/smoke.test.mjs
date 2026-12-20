@@ -264,6 +264,17 @@ test('logcat: a single tile that timed out or was reset is counted and allowed a
   assert.equal(a.js.length, 1); // the style error outside a cut window still counts
 });
 
+test('logcat: "Failed to connect" on a single tile is a counted tile error (once per tile, the stack twin too); the same words on a style stay fatal', () => {
+  const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
+  const t = (n) => `MapLibre Native [ERROR] [Mbgl] {RenderThread 82}[Style]: Failed to load tile 13/52${n}/2989=>13 for source openmaptiles: Failed to connect to tiles.openfreemap.org/104.26.6.23:443`;
+  const src = 'MapLibre Native [ERROR] [Mbgl] {RenderThread 82}[Style]: Failed to load source openmaptiles: Failed to connect to tiles.openfreemap.org/104.26.6.23:443';
+  const a = analyzeLogcat([l('12-20 18:00:00.000', t(60)), l('12-20 18:00:00.001', t(60) + ', stack:'), l('12-20 18:00:01.000', t(61))].join('\n'), 'kz.qamqor.app', []);
+  assert.equal(a.tileErrors.length, 2);
+  assert.equal(a.js.length, 0);
+  const b = analyzeLogcat(l('12-20 18:00:02.000', src), 'kz.qamqor.app', []);
+  assert.equal(b.js.length, 1, 'a failed source is not a single tile');
+});
+
 test('logcat: only the two MapLibre network errors inside a cut window are allowed', () => {
   const l = (ts, msg) => `${ts}  7311  7334 E ReactNativeJS: ${msg}`;
   const style = 'MapLibre Native [ERROR] [Mbgl] {kz.qamqor.app}[Setup]: loading style failed: Unable to resolve host "tiles.openfreemap.org": No address';

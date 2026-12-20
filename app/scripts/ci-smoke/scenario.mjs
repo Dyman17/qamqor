@@ -210,10 +210,17 @@ const MAP = {
 const mapInfo = [];
 class NotRun extends Error { constructor(m) { super(m); this.notRun = true; } }
 const density = async () => Number(/(\d+)\s*$/.exec(await adb.shell('wm density'))?.[1]) || 160;
+/** the sheet back to its small (peek) state: a step that opened it and failed must not leave it covering the map for the next ones */
+async function ensurePeek() {
+  const t = find(await ui(), MAP.toggle);
+  if (t && /^Свернуть/.test(t.desc || '')) { await adb.tap(t.bounds.cx, t.bounds.cy); await sleep(1000); }
+}
 async function gotoMap() {
   const n = await ui();
   if (!find(n, MAP.surface)) await tapTab('Map');
-  return waitFor(MAP.surface, { timeout: 60000 });
+  const surface = await waitFor(MAP.surface, { timeout: 60000 });
+  await ensurePeek();
+  return surface;
 }
 /** screenshot after the tiles had time to settle, plus colour statistics of the map area (information, never proof) */
 async function mapShot(name) {
@@ -248,7 +255,10 @@ function coverOf(nodes, s, k) {
   // at a large font the action ("Повторить") lies under the text: the banner ends under it
   const noticeAct = find(nodes, [{ id: 'map-base-retry' }, { id: 'map-lost-retry' }]);
   const stackB = Math.max(farm ? farm.bounds.b : 0, notice ? notice.bounds.b + 16 * k : 0, noticeAct && notice && noticeAct.bounds.t >= notice.bounds.b - 4 ? noticeAct.bounds.b + 8 * k : 0);
-  if (tg) return { pad: { top: (stackB ? (stackB - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + CHIP_RESERVE, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
+  // the app keeps clear of the chip's real height (MapSurface chipReserve): taller than 46 dp at a large font
+  const att = find(nodes, [{ id: 'map-attribution' }]);
+  const chipRes = Math.max(CHIP_RESERVE, att ? (att.bounds.b - att.bounds.t) / k + 8 : 0);
+  if (tg) return { pad: { top: (stackB ? (stackB - s.bounds.t) / k + 8 : 72) + 8 + 24, right: 24 + CONTROLS_RESERVE, bottom: (s.bounds.b - tg.bounds.t) / k + 24 + chipRes, left: 24 }, visibleBottom: tg.bounds.t, sheetTop: tg.bounds.t };
   if (!farm) return null;
   return { pad: { top: (farm.bounds.t - s.bounds.t) / k + 24, right: 24 + CONTROLS_RESERVE, bottom: 24 + CHIP_RESERVE, left: (farm.bounds.r - s.bounds.l) / k + 16 + 24 }, visibleBottom: s.bounds.b, sheetTop: null };
 }
@@ -625,18 +635,26 @@ await step('map-first-fit', 'Map: first fit with animals and the paddock, contro
 }, { needs: ['login'] });
 
 await step('map-fresh-line', 'Map: the sheet says "Обновлено только что" right after the data loaded (blocking: the mock answers at once)', async () => {
-  let n = await ui();
-  let opened = false;
-  if (!find(n, [{ any: 'Обновлено только что' }])) {
-    // the quiet line is the last one of the sheet: open the sheet to see it, and put it back afterwards
-    await tapNode(MAP.toggle);
-    opened = true;
-    await sleep(1200);
+  // the quiet line is the LAST one of the sheet; at a large font it is below the visible part of the small sheet, so the sheet is scrolled (it is not expanded:
+  // the expanded sheet shows the full positions warning and covers the map). Scrolled back afterwards, whatever happens.
+  const sheetSwipe = async (down) => {
+    const n = await ui();
+    const sh = find(n, [{ id: 'map-sheet' }]);
+    if (!sh) return;
+    const x = Math.round((sh.bounds.l + sh.bounds.r) / 2), top = sh.bounds.t + 80, bot = sh.bounds.b - 40;
+    await adb.swipe(x, down ? top : bot, x, down ? bot : top, 500); await sleep(800);
+  };
+  let moved = 0;
+  try {
+    let line = find(await ui(), [{ any: 'Обновлено только что' }]);
+    for (let i = 0; !line && i < 4; i++) { await sheetSwipe(false); moved++; line = find(await ui(), [{ any: 'Обновлено только что' }]); }
+    expect(line, 'the line "Обновлено только что" is not in the small sheet even when it is scrolled');
+    const ev = await shot('map-fresh-line');
+    return { detail: `found "${line.text || line.desc}"${moved ? ` after scrolling the sheet ${moved}x` : ''}`, evidence: ev };
+  } finally {
+    for (let i = 0; i < moved; i++) await sheetSwipe(true).catch(() => {});
+    await ensurePeek().catch(() => {});
   }
-  const line = await waitFor([{ any: 'Обновлено только что' }], { timeout: 20000 });
-  const ev = await shot('map-fresh-line');
-  if (opened) { await tapNode(MAP.toggle); await sleep(1000); }
-  return { detail: `found "${line.text || line.desc}"`, evidence: ev };
 }, { needs: ['map-first-fit'] });
 
 await step('http-policy', 'Offline-map terms (blocking): MapLibre uses our HTTP client: the install line, our User-Agent on a real tile request, at most 4 requests in flight (logcat tag QamqorHttp)', async () => {
