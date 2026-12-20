@@ -7,10 +7,13 @@ import { ApiError, type AuthResponse, del, get, patch, post, put, setSession, si
 import { fmtClock } from '../datefmt';
 import { loadHerd } from '../paging';
 import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
-import { confirmDialog, copyText, errText, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
+import { confirmDialog, copyText, errText, fmtAt, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
+import { lsDel, lsGet, lsSet } from '../../storage';
+import { KEYS, readPrefs, reliefWanted } from '../map-mode';
+import { probeGpu } from '../webgl';
 
-type Tab = 'farm' | 'data' | 'people' | 'signals' | 'account';
-const TAB_ICONS: Record<Tab, string> = { farm: 'barn', people: 'users', signals: 'speaker-high', data: 'database', account: 'user' };
+type Tab = 'farm' | 'data' | 'people' | 'signals' | 'account' | 'map';
+const TAB_ICONS: Record<Tab, string> = { map: 'map-trifold', farm: 'barn', people: 'users', signals: 'speaker-high', data: 'database', account: 'user' };
 
 // local flat-earth geometry: a point `insideM` metres inside the nearest border of the pen
 function nearestBorderInside(pen: PenDto, lat: number, lng: number, insideM: number): { lat: number; lng: number } | null {
@@ -43,9 +46,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setActions('');
   const stop = offlineGuard(document.body);
   // the demonstration modes are the last tab: a farm with real collars should not meet them first
-  const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'account', 'data'] : ['account', 'data'];
+  const tabs: Tab[] = ctx.isOwner ? ['farm', 'people', 'signals', 'map', 'account', 'data'] : ['map', 'account', 'data'];
   let tab: Tab = (ctx.query.get('tab') as Tab) && tabs.includes(ctx.query.get('tab') as Tab) ? (ctx.query.get('tab') as Tab) : tabs[0];
-  const titleKey = (x: Tab) => (x === 'people' ? 'a.set.members' : `a.set.${x}`) as 'a.set.members';
+  const titleKey = (x: Tab) => (x === 'people' ? 'a.set.members' : x === 'map' ? 'a.set.map.title' : `a.set.${x}`) as 'a.set.members';
   setHtml(el, html`<div class="in set-grid settings">
     ${tabs.length > 1 ? html`<nav class="subnav" aria-label="${t('a.set.title')}">${tabs.map((x) => html`<button type="button" class="tab t-label-l ${x === tab ? 'on' : ''}" data-tab="${x}" aria-current="${x === tab}">${raw(icon(TAB_ICONS[x], 20, '', x === tab ? 'fill' : 'regular'))}<span>${t(titleKey(x))}</span></button>`)}</nav>` : ''}
     <section><div class="section"><h2 class="t-title-l" id="set-h"></h2></div><div class="tab-body" id="tab-body"></div></section></div>`);
@@ -54,7 +57,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
     tab = x;
     $$('.tab', el).forEach((b) => { const on = b.dataset.tab === x; b.setAttribute('aria-current', String(on)); b.classList.toggle('on', on); const ic = $('svg', b); if (ic) ic.outerHTML = icon(TAB_ICONS[b.dataset.tab as Tab], 20, '', on ? 'fill' : 'regular'); });
     $('#set-h', el)!.textContent = x === 'data' ? t('a.set.data.title') : t(titleKey(x));
-    if (x === 'farm') farmTab(body, ctx); else if (x === 'data') dataTab(body, ctx); else if (x === 'people') peopleTab(body, ctx); else if (x === 'signals') signalsTab(body, ctx); else accountTab(body, ctx);
+    if (x === 'farm') farmTab(body, ctx); else if (x === 'data') dataTab(body, ctx); else if (x === 'people') peopleTab(body, ctx); else if (x === 'signals') signalsTab(body, ctx); else if (x === 'map') mapTab(body, ctx); else accountTab(body, ctx);
   };
   $$('.tab', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.tab as Tab)));
   go(tab);
@@ -397,6 +400,35 @@ function signalsTab(el: HTMLElement, ctx: AppCtx): void {
       catch (er) { const se = $('#serr', el)!; se.textContent = errText(er); se.hidden = false; }
       finally { sb.disabled = false; sb.removeAttribute('aria-busy'); }
     });
+  });
+}
+
+/** "Map" is a setting of this browser (localStorage), not of the farm: terrain shading, "turn 3D on anyway", what the speed guard did. */
+function mapTab(el: HTMLElement, ctx: AppCtx): void {
+  const probe = probeGpu();
+  const wide = window.matchMedia('(min-width: 1024px)').matches;
+  const prefs = readPrefs(lsGet);
+  const canShade = probe === 'gpu' || prefs.force3d;
+  const shaded = canShade && reliefWanted(prefs, wide);
+  let auto: { from?: string; at?: string } | null = null;
+  try { auto = JSON.parse(lsGet(KEYS.auto) ?? 'null'); } catch { auto = null; }
+  const autoNote = auto?.at ? t('a.set.map.autoNote', { date: fmtAt(auto.at, ctx.farm.timezone) }) : '';
+  setHtml(el, html`<div class="form">
+    <p class="t-body-m c-variant">${t('a.set.map.browser')}</p>
+    <label class="switch-row" for="mp-relief"><span class="main"><span class="t-body-l">${t('a.set.map.relief')}</span><span class="t-body-m c-variant" id="mp-relief-h">${t('a.set.map.reliefNote')}${canShade ? '' : html` ${probe === 'none' ? t('a.map.noGl') : t('a.map3d.soft')}`}</span></span><input type="checkbox" class="switch" role="switch" id="mp-relief" ${shaded ? raw('checked') : ''} ${canShade ? '' : raw('disabled')} aria-describedby="mp-relief-h"></label>
+    <label class="switch-row" for="mp-force"><span class="main"><span class="t-body-l">${t('a.set.map.force')}</span><span class="t-body-m c-variant" id="mp-force-h">${t('a.set.map.forceNote')}</span></span><input type="checkbox" class="switch" role="switch" id="mp-force" ${prefs.force3d ? raw('checked') : ''} ${probe === 'none' ? raw('disabled') : ''} aria-describedby="mp-force-h"></label>
+    <p class="t-body-m c-variant">${t('a.set.map.exagg')}</p>
+    ${autoNote ? html`<p class="t-body-m c-warning" id="mp-auto" role="status">${autoNote}</p>` : ''}
+  </div>`);
+  $<HTMLInputElement>('#mp-relief', el)!.addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    lsSet(KEYS.relief, on ? '1' : '0');
+    // switching the shading on by hand wipes the note about the automatic switch-off of the shading (3.8)
+    if (on && auto?.from === 'relief') { lsDel(KEYS.auto); $('#mp-auto', el)?.remove(); }
+  });
+  $<HTMLInputElement>('#mp-force', el)!.addEventListener('change', (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    if (on) { lsSet(KEYS.force3d, '1'); lsDel(KEYS.auto); $('#mp-auto', el)?.remove(); } else lsDel(KEYS.force3d);
   });
 }
 

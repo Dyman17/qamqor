@@ -10,7 +10,7 @@ export function mockSource() {
   const bulk = () => Array.from({ length: M.bulk }, (_, i) => ({ id: 'b' + i, farmId: 'farm1', name: 'Бык ' + i, tag: 'B' + String(i).padStart(3, '0'), species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-B' + i, lat: 43.6485 + (i % 10) * 0.0005, lng: 51.1475 + Math.floor(i / 10) * 0.0005, accuracyM: 5, lastSeenAt: iso(1), status: 'ok' }));
   const seedAnimals = () => stepEmpty() ? [] : [...M.demo, ...bulk(), ...(M.withWarning ? [{ id: 'a5', farmId: 'farm1', name: 'Корова #0555', tag: '0555', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-05', lat: 43.6495, lng: 51.1505, accuracyM: 30, lastSeenAt: iso(4), status: 'warning' }] : []),
     { id: 'a1', farmId: 'farm1', name: 'Корова #0142', tag: '0142', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-01', lat: 43.6502, lng: 51.1498, accuracyM: 6, lastSeenAt: iso(3), status: 'danger' },
-    { id: 'a2', farmId: 'farm1', name: 'Корова #0087', tag: '0087', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-02', lat: 43.6510, lng: 51.1520, accuracyM: 5, lastSeenAt: iso(2), status: 'ok' },
+    { id: 'a2', farmId: 'farm1', name: 'Корова #0087', tag: '0087', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-02', lat: M.vertexA2 ? 43.653 : 43.6510, lng: M.vertexA2 ? 51.156 : 51.1520, accuracyM: 5, lastSeenAt: iso(2), status: 'ok' },
     { id: 'a3', farmId: 'farm1', name: 'Лошадь Гнедко', tag: '0231', species: 'HORSE', penId: null, collarId: null, lat: null, lng: null, accuracyM: null, lastSeenAt: null, status: 'offline' },
     { id: 'a4', farmId: 'farm1', name: 'Овца #0310', tag: '0310', species: 'SHEEP', penId: 'p1', collarId: 'COLLAR-03', lat: 43.6490, lng: 51.1535, accuracyM: 9, lastSeenAt: iso(40), status: 'offline' },
   ];

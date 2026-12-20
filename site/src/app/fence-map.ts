@@ -2,7 +2,10 @@ import { t } from '../i18n';
 import type { PenDto } from './api';
 import { toast } from './common';
 import { cssVar, loadMapLibre, STYLE_URL } from './map-shared';
-import { webgl2Available } from './webgl';
+import { probeGpu, webgl2Available } from './webgl';
+import { lsGet } from '../storage';
+import { LICENSE_URL, readPrefs } from './map-mode';
+import { createTerrain, session, type Terrain } from './map-terrain';
 
 export type Vertex = [lng: number, lat: number];
 type Marker = import('maplibre-gl').Marker;
@@ -35,6 +38,20 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
   let labels: Marker[] = [];
   let locationMarker: Marker | undefined;
   let timer = 0;
+  let terrain: Terrain | undefined;
+  const gpu = probeGpu();
+  /** The one attribution of this screen is its own line (`.fe-attr`); the terrain credit is added to it while the shading is on. */
+  const attrEl = host.parentElement?.querySelector<HTMLElement>('.fe-attr') ?? null;
+  const setAttr = (relief: boolean): void => {
+    if (!attrEl) return;
+    attrEl.textContent = t('a.map.attr');
+    if (!relief) return;
+    // the terrain credit and a real link to the licence text; the line wraps, the credit is never cut
+    attrEl.append(` · ${t('a.map.attrDem')} · `);
+    const a = document.createElement('a');
+    a.href = LICENSE_URL; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t('a.map.attrDemLic');
+    attrEl.append(a);
+  };
 
   function shapes(): void {
     if (!map || !ready) return;
@@ -201,10 +218,21 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
       map = new ML.Map({
         container: host, style: STYLE_URL, center: [51.15, 43.65], zoom: 8,
         dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0,
-        renderWorldCopies: false, attributionControl: { compact: true },
+        renderWorldCopies: false, attributionControl: false,
       });
       map.touchZoomRotate.disableRotation();
+      map.keyboard.disableRotation();
       map.getCanvas().setAttribute('aria-label', t('a.map.container'));
+      // terrain shading only, in 2D, by the same rule as the herd map (3D is never offered while a zone is edited)
+      terrain = createTerrain({
+        map: () => map ?? null, ready: () => ready, cssVar, attribution: () => '', reduceMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        ctx: () => ({ probe: gpu, wide: window.matchMedia('(min-width: 1024px)').matches, offline: false, editLock: true, prefs: { ...readPrefs(lsGet), view: '2d' }, session }),
+        busy: () => true,
+        onStep: (step) => setAttr(step !== 'flat'),
+        onAuto: () => undefined,
+        onDemFail: () => opts.announce(t('a.map3d.demFail')),
+        onTiles: () => undefined,
+      });
       const becomeReady = (): void => {
         if (disposed || ready) return;
         ready = true;
@@ -214,6 +242,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
         fit(selected);
         drawHandles();
         opts.state('ready');
+        void terrain?.reconcile('restore');
       };
       // no basemap (tiles blocked, offline farm): the zones are still drawn and editable over a plain land background
       let usedFallback = false;
@@ -225,7 +254,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
         map.setStyle({ version: 8, sources: {}, layers: [{ id: 'land', type: 'background', paint: { 'background-color': land } }] });
       };
       timer = window.setTimeout(() => { if (!ready) useFallback(); }, 10000);
-      map.on('error', () => { if (!ready && !disposed) useFallback(); });
+      map.on('error', (e) => { if (terrain?.handleError(e, ready)) return; if (!ready && !disposed) useFallback(); });
       map.on('load', () => { if (!usedFallback) becomeReady(); });
     } catch {
       if (!disposed) opts.state('error');
@@ -266,6 +295,7 @@ export function createFenceMap(host: HTMLElement, opts: FenceMapOpts) {
     destroy(): void {
       disposed = true;
       window.clearTimeout(timer);
+      terrain?.dispose();
       ro.disconnect();
       for (const m of [...vertices, ...edges, ...labels]) m.remove();
       locationMarker?.remove();

@@ -64,6 +64,9 @@ import i_eye_slash from '@phosphor-icons/core/assets/regular/eye-slash.svg?raw';
 import i_lock_simple from '@phosphor-icons/core/assets/regular/lock-simple.svg?raw';
 import i_circle from '@phosphor-icons/core/assets/regular/circle.svg?raw';
 import i_list_bullets from '@phosphor-icons/core/assets/regular/list-bullets.svg?raw';
+import i_arrow_clockwise from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw';
+import i_caret_up from '@phosphor-icons/core/assets/regular/caret-up.svg?raw';
+import i_compass from '@phosphor-icons/core/assets/regular/compass.svg?raw';
 import f_map_trifold from '@phosphor-icons/core/assets/fill/map-trifold-fill.svg?raw';
 import f_cow from '@phosphor-icons/core/assets/fill/cow-fill.svg?raw';
 import f_polygon from '@phosphor-icons/core/assets/fill/polygon-fill.svg?raw';
@@ -152,6 +155,9 @@ const RAW: Record<string, string> = {
   'users': i_users,
   'database': i_database,
   'envelope-simple': i_envelope_simple,
+  'arrow-clockwise': i_arrow_clockwise,
+  'caret-up': i_caret_up,
+  'compass': i_compass,
 };
 
 /** The inner shapes of a Phosphor svg (everything between <svg ...> and </svg>). */

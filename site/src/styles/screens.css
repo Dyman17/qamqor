@@ -124,7 +124,7 @@ body.is-offline .offline-note { display: block; }
 .fe-state[hidden] { display: none; }
 .fe-error { position: absolute; z-index: 3; left: var(--s-4); right: var(--s-4); top: var(--s-4); max-width: 560px; }
 .fe-error .banner { border-radius: var(--r-l); box-shadow: var(--e2); }
-.fe-attr { position: absolute; z-index: 2; left: var(--s-2); bottom: var(--s-2); max-width: calc(100% - 104px); margin: 0; padding: 0 var(--s-1); border-radius: var(--r-xs); background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--map-label); font-size: 11px; line-height: 16px; }
+.fe-attr { position: absolute; z-index: 2; left: var(--s-2); bottom: var(--s-2); max-width: calc(100% - 104px); margin: 0; padding: 0 var(--s-1); border-radius: var(--r-xs); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--map-label); font-size: 11px; line-height: 16px; }
 .fe-side { order: 3; flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; background: var(--surface); --margin: 16px; }
 .fe-side .bar { position: static; }
 .fe-scroll { flex: 1; min-width: 0; padding-bottom: var(--s-12); }
@@ -218,3 +218,4 @@ button.row:disabled .main { color: var(--outline); }
 @media (min-width: 1024px) { .set-grid .tab-body { min-width: 0; } }
 .form .switch-row { padding-left: 0; padding-right: 0; }
 .modal .form, .dialog .form { padding-left: 0; padding-right: 0; }
+.fe-attr a { color: var(--map-label); text-decoration: underline; }

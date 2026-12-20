@@ -54,6 +54,10 @@
   /* ---- map ---- */
   --map-land: #EFEEE8; --map-land-2: #E6E5DC; --map-water: #CFE0E6; --map-label: #5B5F5C; --map-pan: #F7F6F2; --map-track: #FFFFFF; --map-track-casing: #D9D7CC;
   --fence: #00461F; --marker-casing: rgba(25, 28, 26, .55);
+  /* v6 map: terrain shading, sky (3D). The track-line tokens come back with the track player (P2). Values repeat existing roles (dashboard-v6-brief 3.3). */
+  --map-hill-shadow: #5B5F5C; --map-hill-highlight: #FFFFFF; --map-hill-accent: #404942;
+  --map-sky: #CFE0E6; --map-horizon: #F7F6F2;
+  --seg: 40px;
 
   /* ---- shape: 4 steps used + full ---- */
   --r-xs: 4px; --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-xl: 28px; --r-full: 999px;

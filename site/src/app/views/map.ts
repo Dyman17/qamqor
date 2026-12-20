@@ -16,7 +16,10 @@ import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
 import { commitLivePosition, decideLiveEvent } from '../live-order';
 import { STYLE_URL, cssVar, loadMapLibre } from '../map-shared';
-import { webgl2Available } from '../webgl';
+import { probeGpu, webgl2Available } from '../webgl';
+import { lsGet, lsSet } from '../../storage';
+import { CAM_MIN_STAGE_H, HINT_MS, demAttributionHtml, KEYS, bearingDeg, camDisabled, camStep, readPrefs, reason3d, switchExists, type CamAction, type Reason, type Step } from '../map-mode';
+import { createTerrain, session, type Terrain } from '../map-terrain';
 import { MARKER_SIZE, glyph } from '../glyph';
 
 /** From this many animals with a position, close markers merge into a count (system.md section 5). */
@@ -45,6 +48,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const canEditBoundaries = ctx.isOwner || ctx.farm.workerCanEditBoundaries;
   ctx.setActions('');
   el.classList.add('map-page');
+  document.body.classList.add('on-map'); // the toast moves out of the map controls' corner (ui.css)
   const cabEl = el.closest('.cab'); // class hook for browsers without :has()
   cabEl?.classList.add('cab--map');
   const stopGuard = offlineGuard(document.body);
@@ -79,6 +83,10 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const pendingDrag = new Set<string>();
   let sheetOpen = false;
   let firstFitDone = false;
+  let terrain: Terrain | null = null;
+  const gpu = probeGpu();
+  let hintTimer = 0;
+  let hint3dOn = false;
 
 
   const farmName = ctx.farm.name;
@@ -91,6 +99,23 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         <p class="empty t-body-l" id="map-loading">${t('a.map.loading')}</p>
         <div class="topnote" id="map-notice" hidden><div class="banner warn compact" role="status">${raw(icon('warning', 24))}<span id="map-notice-text">${t('a.map.error')}</span><button type="button" class="btn text small" id="map-retry">${t('a.state.retry')}</button></div></div>
         <p class="map-hint" id="map-hint" hidden>${t('a.demo.hint')}</p>
+        <div class="viewbox" id="viewbox" hidden>
+          <div class="viewseg" role="group" aria-label="${t('a.map3d.group')}">
+            <button type="button" id="v-2d" aria-pressed="true">${raw(icon('check', 18))}<span>${t('a.map3d.v2')}</span></button>
+            <button type="button" id="v-3d" aria-pressed="false" aria-describedby="view-note">${raw(icon('check', 18))}<span>${t('a.map3d.v3')}</span></button>
+          </div>
+          <p class="viewnote t-label-m" id="view-note" hidden></p>
+          <div class="camctl" id="camctl" role="group" aria-label="${t('a.map3d.cam')}" hidden>
+            <button type="button" data-cam="left">${raw(icon('arrow-counter-clockwise', 24))}<span>${t('a.map3d.left')}</span></button>
+            <button type="button" data-cam="right">${raw(icon('arrow-clockwise', 24))}<span>${t('a.map3d.right')}</span></button>
+            <i class="camsep" aria-hidden="true"></i>
+            <button type="button" data-cam="flatter">${raw(icon('caret-down', 24))}<span>${t('a.map3d.flatter')}</span></button>
+            <button type="button" data-cam="steeper">${raw(icon('caret-up', 24))}<span>${t('a.map3d.steeper')}</span></button>
+            <i class="camsep" aria-hidden="true"></i>
+            <button type="button" data-cam="north" id="cam-north">${raw(icon('compass', 24))}<span>${t('a.map3d.north')}</span></button>
+          </div>
+          <p class="viewnote viewhint t-label-m" id="view-hint" role="status" hidden></p>
+        </div>
 
         <div class="map-ctl">
           <div class="zoom" role="group" aria-label="${t('a.map.title')}">
@@ -133,7 +158,9 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const sheetH = layout === 'sheet' ? pSheet.offsetHeight : 0;
     // medium: the summary floats over the top left, so the herd is framed in the part of the map below it (system-site.md 3.4)
     const top = layout === 'sheet' ? 88 : layout === 'float' && !pFloat.hidden ? Math.min(pFloat.offsetHeight + 48, Math.round(stage.clientHeight * 0.55)) : 24;
-    return { top, right: 104, bottom: sheetH + 24, left: 24 };
+    // keep the herd clear of the attribution, which wraps to up to four lines on a phone once the terrain credit is on (it is mandatory text)
+    const attrH = Math.max($('.maplibregl-ctrl-attrib', el)?.offsetHeight ?? 0, layout === 'sheet' ? 64 : 32);
+    return { top, right: 104, bottom: sheetH + 16 + attrH, left: 24 };
   };
   const sheetRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { stage.style.setProperty('--sheet-h', `${layout === 'sheet' && !pSheet.hidden ? pSheet.offsetHeight : 0}px`); }) : null;
   sheetRo?.observe(pSheet);
@@ -249,6 +276,16 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     return html`${staleBanner()}${filterNote}${topDetail}${troubleRows()}<div class="conn">${connLine()}</div><div class="only-open">${farmPick()}${listSection}</div>`;
   }
 
+  /** The set of "a point is being placed" actions changed: the view follows (3.6). */
+  let lastLock = false;
+  function lockChanged(): void {
+    const now = editLock();
+    if (now === lastLock) return;
+    lastLock = now;
+    void terrain?.reconcile('layout');
+    syncView();
+  }
+
   function renderPanel(): void {
     const host = body();
     const keepFocus = host.querySelector('#mq:focus');
@@ -258,6 +295,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     pSheet.classList.toggle('roomy', dataReady && !animals.length && !loadError); // the three first-run steps need the room; a herd list scrolls inside a short sheet
     host.appendChild(demoBox);
     if (layout === 'sheet') demoBox.classList.add('only-open'); else demoBox.classList.remove('only-open');
+    lockChanged();
   }
 
   // ---- panel events (delegated, the panel is re-rendered often) ----
@@ -375,7 +413,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       const isGpsManual = aObj?.controlMode === 'GPS_MANUAL' && isDemoMode();
       const isDemoDrag = dragOn && !!aObj?.isDemo;
       const canDrag = ctx.isOwner && (isDemoDrag || isGpsManual);
-      const mk = new ML!.Marker({ element: node, draggable: canDrag }).setLngLat([lng, lat]).addTo(map!);
+      const mk = new ML!.Marker({ element: node, draggable: canDrag, pitchAlignment: 'viewport', rotationAlignment: 'viewport', opacityWhenCovered: 1 }).setLngLat([lng, lat]).addTo(map!);
       if (canDrag) {
         // MapLibre's marker drag listens on the map's mousedown, so do not stop propagation;
         // instead disable map dragPan for the duration of the gesture.
@@ -424,7 +462,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       }
       markers.push(mk);
     };
-    if (!cluster) { pos.forEach((a) => add(a.lng!, a.lat!, markerEl(a), a.id)); clampLabels(); return; }
+    if (!cluster) { pos.forEach((a) => add(a.lng!, a.lat!, markerEl(a), a.id)); clampLabels(); declutterPenLabels(); return; }
     const cells = new Map<string, AnimalDto[]>();
     for (const a of pos) {
       const p = map.project([a.lng!, a.lat!]);
@@ -443,6 +481,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       add(lng, lat, c);
     });
     clampLabels();
+    declutterPenLabels();
   }
 
   function fitAll(): void {
@@ -463,9 +502,9 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (src) { src.setData(fc as never); } else {
       map.addSource('pens', { type: 'geojson', data: fc as never });
       map.addLayer({ id: 'pens-fill', type: 'fill', source: 'pens', paint: { 'fill-color': fence, 'fill-opacity': 0.07 } });
-      map.addLayer({ id: 'pens-casing', type: 'line', source: 'pens', paint: { 'line-color': casing, 'line-width': 5 }, layout: { 'line-join': 'round' } });
-      map.addLayer({ id: 'pens-line', type: 'line', source: 'pens', filter: ['==', ['get', 'demo'], 0], paint: { 'line-color': fence, 'line-width': 2.5 }, layout: { 'line-join': 'round' } });
-      map.addLayer({ id: 'pens-line-demo', type: 'line', source: 'pens', filter: ['==', ['get', 'demo'], 1], paint: { 'line-color': fence, 'line-width': 2.5, 'line-dasharray': [2, 2] } });
+      map.addLayer({ id: 'pens-casing', type: 'line', source: 'pens', paint: { 'line-color': casing, 'line-width': terrain?.penWidths().casing ?? 5 }, layout: { 'line-join': 'round' } });
+      map.addLayer({ id: 'pens-line', type: 'line', source: 'pens', filter: ['==', ['get', 'demo'], 0], paint: { 'line-color': fence, 'line-width': terrain?.penWidths().line ?? 2.5 }, layout: { 'line-join': 'round' } });
+      map.addLayer({ id: 'pens-line-demo', type: 'line', source: 'pens', filter: ['==', ['get', 'demo'], 1], paint: { 'line-color': fence, 'line-width': terrain?.penWidths().line ?? 2.5, 'line-dasharray': [2, 2] } });
     }
     penMarkers.forEach((m) => m.remove());
     penMarkers = pens.map((p) => {
@@ -473,13 +512,158 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       n.className = 'pen-label';
       n.textContent = p.isDemo ? `${p.name} (${t('a.demo.tag').toLowerCase()})` : p.name;
       // a demo pen may sit exactly on a real one: move its label down so the two do not overlap
-      return new ML!.Marker({ element: n, offset: p.isDemo ? [0, 18] : [0, 0] }).setLngLat(centroid(p)).addTo(map!);
+      return new ML!.Marker({ element: n, offset: p.isDemo ? [0, 18] : [0, 0], pitchAlignment: 'viewport', rotationAlignment: 'viewport', opacityWhenCovered: 1 }).setLngLat(centroid(p)).addTo(map!);
+    });
+    declutterPenLabels();
+  }
+
+  /** 3.4: a pen label that would sit on an animal's label is hidden until the next recount (seen at 375 px). */
+  function declutterPenLabels(): void {
+    // the label of an animal and its visible shape (the brief names the label; at 375 px the label also ends up under the marker itself)
+    const labs = markers.flatMap((m) => [m.getElement().querySelector<HTMLElement>('.mk-label'), m.getElement().querySelector<SVGElement>(':scope > svg')]).filter((x): x is HTMLElement | SVGElement => !!x).map((x) => x.getBoundingClientRect());
+    penMarkers.forEach((pm) => {
+      const e = pm.getElement();
+      e.style.visibility = '';
+      const r = e.getBoundingClientRect();
+      if (labs.some((l) => r.left < l.right && r.right > l.left && r.top < l.bottom && r.bottom > l.top)) e.style.visibility = 'hidden';
     });
   }
 
   // ---- the map itself ----
   const noticeEl = $('#map-notice', el)!;
   const showNotice = (on: boolean): void => { noticeEl.hidden = !on; };
+
+  // ---- 2D / 3D view, camera panel, speed guard (dashboard-v6-brief 3.1 to 3.9) ----
+  const viewBox = $('#viewbox', el)!;
+  const v2 = $<HTMLButtonElement>('#v-2d', el)!;
+  const v3 = $<HTMLButtonElement>('#v-3d', el)!;
+  const viewNote = $('#view-note', el)!;
+  const camCtl = $('#camctl', el)!;
+  const camBtns = Array.from(camCtl.querySelectorAll<HTMLButtonElement>('[data-cam]'));
+  const viewHint = $('#view-hint', el)!;
+
+  /** A point is placed or dragged on the map: the view is flat for that time (3.6, I2). */
+  const selectedDraggable = (): boolean => {
+    const a = animals.find((x) => x.id === selected);
+    return !!a && ctx.isOwner && ((a.controlMode === 'GPS_MANUAL' && isDemoMode()) || (dragOn && !!a.isDemo));
+  };
+  const editLock = (): boolean => !!pickHandler || !!placeHandler || dragOn || selectedDraggable();
+  const modeCtx = () => ({ probe: gpu, wide: mqWide.matches, offline: net.offline, editLock: editLock(), prefs: readPrefs(lsGet), session });
+  const reasonText = (r: Reason): string => t(`a.map3d.${r}` as 'a.map3d.soft');
+
+  function hideHint3d(): void {
+    if (!hint3dOn) return;
+    hint3dOn = false;
+    window.clearTimeout(hintTimer);
+    viewHint.hidden = true;
+    viewHint.textContent = '';
+  }
+  /** The first-entry hint lives in the view box under the camera panel (never over the attribution). Returns true when it was shown. */
+  function showHint3d(): boolean {
+    if (lsGet(KEYS.hint3d) === '1') return false;
+    lsSet(KEYS.hint3d, '1'); // only here, after 3D has really been entered
+    hint3dOn = true;
+    viewHint.textContent = t('a.map3d.hint');
+    viewHint.hidden = false;
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(hideHint3d, HINT_MS);
+    return true;
+  }
+
+  /** Redraws the switch, the note and the camera panel from the actual state. Never moves the camera. */
+  function syncView(): void {
+    const c = modeCtx();
+    const exists = mapReady && switchExists(c);
+    viewBox.hidden = !exists;
+    if (!exists) return;
+    const on = terrain?.step === '3d';
+    v2.setAttribute('aria-pressed', String(!on));
+    v3.setAttribute('aria-pressed', String(on));
+    const why = reason3d(c);
+    v3.toggleAttribute('data-off', why !== null);
+    if (why !== null) v3.setAttribute('aria-disabled', 'true'); else v3.removeAttribute('aria-disabled');
+    const loadingNow = on && !!terrain?.loading;
+    v3.toggleAttribute('aria-busy', loadingNow);
+    const note = why !== null ? reasonText(why) : loadingNow ? t('a.map3d.loading') : '';
+    viewNote.textContent = note;
+    viewNote.hidden = !note;
+    if (!on) hideHint3d();
+    const camOk = on && stage.clientHeight >= CAM_MIN_STAGE_H;
+    camCtl.hidden = !camOk;
+    $('.maplibregl-canvas', el)?.setAttribute('aria-label', on ? t('a.map3d.container') : t('a.map.container'));
+    updateCam();
+  }
+
+  function updateCam(): void {
+    if (!map || camCtl.hidden) return;
+    const pitch = map.getPitch();
+    const bearing = map.getBearing();
+    camBtns.forEach((b) => {
+      const a = b.dataset.cam as CamAction;
+      const off = camDisabled(a, pitch);
+      if (off) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); // aria-disabled, not disabled: focus stays on the pressed button
+    });
+    const north = $('#cam-north', el)!;
+    const deg = bearingDeg(bearing);
+    north.setAttribute('aria-label', deg === 0 ? t('a.map3d.northUp') : t('a.map3d.northReset', { n: deg })); // both start with the visible word
+    north.style.setProperty('--compass', `${-45 - bearing}deg`);
+  }
+
+  let lastStep: Step = 'flat';
+  /** One announcement per change, through the toast (a live region). The first entry into 3D says it with the hint instead of a second message. */
+  function announceStep(step: Step, was: Step, cause: string, hinted: boolean): void {
+    if (cause === 'user') { if (!(step === '3d' && hinted)) toast(t(step === '3d' ? 'a.map3d.on' : 'a.map3d.off')); return; }
+    // 3D left for a reason the owner did not choose (window narrowed, a point is being placed): say so once
+    if (cause === 'layout' && was === '3d' && step !== '3d') toast(t('a.map3d.off'));
+  }
+
+  function makeTerrain(): Terrain {
+    return createTerrain({
+      map: () => map, ready: () => mapReady, cssVar,
+      attribution: () => demAttributionHtml(t('a.map.attrDem'), t('a.map.attrDemLic')),
+      reduceMotion,
+      ctx: modeCtx,
+      busy: () => dragging || !!document.querySelector('[role="dialog"], dialog[open]'),
+      onStep: (step, cause) => { const was = lastStep; lastStep = step; const hinted = step === '3d' && cause === 'user' && showHint3d(); announceStep(step, was, cause, hinted); syncView(); if (map) { map.resize(); renderMarkers(); } },
+      onAuto: (from) => toast(t(from === '3d' ? 'a.map3d.autoOff' : 'a.map3d.reliefOff')),
+      onDemFail: () => toast(t('a.map3d.demFail')),
+      onTiles: () => syncView(),
+    });
+  }
+
+  function onViewClick(want: '2d' | '3d'): void {
+    if (!terrain) return;
+    if (want === '3d') {
+      const why = reason3d(modeCtx());
+      if (why !== null) { toast(reasonText(why)); return; } // aria-disabled, so Enter repeats the reason in words
+      if (terrain.step === '3d') return;
+      lsSet(KEYS.view, '3d');
+    } else {
+      if (terrain.step !== '3d' && readPrefs(lsGet).view === '2d') return;
+      lsSet(KEYS.view, '2d');
+      hideHint3d();
+    }
+    void terrain.reconcile('user', true);
+  }
+  v2.addEventListener('click', () => onViewClick('2d'));
+  v3.addEventListener('click', () => onViewClick('3d'));
+  camBtns.forEach((b) => b.addEventListener('click', () => {
+    if (!map || b.getAttribute('aria-disabled') === 'true') return;
+    hideHint3d();
+    const next = camStep(b.dataset.cam as CamAction, map.getBearing(), map.getPitch());
+    map.easeTo({ bearing: next.bearing, pitch: next.pitch, duration: reduceMotion() ? 0 : 400 });
+  }));
+  document.addEventListener('keydown', onHintKey);
+  function onHintKey(e: KeyboardEvent): void {
+    // Esc closes the hint first; with a dialog open Esc belongs to the dialog
+    if (e.key !== 'Escape' || !hint3dOn || document.querySelector('[role="dialog"], dialog[open]')) return;
+    hideHint3d();
+    e.stopImmediatePropagation();
+  }
+  const onVisible = (): void => { if (!document.hidden) terrain?.onResume(); };
+  document.addEventListener('visibilitychange', onVisible);
+  const stageRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => syncView()) : null;
+  stageRo?.observe(stage);
 
   /** A plain land-coloured style: pens and markers still render when the tile host is unreachable. */
   const fallbackStyle = (): import('maplibre-gl').StyleSpecification => ({ version: 8, sources: {}, layers: [{ id: 'land', type: 'background', paint: { 'background-color': cssVar('--map-land') } }] });
@@ -498,7 +682,11 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (disposed || mapReady || !map) return;
     mapReady = true;
     $('#map-loading', el)?.setAttribute('hidden', '');
+    // the terrain is added only now, after the base map is drawn: a failing terrain host can never take the base map down (3.3, B2)
+    terrain?.attach();
+    void terrain?.reconcile('restore');
     if (dataReady) { drawPens(); renderMarkers(); applyInitialCamera(); firstFitDone = true; }
+    syncView();
   }
 
   function useFallback(): void {
@@ -527,13 +715,20 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       map = new mod.Map({
         container: $('#map', el)!, style: STYLE_URL,
         center: start ? [start.lng!, start.lat!] : [51.15, 43.65], zoom: start ? 14 : 8,
-        dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, attributionControl: false,
+        dragRotate: false, pitchWithRotate: true, touchPitch: false, maxPitch: 0, attributionControl: false,
       });
       map.addControl(new mod.AttributionControl({ compact: false, customAttribution: t('a.map.attr') }), 'bottom-left');
       if (disposed) { map.remove(); map = null; return; }
       map.touchZoomRotate.disableRotation();
       map.keyboard.enable();
+      map.keyboard.disableRotation(); // 2D has no rotation from the keyboard; 3D turns it on (3.9)
       map.getCanvas().setAttribute('aria-label', t('a.map.container'));
+      terrain = makeTerrain();
+      if (import.meta.env.DEV || import.meta.env.MODE === 'qa') (window as unknown as { __qaMap?: unknown }).__qaMap = map; // QA hook: dev server or `vite build --mode qa` only, never in the production build
+      map.on('render', () => terrain?.onRender());
+      map.on('rotate', updateCam);
+      map.on('pitch', updateCam);
+      map.on('dragstart', hideHint3d);
       window.clearTimeout(fallbackTimer);
       fallbackTimer = window.setTimeout(() => { if (!mapReady) useFallback(); }, 10000);
       map.on('load', () => { if (!usedFallback) becomeReady(); });
@@ -542,6 +737,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       map.on('error', (e) => {
         console.warn('[site] map error:', e?.error?.message ?? e);
         if (disposed) return;
+        // a terrain error is handled and stops here: no fallback style, no banner, no mapErrAt (3.8, B2)
+        if (terrain?.handleError(e, mapReady)) return;
         mapErrAt = Date.now();
         if (!mapReady) useFallback(); else showNotice(true);
       });
@@ -570,7 +767,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         lastTouchPlace = Date.now();
         placeAtPoint(ll.lng, ll.lat);
       });
-      map.on('moveend', () => { if (animals.length > CLUSTER_MIN || markers.some((m) => m.getElement().querySelector('.mk-label'))) renderMarkers(); });
+      map.on('moveend', () => { declutterPenLabels(); if (animals.length > CLUSTER_MIN || markers.some((m) => m.getElement().querySelector('.mk-label'))) renderMarkers(); });
     } catch (e) {
       console.warn('[site] map unavailable:', e);
       showNotice(true);
@@ -583,10 +780,13 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     markers = [];
     penMarkers.forEach((m) => m.remove());
     penMarkers = [];
+    terrain?.dispose();
+    terrain = null;
     map?.remove();
     map = null;
     mapReady = false;
     usedFallback = false;
+    viewBox.hidden = true;
     showNotice(false);
     $('#map-loading', el)?.removeAttribute('hidden');
     void initMap();
@@ -617,7 +817,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   };
 
   applyLayout();
-  const onLayout = (): void => { if (layoutNow() !== layout) { applyLayout(); if (map) { map.resize(); renderMarkers(); } } };
+  const onLayout = (): void => { if (layoutNow() !== layout) { applyLayout(); if (map) { map.resize(); renderMarkers(); } } void terrain?.reconcile('layout'); syncView(); };
   mqWide.addEventListener('change', onLayout);
   mqMid.addEventListener('change', onLayout);
   void loadInitialData();
@@ -626,6 +826,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   // a failed first load is tried again when the network is back (never in a loop: a failure itself raises the "waking" / "offline" state, which blocks the next try)
   let retryAt = 0;
   const stopNet = onNet(() => {
+    syncView();
     if (dataReady) { renderPanel(); return; }
     if (loadError && !loading && !net.offline && !net.server && !net.waking && Date.now() - retryAt > 3000) { retryAt = Date.now(); void loadInitialData(); }
   });
@@ -659,15 +860,17 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     animals: () => animals,
     pens: () => pens,
     refresh: reload,
-    setPick: (h) => { pickHandler = h; if (map) map.getCanvas().style.cursor = h ? 'crosshair' : ''; },
+    setPick: (h) => { pickHandler = h; if (map) map.getCanvas().style.cursor = h ? 'crosshair' : ''; lockChanged(); },
     setDrag: (on, onDrop) => {
       const changed = on !== dragOn;
       dragOn = on; dragDrop = onDrop;
       stage.classList.toggle('manual-edit', on);
+      hideHint3d();
       const hint = $('#map-hint', el); if (hint) hint.hidden = !on;
       if (changed) renderMarkers();
+      lockChanged();
     },
-    setPlace: (h) => { placeHandler = h; },
+    setPlace: (h) => { placeHandler = h; lockChanged(); },
     select: (id) => select(id, true),
   });
   demoRef = demo;
@@ -767,6 +970,13 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     demo.dispose();
     stopSim();
     window.clearTimeout(fallbackTimer);
+    window.clearTimeout(hintTimer);
+    document.removeEventListener('keydown', onHintKey);
+    document.removeEventListener('visibilitychange', onVisible);
+    stageRo?.disconnect();
+    terrain?.dispose();
+    if (import.meta.env.DEV || import.meta.env.MODE === 'qa') delete (window as unknown as { __qaMap?: unknown }).__qaMap;
+    document.body.classList.remove('on-map');
     stopPolling();
     markers.forEach((m) => m.remove());
     penMarkers.forEach((m) => m.remove());
