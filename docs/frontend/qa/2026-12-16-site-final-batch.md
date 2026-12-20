@@ -45,7 +45,7 @@ Status: draft (QA завершён; найдено 3 дефекта и 2 воп�
 Сценарий A (как на настоящем сервере: после 403 пользователь больше не участник, `/farms` отдаёт `[]`):
 - За 10 секунд 10 запросов, все в первую секунду: `GET /auth/me` 1, `/farms` 4, `/farms/:id/simulation` 1, `/alerts/stats` 1, `/geofences` 1, `/gateways` 1, `/animals` 1. После этого тишина (0 запросов в секундах 1–10).
 - Итог: экран «Создайте первую ферму» с текстом «У вас пока нет доступа к ферме…», URL `/app`. Шторма нет. pass.
-- Скриншот: `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\site-qa\shots\forbidden-member-removed.jpg`
+- Скриншот: `scratchpad\site-qa\shots\forbidden-member-removed.jpg`
 
 Сценарий B (искусственный: сервер противоречив, `/farms` по-прежнему отдаёт ферму, а все запросы фермы дают 403):
 - За 10 секунд 39 запросов кроме стрима плюс 5 переподключений стрима. Волны по ~11 запросов в секундах 0, 5 и 10, то есть цикл «потеряли ферму, перестроили» повторяется примерно раз в 5 секунд и не заканчивается сам. Это ограниченная частота (цикл защищён паузой 3 с в `farmLost`, `site/src/app/app.ts` около строки 133), не шторм, но при нескончаемом 403 пользователь видит «Не удалось загрузить данные», а не выход из фермы. Для реального сценария A это не достижимо; фиксирую как наблюдение, не как дефект.
@@ -89,7 +89,7 @@ Status: draft (QA завершён; найдено 3 дефекта и 2 воп�
 
 ## Артефакты
 
-Все в `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\site-qa\`:
+Все в `scratchpad\site-qa\`:
 - скриншоты: `shots\` (355 файлов, имя `<страница>_<язык>_<ширина>.jpg`; `fence-*`, `pending_*`, `track-*`, `focus-*`, `forbidden-*`);
 - сырые результаты: `results-main.json` (255 загрузок), `results-pending.json`, `inter-fence.json`, `inter-alerts.json`, `inter-forbidden.json`, `inter-a11y.json`, `inter-track.json`;
 - скрипты: `fixture.mjs`, `run.mjs`, `inter.mjs`, `landing-err.mjs`.

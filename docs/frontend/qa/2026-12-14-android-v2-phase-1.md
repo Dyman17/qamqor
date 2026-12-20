@@ -15,7 +15,7 @@ Status: implemented (проверка выполнена в RN Web; на уст�
 - Данные: ферма A, 1001 оповещение, единственный `GEOFENCE_BREACH` на странице 11 (индекс 1000); ферма B, 7 оповещений. Ручки мока: задержки, сбои по курсору/первой странице/PATCH, зацикленный курсор.
 - Браузер: Edge через `puppeteer-core` из `site/node_modules` (Playwright нигде не найден, ничего не устанавливалось).
 - Окна: 320x568, 375x812, 768x1024, 1024x600, 1366x1024.
-- Артефакты (скрипты, JSON, скриншоты): `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\` (`mock.mjs`, `lib.mjs`, `t1.mjs` ... `t7b.mjs`, `t1.json`, `t2.json`, `t3.json`, `t4-*.json`, `t5-375.json`, `t6.json`, `shots\`).
+- Артефакты (скрипты, JSON, скриншоты): `scratchpad\` (`mock.mjs`, `lib.mjs`, `t1.mjs` ... `t7b.mjs`, `t1.json`, `t2.json`, `t3.json`, `t4-*.json`, `t5-375.json`, `t6.json`, `shots\`).
 
 Намеренное отклонение по заданию: `refresh` оставляет ранее загруженные строки, если первая страница пересекается с ними. Как дефект не засчитывалось.
 
@@ -83,9 +83,9 @@ Status: implemented (проверка выполнена в RN Web; на уст�
 
 ## Скриншоты (лучшие)
 
-- `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\shots\t1-1024x600-found.png` — единственное нарушение со страницы 11 найдено с включённым фильтром.
-- `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\shots\t2-320x568-firstfail.png` — плашка про связь при ошибке первой загрузки.
-- `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\shots\t4-375-failed-patch-deep.png` — неудачный PATCH на глубокой прокрутке, ошибки на экране нет (D1).
+- `scratchpad\shots\t1-1024x600-found.png` — единственное нарушение со страницы 11 найдено с включённым фильтром.
+- `scratchpad\shots\t2-320x568-firstfail.png` — плашка про связь при ошибке первой загрузки.
+- `scratchpad\shots\t4-375-failed-patch-deep.png` — неудачный PATCH на глубокой прокрутке, ошибки на экране нет (D1).
 
 ---
 

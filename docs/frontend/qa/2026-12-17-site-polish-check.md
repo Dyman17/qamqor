@@ -7,7 +7,7 @@ Status: draft (QA завершён; 0 блокирующих дефектов, 2
 - Сборка: `tsc --noEmit` без ошибок; `vite build --outDir <scratchpad>/qa1217/dist` (папка `site/dist` не трогалась). Сервер `vite preview` на 127.0.0.1:4181, остановлен по PID 16608 после прогона.
 - Браузер: Edge headless через puppeteer-core. API подменён в `setRequestInterception` фикстурой из прошлого QA (`scratchpad/site-qa/fixture.mjs`, скопирована в `scratchpad/qa1217/fixture.mjs`) плюс два добавленных оповещения (GEOFENCE_RETURN и пробой с очень длинным казахским именем) и ответ 401 на `/auth/login`. Поддельный JWT в `sessionStorage`. Запросы к `onrender.com` и `qamqor.*` блокировались: попаданий 0. Внешние хосты: только `tiles.openfreemap.org` (заблокирован). `.env` не читался, настоящих логинов и форм нет.
 - `site/scripts/deep-qa.mjs` и `site/qa-deep-screenshots/` не трогались; исходники не менялись. В `git status` видны изменения `server/` и docs, они не мои.
-- Скрипты: `scratchpad/qa1217/qa.mjs`, `qa-m.mjs` (повтор диалога на 320/375), результаты `report.json`, `report-m.json`. Скриншоты: `C:\Users\Админ\AppData\Local\Temp\claude\04e968dab4e06de4\ddd80a3a-0353-4594-a59c-7fa339b2a63b\scratchpad\qa1217\shots\` (alerts/fence/login/landing на 320 и 1280 во всех языках, dlg_*, login-err_*).
+- Скрипты: `scratchpad/qa1217/qa.mjs`, `qa-m.mjs` (повтор диалога на 320/375), результаты `report.json`, `report-m.json`. Скриншоты: `scratchpad\qa1217\shots\` (alerts/fence/login/landing на 320 и 1280 во всех языках, dlg_*, login-err_*).
 - Матрица: 4 страницы (лендинг, логин, оповещения, загоны) × 5 ширин (320, 375, 768, 1280, 1440) × ru/kk/en = 60 загрузок.
 
 ## Сводка

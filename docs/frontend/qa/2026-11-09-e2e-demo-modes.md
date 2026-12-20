@@ -11,7 +11,7 @@ Date: 2026-11-09. Commit under test: `03604f5`. Tester: qa-engineer. No source f
 - Server: `node dist/main` (NODE_ENV=development, DEMO_MODES_ENABLED=true, CORS_ORIGINS=http://localhost:3000, SITE_DIST_DIR=site/dist), port 3000, single process serving API and built site. Server log had zero ERROR lines.
 - Browser: headless Chrome through `site/scripts/cdp.mjs` (no new dependencies). Language ru unless noted.
 - Test accounts only (`owner-e2e@example.test`, `worker-e2e@example.test`, `@example.test` is not a real domain). Test credentials were not recorded here.
-- Scratch folder (all evidence): `C:\Users\7272~1\AppData\Local\Temp\claude\459628387e7782d5\ed69547d-52dc-466c-a7b8-451fdf3af5bf\scratchpad\` (scripts `s1..s6.mjs`, `ui1..ui3.mjs`, `lib.mjs`, `server.log`; screenshots in `qa\`).
+- Scratch folder (all evidence): `scratchpad\` (scripts `s1..s6.mjs`, `ui1..ui3.mjs`, `lib.mjs`, `server.log`; screenshots in `qa\`).
 - Caveat: the DB is remote (Neon, eu-central) and the server is local, so every request pays a WAN round trip. Latency findings below are inflated versus a co-located deploy, but the 409s are logic (lease), not just slowness.
 
 ## Result summary
