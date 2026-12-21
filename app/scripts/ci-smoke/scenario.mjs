@@ -1137,7 +1137,7 @@ await step('push-explain', 'Notifications: the settings switch opens the explana
   return { shot: 'push-after-later', evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); then a settled state: "Включены" (Firebase build), "Недоступны" with no retry (build without Firebase) or "Не работают" (no Google Play)', async () => {
+await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); then "Недоступны" with no retry (the smoke build has no Firebase on purpose); "Включены" only if a token really came', async () => {
   await openPushRow();
   await tapNode(PUSH.row);
   await tapNode(PUSH.enable);
@@ -1162,12 +1162,12 @@ await step('push-enable', 'Notifications: "Включить уведомлени
     expect(false, `the state after allowing is "${word}" (still not settled after 60 s)`);
   }
   const ev = await shot('push-enabled');
-  // The CI build has Firebase when the repo secret GOOGLE_SERVICES_JSON is set, and none otherwise; which one it was is told in the report, not guessed.
-  // "Включены" = Google services + Firebase token + the mock server registered the installation (the real path); "Недоступны" = a build without Firebase (no retry);
-  // "Не работают на этом телефоне" = an emulator image without Google Play services. "Не подключены" is a failure here: the token or the registration did not work.
-  expect(/Недоступны|Включены на этом телефоне|Не работают на этом телефоне/.test(word), `the state after allowing is "${word}"`);
+  // The smoke workflow builds WITHOUT google-services.json, so the expected settled state is "Недоступны" (no token can exist, no retry).
+  // "Включены" is accepted only because a token and a registration really happened (a build that had Firebase); it is then reported as the Firebase path.
+  // Anything else ("Не подключены", "Не работают", "Запрещены") is a failure here.
+  expect(/Недоступны|Включены на этом телефоне/.test(word), `the state after allowing is "${word}" (expected "Недоступны" in the smoke build without Firebase)`);
   if (/Недоступны/.test(word)) expect(!find(await ui(), PUSH.action), 'a "Повторить" / action button is offered for a build without Firebase');
-  const path = /Включены/.test(word) ? 'Firebase path: token received and the installation registered' : /Недоступны/.test(word) ? 'no-Firebase path (not the Firebase one)' : 'no Google Play services on this image (the Firebase path was NOT exercised)';
+  const path = /Включены/.test(word) ? 'Firebase path: a token was received and the installation registered' : 'no-Firebase path (the Firebase path is verified on a real phone only)';
   return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"; ${path}`, evidence: ev };
 }, { needs: ['login'] });
 

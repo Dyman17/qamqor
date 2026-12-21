@@ -55,11 +55,12 @@ jobs:
           # stay in the bundle. It is replaced here, in the CI checkout only; the APK scan below proves nothing is left.
           node scripts/ci-smoke/neutralize-prod-host.mjs . "$PROD_HOST" | tee ../neutralized.json
 
-      - name: Firebase config (only when the secret is set; never printed)
-        env:
-          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GSJ" ]; then printf '%s' "$GSJ" > google-services.json; fi
+      - name: No Firebase config in the smoke build (deterministic on purpose)
+        # The smoke APK is built WITHOUT google-services.json even when the GOOGLE_SERVICES_JSON secret exists. The emulator image is google_apis
+        # (no Play Store, no Google account), so an FCM token may never arrive and the result would depend on the image, not on the app.
+        # Without the file the push path ends in "Недоступны" with no retry, and that path is tested end to end here.
+        # The Firebase path (token, registration, a real notification) is verified on a real phone only, with the release APK (android-apk.yml keeps Firebase).
+        run: rm -f google-services.json
       - run: npx expo prebuild --platform android --no-install --clean
 
       - name: Allow cleartext HTTP to 10.0.2.2 in the prebuilt android folder only

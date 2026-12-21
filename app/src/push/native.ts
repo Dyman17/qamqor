@@ -3,6 +3,7 @@
 // google-services.json or a platform that is not Android gets a plain answer, never a crash.
 import { Linking, Platform } from 'react-native';
 import { tokenFailure } from './tokenFailure';
+import { withTimeout } from './timeout';
 
 export const CHANNEL_ID = 'breach';
 export const ANDROID_PACKAGE = 'kz.qamqor.app';
@@ -60,6 +61,9 @@ export async function askPermission(): Promise<boolean> {
   }
 }
 
+/** FCM answers in a few seconds on a working network; 20 s is long enough for a slow steppe connection and short enough that the row never says "checking" for minutes. A timeout is a plain error: "failed" with a retry. */
+export const TOKEN_TIMEOUT_MS = 20000;
+
 export type TokenResult = { ok: true; token: string } | { ok: false; reason: 'noGoogle' | 'noFirebase' | 'error' };
 
 /** the device FCM token. No Google Play services = noGoogle; anything else (for instance a build without google-services.json) = error */
@@ -67,7 +71,8 @@ export async function deviceToken(): Promise<TokenResult> {
   const n = await load();
   if (!n) return { ok: false, reason: 'noGoogle' };
   try {
-    const t = await n.getDevicePushTokenAsync();
+    const t = await withTimeout(n.getDevicePushTokenAsync(), TOKEN_TIMEOUT_MS, null);
+    if (!t) return { ok: false, reason: 'error' };
     return typeof t.data === 'string' && t.data.length >= 16 ? { ok: true, token: t.data } : { ok: false, reason: 'error' };
   } catch (e) {
     return { ok: false, reason: tokenFailure(String((e as Error)?.message ?? e)) };
