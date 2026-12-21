@@ -8,7 +8,7 @@ namespace qcfw {
 // Hard transmit power ceiling of the product (14 dBm EIRP). The real EIRP behind the board's FEM is measured on the bench (B9);
 // the configured value may be LOWER, never higher. Not configurable at run time.
 constexpr int8_t kTxPowerMaxDbm = 14;
-constexpr int8_t kTxPowerMinDbm = -9;   // SX1262 minimum [ПРОВЕРИТЬ] against the datasheet
+constexpr int8_t kTxPowerMinDbm = -9;   // lowest power the current radio chip (SX126x) accepts [ПРОВЕРИТЬ]; a different radio chip changes this line and the matching message below (see docs/plans/hardware-swap-checklist.md)
 // Compile-time guard for every constant transmit power in the code: checkedTxPowerDbm<15>() does not compile (negative compile check:
 // esp/fw/tests/check-tx-power.mjs). A power that comes from data (a config blob, NVS) is refused at run time by RadioMac::init().
 template <int P>

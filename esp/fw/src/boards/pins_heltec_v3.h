@@ -22,3 +22,7 @@ constexpr int8_t kOledScl = kPinUnset;
 constexpr int8_t kOledRst = kPinUnset;
 
 }}}  // namespace qcfw::pins::heltec_v3
+
+// The entry point (collar_main / base_main) reaches the selected board through this alias, so a new board is a new pins header that ends the same way plus a
+// platformio.ini environment with -DQC_PINS_HEADER="boards/<file>.h"; nothing in src/app changes.
+namespace qcfw { namespace pins { namespace board = heltec_v3; } }

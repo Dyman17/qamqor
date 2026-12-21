@@ -4,7 +4,10 @@
 // drivers must check before enabling any output; it is false until the owner has verified the pins.
 #include "app/collar_boot.h"
 #include "app/nvs_store.h"
-#include "boards/pins_tracker_v2.h"
+#ifndef QC_PINS_HEADER
+#define QC_PINS_HEADER "boards/pins_tracker_v2.h"   // the environment normally sets it (platformio.ini); this default is the Wireless Tracker V2
+#endif
+#include QC_PINS_HEADER
 #include "platform/esp32/aead_mbedtls.h"
 #include "platform/esp32/esp_nvs_backend.h"
 #include "platform/esp32/collar_hw.h"
@@ -23,7 +26,7 @@
 #include <esp_task_wdt.h>
 #include <Arduino.h>   // LAST: it defines LOW / HIGH, which are enumerators in the core headers
 
-namespace bp = qcfw::pins::tracker_v2;
+namespace bp = qcfw::pins::board;
 
 // Future actuator/transmitter drivers must not enable an output unless this is true.
 constexpr bool kOutputsAllowed = bp::kPinsVerified;

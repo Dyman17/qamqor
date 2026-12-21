@@ -1,8 +1,11 @@
-// Base firmware entry (Heltec WiFi LoRa 32 V3). Phase P0/P1: safe start, AES-CCM self-test, NVS partition check.
-// No radio, Wi-Fi or HTTP code yet (P2/P4). With unverified pins the transmitter is never enabled.
+// Base firmware entry (Heltec WiFi LoRa 32 V3 today; the board is selected by QC_PINS_HEADER). Safe start, AES-CCM self-test, NVS partition check; the P4 objects below are linked, not started.
+// The base radio loop and the internet side are NOT wired in this entry. With unverified pins the transmitter is never enabled.
 #include <Arduino.h>
 #include "app/selftest.h"
-#include "boards/pins_heltec_v3.h"
+#ifndef QC_PINS_HEADER
+#define QC_PINS_HEADER "boards/pins_heltec_v3.h"   // the environment normally sets it (platformio.ini); this default is the Heltec WiFi LoRa 32 V3
+#endif
+#include QC_PINS_HEADER
 #include "platform/esp32/aead_mbedtls.h"
 #include "platform/esp32/esp_nvs_backend.h"
 #include "platform/esp32/wifi_net.h"
@@ -12,7 +15,7 @@
 #include "app/server_origin.h"
 #include "app/build_time.h"
 
-namespace pins = qcfw::pins::heltec_v3;
+namespace pins = qcfw::pins::board;
 
 #ifdef QC_RELEASE
 static_assert(pins::kPinsVerified,

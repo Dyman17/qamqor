@@ -41,3 +41,7 @@ constexpr int8_t kI2sDin = kPinUnset;
 // Pins that drive actuators or the transmitter path: set to their OFF level first thing in setup().
 // (Only pins that are actually set are touched.)
 }}}  // namespace qcfw::pins::tracker_v2
+
+// The entry point (collar_main / base_main) reaches the selected board through this alias, so a new board is a new pins header that ends the same way plus a
+// platformio.ini environment with -DQC_PINS_HEADER="boards/<file>.h"; nothing in src/app changes.
+namespace qcfw { namespace pins { namespace board = tracker_v2; } }

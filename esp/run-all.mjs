@@ -113,7 +113,7 @@ pio();
 
 add('X cosim C++/JS of the COLLAR in the full system (P6)', 'NOT RUN', 'phase P6 not implemented (base parity is covered by the golden-base row)');
 add('S server tests (npm test)', 'NOT RUN', 'not part of the firmware checks; run in server/ separately');
-add('B bench checklist B1..B26', 'NOT RUN', 'no hardware; nothing here is bench-verified');
+add('B bench checklist B1..B28', 'NOT RUN', 'no hardware; nothing here is bench-verified');
 
 const w = Math.max(...rows.map((r) => r.name.length));
 for (const r of rows) console.log(`${r.status.padEnd(7)} ${r.name.padEnd(w)}  ${r.detail}`);
