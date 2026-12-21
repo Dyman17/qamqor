@@ -5,6 +5,12 @@
 #include "boards/pins_heltec_v3.h"
 #include "platform/esp32/aead_mbedtls.h"
 #include "platform/esp32/esp_nvs_backend.h"
+#include "platform/esp32/wifi_net.h"
+#include "platform/esp32/http_client.h"
+#include "platform/esp32/display_ssd1306.h"
+#include "app/base_app.h"
+#include "app/server_origin.h"
+#include "app/build_time.h"
 
 namespace pins = qcfw::pins::heltec_v3;
 
@@ -17,6 +23,12 @@ static_assert(pins::kPinsVerified,
 namespace {
 qcfw::EspNvsBackend g_nvs;
 qcfw::MbedtlsAead g_aead;
+// P4 objects: compiled and linked, NOT started. Starting them needs the owner decisions on Wi-Fi credential storage and the gateway key storage;
+// nothing here connects to anything. The loop of the radio (P2/P3 base side) is not wired yet either.
+qcfw::EspNet g_net;
+qcfw::EspHttp g_http;
+qcfw::EspDisplay g_display;
+qcfw::BaseApp g_app;
 }
 
 void setup() {
@@ -27,4 +39,8 @@ void setup() {
   Serial.println(g_nvs.begin() ? "nvs qcnv OK" : "NVS_FAIL: nothing is erased automatically");
 }
 
-void loop() { delay(1000); }
+void loop() {
+  // wiring (later): cfg.buildUtcSec = qcfw::kBuildUtcSec; g_net.setBuildUtcSec(cfg.buildUtcSec); g_app.begin(&radio, &g_http, &g_net, cfg, &lock); radio loop -> g_app.onUplink(...); g_app.pump(now) every ~250 ms.
+  (void)g_net; (void)g_http; (void)g_display; (void)g_app;
+  delay(1000);
+}

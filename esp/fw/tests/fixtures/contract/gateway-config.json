@@ -1,0 +1,18 @@
+{
+ "apiLevel": 2,
+ "gatewayId": "gw-test-0001",
+ "minIntervalSec": 15,
+ "devices": [
+  {
+   "code": "11111111",
+   "cfgVersion": 2,
+   "hasFence": true
+  },
+  {
+   "code": "22222222",
+   "cfgVersion": 3,
+   "hasFence": false,
+   "cleared": true
+  }
+ ]
+}

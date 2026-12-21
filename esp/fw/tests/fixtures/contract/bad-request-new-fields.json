@@ -1,0 +1,6 @@
+{
+ "statusCode": 400,
+ "message": [
+  "property ackCmdStatus should not exist"
+ ]
+}

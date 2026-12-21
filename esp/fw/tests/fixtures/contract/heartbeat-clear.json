@@ -1,0 +1,13 @@
+{
+ "serverTime": "2026-12-21T10:00:00.000Z",
+ "heartbeatIntervalSec": 30,
+ "pending": [],
+ "cfgChanged": [
+  {
+   "code": "11111111",
+   "cfgVersion": 3,
+   "clear": true
+  }
+ ],
+ "nextIntervals": []
+}

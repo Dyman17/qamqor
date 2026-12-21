@@ -73,3 +73,13 @@ TEST(fake_nvs_erased_partition_reads_as_missing_and_is_not_recreated) {
   CHECK_EQ((int)s.read(StoreRecord::BOOT_COUNTER, r, 8, &n), (int)StoreRead::NOT_FOUND);
   CHECK_EQ(be.writes, writesBefore); CHECK_EQ(be.kv.size(), 0);   // the store itself never writes on read
 }
+
+TEST(nvs_store_base_replay_slots_use_their_own_keys) {
+  FakeNvsBackend be; NvsStore s(&be);
+  for (int slot = 0; slot < 16; slot++) {
+    const uint8_t w[3] = {(uint8_t)slot, 1, 2}; CHECK(s.write((StoreRecord)(0x40 + slot), w, sizeof w));
+  }
+  CHECK(be.has("qc", "p0")); CHECK(be.has("qc", "p9")); CHECK(be.has("qc", "pa")); CHECK(be.has("qc", "pf")); CHECK_EQ(be.kv.size(), 16);
+  uint8_t r[8]; size_t n = 0; CHECK_EQ((int)s.read((StoreRecord)0x4B, r, sizeof r, &n), (int)StoreRead::OK); CHECK_EQ(n, 3); CHECK_EQ(r[0], 11);
+  CHECK(!s.write((StoreRecord)0x50, r, 3)); CHECK(!s.write((StoreRecord)0x3F, r, 3)); CHECK(!s.write((StoreRecord)0, r, 3));   // outside 1..6 and 0x40..0x4F: refused
+}

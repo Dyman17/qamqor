@@ -8,6 +8,15 @@ namespace qcfw {
 // Hard transmit power ceiling of the product (14 dBm EIRP). The real EIRP behind the board's FEM is measured on the bench (B9);
 // the configured value may be LOWER, never higher. Not configurable at run time.
 constexpr int8_t kTxPowerMaxDbm = 14;
+constexpr int8_t kTxPowerMinDbm = -9;   // SX1262 minimum [ПРОВЕРИТЬ] against the datasheet
+// Compile-time guard for every constant transmit power in the code: checkedTxPowerDbm<15>() does not compile (negative compile check:
+// esp/fw/tests/check-tx-power.mjs). A power that comes from data (a config blob, NVS) is refused at run time by RadioMac::init().
+template <int P>
+constexpr int8_t checkedTxPowerDbm() {
+  static_assert(P <= kTxPowerMaxDbm, "transmit power above kTxPowerMaxDbm (14 dBm) is not allowed");
+  static_assert(P >= kTxPowerMinDbm, "transmit power below -9 dBm (SX1262 minimum, [ПРОВЕРИТЬ] against the datasheet)");
+  return (int8_t)P;
+}
 
 // Radio parameters (docs/architecture/lora-protocol.md). One channel for the pilot, the list lives in the config (decision D2).
 struct RadioConfig {
@@ -18,7 +27,7 @@ struct RadioConfig {
   uint16_t bandwidthKhz = 125;
   uint8_t codingRate = 5;              // 4/5
   uint8_t preambleSymbols = 8;
-  int8_t txPowerDbm = kTxPowerMaxDbm;  // must be <= kTxPowerMaxDbm; init() refuses more
+  int8_t txPowerDbm = checkedTxPowerDbm<kTxPowerMaxDbm>();  // must be <= kTxPowerMaxDbm; init() refuses more
   bool crc = true;
   bool explicitHeader = true;
 };

@@ -1,0 +1,11 @@
+{
+ "success": true,
+ "nextInterval": 300,
+ "cfg": {
+  "version": 3,
+  "hasFence": false,
+  "cleared": true
+ },
+ "sound": false,
+ "vibrate": false
+}

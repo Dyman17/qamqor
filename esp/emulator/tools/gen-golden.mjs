@@ -2,14 +2,25 @@
 //   node esp/emulator/tools/gen-golden.mjs        (needs g++; the C++ program is built into a temp directory, nothing is written to esp/core)
 // The emulator's unit tests replay every case through the JavaScript codec and compare with these C++ results.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readdirSync } from 'node:fs';
+import { buildScenarios } from './base-scenarios.mjs';
 
+// --check: regenerate in memory and compare with the committed files (exit 1 on any difference); nothing is written.
+const CHECK = process.argv.includes('--check');
+let stale = 0;
+const emit = (path, text) => {
+  if (!CHECK) { writeFileSync(path, text); return; }
+  const have = existsSync(path) ? readFileSync(path, 'utf8').replace(/\r\n/g, '\n') : null;
+  if (have !== text) { stale++; console.error(`STALE: ${path} differs from a fresh generation (run node esp/emulator/tools/gen-golden.mjs)`); }
+};
 const here = dirname(fileURLToPath(import.meta.url));
 const core = resolve(here, '..', '..', 'core');
 const out = resolve(here, '..', 'test-vectors', 'golden-cpp.json');
+const outBase = resolve(here, '..', 'test-vectors', 'golden-base.json');
 
 let a = 12345;
 const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -150,7 +161,41 @@ try {
     replay: replays.map((r, i) => ({ seq: r, expect: res[idx.replay[i]] })),
     budget: budgets.map((b, i) => ({ args: b, expect: res[idx.budget[i]] })),
   };
-  writeFileSync(out, JSON.stringify(golden));
+  emit(out, JSON.stringify(golden));
   const count = (xs, f) => xs.filter(f).length;
-  console.log(`wrote ${out}: ${payloads.length} payloads (${count(golden.payload, (c) => c.expect !== 'bad')} accepted), ${blobs.length} blobs, ${nSeal.length} seals, ${frames.length} opens, ${replays.length} replay runs`);
+  console.log(`${CHECK ? 'checked' : 'wrote'} ${out}: ${payloads.length} payloads (${count(golden.payload, (c) => c.expect !== 'bad')} accepted), ${blobs.length} blobs, ${nSeal.length} seals, ${frames.length} opens, ${replays.length} replay runs`);
+
+  // ---- base-side transcripts (plan P4): JS BaseRadio vs C++ qc::BaseRadio, frame BYTES and decisions, fixed seed ----
+  const BASE_SEED = 20261221;
+  const baseExe = join(tmp, 'base-driver.exe');
+  const coreSrcs = readdirSync(core).filter((f) => f.startsWith('qc_') && f.endsWith('.cpp')).map((f) => join(core, f));
+  const bcc = spawnSync('g++', ['-std=c++17', '-O1', '-fno-exceptions', `-I${core}`, join(here, 'base-driver.cpp'), ...coreSrcs, '-static-libstdc++', '-static-libgcc', '-o', baseExe], { encoding: 'utf8' });
+  if (bcc.status !== 0) { console.error(bcc.stdout + bcc.stderr); process.exit(5); }
+  const scenarios = await buildScenarios(BASE_SEED);
+  const outScen = [];
+  let nOps = 0, nDiff = 0;
+  for (const S of scenarios) {
+    const r = spawnSync(baseExe, [], { input: S.ops.join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.status !== 0) { console.error('base-driver failed', S.name, r.status, r.stderr); process.exit(6); }
+    const cpp = r.stdout.split(/\r?\n/).filter((l, i, a) => i < a.length - 1 || l.length).map((l) => l.replace(/\|/g, '\n'));
+    if (cpp.length !== S.ops.length) { console.error(`${S.name}: expected ${S.ops.length} answers, got ${cpp.length}`); process.exit(7); }
+    const jsDiff = {};
+    S.results.forEach((js, i) => { if (js !== cpp[i]) jsDiff[i] = js; });
+    const n = Object.keys(jsDiff).length;
+    if (n && !S.allowDiff) {
+      const i = Number(Object.keys(jsDiff)[0]);
+      console.error(`PARITY FAILURE in scenario ${S.name} (${n} differing ops); first at op ${i}: ${S.ops[i].slice(0, 160)}\n  C++: ${cpp[i]}\n  JS : ${S.results[i]}`);
+      process.exit(8);
+    }
+    if (S.allowDiff && !n) { console.error(`scenario ${S.name} is marked as an intended divergence but JS and C++ agree`); process.exit(9); }
+    nOps += S.ops.length; nDiff += n;
+    outScen.push({ name: S.name, intendedDivergence: S.allowDiff, ops: S.ops, expect: cpp, ...(n && { jsDiff }) });
+  }
+  emit(outBase, JSON.stringify({
+    generator: 'esp/emulator/tools/gen-golden.mjs + base-scenarios.mjs (links esp/core qc_*.cpp through core/tests/base_script.h)', compiler: ver, seed: BASE_SEED,
+    note: 'expect = answers of the real C++ qc::BaseRadio; jsDiff = what the JS emulator answers where it INTENTIONALLY differs (fail-closed replay record, plan 4.1 B12). The AEAD is a toy, see base-scenarios.mjs.',
+    scenarios: outScen,
+  }));
+  console.log(`${CHECK ? 'checked' : 'wrote'} ${outBase}: ${outScen.length} scenarios, ${nOps} ops, ${nDiff} intended JS/C++ differences`);
 } finally { rmSync(tmp, { recursive: true, force: true }); }
+if (CHECK && stale) process.exit(1);

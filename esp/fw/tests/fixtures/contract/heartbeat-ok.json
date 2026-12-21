@@ -1,0 +1,26 @@
+{
+ "serverTime": "2026-12-21T10:00:00.000Z",
+ "heartbeatIntervalSec": 30,
+ "pending": [
+  {
+   "code": "11111111",
+   "cmdSeq": 1,
+   "commandId": "cmd-test-0001",
+   "type": "SET_POLL_SECONDS",
+   "argument": 600,
+   "expiresAt": "2026-12-21T10:10:00.000Z"
+  }
+ ],
+ "cfgChanged": [
+  {
+   "code": "11111111",
+   "cfgVersion": 2
+  }
+ ],
+ "nextIntervals": [
+  {
+   "code": "11111111",
+   "sec": 300
+  }
+ ]
+}

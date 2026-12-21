@@ -3,9 +3,10 @@ namespace qcfw {
 
 bool NvsStore::keyFor(qc::StoreRecord id, char out[3]) {
   const uint8_t v = (uint8_t)id;
-  if (v < 1 || v > 6) return false;
-  out[0] = 'r'; out[1] = (char)('0' + v); out[2] = '\0';
-  return true;
+  if (v >= 1 && v <= 6) { out[0] = 'r'; out[1] = (char)('0' + v); out[2] = '\0'; return true; }
+  // base replay records: StoreRecord 0x40 + slot (slot 0..15) -> key "p0".."pf" (qc::kReplayRecordBase)
+  if (v >= 0x40 && v <= 0x4F) { const uint8_t s = (uint8_t)(v - 0x40); out[0] = 'p'; out[1] = (char)(s < 10 ? '0' + s : 'a' + (s - 10)); out[2] = '\0'; return true; }
+  return false;
 }
 
 qc::StoreRead NvsStore::read(qc::StoreRecord id, uint8_t* buf, size_t cap, size_t* len) {

@@ -11,7 +11,9 @@ struct HttpRequest {
   const char* ifNoneMatch = nullptr;
   const uint8_t* body = nullptr;
   size_t bodyLen = 0;
-  uint32_t timeoutMs = 10000;
+  uint32_t connectTimeoutMs = 10000;   // TCP + TLS handshake
+  uint32_t readTimeoutMs = 15000;      // no byte received for this long
+  uint32_t timeoutMs = 30000;          // whole request, whatever the server does [Д, plan 4.4]
 };
 struct HttpResponse {
   int status = 0;                      // 0 = no response (network error / timeout / TLS failure)
@@ -19,6 +21,7 @@ struct HttpResponse {
   uint8_t* body = nullptr;
   size_t bodyCap = 0;
   size_t bodyLen = 0;
+  char etag[32] = {0};                 // ETag of the answer (for If-None-Match on the next request), NUL-terminated, empty when absent
 };
 enum class HttpResult : uint8_t { OK, NETWORK, TLS, TIMEOUT, TOO_LARGE };
 class IHttp {

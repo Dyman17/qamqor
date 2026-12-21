@@ -28,6 +28,17 @@ for (const c of kat.cases) t += `CASE ${c.name} ${c.key} ${c.nonce} ${h(c.aad)} 
 for (const f of kat.frames) t += `FRAME ${f.name} ${f.key} ${f.type} ${f.senderId} ${f.bootId} ${f.txSeq} ${f.direction} ${f.pt} ${f.frame}\n`;
 writeFileSync(join(build, 'ccm-kat.txt'), t);
 
+// ---- airtime vectors (docs/architecture/lora-test-vectors.json) -> flat text for the MAC tests ----
+const lv = JSON.parse(readFileSync(join(fw, '..', '..', 'docs', 'architecture', 'lora-test-vectors.json'), 'utf8'));
+let la = '';
+for (const f of lv.frames) la += `FRAME ${f.type} ${f.typeByte} ${f.plaintextBytes} ${f.frameBytes}\n`;
+for (const [bytes, ms] of Object.entries(lv.configTransferAirtime.frameToaMs)) la += `TOA ${bytes} ${Math.round(ms * 1000)}\n`;
+la += `CAD ${lv.cadenceAirtime.telemetryFrameBytes} ${lv.cadenceAirtime.payloadSymbols} ${Math.round(lv.cadenceAirtime.toaMs * 1000)}\n`;
+writeFileSync(join(build, 'lora-airtime.txt'), la);
+
+// ---- contract fixtures (tests/fixtures/contract/*.json) -> build/contract-<name> ----
+for (const f of readdirSync(join(here, 'fixtures', 'contract'))) writeFileSync(join(build, 'contract-' + f), readFileSync(join(here, 'fixtures', 'contract', f)));
+
 // ---- flags ----
 const base = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fno-exceptions', '-O1', '-g', '-D_GLIBCXX_ASSERTIONS'];
 function tryCompile(extra) {
@@ -49,7 +60,7 @@ const groups = [
   { name: 'fw src/app (stack limit 1024 B)', extra: ['-Wstack-usage=1024'], files: ls(join(fw, 'src', 'app'), (f) => f.endsWith('.cpp')) },
   { name: 'platform adapter + shim', extra: [], files: [join(fw, 'src', 'platform', 'esp32', 'aead_mbedtls.cpp'), join(here, 'shim', 'host_ccm.cpp')] },
   { name: 'core', extra: [], files: ls(core, (f) => f.startsWith('qc_') && f.endsWith('.cpp')).concat(join(core, 'tests', 'runner_main.cpp')) },
-  { name: 'fw tests', extra: [], files: ls(here, (f) => f.startsWith('test_') && f.endsWith('.cpp')) },
+  { name: 'fw tests', extra: [], files: ls(here, (f) => f.startsWith('test_') && f.endsWith('.cpp')).concat(ls(join(here, 'fakes'), (f) => f.endsWith('.cpp'))) },
 ];
 const objs = [];
 for (const g of groups) {

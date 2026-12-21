@@ -1,4 +1,4 @@
-Status: draft (phases P0 and P1 of docs/plans/firmware-v1-implementation.md; nothing here is bench-tested)
+Status: draft (P0, P1, P2 without a radio driver, P4 pure parts of docs/plans/firmware-v1-implementation.md; nothing here is bench-tested)
 
 # esp/fw: firmware v1 (collar: Heltec Wireless Tracker V2, base: Heltec WiFi LoRa 32 V3)
 
@@ -21,7 +21,7 @@ New PlatformIO project. Does not touch `esp/qamqor_collar/`, `esp/platformio.ini
 
 ```
 node esp/run-all.mjs                 # everything, honest PASS / FAIL / NOT RUN table
-node esp/core/tests/run.mjs          # core tests (187 before and after P0/P1)
+node esp/core/tests/run.mjs          # core tests (208: 187 + base radio + cold boot + base golden)
 node esp/fw/tests/run.mjs [filter]   # fw host tests
 node esp/fw/tests/check-hal-purity.mjs | check-no-autoerase.mjs | check-partitions.mjs   # add --selftest to run their negative cases
 node esp/emulator/tools/gen-ccm-vectors.mjs [--check]
@@ -62,6 +62,16 @@ Environments: `collar`, `base` (build), `collar_release`, `base_release` (must F
 - The core's own tests use `MemStore` directly and are not rewritten. `tests/test_core_on_nvs.cpp` runs representative scenarios over `NvsStore` + `FakeNvsBackend`: boot-counter monotonicity, provision refusals and write-failure sweep, power cuts (old/new/torn) around boots, fence install and reload with the reconciliation inhibit, config commit store failure, write budget of a day of uplinks, governor persistence faults, erased partition.
 - Observation: the core does not read `CONFIG_ACTIVE` back at install (only CLEAR does); a damaged write is accepted for the session and rejected at the next boot (test `nvs_link_a_corrupted_config_write...`).
 - Test keys are obvious patterns (`00 01 02 ...`, `c0 c1 ...`), never secrets.
+
+## P2 / P4 additions (host-tested only)
+
+- `src/app/radio_mac.*`: receive windows, LBT/CAD retries, airtime budget, BUSY recovery, TX power cap. Tested on `tests/fakes/sim_radio.*`. No radio driver exists (RadioLib is not approved).
+- `../core/qc_base.*`: the base's radio side, parity with the JS emulator by transcripts (`node esp/emulator/tools/gen-golden.mjs --check`). A damaged replay record is fail-closed (differs from JS, documented in the plan).
+- `src/app/base_bridge.*`, `cache.*`, `http_queue.*`, `base_app.*`, `json_lite.*`: the internet side, tested against contract JSON in `tests/fixtures/contract/` (shapes from `server/test` specs).
+- The queue is RAM only (768 x 64 B): a power cut or reboot of the base loses the samples that were waiting for the internet. The server still sees the collar's next packets.
+- `QC_SERVER_ORIGIN` (build flag) is the only server address; the `base` environment carries a `.invalid` placeholder and `base_release` refuses to build with it.
+- `certs/`: no root is committed (see `certs/README.md`); `../tools/trust/` validates roots and checks a chain against a local or real server.
+- `src/platform/esp32/{wifi_net,http_client,display_ssd1306}`: compile-only (`pio run -e base`), never run on a board; `base_main` does not start them.
 
 ## Not verified (needs the board)
 
