@@ -16,9 +16,9 @@ export function mockSource() {
   ];
   const seedPens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
   const seedDevices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
-    { deviceId: 'COLLAR-01', ...(M.codes ? { code: '48201931' } : {}), status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: M.p4 ? '1.2.3' : null, lastSeenAt: iso(3), ...(M.transport ? { transport: 'LORA' } : {}), ...(M.battery ? { battery: { mv: 3920, measuredAt: iso(120), source: 'LORA', percent: null } } : {}) },
-    { deviceId: 'COLLAR-02', ...(M.codes ? { code: '48201932' } : {}), status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
-    { deviceId: 'COLLAR-03', ...(M.codes ? { code: '48201933' } : {}), status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
+    { deviceId: 'COLLAR-01', ...(M.codes ? { code: '48201931' } : {}), status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: M.p4 ? '1.2.3' : null, lastSeenAt: iso(3), ...(M.protWeak ? { protectionWeak: true, protectionWeakSince: iso(25) } : {}), ...(M.transport ? { transport: 'LORA' } : {}), ...(M.battery ? { battery: { mv: 3920, measuredAt: iso(120), source: 'LORA', percent: null } } : {}) },
+    { deviceId: 'COLLAR-02', ...(M.codes ? { code: '48201932' } : {}), status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2), ...(M.protWeak ? { protectionWeak: false, protectionWeakSince: null } : {}) },
+    { deviceId: 'COLLAR-03', ...(M.codes ? { code: '48201933' } : {}), status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40), ...(M.protWeak ? { protectionWeak: true, protectionWeakSince: iso(600) } : {}) },
     { deviceId: 'COLLAR-09', ...(M.codes ? { code: '48201939' } : {}), status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null },
   ];
   const storageKey = 'qa-v4-mock-data';
@@ -44,6 +44,7 @@ export function mockSource() {
   const alerts = () => (M.empty ? [] : [
     { id: 'al1', type: 'GEOFENCE_BREACH', severity: 'CRITICAL', status: 'ACTIVE', animalId: 'a1', animalName: 'Корова #0142', penName: 'Загон «Северный»', message: 'Вышла за границу загона', lat: 43.6502, lng: 51.1498, createdAt: iso(5), isRead: false },
     { id: 'al2', type: 'DEVICE_OFFLINE', severity: 'WARNING', status: 'ACTIVE', animalId: 'a4', animalName: 'Овца #0310', penName: null, message: 'Нет сигнала дольше 15 минут', lat: null, lng: null, createdAt: iso(25), isRead: true },
+    ...(M.protWeak ? [{ id: 'al7', type: 'PROTECTION_WEAK', severity: 'WARNING', status: 'ACTIVE', animalId: 'a1', animalName: 'Корова #0142', penName: null, message: 'x', lat: null, lng: null, createdAt: iso(20), isRead: false }] : []),
     ...(M.p4 ? [
       { id: 'al3', type: 'DEVICE_RESTORED', severity: 'INFO', status: 'ACKNOWLEDGED', animalId: 'a4', message: 'Связь восстановлена', createdAt: iso(30), isRead: true },
       { id: 'al4', type: 'GEOFENCE_RETURN', severity: 'INFO', status: 'RESOLVED', animalId: 'a1', message: 'Вернулась в загон', createdAt: iso(45), isRead: true },

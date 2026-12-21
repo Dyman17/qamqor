@@ -5,6 +5,7 @@ import type { AppView } from '../app';
 import { get, listGateways, type CollarDto } from '../api';
 import { emptyState, loadInto, offlineGuard, timeAgo, timeEl } from '../common';
 import { glyph } from '../glyph';
+import { protWeakText } from '../hw';
 import { startPolling } from '../poll';
 
 /** "Collars | Bases" switch (Material tabs, system-site.md 1.7). Rendered only where the server has the /gateways route (see mount). Both tabs are real links. */
@@ -24,7 +25,7 @@ export const batteryText = (c: CollarDto): string | null => {
   return t('a.co.batteryV', { v: getLang() === 'en' ? v : v.replace('.', ','), ago: timeAgo(b.measuredAt) });
 };
 
-const hashOf = (list: CollarDto[]): string => list.map((c) => `${c.deviceId}:${c.status}:${c.animalId}:${c.lastSeenAt}:${c.transport}:${c.firmwareVersion}:${c.signalRssi}:${c.battery?.mv}:${c.battery?.measuredAt}`).join('|');
+const hashOf = (list: CollarDto[]): string => list.map((c) => `${c.deviceId}:${c.status}:${c.animalId}:${c.lastSeenAt}:${c.transport}:${c.firmwareVersion}:${c.signalRssi}:${c.battery?.mv}:${c.battery?.measuredAt}:${c.protectionWeak}:${c.protectionWeakSince}`).join('|');
 
 export const mount: AppView['mount'] = (el, ctx) => {
   ctx.setTitle(t('a.co.title'));
@@ -78,10 +79,11 @@ export const mount: AppView['mount'] = (el, ctx) => {
     const online = list.filter((c) => c.status === 'ONLINE').length;
     const free = list.filter((c) => c.status === 'UNASSIGNED').length;
     const statusIcon = (c: CollarDto): Safe => (c.status === 'ONLINE' ? raw(glyph('ok', 24)) : c.status === 'UNASSIGNED' ? raw(icon('link-break', 24)) : raw(glyph('offline', 24)));
+    const prot = (c: CollarDto): Safe => { const x = protWeakText(c, ctx.farm.timezone); return x ? html`<span class="d-block t-label-m c-warning prot-weak">${x}</span>` : html``; };
     const statusCell = (c: CollarDto): Safe => {
-      if (c.status === 'ONLINE') return html`<span class="st q">${t('a.st.online')}</span>`;
+      if (c.status === 'ONLINE') return html`<span class="st q">${t('a.st.online')}</span>${prot(c)}`;
       if (c.status === 'UNASSIGNED') return html`<span class="st q">${t('a.st.unassigned')}</span>`;
-      return html`<span class="st c-variant">${c.lastSeenAt ? t('a.st.offline') : t('a.st.never')}</span>`;
+      return html`<span class="st c-variant">${c.lastSeenAt ? t('a.st.offline') : t('a.st.never')}</span>${prot(c)}`;
     };
     const table: Safe = html`
       <div class="tbl-wrap"><table class="tbl collars-table"><caption class="sr-only">${t('a.co.title')}</caption>
@@ -119,7 +121,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
         ${list.map((c) => html`
           <a class="row link" href="/app/collars/${encodeURIComponent(c.deviceId)}">
             <span class="lead">${statusIcon(c)}</span>
-            <span class="main"><span class="t-body-l w-500 tn">${c.code ?? c.deviceId}</span>${c.status === 'OFFLINE' ? html`<span class="t-label-l c-variant">${c.lastSeenAt ? t('a.st.offline') : t('a.st.never')}</span>` : ''}<span class="t-body-m c-variant">${c.animalId ? c.animalName : t('a.st.unassigned')}${c.signalRssi == null ? '' : html` · ${rssi(c)}`}${batt.get(c.deviceId) ? html` · ${batt.get(c.deviceId)}` : ''}</span></span>
+            <span class="main"><span class="t-body-l w-500 tn">${c.code ?? c.deviceId}</span>${c.status === 'OFFLINE' ? html`<span class="t-label-l c-variant">${c.lastSeenAt ? t('a.st.offline') : t('a.st.never')}</span>` : ''}<span class="t-body-m c-variant">${c.animalId ? c.animalName : t('a.st.unassigned')}${c.signalRssi == null ? '' : html` · ${rssi(c)}`}${batt.get(c.deviceId) ? html` · ${batt.get(c.deviceId)}` : ''}</span>${prot(c)}</span>
             <span class="trail t-label-m tn when">${c.lastSeenAt ? timeEl(c.lastSeenAt) : t('a.rel.never')}</span>
           </a>`)}
       </div>`;

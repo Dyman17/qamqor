@@ -61,6 +61,10 @@ export interface CollarDto {
   controlModeSince?: string | null;
   controlModeExpiresAt?: string | null;
   positionSource?: PositionSource;
+  /** true = the collar itself said it cannot follow the border precisely right now (fresh message); false = said it can; null / absent = unknown. Only `true` is ever shown. */
+  protectionWeak?: boolean | null;
+  /** start of the current weak period; not null only with protectionWeak = true */
+  protectionWeakSince?: string | null;
   /** hardware v1 (absent on an old server): is the collar carrying the current fence? */
   geofenceSync?: GeofenceSyncDto;
   /** hardware v1: autonomous collar signals opted in (default false); absent on an old server */
@@ -94,7 +98,7 @@ export interface PenDto { id: string; farmId: string; name: string; color: strin
 /** GET /geofences/:id, POST and PATCH answer with the pen plus the version to send back and the collar fit (absent on an old server). */
 export interface PenDetailDto extends PenDto { animalIds?: string[]; editToken?: string; collarFit?: CollarFitDto }
 export type AlertType = 'GEOFENCE_BREACH' | 'GEOFENCE_RETURN' | 'DEVICE_OFFLINE' | 'DEVICE_RESTORED' | 'SIGNAL_LIMIT_REACHED' | 'GPS_LOST'
-  | 'GATEWAY_OFFLINE' | 'GATEWAY_RESTORED' | 'COLLAR_AUTONOMOUS' | 'CONFIG_STALE' | 'BATTERY_LOW';
+  | 'GATEWAY_OFFLINE' | 'GATEWAY_RESTORED' | 'COLLAR_AUTONOMOUS' | 'CONFIG_STALE' | 'BATTERY_LOW' | 'PROTECTION_WEAK';
 export interface AlertDto {
   id: string; type: AlertType; severity: 'INFO' | 'WARNING' | 'CRITICAL'; status: 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED';
   animalId: string | null; animalName: string | null; penName: string | null; message: string; lat: number | null; lng: number | null; createdAt: string; isRead: boolean; isDemo?: boolean;

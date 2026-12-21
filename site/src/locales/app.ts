@@ -192,6 +192,7 @@ export const app = def({
     'a.al.body.GEOFENCE_BREACH': 'Животное «{name}» покинуло границы загона! Координаты: {lat}, {lng}',
     'a.al.body.GEOFENCE_RETURN': 'Животное «{name}» вернулось в границу загона.',
     'a.al.body.GPS_LOST': 'Ненадёжный GPS-сигнал у животного «{name}»: положение не определено.',
+    'a.al.body.PROTECTION_WEAK': 'Ошейник животного «{name}» сообщил, что сейчас не может точно следить за границей. Сигнал может прийти с опозданием или не прийти.',
 
     'a.co.title': 'Ошейники', 'a.co.connect': 'Подключить через ключ', 'a.co.id': 'Идентификатор', 'a.co.animal': 'Животное', 'a.co.unassigned': 'Не привязан', 'a.co.status': 'Статус',
     'a.co.claim': 'Принять ошейник по коду',
@@ -357,6 +358,7 @@ export const app = def({
     'a.al.t.COLLAR_AUTONOMOUS': 'Ошейник работает автономно',
     'a.al.t.CONFIG_STALE': 'Ошейник не подтвердил изменение загона',
     'a.al.t.BATTERY_LOW': 'Низкий заряд ошейника',
+    'a.al.t.PROTECTION_WEAK': 'Защита ослаблена',
     'a.al.toGateways': 'К базам',
     'a.ov.ev.unknown': 'новое событие',
     'a.ov.ev.GATEWAY_OFFLINE': 'база не на связи',
@@ -364,6 +366,7 @@ export const app = def({
     'a.ov.ev.COLLAR_AUTONOMOUS': 'ошейник работает автономно',
     'a.ov.ev.CONFIG_STALE': 'ошейник не подтвердил изменение загона',
     'a.ov.ev.BATTERY_LOW': 'низкий заряд ошейника',
+    'a.ov.ev.PROTECTION_WEAK': 'защита ослаблена',
     'a.ov.hl.unknown': 'Положение животных неизвестно или устарело.',
     'a.ov.hl.gw': 'База не на связи.',
     'a.ov.hl.gwNamed': 'База «{name}» не на связи с {time}.',
@@ -566,6 +569,7 @@ export const app = def({
     'a.co.sum': 'На связи: {on} из {all} · Не привязаны: {free}',
     'a.co.battery': 'Заряд',
     'a.co.batteryV': '{v} В · {ago}',
+    'a.co.protWeak': 'Защита ослаблена с {time}',
 
   },
   en: {
@@ -758,6 +762,7 @@ export const app = def({
     'a.al.body.GEOFENCE_BREACH': 'The animal "{name}" has left the pen boundary! Coordinates: {lat}, {lng}',
     'a.al.body.GEOFENCE_RETURN': 'The animal "{name}" is back inside the pen boundary.',
     'a.al.body.GPS_LOST': 'Unreliable GPS signal for the animal "{name}": the position is unknown.',
+    'a.al.body.PROTECTION_WEAK': 'The collar on "{name}" reports that it cannot follow the border precisely right now. A signal may come late or not at all.',
 
     'a.co.title': 'Collars', 'a.co.connect': 'Connect with key', 'a.co.id': 'Identifier', 'a.co.animal': 'Animal', 'a.co.unassigned': 'Not linked', 'a.co.status': 'Status',
     'a.co.claim': 'Accept collar by code',
@@ -923,6 +928,7 @@ export const app = def({
     'a.al.t.COLLAR_AUTONOMOUS': 'Collar is running on its own',
     'a.al.t.CONFIG_STALE': 'Collar has not confirmed the pen change',
     'a.al.t.BATTERY_LOW': 'Collar battery is low',
+    'a.al.t.PROTECTION_WEAK': 'Protection weakened',
     'a.al.toGateways': 'To bases',
     'a.ov.ev.unknown': 'new event',
     'a.ov.ev.GATEWAY_OFFLINE': 'base is offline',
@@ -930,6 +936,7 @@ export const app = def({
     'a.ov.ev.COLLAR_AUTONOMOUS': 'collar is running on its own',
     'a.ov.ev.CONFIG_STALE': 'collar has not confirmed the pen change',
     'a.ov.ev.BATTERY_LOW': 'collar battery is low',
+    'a.ov.ev.PROTECTION_WEAK': 'protection weakened',
     'a.ov.hl.unknown': 'Animal positions are unknown or outdated.',
     'a.ov.hl.gw': 'A base is offline.',
     'a.ov.hl.gwNamed': 'Base "{name}" has been offline since {time}.',
@@ -1132,6 +1139,7 @@ export const app = def({
     'a.co.sum': 'Online: {on} of {all} · Unassigned: {free}',
     'a.co.battery': 'Battery',
     'a.co.batteryV': '{v} V · {ago}',
+    'a.co.protWeak': 'Protection weakened since {time}',
 
   },
 });

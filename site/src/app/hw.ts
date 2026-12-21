@@ -1,13 +1,13 @@
 import { t } from '../i18n';
 import { ApiError, type AlertDto, type CfgRejectionDto, type PendingReason, type CommandRejectReason, type CommandState, type GatewayDto } from './api';
-import { absTime, errText } from './common';
+import { absTime, errText, fmtAt } from './common';
 import { nowMs } from './clock';
 import type { Headline } from './headline';
 
 // ---- alert types (known ones get a title, icon and tone; a future type gets a neutral human line, never the raw key) ----
 export const ALERT_TYPES = [
   'GEOFENCE_BREACH', 'GEOFENCE_RETURN', 'DEVICE_OFFLINE', 'DEVICE_RESTORED', 'SIGNAL_LIMIT_REACHED', 'GPS_LOST',
-  'GATEWAY_OFFLINE', 'GATEWAY_RESTORED', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW',
+  'GATEWAY_OFFLINE', 'GATEWAY_RESTORED', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW', 'PROTECTION_WEAK',
 ] as const;
 export type KnownAlertType = (typeof ALERT_TYPES)[number];
 const META: Record<KnownAlertType, { icon: string; tone: string }> = {
@@ -22,6 +22,7 @@ const META: Record<KnownAlertType, { icon: string; tone: string }> = {
   COLLAR_AUTONOMOUS: { icon: 'cpu', tone: 'warning' },
   CONFIG_STALE: { icon: 'polygon', tone: 'warning' },
   BATTERY_LOW: { icon: 'battery-low', tone: 'warning' },
+  PROTECTION_WEAK: { icon: 'shield-warning', tone: 'warning' },
 };
 export const isKnownAlert = (type: string): type is KnownAlertType => (ALERT_TYPES as readonly string[]).includes(type);
 export const alertVisual = (type: string): { icon: string; tone: string } => (isKnownAlert(type) ? META[type] : { icon: 'info', tone: 'info' });
@@ -52,8 +53,11 @@ export function alertBody(a: Pick<AlertDto, 'type' | 'severity' | 'animalName' |
   if (a.type === 'GEOFENCE_BREACH' && a.severity === 'CRITICAL' && coords) return t('a.al.body.GEOFENCE_BREACH', { name, lat: (a.lat as number).toFixed(4), lng: (a.lng as number).toFixed(4) });
   if (a.type === 'GEOFENCE_RETURN') return t('a.al.body.GEOFENCE_RETURN', { name });
   if (a.type === 'GPS_LOST') return t('a.al.body.GPS_LOST', { name });
+  if (a.type === 'PROTECTION_WEAK') return t('a.al.body.PROTECTION_WEAK', { name });
   return a.message;
 }
+/** "Protection weakened since 14:05": only when the collar said so (true). false and unknown say nothing: "protection is fine" is never claimed. */
+export const protWeakText = (c: { protectionWeak?: boolean | null; protectionWeakSince?: string | null }, zone: string): string | null => (c.protectionWeak === true && c.protectionWeakSince ? t('a.co.protWeak', { time: fmtAt(c.protectionWeakSince, zone) }) : null);
 export const isGatewayAlert = (type: string): boolean => type === 'GATEWAY_OFFLINE' || type === 'GATEWAY_RESTORED';
 
 // ---- collar link ----

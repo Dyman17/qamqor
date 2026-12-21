@@ -543,6 +543,7 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.al.body.GEOFENCE_BREACH': '«{name}» жануары қора шекарасынан шықты! Координаттар: {lat}, {lng}',
   'a.al.body.GEOFENCE_RETURN': '«{name}» жануары қора шекарасына оралды.',
   'a.al.body.GPS_LOST': '«{name}» жануарының GPS сигналы сенімсіз: орны анықталмады.',
+  'a.al.body.PROTECTION_WEAK': '«{name}» жануарының қарғыбауы қазір шекараны дәл бақылай алмайтынын хабарлады. Сигнал кешігуі немесе келмеуі мүмкін.', // kk: проверить
   'a.co.title': 'Қарғыбаулар',
   'a.co.connect': 'Кілт арқылы қосу',
   'a.co.id': 'Идентификатор',
@@ -774,6 +775,7 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.al.t.COLLAR_AUTONOMOUS': 'Қарғыбау дербес жұмыс істеп тұр',
   'a.al.t.CONFIG_STALE': 'Қарғыбау қора өзгерісін растаған жоқ',
   'a.al.t.BATTERY_LOW': 'Қарғыбаудың заряды аз',
+  'a.al.t.PROTECTION_WEAK': 'Қорғаныс әлсіреген', // kk: проверить
   'a.al.toGateways': 'Станцияларға',
   'a.ov.ev.unknown': 'жаңа оқиға',
   'a.ov.ev.GATEWAY_OFFLINE': 'станция байланыста емес',
@@ -781,6 +783,7 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.ov.ev.COLLAR_AUTONOMOUS': 'қарғыбау дербес жұмыс істеп тұр',
   'a.ov.ev.CONFIG_STALE': 'қарғыбау қора өзгерісін растаған жоқ',
   'a.ov.ev.BATTERY_LOW': 'қарғыбаудың заряды аз',
+  'a.ov.ev.PROTECTION_WEAK': 'қорғаныс әлсіреген', // kk: проверить
   'a.ov.hl.unknown': 'Малдың орны белгісіз немесе ескірген.',
   'a.ov.hl.gw': 'Станция байланыста емес.',
   'a.ov.hl.gwNamed': '«{name}» станциясы {time} бері байланыста емес.',
@@ -984,5 +987,6 @@ export const kkApp: Record<keyof typeof app.ru, string> = {
   'a.co.sum': 'Байланыста: {all} ішінен {on} · Байланбаған: {free}', // kk: проверить
   'a.co.battery': 'Заряд', // kk: проверить
   'a.co.batteryV': '{v} В · {ago}', // kk: проверить
+  'a.co.protWeak': 'Қорғаныс {time} бастап әлсіреген', // kk: проверить
 
 };

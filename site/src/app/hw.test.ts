@@ -7,11 +7,11 @@ import { computeHeadline } from './headline.ts';
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(spec, ctx, next) {
   if (/(^|\\/)i18n$/.test(spec) && ctx.parentURL?.endsWith('/hw.ts')) return { url: 'data:text/javascript,export const t = (k) => k;', shortCircuit: true };
-  if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String; export const absTime = String;', shortCircuit: true };
+  if (spec === './api' || spec === './common') return { url: 'data:text/javascript,export class ApiError extends Error {} export const errText = String; export const absTime = String; export const fmtAt = (i) => "T:" + i;', shortCircuit: true };
   if (spec === './clock') return next('./clock.ts', ctx);
   return next(spec, ctx);
 }`));
-const { alertBody, headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason } = await import('./hw.ts');
+const { alertBody, headlineText, linkOf, syncView, commandWord, commandDone, commandRejectReason, configRejectReason, alertTitle, alertVisual, alertEvent, protWeakText } = await import('./hw.ts');
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
 const old = new Date(NOW - 30 * 60000).toISOString();
@@ -119,4 +119,21 @@ test('alertBody: a base alert is built from the base name (and its last signal t
   assert.equal(alertBody({ ...g, gatewayLastSeenAt: null }), 'a.al.body.GATEWAY_OFFLINE_NT');
   assert.equal(alertBody({ ...g, type: 'GATEWAY_RESTORED' }), 'a.al.body.GATEWAY_RESTORED');
   assert.equal(alertBody({ ...g, gatewayName: null }), 'SERVER');
+});
+
+test('PROTECTION_WEAK: a known type with its own title, event phrase, icon and the warning tone; the body is built from the animal name', () => {
+  assert.equal(alertTitle('PROTECTION_WEAK'), 'a.al.t.PROTECTION_WEAK');
+  assert.equal(alertEvent('PROTECTION_WEAK'), 'a.ov.ev.PROTECTION_WEAK');
+  assert.deepEqual(alertVisual('PROTECTION_WEAK'), { icon: 'shield-warning', tone: 'warning' });
+  const a = { type: 'PROTECTION_WEAK', severity: 'WARNING', animalName: 'Мира', lat: null, lng: null, message: 'SERVER' } as const;
+  assert.equal(alertBody(a), 'a.al.body.PROTECTION_WEAK');
+  assert.equal(alertBody({ ...a, animalName: null }), 'SERVER', 'without the animal name the server message stays');
+});
+
+test('protWeakText: only true with a start time says anything; false, null and absent say nothing', () => {
+  assert.equal(protWeakText({ protectionWeak: true, protectionWeakSince: '2026-12-21T10:00:00Z' }, 'Asia/Aqtau'), 'a.co.protWeak');
+  assert.equal(protWeakText({ protectionWeak: true, protectionWeakSince: null }, 'Asia/Aqtau'), null);
+  assert.equal(protWeakText({ protectionWeak: false, protectionWeakSince: null }, 'Asia/Aqtau'), null);
+  assert.equal(protWeakText({ protectionWeak: null }, 'Asia/Aqtau'), null);
+  assert.equal(protWeakText({}, 'Asia/Aqtau'), null);
 });

@@ -51,6 +51,7 @@ import i_dots_three from '@phosphor-icons/core/assets/regular/dots-three.svg?raw
 import i_map_pin from '@phosphor-icons/core/assets/regular/map-pin.svg?raw';
 import i_broadcast from '@phosphor-icons/core/assets/regular/broadcast.svg?raw';
 import i_battery_low from '@phosphor-icons/core/assets/regular/battery-low.svg?raw';
+import i_shield_warning from '@phosphor-icons/core/assets/regular/shield-warning.svg?raw';
 import i_link_break from '@phosphor-icons/core/assets/regular/link-break.svg?raw';
 import i_key from '@phosphor-icons/core/assets/regular/key.svg?raw';
 import i_copy from '@phosphor-icons/core/assets/regular/copy.svg?raw';
@@ -148,6 +149,7 @@ const RAW: Record<string, string> = {
   'map-pin': i_map_pin,
   'broadcast': i_broadcast,
   'battery-low': i_battery_low,
+  'shield-warning': i_shield_warning,
   'key': i_key,
   'link-break': i_link_break,
   'copy': i_copy,

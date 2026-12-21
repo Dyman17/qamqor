@@ -31,7 +31,7 @@ const hwSetup = `(() => {
   const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const gw = (id, name, status, link) => ({ id, name, keyPrefix: 'qgw_' + id, status, lat: null, lng: null, minIntervalSec: 60, revokedAt: status === 'REVOKED' ? iso(500) : null, keyRotatedAt: null, createdAt: iso(9000), linkStatus: link, lastHeartbeatAt: link === 'ONLINE' ? iso(0.2) : null, firmwareVersion: null, backhaul: null, backhaulRssi: null, queueDepth: null, uptimeSec: null, collarsHeard: [], unknownHeard: id === 'g1' ? [{ code: '87654321', lastHeardAt: iso(2) }] : [] });
   const GWS = [gw('g1', 'Склад на дальнем выпасе', 'ACTIVE', 'ONLINE'), gw('g2', 'Резервная', 'ACTIVE', 'NEVER_SEEN'), gw('g3', 'Старая', 'REVOKED', 'OFFLINE')];
-  const EXTRA = ['GATEWAY_OFFLINE', 'GATEWAY_RESTORED', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW', 'FUTURE_THING'].map((type, i) => ({ id: 'hw' + i, type, severity: type === 'GATEWAY_OFFLINE' ? 'CRITICAL' : 'WARNING', status: 'ACTIVE', animalId: null, animalName: null, penName: null, message: 'x', lat: null, lng: null, createdAt: iso(5 + i), isRead: false }));
+  const EXTRA = ['GATEWAY_OFFLINE', 'GATEWAY_RESTORED', 'COLLAR_AUTONOMOUS', 'CONFIG_STALE', 'BATTERY_LOW', 'PROTECTION_WEAK', 'FUTURE_THING'].map((type, i) => ({ id: 'hw' + i, type, severity: type === 'GATEWAY_OFFLINE' ? 'CRITICAL' : 'WARNING', status: 'ACTIVE', animalId: null, animalName: null, penName: null, message: 'x', lat: null, lng: null, createdAt: iso(5 + i), isRead: false }));
   window.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.origin);
     if (!url.pathname.startsWith('/api/v1')) return inner(input, init);
@@ -330,7 +330,7 @@ try {
     const rows = await p.eval(`document.querySelectorAll('#list .row').length`);
     check(`alerts ${lang}: injected hardware alerts and the base ones are all drawn (8 rows)`, rows >= 7, String(rows));
     const body = await text(p, '#list');
-    check(`alerts ${lang}: no raw type codes or keys in the list`, !/\b(GATEWAY_OFFLINE|GATEWAY_RESTORED|COLLAR_AUTONOMOUS|CONFIG_STALE|BATTERY_LOW|FUTURE_THING)\b|\ba\.(al|gw|co)\.[A-Za-z.]+/.test(body), body.slice(0, 120));
+    check(`alerts ${lang}: no raw type codes or keys in the list`, !/\b(GATEWAY_OFFLINE|GATEWAY_RESTORED|COLLAR_AUTONOMOUS|CONFIG_STALE|BATTERY_LOW|PROTECTION_WEAK|FUTURE_THING)\b|\ba\.(al|gw|co)\.[A-Za-z.]+/.test(body), body.slice(0, 120));
     if (lang === 'ru') check('alerts ru: an unknown type gets the neutral title "Другое событие"', body.includes('Другое событие'), body.slice(0, 160));
     if (lang === 'ru') {
       check('alerts ru: a base alert offers the link to the bases screen', await p.eval(`!!document.querySelector('#list a[href="/app/collars/gateways"]')`));

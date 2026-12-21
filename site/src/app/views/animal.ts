@@ -11,7 +11,7 @@ import { createMiniMap } from '../mini-map';
 import { webgl2Available } from '../webgl';
 import { buildPath } from '../track-logic';
 import { formModal } from '../forms';
-import { alertBody, alertTitle, hwErrText } from '../hw';
+import { alertBody, alertTitle, hwErrText, protWeakText } from '../hw';
 import { icon } from '../../ui/icons';
 import { enterGpsManual } from '../manual-place';
 import { openStream, type StreamHandle } from '../stream';
@@ -213,7 +213,7 @@ export const mount: AppView['mount'] = (el, ctx) => {
           ${kv(t('a.co.id'), html`<a class="tn collar-id" href="/app/collars/${a.collarId}">${a.collarId}</a>${collar ? html` · ${collar.status === 'ONLINE' ? t('a.st.online') : collar.lastSeenAt ? t('a.st.offline') : t('a.st.never')}` : ''}`)}
           ${kv(t('a.animal.pulse'), html`<span class="tn" id="pulse-val">${pi.val}</span> <span class="c-variant" id="pulse-sub">${pi.sub}</span><span id="pulse-threat-wrap" class="d-block">${threatBadge(a.pulseThreat)}</span><span id="pulse-details" class="d-block">${threatDetails(a)}</span>`, 'stack')}
           ${kv(t('a.animal.signals'), sig ? html`${t('a.animal.sound')}: <span class="tn">${sig.sound.used}</span> (${lim(sig.sound.limit)}) · ${t('a.animal.vibration')}: <span class="tn">${sig.vibration.used}</span> (${lim(sig.vibration.limit)})` : '—', 'stack')}
-        </dl>` : html`
+        </dl>${collar && protWeakText(collar, ctx.farm.timezone) ? html`<p class="sec-note t-body-m c-warning" id="prot-weak">${protWeakText(collar, ctx.farm.timezone)}</p>` : ''}` : html`
           <div class="banner compact t-body-m" role="status">${raw(icon('link-break', 24))}<span>${t('a.animal.noCollarNotice')}</span></div>
           <div class="section"><h2 class="t-title-m">${t('a.animal.assignCollarTitle')}</h2></div>
           ${!canBind ? html`<p class="sec-note t-body-m">${t('a.animal.collarRights')}</p>` : freeCollars.length === 0 ? html`<p class="sec-note t-body-m">${t('a.animal.noFreeCollars')}</p>` : html`<p class="sec-note t-body-m">${t('a.animal.pickFreeCollar')}</p><div class="list" id="assign-card">${freeCollars.map((c, n) => html`<div class="row one test ${n ? 'rule' : ''}"><span class="lead">${raw(icon('cpu', 24))}</span><span class="main t-body-l tn">${c.code ?? c.deviceId}</span><button type="button" class="btn tonal small t-label-l" data-write data-assign-collar="${c.deviceId}">${t('a.animal.assignBtn')}</button></div>`)}</div>`}`}
