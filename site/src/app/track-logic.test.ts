@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { acceptDay } from './track-logic.ts';
 import {
   BASE_PLAY_MS, DAY_MS, MAX_PAGES, PAGE_LIMIT, STEP_RATE, advanceClock, advanceSteps, buildPath, estimatePages, farmDayWindow, farmToday, gapShare, gapThreshold,
   headAt, isDayString, last24h, loadWindow, mergeOlder, neighbours, PagingError, stepDuration, tzKnown, type PageQuery, type RawRow, type Speed,
@@ -266,4 +267,17 @@ test('stepped playback (reduced motion): 2, 4 and 8 points a second; the time is
   }
   // it never leaves the last point
   assert.equal(advanceSteps(N - 1, 0, 250, 4, N).idx, N - 1);
+});
+
+test('date field: only a complete, real date commits; typing toward a year never does', () => {
+  const max = '2026-12-21';
+  assert.equal(acceptDay('', max), null);
+  assert.equal(acceptDay('2026-12', max), null);
+  for (const partial of ['0002-12-20', '0020-12-20', '0202-12-20', '1999-12-20']) assert.equal(acceptDay(partial, max), null, partial);
+  assert.equal(acceptDay('2026-02-30', max), null);
+  assert.equal(acceptDay('2026-13-01', max), null);
+  assert.equal(acceptDay('2026-12-20', max), '2026-12-20');
+  assert.equal(acceptDay('2024-02-29', max), '2024-02-29');
+  assert.equal(acceptDay('2026-12-25', max), max, 'a later day is moved back to today');
+  assert.equal(acceptDay('2026-12-25', ''), '2026-12-25', 'with no known zone nothing clamps');
 });

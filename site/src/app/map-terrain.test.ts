@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 const { createTerrain, session } = await import('./map-terrain.ts');
 
 type Call = [string, ...unknown[]];
+/** One terrain error is a lost tile; this is the three in a row that mean a dead host. */
+const trip = (t: { handleError(e: unknown, ready: boolean): boolean }, sourceId: string): void => { for (let i = 0; i < 3; i++) t.handleError({ sourceId }, true); };
 
 /** A map that records what is done to it. `easeTo` with a duration waits for `finishMove()` so a test can act in the middle of a move. */
 function fakeMap() {
@@ -16,6 +18,7 @@ function fakeMap() {
   let terrain: unknown = null;
   let moveEnd: (() => void) | null = null;
   let ratio = 2;
+  const handlers: Record<string, Array<(e: unknown) => void>> = {};
   const h = (n: string) => ({ enable: () => calls.push([n, 'on']), disable: () => calls.push([n, 'off']), enableRotation: () => calls.push([n, 'on']), disableRotation: () => calls.push([n, 'off']) });
   const m = {
     calls, sources, layers,
@@ -27,7 +30,7 @@ function fakeMap() {
     removeLayer: (id: string) => { calls.push(['removeLayer', id]); layers.delete(id); },
     getStyle: () => ({ layers: [{ id: 'label', type: 'symbol' }] }),
     getTerrain: () => terrain,
-    setTerrain: (t: unknown) => { calls.push(['setTerrain', t ? 'on' : 'off']); terrain = t; },
+    setTerrain: (t: unknown) => { if (t && m.failSetTerrain) throw new Error('setTerrain failed'); calls.push(['setTerrain', t ? 'on' : 'off']); terrain = t; },
     setSky: (s: unknown) => calls.push(['setSky', s ? 'on' : 'off']),
     setMaxPitch: (v: number) => calls.push(['setMaxPitch', v]),
     setPaintProperty: () => undefined,
@@ -37,7 +40,9 @@ function fakeMap() {
     jumpTo: (o: unknown) => { calls.push(['jumpTo', o]); const f = moveEnd; moveEnd = null; f?.(); },
     easeTo: (o: { duration: number }) => { calls.push(['easeTo', o]); if (o.duration === 0) { const f = moveEnd; moveEnd = null; f?.(); } },
     once: (_ev: string, f: () => void) => { moveEnd = f; },
-    on: () => undefined,
+    on: (ev: string, f: (e: unknown) => void) => { (handlers[ev] ??= []).push(f); },
+    emit: (ev: string, e: unknown) => (handlers[ev] ?? []).forEach((f) => f(e)),
+    failSetTerrain: false,
     isMoving: () => false, areTilesLoaded: () => true,
     finishMove: () => { const f = moveEnd; moveEnd = null; f?.(); },
     adds: (id: string) => calls.filter((c) => c[0] === 'addSource' && c[1] === id).length,
@@ -105,7 +110,7 @@ test('DEM fails in the middle of the exit from 3D: flat map, one message, the de
   const exit = t.go('relief', { animate: true, cause: 'user' });
   await new Promise((r) => setTimeout(r, 5));
   assert.ok(map.calls.some((c) => c[0] === 'easeTo'), 'the exit move has started');
-  assert.equal(t.handleError({ sourceId: 'dem' }, true), true);
+  trip(t, 'dem');
   await new Promise((r) => setTimeout(r, 5));
   map.finishMove();
   await exit;
@@ -124,7 +129,7 @@ test('DEM fails during the exit and the target was "relief": still flat, no re-a
   const before = map.adds('dem-hs');
   const exit = t.go('relief', { animate: true, cause: 'layout' });
   await new Promise((r) => setTimeout(r, 5));
-  t.handleError({ sourceId: 'dem-hs' }, true);
+  trip(t, 'dem-hs');
   map.finishMove();
   await exit;
   assert.equal(t.step, 'flat');
@@ -133,7 +138,7 @@ test('DEM fails during the exit and the target was "relief": still flat, no re-a
 
 test('after a DEM failure every request for 3D or shading ends flat and adds nothing', async () => {
   const { map, t } = setup();
-  t.handleError({ sourceId: 'dem' }, true);
+  trip(t, 'dem');
   await new Promise((r) => setTimeout(r, 5));
   const n = map.calls.length;
   await t.go('3d', { animate: false, cause: 'user' });
@@ -153,8 +158,64 @@ test('an error from a non-terrain source is not taken by the terrain', () => {
 test('a second DEM error does not announce again', async () => {
   const { t, events } = setup();
   await t.go('relief', { animate: false, cause: 'user' });
-  t.handleError({ sourceId: 'dem-hs' }, true);
-  t.handleError({ sourceId: 'dem-hs' }, true);
+  trip(t, 'dem-hs');
+  trip(t, 'dem-hs');
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(events.filter((e) => e === 'demFail').length, 1);
+});
+
+test('one failed tile does not switch the relief off; a good tile in between resets the count', async () => {
+  const { map, t, events } = setup();
+  await t.go('3d', { animate: false, cause: 'user' });
+  assert.equal(t.handleError({ sourceId: 'dem' }, true), true);
+  assert.equal(t.handleError({ sourceId: 'dem-hs' }, true), true);
+  map.emit('sourcedata', { sourceId: 'dem', tile: {} });
+  assert.equal(t.handleError({ sourceId: 'dem' }, true), true);
+  assert.equal(t.handleError({ sourceId: 'dem' }, true), true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(session.demFailed, false);
+  assert.equal(t.step, '3d');
+  assert.equal(events.filter((e) => e === 'demFail').length, 0);
+});
+
+test('three failed tiles in a row (a blocked host): one message and a flat working map', async () => {
+  const { map, t, events } = setup();
+  await t.go('3d', { animate: false, cause: 'user' });
+  for (let i = 0; i < 5; i++) t.handleError({ sourceId: i % 2 ? 'dem' : 'dem-hs' }, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(session.demFailed, true);
+  assert.equal(t.step, 'flat');
+  assert.equal(events.filter((e) => e === 'demFail').length, 1);
+  assert.ok(!map.sources.has('dem') && !map.sources.has('dem-hs') && map.getTerrain() === null);
+});
+
+test('after the automatic switch-off the owner can turn the relief on again without a reload', async () => {
+  const { map, t } = setup();
+  await t.go('relief', { animate: false, cause: 'user' });
+  for (let i = 0; i < 3; i++) t.handleError({ sourceId: 'dem-hs' }, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(t.step, 'flat');
+  t.retryDem();
+  assert.equal(session.demFailed, false);
+  await t.go('relief', { animate: false, cause: 'user' });
+  assert.equal(t.step, 'relief');
+  assert.ok(map.sources.has('dem-hs') && map.layers.has('hills'));
+  // and a failed try counts from zero again: two errors are not enough
+  t.handleError({ sourceId: 'dem-hs' }, true); t.handleError({ sourceId: 'dem-hs' }, true);
+  assert.equal(session.demFailed, false);
+});
+
+test('an exception in the middle of entering 3D rolls back to a consistent flat 2D', async () => {
+  const { map, t, events } = setup();
+  map.failSetTerrain = true;
+  await t.go('3d', { animate: false, cause: 'user' });
+  assert.equal(t.step, 'flat', 'the switch must not stay on 3D over a flat map');
+  assert.ok(!map.sources.has('dem') && !map.sources.has('dem-hs') && !map.layers.has('hills') && map.getTerrain() === null);
+  assert.deepEqual(map.calls.filter((c) => c[0] === 'setMaxPitch').pop(), ['setMaxPitch', 0]);
+  assert.ok(map.calls.some((c) => c[0] === 'jumpTo' && JSON.stringify(c[1]) === JSON.stringify({ pitch: 0, bearing: 0 })));
+  assert.ok(events.includes('step:flat:auto') && events.includes('auto'));
+  // the queue is not stuck: a later request works
+  map.failSetTerrain = false;
+  await t.go('relief', { animate: false, cause: 'user' });
+  assert.equal(t.step, 'relief');
 });

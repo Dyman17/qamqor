@@ -2,11 +2,14 @@
 // this file only applies them to a map. Used by the map screen (/app) and, for the shading only, by the zone editor.
 import { lsSet } from '../storage.ts';
 import {
-  DEM_MAXZOOM, DEM_TILES, DEM_TIMEOUT_MS, ENTER_3D, EXAGGERATION, EXIT_3D, FpsGuard, HILL_STRENGTH, KEYS, PEN_WIDTHS, cappedRatio, routeMapError, stepDown, targetStep,
+  DEM_MAXZOOM, DEM_TILES, DEM_TIMEOUT_MS, DemFailGate, DemHangGate, ENTER_3D, EXAGGERATION, EXIT_3D, FpsGuard, HILL_STRENGTH, KEYS, PEN_WIDTHS, cappedRatio, routeMapError, stepDown, targetStep,
   type Ctx, type FrameCtx, type Op, type Session, type Step,
 } from './map-mode.ts';
 
 type MLMap = import('maplibre-gl').Map;
+
+/** The user asks for the terrain again after it was switched off by failures: the next try starts clean, without a reload. */
+export function resetDemFailure(): void { session.demFailed = false; }
 
 /** One per page load: the brief says "until the page is reloaded" for demFail and for the second automatic step down. */
 export const session: Session = { demFailed: false, autoDowngrades3d: 0, reliefSeen: false };
@@ -41,6 +44,8 @@ export interface Terrain {
   penWidths(): { casing: number; line: number };
   /** After the base map is ready (and again after setStyle(fallback)): put the layers of the current step on the style. */
   attach(): void;
+  /** The user asked for 3D or shading again after a failure switched it off: forgets the failure so the next try starts clean. */
+  retryDem(): void;
   /** Move to a step. Calls are queued; a call to the step it is already on does nothing. */
   go(target: Step, o: { animate: boolean; cause: 'user' | 'auto' | 'restore' | 'layout' | 'demFail' }): Promise<void>;
   /** A map `error` event: true when it belonged to the terrain (the caller must then do nothing else with it). */
@@ -62,6 +67,25 @@ export function createTerrain(o: TerrainOpts): Terrain {
   let loading = false;
   let tileSeen = false;
   let watchTimer = 0;
+  let failTimer = 0;
+  const gate = new DemFailGate();
+  const hang = new DemHangGate();
+  let hangTimer = 0;
+  const HANG_EVERY_MS = 2000;
+  /** Tiles that never answer: the same 10 s rule as for errors. Runs while the terrain is on. */
+  const startHangWatch = (): void => {
+    if (hangTimer) return;
+    hangTimer = window.setInterval(() => {
+      const m = live();
+      if (!m || step === 'flat' || session.demFailed) return;
+      if (document.hidden) { hang.reset(); return; } // a background tab loads nothing: not a dead host
+      const id = m.getSource('dem') ? 'dem' : m.getSource('dem-hs') ? 'dem-hs' : '';
+      if (!id || typeof m.isSourceLoaded !== 'function') return;
+      if (hang.tick(performance.now(), m.isSourceLoaded(id))) void failDem();
+    }, HANG_EVERY_MS);
+    (hangTimer as unknown as { unref?: () => void }).unref?.(); // node (the unit tests) must not be kept alive by it
+  };
+  const stopHangWatch = (): void => { window.clearInterval(hangTimer); hangTimer = 0; hang.reset(); };
   let disposed = false;
   let queue: Promise<void> = Promise.resolve();
   const guard = new FpsGuard();
@@ -76,16 +100,19 @@ export function createTerrain(o: TerrainOpts): Terrain {
   });
 
   // ---- the terrain watch: 10 s without a single tile = the host does not answer
-  const stopWatch = (): void => { window.clearTimeout(watchTimer); watchTimer = 0; };
+  const stopWatch = (): void => { stopHangWatch(); window.clearTimeout(watchTimer); watchTimer = 0; window.clearTimeout(failTimer); failTimer = 0; };
   const startWatch = (): void => {
-    stopWatch();
+    window.clearTimeout(watchTimer); watchTimer = 0;
     tileSeen = false;
     loading = true;
     watchTimer = window.setTimeout(() => { if (!tileSeen) void failDem(); }, DEM_TIMEOUT_MS);
   };
   const onSourceData = (e: { sourceId?: string; tile?: unknown }): void => {
     if (!e.tile || (e.sourceId !== 'dem' && e.sourceId !== 'dem-hs')) return;
-    if (!tileSeen) { tileSeen = true; session.reliefSeen = true; loading = false; stopWatch(); o.onTiles(); }
+    hang.good();
+    gate.success(); // a good tile: the failures so far were lost tiles, not a dead host
+    window.clearTimeout(failTimer); failTimer = 0;
+    if (!tileSeen) { tileSeen = true; session.reliefSeen = true; loading = false; window.clearTimeout(watchTimer); watchTimer = 0; o.onTiles(); }
   };
   let boundMap: MLMap | null = null;
   const bind = (m: MLMap): void => {
@@ -110,6 +137,7 @@ export function createTerrain(o: TerrainOpts): Terrain {
     }
     bind(m);
     if (!tileSeen && !watchTimer) startWatch();
+    startHangWatch();
   }
   function removeRelief(m: MLMap): void {
     if (m.getTerrain()) m.setTerrain(null);
@@ -128,7 +156,7 @@ export function createTerrain(o: TerrainOpts): Terrain {
     switch (op.op) {
       case 'maxPitch': m.setMaxPitch(op.value); break;
       case 'dem':
-        if (op.on) { if (!m.getSource('dem')) m.addSource('dem', demSource()); bind(m); if (!watchTimer && !tileSeen) startWatch(); }
+        if (op.on) { if (!m.getSource('dem')) m.addSource('dem', demSource()); bind(m); if (!watchTimer && !tileSeen) startWatch(); startHangWatch(); }
         else if (m.getSource('dem')) m.removeSource('dem');
         break;
       case 'terrain': m.setTerrain(op.on ? { source: 'dem', exaggeration: EXAGGERATION } : null); break;
@@ -195,20 +223,38 @@ export function createTerrain(o: TerrainOpts): Terrain {
       step = 'relief';
     }
     if (session.demFailed) to = 'flat';
-    if (to === '3d') {
-      addRelief(m);
-      step = '3d';
-      guard.reset(performance.now());
-      await runAll(ENTER_3D, animate, true);
-      if (session.demFailed) return; // failDem ran during the entry and left the map flat
-    } else if (to === 'relief') {
-      addRelief(m);
-    } else {
-      removeRelief(m);
+    try {
+      if (to === '3d') {
+        addRelief(m);
+        step = '3d';
+        guard.reset(performance.now());
+        await runAll(ENTER_3D, animate, true);
+        if (session.demFailed) return; // failDem ran during the entry and left the map flat
+      } else if (to === 'relief') {
+        addRelief(m);
+      } else {
+        removeRelief(m);
+      }
+    } catch {
+      if (live() === m) await rollbackFlat(m, to === '3d' ? '3d' : 'relief');
+      return;
     }
     step = to;
     guard.reset(performance.now());
     o.onStep(step, cause);
+  }
+
+  /** An operation threw midway: the map goes back to a consistent flat 2D (no terrain, no relief, pitch 0), the switch shows 2D and the screen says so once. */
+  async function rollbackFlat(m: MLMap, from: '3d' | 'relief'): Promise<void> {
+    stopWatch();
+    for (const op of EXIT_3D) { if (op.op === 'ease') continue; try { await run(op, false); } catch { /* keep undoing the rest */ } }
+    try { m.jumpTo({ pitch: 0, bearing: 0 }); } catch { /* the map may be gone */ }
+    try { removeRelief(m); } catch { /* ditto */ }
+    step = 'flat';
+    guard.reset(performance.now());
+    lsSet(from === '3d' ? KEYS.view : KEYS.relief, from === '3d' ? '2d' : '0'); // the same choice the speed guard stores: no endless retry
+    o.onStep(step, 'auto');
+    o.onAuto(from);
   }
 
   async function failDem(): Promise<void> {
@@ -260,11 +306,15 @@ export function createTerrain(o: TerrainOpts): Terrain {
         void runAll(ENTER_3D.filter((x) => x.op === 'dem' || x.op === 'terrain' || x.op === 'sky'), false);
       }
     },
+    retryDem(): void { session.demFailed = false; gate.reset(); tileSeen = false; },
     go: (target, opt) => enqueue(() => doGo(target, opt.animate, opt.cause)),
     handleError(e: unknown, mapReady: boolean): boolean {
       const sourceId = (e as { sourceId?: string } | undefined)?.sourceId;
       if (routeMapError(sourceId, mapReady) !== 'demFail') return false;
-      void failDem();
+      if (session.demFailed) return true;
+      if (gate.fail(performance.now())) { void failDem(); return true; }
+      // a lost tile: nothing happens, unless no good tile follows within the window
+      if (!failTimer) failTimer = window.setTimeout(() => { failTimer = 0; if (gate.overdue(performance.now())) void failDem(); else if (gate.pending) failTimer = window.setTimeout(() => { failTimer = 0; if (gate.overdue(performance.now())) void failDem(); }, 1000); }, DEM_TIMEOUT_MS);
       return true;
     },
     onRender(): void {

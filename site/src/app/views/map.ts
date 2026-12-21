@@ -21,6 +21,7 @@ import { lsGet, lsSet } from '../../storage';
 import { CAM_MIN_STAGE_H, HINT_MS, demAttributionHtml, KEYS, bearingDeg, camDisabled, camStep, readPrefs, reason3d, switchExists, type CamAction, type Reason, type Step } from '../map-mode';
 import { createTerrain, session, type Terrain } from '../map-terrain';
 import { MARKER_SIZE, glyph } from '../glyph';
+import { bindingsKey, backoffMs, codeMap } from '../collar-codes';
 import { openTrackPlayer, type TrackMode, type TrackPlayer } from '../track-player';
 import { isDayString, tzKnown } from '../track-logic';
 
@@ -198,18 +199,32 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   let codes: Map<string, string> | null = null; // deviceId and "a:"+animalId -> code
   let codesFailed = false;
   let codesLoading = false;
+  let codesTries = 0;
+  let codesTimer = 0;
+  let codesKey = ''; // which collar is on which animal when the codes were read
   const codeOf = (a: AnimalDto): string | null => (codes ? (a.collarId ? codes.get(a.collarId) : undefined) ?? codes.get(`a:${a.id}`) ?? null : null);
-  async function loadCodes(): Promise<void> {
-    if (codes || codesLoading) return;
+  async function loadCodes(force = false): Promise<void> {
+    if (codesLoading || (codes && !force)) return;
+    window.clearTimeout(codesTimer);
     codesLoading = true;
     try {
       const list = await get<CollarDto[]>('/devices');
       if (disposed) return;
-      const m = new Map<string, string>();
-      for (const c of list) { if (c.code) { m.set(c.deviceId, c.code); if (c.animalId) m.set(`a:${c.animalId}`, c.code); } }
-      codes = m; codesFailed = false;
-    } catch { if (!disposed) codesFailed = true; } finally { codesLoading = false; }
+      codes = codeMap(list); codesFailed = false; codesTries = 0;
+    } catch {
+      if (disposed) return;
+      // the old codes stay when only a refresh failed; the hint stops promising the code only while there are none
+      codesFailed = !codes;
+      codesTries += 1;
+      codesTimer = window.setTimeout(() => void loadCodes(true), backoffMs(codesTries));
+    } finally { codesLoading = false; }
     if (!disposed && dataReady) renderPanel();
+  }
+  /** The herd was replaced: a collar moved to another animal, so the codes are read again. */
+  function syncCodes(): void {
+    const key = bindingsKey(animals);
+    if (!codesKey) { codesKey = key; return; }
+    if (key !== codesKey) { codesKey = key; void loadCodes(true); }
   }
   const visible = (): AnimalDto[] => {
     const s = query.trim().toLowerCase();
@@ -764,7 +779,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   function onViewClick(want: '2d' | '3d'): void {
     if (!terrain) return;
     if (want === '3d') {
-      const why = reason3d(modeCtx());
+      let why = reason3d(modeCtx());
+      if (why === 'demFail') { terrain.retryDem(); why = reason3d(modeCtx()); } // the owner asks again after the terrain was switched off: a clean new try, no reload
       if (why !== null) { toast(reasonText(why)); return; } // aria-disabled, so Enter repeats the reason in words
       if (terrain.step === '3d') return;
       lsSet(KEYS.view, '3d');
@@ -938,6 +954,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       [animals, pens] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
       if (disposed || !el.isConnected) return;
       dataReady = true;
+      syncCodes();
       loadError = null;
       updatedAt = nowMs();
       renderPanel();
@@ -989,6 +1006,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const [a, p] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
     if (disposed) return;
     animals = a; pens = p; updatedAt = nowMs();
+    syncCodes();
     if (selected && !animals.some((x) => x.id === selected)) selected = null;
     renderPanel();
     drawPens(); renderMarkers();
@@ -1092,6 +1110,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
             }
           }
           animals = fresh;
+          syncCodes();
           updatedAt = nowMs();
           renderPanel();
           renderMarkers();
@@ -1105,6 +1124,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   return () => {
     disposed = true;
+    window.clearTimeout(codesTimer);
     if (mapEventSource) mapEventSource.close();
     demo.dispose();
     stopSim();

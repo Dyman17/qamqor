@@ -249,3 +249,20 @@ export function advanceSteps(idx: number, acc: number, dtMs: number, speed: Spee
 export const stepDuration = (count: number, speed: Speed): number => count / STEP_RATE[speed];
 
 export const speedLabel = (s: Speed): string => `×${s}`;
+
+/** The earliest year the date field may commit: typing "0002", "0020", "0202" on the way to "2026" is not a day to load. */
+export const MIN_DAY_YEAR = 2000;
+
+/**
+ * What a typed or picked value of the date field means: a complete, real date no earlier than MIN_DAY_YEAR, never after `maxDay`
+ * (a later one is moved back to it); null while it is incomplete or not a date. The caller loads only on a non-null answer.
+ */
+export function acceptDay(value: string, maxDay: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (y < MIN_DAY_YEAR) return null;
+  const probe = new Date(Date.UTC(y, mo - 1, d));
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return null;
+  return maxDay && /^\d{4}-\d{2}-\d{2}$/.test(maxDay) && value > maxDay ? maxDay : value;
+}

@@ -256,3 +256,45 @@ export const LICENSE_URL = '/licenses/LICENSE-terrain-tiles.txt';
 const esc = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** The terrain credit as the HTML MapLibre shows in its attribution control: the text, then a real link to the licences. */
 export const demAttributionHtml = (text: string, linkLabel: string): string => `${esc(text)} · <a href="${LICENSE_URL}" target="_blank" rel="noopener">${esc(linkLabel)}</a>`;
+
+// ---------------------------------------------------------------- terrain tile failures
+
+/** Consecutive terrain failures that count as "the host is down" (one lost tile is not). */
+export const DEM_FAIL_COUNT = 3;
+
+/**
+ * Counts terrain `error` events. The host is declared dead after DEM_FAIL_COUNT failures in a row, or when a failure has been
+ * waiting DEM_TIMEOUT_MS without a single good tile; one good tile resets everything. Pure: the caller passes the clock.
+ */
+export class DemFailGate {
+  private n = 0;
+  private firstAt = 0;
+  /** A failure: true when it is the one that kills the terrain. */
+  fail(now: number): boolean {
+    if (this.n === 0) this.firstAt = now;
+    this.n += 1;
+    return this.n >= DEM_FAIL_COUNT || this.overdue(now);
+  }
+  success(): void { this.n = 0; }
+  reset(): void { this.n = 0; }
+  get pending(): boolean { return this.n > 0; }
+  /** Failures are waiting and no good tile came for the whole window. */
+  overdue(now: number): boolean { return this.n > 0 && now - this.firstAt >= DEM_TIMEOUT_MS; }
+}
+
+/**
+ * Tiles that never answer raise no `error`, so the failure counter cannot see them. This gate watches the other side: the terrain source
+ * has tiles still missing, and no good tile has arrived for DEM_TIMEOUT_MS. Pure: `tick` is called every couple of seconds with the clock.
+ */
+export class DemHangGate {
+  private since = -1;
+  /** A good tile arrived: the clock starts again. */
+  good(): void { this.since = -1; }
+  reset(): void { this.since = -1; }
+  /** `loaded`: every wanted terrain tile is there. True when tiles have been missing, with no good tile, for the whole window. */
+  tick(now: number, loaded: boolean): boolean {
+    if (loaded) { this.since = -1; return false; }
+    if (this.since < 0) this.since = now;
+    return now - this.since >= DEM_TIMEOUT_MS;
+  }
+}

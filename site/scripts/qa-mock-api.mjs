@@ -54,6 +54,7 @@ export function mockSource() {
   const addDemo = (name, withPos) => { const n = M.demo.length + 1; const a = { id: 'd' + n, farmId: 'farm1', name: name || ('Демо ' + n), tag: 'D-00' + n, species: 'CATTLE', penId: 'p1', collarId: 'QAM-DEMO-000' + n, lat: 43.6505, lng: 51.1515, accuracyM: 5, lastSeenAt: new Date().toISOString(), status: 'ok', isDemo: true }; if (withPos === false) { a.lat = null; a.lng = null; a.lastSeenAt = null; } M.demo.push(a); return a; };
   M.addDemo = addDemo;
   M.getAnimals = animals;
+  M.updateAnimal = updateAnimal; M.updateDevice = updateDevice;
   M.emit = (o) => { const enc = new TextEncoder(); M.streams.forEach((c) => { try { c.enqueue(enc.encode('data: ' + JSON.stringify(o) + '\\n\\n')); } catch {} }); };
   setInterval(() => M.emit({ type: 'keepalive', serverTime: new Date().toISOString() }), 15000);
   const me = () => ({ user: { id: 'u1', email: 'qa@example.test', fullName: 'QA Тест' }, memberships: [{ farmId: 'farm1', farmName: 'Ферма Демо', role: M.role }] });

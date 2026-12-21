@@ -11,7 +11,7 @@ import { demoTag } from './demo';
 import { MARKER_SIZE, glyph } from './glyph';
 import { cssVar } from './map-shared';
 import {
-  EXIT_CHIPS, PagingError, SPEEDS, advanceClock, advanceSteps, buildPath, farmDayWindow, farmToday, headAt, last24h, lastAtOrBefore, loadWindow, neighbours, speedLabel, tzKnown,
+  EXIT_CHIPS, PagingError, SPEEDS, advanceClock, advanceSteps, buildPath, acceptDay, farmDayWindow, farmToday, headAt, last24h, lastAtOrBefore, loadWindow, neighbours, speedLabel, tzKnown,
   type Head, type Path, type RawRow, type Resume, type Speed,
 } from './track-logic';
 
@@ -89,6 +89,9 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
   let refocus: string | null = null;
   let tbOpen = false; // below 600 px the day chips are folded behind one button
   let lastVT = 0;
+  let userMoved = false; // the owner moved the map by hand: the camera is theirs, no refit when the player changes height
+  let fitH = 0;
+  let dayTimer = 0;
 
   const len = (): number => Math.max(1, win.to - win.from);
   const tz = o.tz;
@@ -105,7 +108,12 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
   player.id = 'player';
   player.setAttribute('aria-label', t('a.track.region'));
   o.stage.append(bar, player);
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => o.onHeight(player.offsetHeight)) : null;
+  let refitRaf = 0;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    o.onHeight(player.offsetHeight);
+    // a taller or shorter player (an error line, a note) must not cover the path: frame it again, unless the owner has moved the map
+    if (!userMoved && fitH && Math.abs(player.offsetHeight - fitH) > 4) { cancelAnimationFrame(refitRaf); refitRaf = requestAnimationFrame(() => { if (!disposed && !userMoved && path) fit(); }); }
+  }) : null;
   ro?.observe(player);
 
   function windowOf(m: TrackMode): { from: number; to: number } {
@@ -132,7 +140,19 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
     el?.focus();
   }
 
-  function drawBar(): void { keepFocus(bar, drawBarNow); }
+  function drawBar(): void {
+    const field = bar.querySelector<HTMLInputElement>('#tb-date');
+    if (field && document.activeElement === field) { patchBar(); return; } // typing a date: the field stays, only the labels around it change
+    keepFocus(bar, drawBarNow);
+  }
+  function patchBar(): void {
+    const title = $('#tb-title', bar);
+    if (title) { title.innerHTML = `${titleHtml().s}${demoTag(o.animal.isDemo).s}`; title.title = t('a.track.title', { name: o.animal.name, date: dateText() }); }
+    for (const [id, on] of [['tb-24h', mode.kind === '24h'], ['tb-day', mode.kind === 'day']] as const) {
+      const c = $(`#${id}`, bar);
+      if (c) { c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); }
+    }
+  }
   /** "Path: name · date": below 600 px only the name stays (the date is in the chips behind "Day"), so that the title never loses the animal. */
   function titleHtml(): Safe {
     const [head, tail = ''] = t('a.track.title', { name: o.animal.name, date: '\u0001' }).split('\u0001');
@@ -350,6 +370,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
     const map = o.getMap();
     if (!map || !path || !path.pts.length) return;
     const base = o.pad();
+    fitH = player.offsetHeight;
     const bottom = player.offsetHeight + (o.compact() ? 16 : 24);
     const padding = { top: Math.max(base.top, bar.offsetTop + bar.offsetHeight + 16), right: base.right, bottom, left: base.left };
     const dur = o.reduceMotion() ? 0 : 500;
@@ -378,7 +399,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
   // ---------------------------------------------------------------- the player
   const stateWord = (h: Head | null): { text: string; cls: string } => (!h || h.kind === 'nodata' ? { text: t('a.track.nodata'), cls: 'c-variant' } : h.kind === 'out' ? { text: t('a.track.stOut'), cls: 'c-danger' } : { text: t('a.track.stIn'), cls: '' });
 
-  function drawPlayer(): void { keepFocus(player, drawPlayerNow, () => ((exitsOpen ? player.querySelectorAll<HTMLElement>('[data-exit]')[EXIT_CHIPS] ?? null : player.querySelector<HTMLElement>('#pl-range')) ?? player.querySelector<HTMLElement>('#pl-range, #pl-play, #pl-close'))); }
+  function drawPlayer(): void { keepFocus(player, drawPlayerNow, () => ((exitsOpen ? player.querySelectorAll<HTMLElement>('[data-exit]')[EXIT_CHIPS] ?? null : player.querySelector<HTMLElement>('#pl-range')) ?? player.querySelector<HTMLElement>('#pl-status, #pl-range, #pl-play, #pl-close'))); }
   const errLine = (): Safe => {
     if (!loadFailed && !retrying) return html``;
     if (retrying) return html`<p class="pl-note" role="status">${t('a.track.loading')}</p>`;
@@ -394,7 +415,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
 
     if (state === 'loading') {
       const txt = progress && progress.k > 1 && progress.n ? t('a.track.loadingN', { k: progress.k, n: progress.n }) : t('a.track.loading');
-      player.innerHTML = html`<div class="pl-row1">${playOff}<p class="pl-text pl-time" role="status">${txt}</p>${closeBtn}</div><div class="pl-bar" aria-hidden="true"></div>`.s;
+      player.innerHTML = html`<div class="pl-row1">${playOff}<p class="pl-text pl-time" role="status" id="pl-status" tabindex="-1">${txt}</p>${closeBtn}</div><div class="pl-bar" aria-hidden="true"></div>`.s;
     } else if (state === 'error') {
       const offline = loadErr instanceof ApiError && loadErr.network && !navigator.onLine;
       const cause = offline ? '' : errCause(loadErr);
@@ -557,7 +578,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
     if (b.id === 'pl-play') { if (playing) stopPlay(true); else play(); return; }
     if (b.id === 'pl-prev') { stopPlay(false); step(-1); return; }
     if (b.id === 'pl-next') { stopPlay(false); step(1); return; }
-    if (b.id === 'pl-retry') { refocus = loadFailed ? '#pl-range' : '#pl-play'; void start(false); if (loadFailed) player.querySelector<HTMLElement>('#pl-range')?.focus(); return; }
+    if (b.id === 'pl-retry') { refocus = loadFailed ? '#pl-range' : '#pl-play'; void start(false); player.querySelector<HTMLElement>(loadFailed ? '#pl-range' : '#pl-status')?.focus(); return; }
     if (b.id === 'pl-more') { exitsOpen = true; drawPlayer(); return; }
     if (b.dataset.sp) { speed = Number(b.dataset.sp) as Speed; player.querySelectorAll('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.sp === String(speed)))); return; }
     if (b.dataset.exit && path) { stopPlay(false); seek(path.pts[Number(b.dataset.exit)].t - win.from); }
@@ -589,6 +610,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
     dayOpen = m.kind === 'day';
     win = windowOf(m);
     exitsOpen = false;
+    userMoved = false;
     path = null; partial = false;
     drawBar();
     o.onMode(m);
@@ -609,14 +631,29 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
       try { d.showPicker?.(); } catch { /* the picker needs a gesture the browser may not accept; the field itself works */ }
     }
   });
-  bar.addEventListener('change', (e) => {
-    const d = e.target as HTMLInputElement;
-    if (d.id !== 'tb-date' || !d.value) return;
+  // The date field: a day loads only when the value is a complete real date, after a short pause while typing, at once on Enter or when the field is left.
+  const commitDay = (d: HTMLInputElement): void => {
+    window.clearTimeout(dayTimer);
     const max = dayOk ? farmToday(nowMs(), tz) : '';
-    if (max && d.value > max) { d.value = max; }
-    setMode({ kind: 'day', day: d.value });
-  });
+    const day = acceptDay(d.value, max);
+    if (!day) return;
+    if (day !== d.value) d.value = day;
+    if (mode.kind === 'day' && mode.day === day) return;
+    setMode({ kind: 'day', day });
+  };
+  const onDateTyped = (e: Event): void => {
+    const d = e.target as HTMLInputElement;
+    if (d.id !== 'tb-date') return;
+    window.clearTimeout(dayTimer);
+    dayTimer = window.setTimeout(() => commitDay(d), 700);
+  };
+  bar.addEventListener('input', onDateTyped);
+  bar.addEventListener('change', onDateTyped);
+  bar.addEventListener('focusout', (e) => { const d = e.target as HTMLInputElement; if (d.id === 'tb-date') commitDay(d); });
+  bar.addEventListener('keydown', (e) => { const d = e.target as HTMLInputElement; if (d.id === 'tb-date' && e.key === 'Enter') commitDay(d); });
 
+  const onMoveStart = (e: { originalEvent?: unknown }): void => { if (e.originalEvent) userMoved = true; };
+  o.getMap()?.on('movestart', onMoveStart as never);
   const onZoom = (): void => { if (!disposed) drawDots(); };
   o.getMap()?.on('zoomend', onZoom);
   // a style swap (the fallback map) removes the layers: they come back with the data
@@ -633,9 +670,11 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
   void start(true);
 
   return {
-    fit,
+    fit: () => { userMoved = false; fit(); },
     dispose(): void {
       disposed = true;
+      window.clearTimeout(dayTimer);
+      cancelAnimationFrame(refitRaf);
       ctrl?.abort();
       cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVisible);
@@ -644,6 +683,7 @@ export function openTrackPlayer(o: TrackPlayerOpts): TrackPlayer {
       if (map) {
         map.off('styledata', onStyle);
         map.off('zoomend', onZoom);
+        map.off('movestart', onMoveStart as never);
         try {
           for (const id of LAYERS) if (map.getLayer(id)) map.removeLayer(id);
           for (const id of Object.values(SRC)) if (map.getSource(id)) map.removeSource(id);

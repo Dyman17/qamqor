@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DemFailGate, DemHangGate, DEM_FAIL_COUNT, DEM_TIMEOUT_MS } from './map-mode.ts';
 import {
   ENTER_3D, EXIT_3D, FpsGuard, GUARD, KEYS, PEN_WIDTHS, bearingDeg, camDisabled, camStep, cappedRatio, demFailPlan, reason3d, readPrefs, reliefWanted,
   routeMapError, stepDown, switchExists, targetStep, type Ctx, type FrameCtx, type Op,
@@ -259,4 +260,42 @@ test('the median is not computed more often than every 250 ms (a slow card is st
   let fired = false, t = 2000;
   for (let i = 0; i < 60 && !fired; i++) { fired = g.frame(t, { moving: true, hidden: false, tilesLoaded: true, busy: false }); t += 120; }
   assert.equal(fired, true);
+});
+
+test('DemFailGate: one lost tile does not kill the terrain, three in a row do', () => {
+  const g = new DemFailGate();
+  assert.equal(g.fail(0), false);
+  assert.equal(g.fail(100), false);
+  assert.equal(g.fail(200), true);
+  assert.equal(DEM_FAIL_COUNT, 3);
+});
+test('DemFailGate: a good tile resets the counter', () => {
+  const g = new DemFailGate();
+  g.fail(0); g.fail(10);
+  g.success();
+  assert.equal(g.pending, false);
+  assert.equal(g.fail(20), false);
+  assert.equal(g.fail(30), false);
+  assert.equal(g.fail(40), true);
+});
+test('DemFailGate: a failure with no good tile for the whole window kills it, even if it is the only one', () => {
+  const g = new DemFailGate();
+  assert.equal(g.fail(1000), false);
+  assert.equal(g.overdue(1000 + DEM_TIMEOUT_MS - 1), false);
+  assert.equal(g.overdue(1000 + DEM_TIMEOUT_MS), true);
+  assert.equal(g.fail(1000 + DEM_TIMEOUT_MS), true);
+  g.reset();
+  assert.equal(g.overdue(1e9), false);
+});
+
+test('DemHangGate: tiles that never answer for the whole window kill the terrain; a good tile or a full load restarts the clock', () => {
+  const g = new DemHangGate();
+  assert.equal(g.tick(0, false), false);
+  assert.equal(g.tick(DEM_TIMEOUT_MS - 1, false), false);
+  assert.equal(g.tick(DEM_TIMEOUT_MS, false), true);
+  g.good();
+  assert.equal(g.tick(DEM_TIMEOUT_MS + 100, false), false, 'a good tile restarts the clock');
+  assert.equal(g.tick(DEM_TIMEOUT_MS + 5000, true), false, 'everything loaded: nothing to wait for');
+  assert.equal(g.tick(DEM_TIMEOUT_MS + 6000, false), false);
+  assert.equal(g.tick(2 * DEM_TIMEOUT_MS + 6000, false), true);
 });

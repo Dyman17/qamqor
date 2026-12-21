@@ -10,6 +10,7 @@ import { collarResponseText, modeName, retryBusy, setSim } from '../demo';
 import { confirmDialog, copyText, errText, fmtAt, loadInto, offlineGuard, timeEl, toast, withBusy } from '../common';
 import { lsDel, lsGet, lsSet } from '../../storage';
 import { KEYS, readPrefs, reliefWanted } from '../map-mode';
+import { resetDemFailure } from '../map-terrain';
 import { probeGpu } from '../webgl';
 
 type Tab = 'farm' | 'data' | 'people' | 'signals' | 'account' | 'map';
@@ -423,6 +424,7 @@ function mapTab(el: HTMLElement, ctx: AppCtx): void {
   $<HTMLInputElement>('#mp-relief', el)!.addEventListener('change', (e) => {
     const on = (e.target as HTMLInputElement).checked;
     lsSet(KEYS.relief, on ? '1' : '0');
+    if (on) resetDemFailure(); // turning the shading on by hand clears an earlier failure of the terrain host: no reload needed
     // switching the shading on by hand wipes the note about the automatic switch-off of the shading (3.8)
     if (on && auto?.from === 'relief') { lsDel(KEYS.auto); $('#mp-auto', el)?.remove(); }
   });
