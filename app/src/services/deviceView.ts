@@ -33,5 +33,15 @@ export function batteryReading(b: unknown): { volts: number; measuredAt: string 
   return { volts: v / 1000, measuredAt };
 }
 
+/**
+ * The weak-protection warning of a collar: only a literal `true` shows it. null (unknown), false and a missing field (older server) show nothing. The time is the start of
+ * the period when it is a valid date, otherwise the line is shown without it.
+ */
+export function protectionWeakNote(c: { protectionWeak?: unknown; protectionWeakSince?: unknown } | null | undefined): { since: string | null } | null {
+  if (!c || c.protectionWeak !== true) return null;
+  const s = c.protectionWeakSince;
+  return { since: typeof s === 'string' && s && !Number.isNaN(Date.parse(s)) ? s : null };
+}
+
 /** the code of a typed field: digits only, at most 8, kept as a string so a leading zero survives */
 export const cleanCode = (v: string): string => v.replace(/[^0-9]/g, '').slice(0, 8);

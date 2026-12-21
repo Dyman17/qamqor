@@ -16,6 +16,7 @@ const ALERT_TITLE_KEYS = {
   COLLAR_AUTONOMOUS: 'alertType.COLLAR_AUTONOMOUS',
   CONFIG_STALE: 'alertType.CONFIG_STALE',
   BATTERY_LOW: 'alertType.BATTERY_LOW',
+  PROTECTION_WEAK: 'alertType.PROTECTION_WEAK',
 } as const satisfies Record<AlertType, MsgKey>;
 export const KNOWN_ALERT_TYPES = Object.keys(ALERT_TITLE_KEYS) as AlertType[];
 export const isKnownAlertType = (type: string): type is AlertType => Object.prototype.hasOwnProperty.call(ALERT_TITLE_KEYS, type);

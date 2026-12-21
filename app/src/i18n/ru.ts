@@ -335,6 +335,9 @@ export const ru = {
   'alertType.COLLAR_AUTONOMOUS': 'Ошейник работает автономно',
   'alertType.CONFIG_STALE': 'Ошейник не подтвердил изменение загона',
   'alertType.BATTERY_LOW': 'Низкий заряд ошейника',
+  'alertType.PROTECTION_WEAK': 'Защита ослаблена',
+  'collars.protectionWeak': 'Защита ослаблена: ошейник сообщил, что сейчас не может точно следить за границей. Сигнал может прийти с опозданием или не прийти.',
+  'collars.protectionWeakSince': 'Защита ослаблена с {when}: ошейник сообщил, что сейчас не может точно следить за границей. Сигнал может прийти с опозданием или не прийти.',
   'alertType.other': 'Другое событие',
 
   // --- collars and bases

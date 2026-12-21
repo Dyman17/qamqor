@@ -338,6 +338,9 @@ export const kk: KkDict = {
   'alertType.COLLAR_AUTONOMOUS': 'Қарғыбау дербес жұмыс істеп тұр', // С site
   'alertType.CONFIG_STALE': 'Қарғыбау қора өзгерісін растаған жоқ', // С site
   'alertType.BATTERY_LOW': 'Қарғыбаудың заряды аз', // С site
+  'alertType.PROTECTION_WEAK': 'Қорғаныс әлсіреген', // Н draft
+  'collars.protectionWeak': 'Қорғаныс әлсіреген: қарғыбау қазір шекараны дәл бақылай алмайтынын хабарлады. Сигнал кешігуі немесе келмеуі мүмкін.', // Н draft
+  'collars.protectionWeakSince': 'Қорғаныс {when} бастап әлсіреген: қарғыбау қазір шекараны дәл бақылай алмайтынын хабарлады. Сигнал кешігуі немесе келмеуі мүмкін.', // Н draft
   'alertType.other': 'Басқа оқиға', // С site
 
   // --- collars and bases

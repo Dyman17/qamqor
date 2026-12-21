@@ -9,7 +9,7 @@ import { api } from '../services/api';
 import { useLoad } from '../state/useLoad';
 import { connLabel, DemoBadge, StatusMark } from '../components';
 import { backhaulLabel, gatewayLinkLabel } from '../services/hw';
-import { batteryReading, parseDeviceKey } from '../services/deviceView';
+import { batteryReading, parseDeviceKey, protectionWeakNote } from '../services/deviceView';
 import { focusNode } from '../state/focusNode';
 import { useTopPad } from '../state/useTopPad';
 import { useCollarSelection } from '../state/collarSelection';
@@ -99,6 +99,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
           : when(animal.lastSeenAt);
     // volts WITH the time of the sample, never a percentage; no sample = no row
     const bat = batteryReading(collar.battery);
+    const weak = protectionWeakNote(collar);
     const nowMs = serverNow();
     const dInfo = deliveryOf(collar.geofenceSync, collar.status, collar.lastSeenAt, nowMs);
     const dUntil = deliveryUntil(tr, fmt, dInfo);
@@ -131,6 +132,7 @@ export const DeviceDetail: React.FC<DeviceDetailProps> = ({ deviceKey, collars, 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={[{ paddingTop: topPad, paddingBottom: 64 }, columnStyle('list')]}>
           {bar(collar.code ?? collar.deviceId)}
           {head(mark, connLabel(tr, collar.status), tr('collars.lastPacketLine', { when: when(collar.lastSeenAt) }), collar.status === 'OFFLINE' ? colors.offline : colors.ink, collar.isDemo)}
+          {weak ? <Banner testID="device-protection-weak" kind="warning" text={weak.since ? tr('collars.protectionWeakSince', { when: fmt.dateTime(weak.since) }) : tr('collars.protectionWeak')} /> : null}
           <View testID="device-card" style={{ paddingTop: 8 }}>
             {rows.map((r, i) => (r.node ? <React.Fragment key={r.label}>{r.node}</React.Fragment> : <LabelValueRow key={r.label} margin={margin} divider={i > 0} label={r.label} value={r.value} />))}
           </View>

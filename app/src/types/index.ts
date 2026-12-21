@@ -138,6 +138,10 @@ export interface Collar {
   batteryMv?: number | null;
   /** Voltage with the time of the SAMPLE and the channel it came by; null = no sample. `percent` is always null: no discharge curve, never shown as a percentage. Optional: an older server omits it. */
   battery?: { mv: number; measuredAt: string; source: 'WIFI' | 'LORA' | 'CELL'; percent: null } | null;
+  /** true = the collar reported that it cannot watch the border exactly now (fresh report); false = it can; null = unknown. Optional: an older server omits it (shown as nothing). */
+  protectionWeak?: boolean | null;
+  /** start of the current weak period; not null only while protectionWeak is true */
+  protectionWeakSince?: string | null;
 }
 
 export interface Gateway {
@@ -189,7 +193,8 @@ export type AlertType =
   | 'GATEWAY_RESTORED'
   | 'COLLAR_AUTONOMOUS'
   | 'CONFIG_STALE'
-  | 'BATTERY_LOW';
+  | 'BATTERY_LOW'
+  | 'PROTECTION_WEAK';
 
 export interface AlertItem {
   id: string;

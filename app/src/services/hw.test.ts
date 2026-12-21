@@ -46,7 +46,7 @@ test('headlineWarning: nothing to warn about -> null (no reassurance of its own)
 
 test('alert titles and base labels: every known type has a title in both languages, an unknown one a neutral line', async () => {
   const { KNOWN_ALERT_TYPES, alertTitle, backhaulLabel, gatewayLinkLabel } = await import('./hw.ts');
-  assert.equal(KNOWN_ALERT_TYPES.length, 11);
+  assert.equal(KNOWN_ALERT_TYPES.length, 12);
   for (const t of [tRu, tKk]) {
     const titles = KNOWN_ALERT_TYPES.map((x) => alertTitle(t, x));
     assert.equal(new Set(titles).size, titles.length, 'titles must be distinct');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collarKey, gatewayKey, parseDeviceKey, deviceGone, voltageMv, batteryReading, cleanCode } from './deviceView.ts';
+import { collarKey, gatewayKey, parseDeviceKey, deviceGone, voltageMv, batteryReading, protectionWeakNote, cleanCode } from './deviceView.ts';
 
 test('keys keep a collar and a base apart', () => {
   assert.deepEqual(parseDeviceKey(collarKey('QAM-00001234')), { kind: 'collar', id: 'QAM-00001234' });
@@ -30,4 +30,12 @@ test('a typed code keeps its leading zero and its length', () => {
 test('batteryReading: volts with the time of the sample, never a percentage, hidden without a time', () => {
   assert.deepEqual(batteryReading({ mv: 3840, measuredAt: '2026-12-12T09:10:00.000Z', source: 'LORA', percent: null }), { volts: 3.84, measuredAt: '2026-12-12T09:10:00.000Z' });
   for (const bad of [null, undefined, 5, {}, { mv: 3840 }, { mv: 3840, measuredAt: 'not a date' }, { mv: 0, measuredAt: '2026-12-12T09:10:00Z' }, { mv: '3840', measuredAt: '2026-12-12T09:10:00Z' }]) assert.equal(batteryReading(bad), null);
+});
+
+test('protectionWeakNote: only a literal true shows the warning; null, false, a missing field and an older server show nothing', () => {
+  assert.deepEqual(protectionWeakNote({ protectionWeak: true, protectionWeakSince: '2026-12-20T10:00:00.000Z' }), { since: '2026-12-20T10:00:00.000Z' });
+  assert.deepEqual(protectionWeakNote({ protectionWeak: true, protectionWeakSince: null }), { since: null }, 'the line without a time');
+  assert.deepEqual(protectionWeakNote({ protectionWeak: true, protectionWeakSince: 'not a date' }), { since: null });
+  assert.deepEqual(protectionWeakNote({ protectionWeak: true }), { since: null });
+  for (const c of [{ protectionWeak: null }, { protectionWeak: false, protectionWeakSince: '2026-12-20T10:00:00Z' }, {}, { protectionWeak: 'true' }, { protectionWeak: 1 }, null, undefined]) assert.equal(protectionWeakNote(c as never), null);
 });
