@@ -15,13 +15,14 @@ import { DeviceStatus } from '@prisma/client';
 import { ConnState, computeConnState, deviceThresholdMs } from './connectivity';
 import { controlModeExpiresAt } from './control-mode';
 import { loadAppConfig } from '../config/config';
-import { resolveCollarAlerts } from '../alerts/alerts.service';
+import { resolveCollarAlerts, resolveProtectionWeakAlerts } from '../alerts/alerts.service';
 
 export function controlModeTtlMs(env: Record<string, string | undefined> = process.env): number {
   return loadAppConfig(env).controlModeTtlMin * 60_000;
 }
 import { CfgRejection, loadRejections } from '../collar-config/config-rejection';
 import { isValidBatteryMv } from '../telemetry/battery-range';
+import { PROTECTION_RESET, protectionOf } from './protection';
 import { CollarConfigService } from '../collar-config/collar-config.service';
 import type { CollarControlMode, PositionSource } from '@qamqor/shared';
 
@@ -47,6 +48,8 @@ export const COLLAR_SELECT = {
   lastBatteryMv: true,
   batteryMeasuredAt: true,
   batterySource: true,
+  protectionWeakSince: true,
+  protectionStateAt: true,
   cfgVersion: true,
   cfgBlobHash: true,
   cfgAckVersion: true,
@@ -94,6 +97,13 @@ export interface CollarDto {
    * discharge curve exists, a charge level is never computed from the voltage.
    */
   battery: CollarBatteryDto | null;
+  /**
+   * Additive. true = the collar's last LIVE report (not older than the freshness window, see protection.ts) says it cannot track the fence
+   * closely (e.g. its daily GPS budget is spent); false = a fresh report says it can; null = unknown (never reported, or the report is stale).
+   * `protectionWeakSince` is the time of the first live sample of the current weak run, non-null only while protectionWeak is true.
+   */
+  protectionWeak: boolean | null;
+  protectionWeakSince: string | null;
 }
 
 export interface CollarBatteryDto {
@@ -243,6 +253,7 @@ export function toCollarDto(d: any, rejection: CfgRejection | null = null): Coll
     ...linkFieldsOf(d),
     batteryMv: typeof d.lastBatteryMv === 'number' && Number.isFinite(d.lastBatteryMv) ? d.lastBatteryMv : null,
     battery: batteryOf(d),
+    ...protectionOf(d),
   };
 }
 
@@ -362,6 +373,7 @@ export class DevicesService {
         where: { id: device.id },
         data: {
           ...(dto.animalId !== undefined && { animalId: dto.animalId }),
+          ...(releasing && PROTECTION_RESET),
         },
         select: COLLAR_SELECT,
       });
@@ -384,7 +396,11 @@ export class DevicesService {
 
   async deleteDevice(userId: string, farmId: string, deviceId: string) {
     const device = await this.findOwned(farmId, deviceId);
-    await this.prisma.device.delete({ where: { id: device.id } });
+    // Alerts keep their row (deviceId is set to null on delete): an open PROTECTION_WEAK of a deleted collar must not stay open for ever.
+    await this.prisma.$transaction(async (tx: any) => {
+      await resolveProtectionWeakAlerts(tx, [{ farmId, deviceId: device.deviceId }]);
+      await tx.device.delete({ where: { id: device.id } });
+    });
   }
 
   /**

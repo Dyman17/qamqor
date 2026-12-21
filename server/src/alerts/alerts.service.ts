@@ -36,13 +36,24 @@ const OPEN_STATUSES = [AlertStatus.ACTIVE, AlertStatus.ACKNOWLEDGED];
 
 /** A breach alert the user resolved is not re-raised for this long while the animal stays outside. */
 export const BREACH_RESOLVED_COOLDOWN_MS = 10 * 60_000;
+/** A PROTECTION_WEAK alert is raised at most once per collar per this long (open or resolved ones count). */
+export const PROTECTION_WEAK_ALERT_COOLDOWN_MS = 24 * 3_600_000;
 
-/** Closes an animal's open DEVICE_OFFLINE and GPS_LOST alerts (collar removed, animal deleted). */
+/** Closes the open PROTECTION_WEAK alerts of the given (farm, collar) pairs. Scoped by farm: another farm's alert of the same code is untouched. */
+export async function resolveProtectionWeakAlerts(db: any, pairs: Array<{ farmId: string; deviceId: string }>): Promise<void> {
+  if (!pairs.length) return;
+  await db.alert.updateMany({
+    where: { type: AlertType.PROTECTION_WEAK, status: { in: OPEN_STATUSES }, OR: pairs.map((p) => ({ farmId: p.farmId, deviceId: p.deviceId })) },
+    data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
+  });
+}
+
+/** Closes an animal's open DEVICE_OFFLINE, GPS_LOST and PROTECTION_WEAK alerts (collar removed or swapped, animal deleted). */
 export async function resolveCollarAlerts(db: any, animalId: string): Promise<void> {
   await db.alert.updateMany({
     where: {
       animalId,
-      type: { in: [AlertType.DEVICE_OFFLINE, AlertType.GPS_LOST] },
+      type: { in: [AlertType.DEVICE_OFFLINE, AlertType.GPS_LOST, AlertType.PROTECTION_WEAK] },
       status: { in: OPEN_STATUSES },
     },
     data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
@@ -559,6 +570,39 @@ export class AlertsService {
       where: { dedupeKey: `${AlertType.BATTERY_LOW}:${deviceId}`, status: { in: OPEN_STATUSES } },
       data: { status: AlertStatus.RESOLVED, resolvedAt: new Date() },
     });
+  }
+
+  /**
+   * PROTECTION_WEAK (WARNING, never a push): the collar reported that it cannot track the fence closely, and the caller has checked that the
+   * state held long enough. Everything is scoped by FARM as well as by collar (a collar re-registered in another farm neither hides nor
+   * closes the other farm's alert). One open alert per collar; at most one raised per PROTECTION_WEAK_ALERT_COOLDOWN_MS, counted over ALL of
+   * its alerts of this type (open or resolved): a small pen that spends the daily GPS budget every day must not become noise.
+   * The cheap check (an open alert, by dedupeKey) runs first; the cooldown lookup only when there is none. Returns null when not raised.
+   */
+  async triggerProtectionWeak(data: { farmId: string; animalId?: string | null; animalName?: string | null; deviceId: string; weakSince: Date; isDemo?: boolean }, now: Date = new Date()) {
+    const dedupeKey = `${AlertType.PROTECTION_WEAK}:${data.farmId}:${data.deviceId}`;
+    const open = await this.prisma.alert.findFirst({ where: { dedupeKey, status: { in: OPEN_STATUSES } }, select: { id: true } });
+    if (open) return null;
+    const recent = await this.prisma.alert.findFirst({
+      where: { farmId: data.farmId, deviceId: data.deviceId, type: AlertType.PROTECTION_WEAK, createdAt: { gte: new Date(now.getTime() - PROTECTION_WEAK_ALERT_COOLDOWN_MS) } },
+      select: { id: true },
+    });
+    if (recent) return null;
+    return this.createActiveOnce({
+      farmId: data.farmId,
+      animalId: data.animalId ?? null,
+      deviceId: data.deviceId,
+      type: AlertType.PROTECTION_WEAK,
+      severity: AlertSeverity.WARNING,
+      message: `Защита ослаблена: ошейник ${data.deviceId}${data.animalName ? ` (животное "${data.animalName}")` : ''} не может точно отслеживать границу с ${data.weakSince.toISOString()} (например, исчерпан суточный запас GPS). Граница контролируется грубее обычного.`,
+      dedupeKey,
+      isDemo: data.isDemo,
+    });
+  }
+
+  /** A live packet reported protectionWeak=false, or the collar went OFFLINE / was released / deleted: the farm's open alert of this collar is closed. */
+  async resolveProtectionWeak(farmId: string, deviceId: string, db: any = this.prisma) {
+    await resolveProtectionWeakAlerts(db, [{ farmId, deviceId }]);
   }
 
   // ==========================================

@@ -259,6 +259,7 @@ describe('7. offline watcher writes on the lock transaction', () => {
       findMany: jest.fn(async () => openAlerts),
       findFirst: jest.fn(async () => null),
       create: jest.fn(async ({ data }: any) => data),
+      updateMany: jest.fn(async () => ({ count: 0 })),
     });
     const prisma: any = { alert: mk(), $queryRaw: jest.fn(async () => [{ locked: true }]) };
     const tx: any = {
@@ -307,7 +308,7 @@ describe('8. unassign and delete resolve the animal\'s collar alerts', () => {
   const expectResolved = (prisma: any) => {
     const call = prisma.alert.updateMany.mock.calls[0][0];
     expect(call.where.animalId).toBe('a1');
-    expect(call.where.type.in.sort()).toEqual(['DEVICE_OFFLINE', 'GPS_LOST']);
+    expect(call.where.type.in.sort()).toEqual(['DEVICE_OFFLINE', 'GPS_LOST', 'PROTECTION_WEAK']);
     expect(call.where.status.in).toEqual(expect.arrayContaining(['ACTIVE', 'ACKNOWLEDGED']));
     expect(call.data.status).toBe('RESOLVED');
   };

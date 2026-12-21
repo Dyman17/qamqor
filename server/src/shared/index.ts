@@ -53,6 +53,7 @@ export enum AlertType {
   COLLAR_AUTONOMOUS = 'COLLAR_AUTONOMOUS',
   CONFIG_STALE = 'CONFIG_STALE',
   BATTERY_LOW = 'BATTERY_LOW',
+  PROTECTION_WEAK = 'PROTECTION_WEAK',
 }
 
 export enum AlertSeverity {

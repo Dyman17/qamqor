@@ -106,7 +106,7 @@ describe('response shapes (key snapshots)', () => {
 
   it('CollarDto', () => {
     const d = toCollarDto({ deviceId: 'QAM-1', signal: -70, firmwareVersion: '1.0.0', lastHeartbeatAt: new Date(), animal: { id: 'a1', name: 'M' }, secretHash: 'x', isSimulated: true });
-    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'signalRssi', 'status', 'transport', 'expectedIntervalSec', 'batteryMv', 'batt' + 'ery'].sort());
+    expect(keys(d)).toEqual(['animalId', 'animalName', 'code', 'controlMode', 'controlModeExpiresAt', 'controlModeSince', 'deviceId', 'firmwareVersion', 'geofenceSync', 'autonomousSignals', 'isDemo', 'lastSeenAt', 'positionSource', 'protectionWeak', 'protectionWeakSince', 'signalRssi', 'status', 'transport', 'expectedIntervalSec', 'batteryMv', 'batt' + 'ery'].sort());
     expect(d.isDemo).toBe(true);
     // Phase A (owner decision): the collar DTO may carry the reported voltage as batteryMv (null when unknown); no other charge field.
     expect(d.batteryMv).toBeNull();
@@ -270,7 +270,7 @@ describe('AnimalsService: collar binding and steering', () => {
   it('unassign-collar releases the collar', async () => {
     const prisma = prismaWith();
     await new AnimalsService(prisma).unassignCollar('u', 'F', 'a2');
-    expect(prisma.device.updateMany).toHaveBeenCalledWith({ where: { animalId: 'a2', farmId: 'F' }, data: { animalId: null } });
+    expect(prisma.device.updateMany).toHaveBeenCalledWith({ where: { animalId: 'a2', farmId: 'F' }, data: { animalId: null, protectionWeakSince: null, protectionStateAt: null } });
   });
 
   it('steer: foreign animal -> 404 and nothing written', async () => {

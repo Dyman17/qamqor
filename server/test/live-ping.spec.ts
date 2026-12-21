@@ -486,7 +486,7 @@ describe('I. changing the collar resolves the old collar alerts', () => {
     const { prisma, svc } = world('QAM-OLD');
     await svc.updateAnimal('u', 'F', 'a1', { collarId: 'QAM-NEW' } as any);
     expect(prisma.alert.updateMany).toHaveBeenCalledTimes(1);
-    expect(prisma.alert.updateMany.mock.calls[0][0].where.type.in.sort()).toEqual(['DEVICE_OFFLINE', 'GPS_LOST']);
+    expect(prisma.alert.updateMany.mock.calls[0][0].where.type.in.sort()).toEqual(['DEVICE_OFFLINE', 'GPS_LOST', 'PROTECTION_WEAK']);
     expect(prisma.alert.updateMany.mock.invocationCallOrder[0]).toBeLessThan(prisma.device.updateMany.mock.invocationCallOrder[0]);
   });
 

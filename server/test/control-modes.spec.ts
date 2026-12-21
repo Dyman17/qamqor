@@ -241,7 +241,7 @@ describe('PART 1.4 offline watcher does not overwrite a newer heartbeat', () => 
     const tx: any = {
       $queryRaw: jest.fn(async () => [{ locked: true }]),
       device: { findMany: jest.fn(async () => devices), updateMany: jest.fn(async () => ({ count: 1 })) },
-      alert: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null), create: jest.fn(async ({ data }: any) => data) },
+      alert: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null), create: jest.fn(async ({ data }: any) => data), updateMany: jest.fn(async () => ({ count: 0 })) },
     };
     const prisma: any = { $transaction: jest.fn(async (fn: any) => fn(tx)) };
     const watcher = new OfflineWatcherService(prisma, new AlertsService(prisma));

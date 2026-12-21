@@ -186,6 +186,19 @@ export class DeviceTelemetryDto extends AckFieldsDto implements DeviceTelemetryR
   @Max(85)
   temperatureC?: number;
 
+  /**
+   * Gateway only. true = the collar cannot track the fence closely right now (e.g. its daily GPS budget is spent). Read from LIVE packets only;
+   * a queued (backfill) one is stored as history and never changes the current state. Always accepted (does not depend on a flag).
+   */
+  @IsOptional()
+  @IsBoolean()
+  protectionWeak?: boolean;
+
+  /** Gateway only. A signal was given (or, in shadow mode, would have been given) since the last acknowledged packet. Kept in history only. */
+  @IsOptional()
+  @IsBoolean()
+  signalled?: boolean;
+
   /** Config version the collar runs (its appliedConfigVersion); 0 = no fence installed. Drives `cfg.stale`. */
   @IsOptional()
   @IsInt()

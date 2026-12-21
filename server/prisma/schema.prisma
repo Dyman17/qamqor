@@ -68,6 +68,8 @@ enum AlertType {
   COLLAR_AUTONOMOUS
   CONFIG_STALE
   BATTERY_LOW
+  // migration 0027: the collar cannot track the fence closely (open set, render neutrally; never a push)
+  PROTECTION_WEAK
 }
 
 // hardware-v1 (migration 0017): how a base reaches the internet.
@@ -200,6 +202,10 @@ model Device {
   lastActivity      Int?
   lastTemperatureC  Float?
   autonomousSince   DateTime?
+  // migration 0027: the collar's own report that it cannot track the fence closely. protectionWeakSince = start of the current weak run (null = not weak /
+  // never reported); protectionStateAt = time of the newest LIVE sample that drove the state (forward-only, like batteryMeasuredAt).
+  protectionWeakSince DateTime?
+  protectionStateAt DateTime?
   // Explicit per-device opt-in to autonomous collar signals (policyFlags bit0). null/false = shadow mode.
   autonomousSignals Boolean?
   // Collar config (QLC1 blob) bookkeeping: monotonic uint32 version, hash of the blob content without
@@ -345,6 +351,9 @@ model Telemetry {
   ageSec            Int?             // raw value of the request
   backfill          Boolean?
   autonomous        Boolean?
+  // migration 0027: what the collar reported in this packet (history; null = not reported). Queued packets add history only.
+  protectionWeak    Boolean?
+  signalled         Boolean?
   cfgVersion        BigInt?          // config version the collar reported
   events            Json?
   // Claim of the (deviceId, bootId, seq) key (0016). claimedAt = when the current owner took the row; processedAt stays

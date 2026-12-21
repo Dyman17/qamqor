@@ -75,6 +75,10 @@ export interface DeviceTelemetryRequestDto {
   /** Config version the collar runs (0 = none). */
   cfgVersion?: number;
   autonomous?: boolean;
+  /** Gateway only. true = the collar cannot track the fence closely right now (e.g. daily GPS budget spent). Live packets drive the state; queued ones are history. */
+  protectionWeak?: boolean;
+  /** Gateway only. A signal was given (or, in shadow mode, would have been given) since the last acknowledged packet. History only. */
+  signalled?: boolean;
   events?: TelemetryEventDto[];
   /** cmdSeq (uint32) of the radio command the collar executed. Gateway only; EXECUTED only through this. */
   ackCmd?: number;

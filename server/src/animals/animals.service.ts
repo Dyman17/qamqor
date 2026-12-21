@@ -13,6 +13,7 @@ import { ALERT_INCLUDE, AlertDto, toAlertDto } from '../alerts/mappers';
 import { Page, pageOf } from '../common/pagination';
 import { computeConnState } from '../devices/connectivity';
 import { resolveCollarAlerts } from '../alerts/alerts.service';
+import { PROTECTION_RESET } from '../devices/protection';
 import { DemoDataService, MAX_DEMO_ANIMALS } from '../simulation/demo-data.service';
 import { penGeometryOf } from '../simulation/pen-cache';
 import { mulberry32 } from '../simulation/scenario';
@@ -284,8 +285,10 @@ export class AnimalsService {
           // Swapping or removing the collar: the old collar's open offline / GPS alerts no longer apply
           // (same as unassignCollar). Re-sending the current collar changes nothing.
           const current = await tx.device.findFirst({ where: { animalId }, select: { deviceId: true } });
-          if (current && current.deviceId !== dto.collarId) await resolveCollarAlerts(tx, animalId);
-          await tx.device.updateMany({ where: { animalId }, data: { animalId: null } });
+          const swapped = !!current && current.deviceId !== dto.collarId;
+          if (swapped) await resolveCollarAlerts(tx, animalId);
+          // A released collar forgets its protection state (re-sending the SAME collar keeps it).
+          await tx.device.updateMany({ where: { animalId }, data: { animalId: null, ...(swapped && PROTECTION_RESET) } });
           if (dto.collarId !== null) {
             // Demo and real never mix: a demo animal takes only a simulated collar and vice versa.
             const res = await tx.device.updateMany({
@@ -320,7 +323,7 @@ export class AnimalsService {
     await this.ensureInFarm(farmId, animalId);
     await this.prisma.$transaction(async (tx) => {
       await resolveCollarAlerts(tx, animalId);
-      await tx.device.updateMany({ where: { animalId }, data: { animalId: null } });
+      await tx.device.updateMany({ where: { animalId }, data: { animalId: null, ...PROTECTION_RESET } });
       await tx.animal.delete({ where: { id: animalId } });
     });
   }
@@ -339,7 +342,9 @@ export class AnimalsService {
         if (!!target?.isDemo !== !!device.isSimulated) {
           throw new ConflictException('Демо и реальные данные не смешиваются: ошейник и животное должны быть оба демо или оба реальные');
         }
-        await tx.device.updateMany({ where: { animalId }, data: { animalId: null } });
+        // The animal's previous collar is released: its protection state and alerts go with it.
+        const released = await tx.device.updateMany({ where: { animalId }, data: { animalId: null, ...PROTECTION_RESET } });
+        if (released.count > 0) await resolveCollarAlerts(tx, animalId);
         const res = await tx.device.updateMany({
           where: { id: device.id, farmId, animalId: null },
           data: { animalId },
@@ -356,7 +361,7 @@ export class AnimalsService {
   async unassignCollar(userId: string, farmId: string, animalId: string): Promise<AnimalDto> {
     await this.ensureInFarm(farmId, animalId);
     await this.prisma.$transaction(async (tx) => {
-      await tx.device.updateMany({ where: { animalId, farmId }, data: { animalId: null } });
+      await tx.device.updateMany({ where: { animalId, farmId }, data: { animalId: null, ...PROTECTION_RESET } });
       await resolveCollarAlerts(tx, animalId);
     });
     return this.getAnimalById(userId, farmId, animalId);

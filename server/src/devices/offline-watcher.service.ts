@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AlertsService } from '../alerts/alerts.service';
+import { AlertsService, resolveProtectionWeakAlerts } from '../alerts/alerts.service';
 import { loadAppConfig } from '../config/config';
 import { AUTO_RESET_DATA, leaveGpsManual } from './control-mode';
 import { Outage, collarSilenceMs, deviceOfflineThresholdSec, fromProcessEnv, gatewayOfflineAfterSec, transportIntervals } from './intervals';
@@ -206,6 +206,8 @@ export class OfflineWatcherService implements OnModuleInit, OnModuleDestroy {
               where: { id: { in: stale.map((d) => d.id) }, status: { not: 'OFFLINE' }, lastHeartbeatAt: { lt: cutoff } },
               data: { status: 'OFFLINE' },
             });
+            // DEVICE_OFFLINE now covers these collars: their open PROTECTION_WEAK alert (by farm and collar) is closed with the transition.
+            await resolveProtectionWeakAlerts(tx, stale.filter((d) => d.status !== 'OFFLINE' && d.farmId).map((d) => ({ farmId: d.farmId as string, deviceId: d.deviceId })));
           }
           if (!opts.deviceIds) await this.commandsExpire(tx, now);
           return { locked: true, stale: stale.length };

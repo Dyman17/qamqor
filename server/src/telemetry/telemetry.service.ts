@@ -169,6 +169,8 @@ export const COMMAND_REDELIVER_WINDOW_MS = 20_000;
 /** A backfill (queued) sample may be this old (hardware-v1). */
 export const BACKFILL_MAX_AGE_SEC = 86_400;
 export { BATTERY_MV_MIN, BATTERY_MV_MAX, isValidBatteryMv } from './battery-range';
+import { isVoltageFieldEnabled } from './battery-range';
+import { PROTECTION_REFRESH_MS, protectionWindowMs } from '../devices/protection';
 /**
  * (deviceId, bootId, seq) is unique FOR EVER: the protocol forbids a seq wrap within one boot (seq 0xFFFF is the last
  * packet of a boot, the next one needs a new bootId), so a repeated key is always a duplicate, however old the first copy.
@@ -180,10 +182,18 @@ export { BATTERY_MV_MIN, BATTERY_MV_MAX, isValidBatteryMv } from './battery-rang
  */
 export const SEQ_CLAIM_TTL_MS = 30_000;
 
+/**
+ * protectionWeak (collar cannot track the fence closely): a PROTECTION_WEAK alert needs the state to have held this long, seen in LIVE
+ * packets ...
+ */
+export const PROTECTION_WEAK_HOLD_MS = 30 * 60_000;
+// ... without a silence longer than protectionWindowMs(device) between two live packets that both said weak (a longer gap starts a new run).
+
 /** Request fields introduced by hardware-v1: any of them (or a gateway key) switches on the extended response. */
 const EXTENDED_FIELDS = [
   'transport', 'rssi', 'snr', 'seq', 'bootId', 'ageSec', 'backfill', 'batteryMv', 'activity', 'motionState',
   'temperatureC', 'cfgVersion', 'autonomous', 'events', 'ackCmd', 'ackCmdStatus', 'ackCfg', 'ackCfgStatus', 'timeValid',
+  'protectionWeak', 'signalled',
 ] as const;
 
 const isUniqueViolation = (e: any) => e?.code === 'P2002';
@@ -533,7 +543,7 @@ export class TelemetryService {
         if (v) throw new BadRequestException(v);
       }
       // batteryMv stays "an unknown field" until the owner enables COLLAR_BATTERY_ENABLED.
-      if (dto.batteryMv !== undefined && this.configService.get<string>('COLLAR_BATTERY_ENABLED', 'false') !== 'true') {
+      if (dto.batteryMv !== undefined && !isVoltageFieldEnabled(this.configService.get<string>('COLLAR_BATTERY_ENABLED', 'false'))) {
         throw new BadRequestException('property batteryMv should not exist');
       }
     }
@@ -682,6 +692,7 @@ export class TelemetryService {
       put('batteryMv', dto.batteryMv); put('activity', dto.activity); put('motionState', dto.motionState);
       put('temperatureC', dto.temperatureC); put('ageSec', dto.ageSec); put('backfill', dto.backfill);
       put('autonomous', dto.autonomous);
+      put('protectionWeak', dto.protectionWeak); put('signalled', dto.signalled);
       put('cfgVersion', dto.cfgVersion !== undefined ? BigInt(dto.cfgVersion) : undefined);
       if (dto.events?.length) {
         put('events', dto.events.map((e) => ({ ...e, ageSec: undefined, at: new Date(now0.getTime() - e.ageSec * 1000).toISOString() })));
@@ -1028,6 +1039,34 @@ export class TelemetryService {
         voltageNewer = r.count === 1;
       }
     }
+    // Protection state (migration 0027): driven ONLY by a live packet (not queued, clock valid, not a duplicate) and only when its sample is
+    // NEWER than the one that drove the stored state, so a backfill or an out-of-order packet adds history (the telemetry row) but never
+    // changes the current state. The write is OPTIMISTIC: its condition is the exact stored protectionStateAt the decision was derived
+    // from (both columns are always written together), so a concurrent packet cannot be overwritten with a `since` computed from an old
+    // read; on a lost race the row is re-read and the decision redone (bounded). A re-run (taken-over claim) uses the first run's sample time.
+    let protection: { newer: boolean; since: Date | null; weakBefore: boolean; sampleAtMs: number } = { newer: false, since: null, weakBefore: false, sampleAtMs: liveAt.getTime() };
+    if (extended && gateway && dto.protectionWeak !== undefined && !historical && !timeUnknown && !seqDuplicate && !duplicate) {
+      const sampleAt = rerun && pingTime.getTime() > nowMs + LIVE_TIME_FUTURE_TOLERANCE_MS ? new Date(nowMs + LIVE_TIME_FUTURE_TOLERANCE_MS) : rerun ? pingTime : liveAt;
+      const windowMs = protectionWindowMs(device);
+      const refreshMs = Math.min(PROTECTION_REFRESH_MS, windowMs / 3);
+      const parse = (r: any) => ({ since: r?.protectionWeakSince ? new Date(r.protectionWeakSince) : null, at: r?.protectionStateAt ? new Date(r.protectionStateAt) : null });
+      let cur = parse(device);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (cur.at && !(cur.at.getTime() < sampleAt.getTime() || (rerun && cur.at.getTime() <= sampleAt.getTime()))) break; // not newer: history only
+        const continuing = !!cur.since && !!cur.at && sampleAt.getTime() - cur.at.getTime() <= windowMs;
+        const since = dto.protectionWeak ? (continuing ? cur.since : sampleAt) : null;
+        const weakBefore = cur.since !== null;
+        const unchanged = !rerun && !!cur.at && (since?.getTime() ?? null) === (cur.since?.getTime() ?? null) && sampleAt.getTime() - cur.at.getTime() < refreshMs;
+        if (unchanged) { protection = { newer: true, since, weakBefore, sampleAtMs: sampleAt.getTime() }; break; } // same state, time still recent: no write
+        const r = await this.prisma.device.updateMany({
+          where: { id: device.id, protectionStateAt: cur.at === null ? null : { equals: cur.at } },
+          data: { protectionStateAt: sampleAt, protectionWeakSince: since },
+        });
+        if (r.count === 1) { protection = { newer: true, since, weakBefore, sampleAtMs: sampleAt.getTime() }; break; }
+        if (attempt === 3) throw new Error('protection state: lost the update race 4 times'); // the claim is released, the base retries
+        cur = parse(await this.prisma.device.findFirst({ where: { id: device.id }, select: { protectionWeakSince: true, protectionStateAt: true } }));
+      }
+    }
     if (touchDevice && (device.status !== DeviceStatus.ONLINE || nowMs - lastBeat >= DEVICE_WRITE_MIN_MS)) {
       const linkData: Record<string, unknown> = {};
       if (extended) {
@@ -1329,7 +1368,7 @@ export class TelemetryService {
       // The age after which an unconfirmed config is "stale" counts in the cadence the collar is KNOWN to keep: for LoRa the confirmed one
       // (the HTTP nextInterval never reaches it over the radio, and is shortened while a map is open), otherwise the interval it was told.
       const staleBasisSec = transport === 'LORA' ? loraConfirmedCadenceSec(device, transportIntervals(intervalEnv)) : nextInterval;
-      await this.linkAlerts(device, dto, { cfg, historical, staleBasisSec, cfgAckChanged, nowMs, rerun, voltageNewer });
+      await this.linkAlerts(device, dto, { cfg, historical, staleBasisSec, cfgAckChanged, nowMs, rerun, voltageNewer, protection });
     }
 
     // Everything the packet causes has run: complete the claim. From now on a copy of it is a plain duplicate.
@@ -1405,7 +1444,7 @@ export class TelemetryService {
   private async linkAlerts(
     device: any,
     dto: DeviceTelemetryDto,
-    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; staleBasisSec: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean; voltageNewer: boolean },
+    ctx: { cfg: DeviceTelemetryResponseDto['cfg']; historical: boolean; staleBasisSec: number; cfgAckChanged: boolean; nowMs: number; rerun: boolean; voltageNewer: boolean; protection: { newer: boolean; since: Date | null; weakBefore: boolean; sampleAtMs: number } },
   ): Promise<void> {
     const animal = device.animal;
     const who = { farmId: device.farmId as string, animalId: animal?.id ?? null, animalName: animal?.name ?? null, deviceId: device.deviceId as string, isDemo: !!animal?.isDemo };
@@ -1424,6 +1463,16 @@ export class TelemetryService {
     }
     if (dto.autonomous === false && !ctx.historical) await this.alertsService.resolveCollarAutonomous(device.deviceId);
     if (ctx.historical) return;
+    // PROTECTION_WEAK: only from a live packet that became the stored state (an older / queued one raises and closes nothing). A report of
+    // false closes the open alert; a report of true raises it once the weak run has held PROTECTION_WEAK_HOLD_MS (the 24 h limit is in the service).
+    if (dto.protectionWeak !== undefined && ctx.protection.newer) {
+      // Nothing to close when the snapshot had no weak state (saves a query per packet); a re-run always checks (the first run may have cleared the state and died before closing the alert).
+      if (dto.protectionWeak === false) {
+        if (ctx.rerun || ctx.protection.weakBefore) await this.alertsService.resolveProtectionWeak(who.farmId, device.deviceId);
+      } else if (ctx.protection.since && ctx.protection.sampleAtMs - ctx.protection.since.getTime() >= PROTECTION_WEAK_HOLD_MS) {
+        await this.alertsService.triggerProtectionWeak({ ...who, weakSince: ctx.protection.since }, new Date(ctx.nowMs));
+      }
+    }
     // CONFIG_STALE: on the link, but the collar still reports another version long after the change.
     const cfg = ctx.cfg;
     if (cfg && dto.cfgVersion !== undefined) {
