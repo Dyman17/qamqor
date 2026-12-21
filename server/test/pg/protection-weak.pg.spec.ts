@@ -28,14 +28,28 @@ describePg('protection state (migration 0027) on PostgreSQL', () => {
     expect(d.protectionStateAt).not.toBeNull();
   });
 
-  it('parallel weak packets: the state ends at the newest sample, and its since is one of the samples, never later than it', async () => {
+  it('parallel weak packets inside the refresh interval: the stored time is one of the samples and at most the refresh interval behind the newest', async () => {
+    // The six samples span 50 s. An UNCHANGED state is not re-written while the stored time is younger than the refresh interval (5 min),
+    // so the stored time legitimately stays at whichever sample was applied first, but never more than that interval behind the newest.
     const samples = [0, 1, 2, 3, 4, 5].map((i) => iso(-(60 - i * 10) * 1000));
     await Promise.all([...samples].reverse().map((t) => pkt({ timestamp: t, protectionWeak: true })));
     const d = await dev();
-    expect(d.protectionStateAt!.toISOString()).toBe(samples[5]);
+    expect(samples).toContain(d.protectionStateAt!.toISOString());
+    expect(Date.parse(samples[5]) - d.protectionStateAt!.getTime()).toBeLessThan(5 * MIN);
     expect(samples).toContain(d.protectionWeakSince!.toISOString());
     expect(d.protectionWeakSince!.getTime()).toBeLessThanOrEqual(d.protectionStateAt!.getTime());
     expect(await prisma.telemetry.count({ where: { deviceId: `QAM-${w.code}` } })).toBe(6); // every packet is history
+  });
+
+  it('two weak samples farther apart than the refresh interval (inside the accepted live age): the newest always wins (10 rounds)', async () => {
+    for (let i = 0; i < 10; i++) {
+      await resetDb(prisma); w = await seedWorld(prisma); boot++; seq = 0;
+      const t1 = iso(-590_000), t2 = iso(-10_000); // 580 s apart > 300 s, both within the 600 s live window
+      await Promise.all([pkt({ timestamp: t1, protectionWeak: true }), pkt({ timestamp: t2, protectionWeak: true })]);
+      const d = await dev();
+      expect(d.protectionStateAt!.toISOString()).toBe(t2);
+      expect([t1, t2]).toContain(d.protectionWeakSince!.toISOString());
+    }
   });
 
   it('weak at t1 and clear at t2 in parallel (20 rounds): the later sample always wins', async () => {
