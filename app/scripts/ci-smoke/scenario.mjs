@@ -1137,7 +1137,7 @@ await step('push-explain', 'Notifications: the settings switch opens the explana
   return { shot: 'push-after-later', evidence: ev };
 }, { needs: ['login'] });
 
-await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); a build without Firebase reads "Недоступны" with no retry', async () => {
+await step('push-enable', 'Notifications: "Включить уведомления" opens the Android permission dialog (allowed); then a settled state: "Включены" (Firebase build), "Недоступны" with no retry (build without Firebase) or "Не работают" (no Google Play)', async () => {
   await openPushRow();
   await tapNode(PUSH.row);
   await tapNode(PUSH.enable);
@@ -1152,12 +1152,23 @@ await step('push-enable', 'Notifications: "Включить уведомлени
   }
   await waitFor(PUSH.row, { timeout: 40000 });
   await scrollTo(PUSH.row);
-  const word = wordOf(await waitFor(PUSH.word, { timeout: 30000 }));
+  // the registration runs after the window closes (a device token from Firebase takes seconds): read the word only when it is a settled one,
+  // not "Проверяем уведомления…" or a leftover of the earlier reading
+  const SETTLED = /Недоступны|Включены на этом телефоне|Не работают на этом телефоне|Не подключены/;
+  let word = '';
+  try {
+    await waitUntil(async (n) => { const w = find(n, PUSH.word); word = w ? wordOf(w) : ''; return SETTLED.test(word); }, { timeout: 60000, every: 2000, what: 'a settled notification state' });
+  } catch (e) {
+    expect(false, `the state after allowing is "${word}" (still not settled after 60 s)`);
+  }
   const ev = await shot('push-enabled');
-  // without google-services.json the token cannot exist: the cause is the build, shown as the server not sending, and no "Повторить" loop
+  // The CI build has Firebase when the repo secret GOOGLE_SERVICES_JSON is set, and none otherwise; which one it was is told in the report, not guessed.
+  // "Включены" = Google services + Firebase token + the mock server registered the installation (the real path); "Недоступны" = a build without Firebase (no retry);
+  // "Не работают на этом телефоне" = an emulator image without Google Play services. "Не подключены" is a failure here: the token or the registration did not work.
   expect(/Недоступны|Включены на этом телефоне|Не работают на этом телефоне/.test(word), `the state after allowing is "${word}"`);
   if (/Недоступны/.test(word)) expect(!find(await ui(), PUSH.action), 'a "Повторить" / action button is offered for a build without Firebase');
-  return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"`, evidence: ev };
+  const path = /Включены/.test(word) ? 'Firebase path: token received and the installation registered' : /Недоступны/.test(word) ? 'no-Firebase path (not the Firebase one)' : 'no Google Play services on this image (the Firebase path was NOT exercised)';
+  return { detail: `permission dialog ${allowed ? 'allowed' : 'not shown'}; state "${word}"; ${path}`, evidence: ev };
 }, { needs: ['login'] });
 
 await step('push-no-routes', 'Notifications: a server without /push routes shows the neutral one-line "Срочные уведомления пока не приходят" note (ONE line at 393 dp) at the TOP of the Alerts screen, 48 dp at most', async () => {

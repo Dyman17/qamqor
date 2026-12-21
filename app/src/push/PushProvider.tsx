@@ -205,10 +205,11 @@ export const PushProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       /* the registration below still works for this run */
     }
-    setFacts((f) => ({ ...f, consent: true }));
+    // the window just said yes: the rows below must not show the earlier reading ("denied" before the first question) or an idle "failed" while the registration runs
+    setFacts((f) => ({ ...f, consent: true, permission: 'granted', ...(farmId ? { busy: true } : {}) }));
     await sync();
     return true;
-  }, [userId, supported, sync]);
+  }, [userId, farmId, supported, sync]);
 
   // a sign-out removes this phone from the server first, while the token still works
   useEffect(() => {
