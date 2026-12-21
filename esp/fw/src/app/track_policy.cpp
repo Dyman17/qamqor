@@ -48,6 +48,13 @@ PolicyOut TrackPolicy::decide(const PolicyIn& in) {
       return o;
     }
   }
+  if (in.budgetLow && !in.budgetEmpty && nomMode != TrackMode::TRACK) {   // review item 4: routine GREEN sessions must not drain the burst reserve
+    const uint32_t sess = in.sessionMs ? in.sessionMs : p_.defaultSessionMs;
+    const uint64_t pm = (uint64_t)(in.paceMicro ? in.paceMicro : 1u) * p_.reservePacePct / 100u;
+    uint64_t pace = pm ? (uint64_t)sess * 1000000ull / pm : p_.paceMaxPeriodMs;
+    if (pace > p_.paceMaxPeriodMs) pace = p_.paceMaxPeriodMs;
+    if (pace > nominal) { o.mode = nomMode; o.periodMs = (uint32_t)pace; o.epochs = epochs; o.sysState = qc::SysState::EVAL; o.protectionWeak = nomMode == TrackMode::APPROACH; return o; }
+  }
   if (nomMode == TrackMode::TRACK) { o.mode = TrackMode::TRACK; o.periodMs = 0; o.epochs = 0; o.continuous = true; o.sysState = qc::SysState::TRACK; return o; }
   o.mode = nomMode; o.periodMs = nominal; o.epochs = epochs; o.sysState = qc::SysState::EVAL;
   return o;

@@ -38,7 +38,7 @@ struct AppConfig {
   uint16_t soundMs = 600;              // [Д] requested, the governor and SignalExec clamp it
   uint32_t buildUtcSec = 0;
   TrackParams track;
-  GnssBudgetParams budget;             // refill is set from the profile by the application (cow 9900 s/day, sheep 16200 s/day)
+  GnssBudgetParams budget;             // refill is set from the profile by the application (cow 9900 s/day, sheep 10000 s/day, provisional)
   BatteryThresholds battery;
   TempParams temp;
   uint8_t bootUplinksFast = 5;         // rule 4: the first N uplinks after a reboot at 60 s ...
@@ -107,6 +107,8 @@ class CollarApp : public IMacObserver {
   uint32_t signalsStarted() const { return signalsStarted_; }
   uint32_t wouldSignals() const { return wouldSignals_; }
   bool baseConfirmed() const { return baseHeard_; }
+  qc::Deny lastSoundDeny() const { return lastSoundDeny_; }
+  qc::Deny lastVibDeny() const { return lastVibDeny_; }
   bool signalPending() const { return signalPending_; }
   uint32_t gnssPowerCycles() const { return watch_.powerCycles(); }
   uint32_t sessionsStarted() const { return sessions_; }
@@ -116,6 +118,9 @@ class CollarApp : public IMacObserver {
   BatteryState batteryState() const { return batt_.state(); }
 
  private:
+  bool canEndSession() const { return !exec_.active() && !pendingVib_; }   // a pending or running actuator keeps the session open (bounded: serviceVib deadline)
+  qc::Deny lastSoundDeny_ = qc::Deny::NONE, lastVibDeny_ = qc::Deny::NONE;
+  uint32_t lastSoundStartMs_ = 0; bool haveSoundStart_ = false; uint8_t lbtBusyRounds_ = 0;
   void accounting(uint32_t now);
   void housekeeping(uint32_t now);
   void readBatteryIfAllowed(uint32_t now, bool force);

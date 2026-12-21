@@ -27,8 +27,10 @@ struct RadioRestartPolicy {
   // The radio failed at run time. true = restart now (the count was incremented first), false = stay up without a radio.
   static bool onRadioFail(RadioRestartRecord* r, uint32_t runSec) {
     if (!valid(*r)) { r->count = 0; r->lastRunSec = runSec; }
-    if (r->count > 0 && (uint32_t)(runSec - r->lastRunSec) >= kStableSec) r->count = 0;   // it ran for an hour since the last restart
-    r->lastRunSec = runSec;
+    // runSec MUST be the cumulative run seconds across boots (BootLoopRecord::runSec), never the uptime of this boot. Time that goes backwards is never "stable"
+    // (review: an unsigned subtraction used to underflow and clear the counter, so a boot that failed earlier than the previous one reset the limit).
+    if (r->count > 0 && runSec >= r->lastRunSec && runSec - r->lastRunSec >= kStableSec) r->count = 0;   // it ran for an hour since the last restart
+    if (runSec > r->lastRunSec || r->count == 0) r->lastRunSec = runSec;
     if (r->count >= kMaxRestarts) { seal(r); return false; }
     r->count++; seal(r); return true;
   }

@@ -11,6 +11,8 @@ constexpr uint32_t kTempStaleMs = 5u * 60u * 1000u;  // no temperature reading f
 constexpr uint32_t kVibFreshEpochMs = 1500;      // the epoch the delayed vibration is re-checked on must be this young
 constexpr uint32_t kVibWaitMs = 1500;            // the vibration is cancelled when no fresh epoch confirms it within this time after its earliest start
 constexpr uint32_t kBattPeriodMs = 60000;
+constexpr uint32_t kVibAfterSoundMs = 30000;     // a vibration without its own sound needs a sound that started this recently (review item 2)
+constexpr uint32_t kLbtBusyRoundsMax = 6;        // consecutive LBT_BUSY answers before the uplink waits a whole period (review item 6)
 constexpr uint32_t kExhaustedSessionMaxMs = 45000;   // [Д] cold start 45 s (plan 3.2.1): the longest session while the GNSS budget is empty
 constexpr uint32_t kMaxWakeMs = kCollarMaxWakeMs;
 inline bool reached(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
@@ -30,7 +32,7 @@ CollarApp::CollarApp(const CollarIo& io, const AppConfig& cfg)
 void CollarApp::begin(uint32_t now) {
   begun_ = true; bootMs_ = now; lastStepMs_ = now; nextSessionMs_ = now;
   exec_.stopAll();                                   // the safe state first, whatever the previous run left behind
-  { GnssBudgetParams bp = cfg_.budget; bp.refillSecPerDay = cfg_.profile == Profile::SHEEP ? 16200u : 9900u; budget_ = GnssBudget(bp); }
+  { GnssBudgetParams bp = cfg_.budget; bp.refillSecPerDay = cfg_.profile == Profile::SHEEP ? 10000u : 9900u; budget_ = GnssBudget(bp); }
   budget_.attach(io_.budgetRec, io_.budgetCopy, io_.bootRec ? io_.bootRec->runSec : 0);
   lastMonoMs_ = now; uptimeMs_ = 0;
   zf_.reset(); haveSample_ = false;
@@ -67,7 +69,7 @@ void CollarApp::accounting(uint32_t now) {
   if (io_.bootGuard->takePersistRequest()) bootPersistPending_ = true;
   uint32_t dt = (uint32_t)(now - lastStepMs_); lastStepMs_ = now;
   if (dt > 60000u) dt = 60000u;                            // a clock jump is never turned into hours of GNSS time
-  const uint32_t gms = session_ ? dt : 0;                  // D15: EVERY powered millisecond of the receiver is charged, with or without a fix
+  const uint32_t gms = session_ && io_.gnss->powered() ? dt : 0;                  // D15: EVERY powered millisecond of the receiver is charged, with or without a fix
   gnssOnMsTotal_ += gms;
   if (io_.bootRec) budget_.tick(io_.bootRec->runSec, gms);
   if (io_.bootRec && budget_.takePersistRequest(io_.bootRec->runSec)) budgetPersistPending_ = true;
@@ -113,7 +115,7 @@ PolicyIn CollarApp::policyIn(uint32_t now) const {
   in.manual = (io_.link->policyFlags() & qc::POLICY_MANUAL_MODE) != 0;
   in.distKnown = distKnown_; in.inwardM = inwardM_; in.zoneNotGreen = zoneNotGreen_;
   in.battery = batt_.state();
-  in.budgetEmpty = budget_.empty(); in.paceMicro = budget_.paceMicro(); in.sessionMs = sessMeasMs_; in.stationary = stationary_;
+  in.budgetEmpty = budget_.empty(); in.budgetLow = budget_.belowReserve(); in.paceMicro = budget_.paceMicro(); in.sessionMs = sessMeasMs_; in.stationary = stationary_;
   in.profile = cfg_.profile;
   return in;
 }
@@ -200,6 +202,9 @@ void CollarApp::serviceSession(uint32_t now) {
     if (plan_.mode == TrackMode::EXHAUSTED && lim > kExhaustedSessionMaxMs) lim = kExhaustedSessionMaxMs;   // an empty budget does not buy a 300 s search
     if ((uint32_t)(now - sessionStartMs_) >= lim) { endSession(now, SessionEnd::TIMEOUT); return; }
   }
+  // review item 3: the epochs are in, the session stays open while the motor is pending or runs. Bounded: serviceVib resolves a pending vibration by
+  // vibDeadlineMs_ (a time, not an epoch) and the actuator itself ends at its capped duration, so the session closes at the latest a few seconds later.
+  if (!plan_.continuous && sessionEpochs_ >= (plan_.epochs ? plan_.epochs : 1u) && canEndSession() && (uint32_t)(now - lastAcceptedMs_) < kMaxFixGapMs + 1000u) endSession(now, SessionEnd::DONE);
   if (plan_.continuous && (uint32_t)(now - lastSampleMs_) >= cfg_.track.trackUplinkMs) pushSample(now, true);
 }
 
@@ -224,7 +229,7 @@ void CollarApp::onEpoch(const NmeaEpoch& e, uint32_t now) {
   evaluateSignal(e, zd, now);
   if (!plan_.continuous && sessionEpochs_ >= (plan_.epochs ? plan_.epochs : 1u)) {
     const bool tempDue = !tempGood(now) && (uint32_t)(now - wakeMs_) < cfg_.temp.minAfterWakeMs + 200u;   // let the first temperature reading happen
-    if (!tempDue && !exec_.active()) endSession(now, SessionEnd::DONE);
+    if (!tempDue && canEndSession()) endSession(now, SessionEnd::DONE);
   }
 }
 
@@ -259,10 +264,11 @@ void CollarApp::evaluateSignal(const NmeaEpoch& e, const qc::ZoneDecision& zd, u
   else if (zd.confirmed == qc::Zone::ORANGE || zd.confirmed == qc::Zone::RED) { req.sound = true; req.vib = true; }   // reliability 1.7 [Д]
   req.soundMs = cfg_.soundMs;
   const qc::GovDecision d = io_.gov->decide(in, req);     // persists its record BEFORE any actuator starts (write, then actuator)
+  lastSoundDeny_ = d.soundReason; lastVibDeny_ = d.vibReason;
   if (d.shadow) { if (d.wouldSignal && (req.sound || req.vib)) { wouldSignals_++; signalPending_ = true; } return; }
   bool any = false;
   bool soundStarted = false;
-  if (d.sound) { soundStarted = exec_.start(ActuatorKind::SOUND, d.soundMs, cfg_.toneHz); any = soundStarted; }
+  if (d.sound) { soundStarted = exec_.start(ActuatorKind::SOUND, d.soundMs, cfg_.toneHz); any = soundStarted; if (soundStarted) { lastSoundStartMs_ = now; haveSoundStart_ = true; } }
   if (d.vib) {
     if (d.sound) {
       // review item 3: the motor follows the sound ONLY when the sound really started, never together, >= 200 ms apart, and it is re-checked on
@@ -272,7 +278,15 @@ void CollarApp::evaluateSignal(const NmeaEpoch& e, const qc::ZoneDecision& zd, u
         const uint32_t soundLen = d.soundMs < kSoundCapMs ? d.soundMs : kSoundCapMs;
         vibNotBeforeMs_ = now + soundLen + kQuietAfterLoadMs; vibDeadlineMs_ = vibNotBeforeMs_ + kVibWaitMs;
       }
-    } else if (exec_.start(ActuatorKind::VIBRATION, d.vibMs, 0)) any = true;
+    } else {
+      // review item 2 (direct vibration without a sound in this decision): ONLY when the sound was refused for COOLDOWN (it already sounded a moment ago, the quota for
+      // the motor is what is left) AND a sound physically started within the last kVibAfterSoundMs. A sound refused for the day cap, the hour cap, the episode cap or
+      // anything else, a sound never started, or a sound that is long past: the vibration is cancelled. It goes through the same fresh-epoch re-check as the other path.
+      const bool recentSound = haveSoundStart_ && (uint32_t)(now - lastSoundStartMs_) <= kVibAfterSoundMs;
+      if (d.soundReason == qc::Deny::COOLDOWN && recentSound) {
+        pendingVib_ = true; pendingVibMs_ = d.vibMs; vibEpochMs_ = lastAcceptedMs_; vibNotBeforeMs_ = now; vibDeadlineMs_ = now + kVibWaitMs; any = true;
+      } else vibCancelled_++;
+    }
   }
   if (any) { signalPending_ = true; signalsStarted_++; }
 }
@@ -355,6 +369,7 @@ void CollarApp::doUplink(uint32_t now) {
   const qc::Telemetry* s = io_.queue->selectForUplink(signalPending_ || zoneNotGreen_);
   qc::Uplink kind = qc::Uplink::NONE;
   const size_t n = io_.link->buildUplink(*io_.aead, s, io_.link->awaitingBaseConfirmation() || !baseHeard_, now, nullptr, frame_, sizeof frame_, &kind);
+  const bool prevHave = haveUplink_; const uint32_t prevLast = lastUplinkMs_;
   haveUplink_ = true; lastUplinkMs_ = now;
   if (n == 0) return;
   size_t rxLen = 0; RxInfo info; MacWindow w;
@@ -363,9 +378,14 @@ void CollarApp::doUplink(uint32_t now) {
   const uint32_t after = io_.clock->ms();
   if (session_) { io_.gnss->flush(); nmea_.reset(); }      // bytes that piled up during the window are not "now"
   if (r == MacResult::LBT_BUSY) {                          // the MAC returned the random 3..7 s pause: wait it out here, then ask again (review B2)
-    uplinkNotBeforeMs_ = after + (w.lbtGaveUp ? 30000u : w.retryAfterMs); haveNotBefore_ = true;
+    // review item 6: a busy channel is retried after the MAC's 3..7 s pause, NOT after a whole uplink period: the period clock is put back. Bounded: after
+    // kLbtBusyRoundsMax busy answers in a row the uplink counts as made (it waits its normal period) and the counter restarts.
+    if (++lbtBusyRounds_ >= kLbtBusyRoundsMax) { lbtBusyRounds_ = 0; uplinkNotBeforeMs_ = after + 30000u; }
+    else { haveUplink_ = prevHave; lastUplinkMs_ = prevLast; uplinkNotBeforeMs_ = after + (w.lbtGaveUp ? 30000u : w.retryAfterMs); }
+    haveNotBefore_ = true;
     return;
   }
+  lbtBusyRounds_ = 0;
   if (r != MacResult::OK) { uplinkNotBeforeMs_ = after + 30000u; haveNotBefore_ = true; return; }   // retry in 30 s
   uplinks_++; if (bootUplinksDone_ < 255) bootUplinksDone_++;
   if (kind == qc::Uplink::TELEMETRY && s) { io_.queue->popSelected(s); if (flagged) sigTxd_ = true; }
@@ -392,7 +412,7 @@ SleepInputs CollarApp::sleepInputs(uint32_t now, bool guardPauseConfirmed) const
   SleepInputs in;
   in.actuatorActive = exec_.active() || pendingVib_ || io_.actuators->anyActive();
   in.txActive = txActive_; in.rxActive = io_.mac->inRxWindow();
-  in.gnssReceiving = session_;                             // review item 4: the UART is receiving, light sleep would lose NMEA bytes
+  in.gnssReceiving = session_ && io_.gnss->powered();                             // review item 4: the UART is receiving, light sleep would lose NMEA bytes
   in.flashWritePending = persistPending() || samplePending_;
   in.guardPauseConfirmed = guardPauseConfirmed; in.provisioning = false;
   in.msSinceRadioEnd = haveTxEnd_ ? (uint32_t)(now - txEndMs_) : 0xFFFFFFFFu;

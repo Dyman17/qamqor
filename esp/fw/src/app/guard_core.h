@@ -14,6 +14,7 @@ namespace qcfw {
 class GuardCore {
  public:
   static constexpr uint32_t kLivenessMs = 3000;
+  static constexpr uint32_t kMaxPauseMs = 12000;     // the longest sleep chunk (10 s, budget.h) plus 2 s
   GuardCore(SignalExec* exec, IActuators* act) : exec_(exec), act_(act) {}
   // ---- appTask side
   void beat(uint32_t nowMs) { beat_ = nowMs; haveBeat_ = true; }
@@ -23,12 +24,15 @@ class GuardCore {
   void step(uint32_t nowMs) {
     if (exec_) exec_->guardCheck();
     if (req_) {
-      if (!paused_ && !(act_ && act_->anyActive()) && !(exec_ && exec_->active())) { paused_ = true; }
-      return;                                           // paused (or refusing to pause): liveness is not judged during the handshake
+      if (!paused_ && !(act_ && act_->anyActive()) && !(exec_ && exec_->active())) { paused_ = true; pausedAtMs_ = nowMs; }
+      // review item 8: a RAISED request is not a free pass. Liveness is suspended only while the guard has CONFIRMED the pause (the CPU is about to sleep or asleep),
+      // and even then only for kMaxPauseMs: a request that stays raised without a sleep that ends is a hang like any other.
+      if (!paused_) { judge(nowMs); return; }
+      if ((uint32_t)(nowMs - pausedAtMs_) > kMaxPauseMs) { if (exec_) exec_->stopAll(); staleStops_++; stale_ = true; }
+      return;
     }
     if (paused_) { paused_ = false; beat_ = nowMs; haveBeat_ = true; resumes_++; return; }   // woke up: the sleep is not a hang
-    if (haveBeat_ && (uint32_t)(nowMs - beat_) > kLivenessMs) { if (exec_) exec_->stopAll(); staleStops_++; stale_ = true; }
-    else stale_ = false;
+    judge(nowMs);
   }
   bool appStale() const { return stale_; }
   uint32_t staleStops() const { return staleStops_; }
@@ -36,6 +40,11 @@ class GuardCore {
  private:
   SignalExec* exec_; IActuators* act_;
   volatile bool req_ = false, paused_ = false; volatile uint32_t beat_ = 0; volatile bool haveBeat_ = false;
+  void judge(uint32_t nowMs) {
+    if (haveBeat_ && (uint32_t)(nowMs - beat_) > kLivenessMs) { if (exec_) exec_->stopAll(); staleStops_++; stale_ = true; }
+    else stale_ = false;
+  }
+  uint32_t pausedAtMs_ = 0;
   bool stale_ = false; uint32_t staleStops_ = 0, resumes_ = 0;
 };
 

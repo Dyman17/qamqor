@@ -25,6 +25,7 @@ struct TrackParams {
   uint32_t minPeriodMs = 20000, maxPeriodMs = 120000;
   uint32_t deepPeriodCowMs = 600000, deepPeriodSheepMs = 300000;
   uint32_t paceMinPeriodMs = 20000, paceMaxPeriodMs = 600000, defaultSessionMs = 22500;   // pace of an empty budget; session length before one was measured [Д]
+  uint32_t reservePacePct = 80;   // below the reserve GREEN sessions use this share of the refill pace (the rest rebuilds the reserve) [Д]
   uint32_t stationaryMaxPeriodMs = 240000; float stationaryMoveM = 10.0f;
   uint32_t lowPeriodMs = 120000, noProtectionPeriodMs = 300000, criticalBeaconMs = 900000;
   uint32_t trackUplinkMs = 120000;    // telemetry in TRACK: not more often than this
@@ -40,6 +41,7 @@ struct PolicyIn {
   bool zoneNotGreen = false;          // CONFIRMED zone is not GREEN (and known)
   BatteryState battery = BatteryState::CRITICAL;
   bool budgetEmpty = false;           // GnssBudget::empty()
+  bool budgetLow = false;             // GnssBudget::belowReserve(): GREEN sessions are paced below the refill so the reserve rebuilds; TRACK (non-GREEN / d <= 30 m) may still spend it
   uint32_t paceMicro = 114583;        // GnssBudget::paceMicro(): refill fraction of the powered time, ppm (cow 2.75 h/day = 114583)
   uint32_t sessionMs = 0;             // measured length of a GNSS session (0 = not measured yet: TrackParams::defaultSessionMs)
   bool stationary = false;            // GREEN and moved < 10 m beyond the reported accuracy between the last two sessions

@@ -60,14 +60,15 @@ float ChipTemperature::celsius() { return temperatureRead(); }   // arduino-esp3
 // ---- mutex
 void EspMutex::begin() { if (!h_) h_ = xSemaphoreCreateMutex(); }
 void EspMutex::lock() { if (h_) xSemaphoreTake((SemaphoreHandle_t)h_, portMAX_DELAY); }
+bool EspMutex::lockFor(uint32_t ms) { return h_ && xSemaphoreTake((SemaphoreHandle_t)h_, pdMS_TO_TICKS(ms)) == pdTRUE; }   // no created mutex = never taken = no actuator is ever allowed
 void EspMutex::unlock() { if (h_) xSemaphoreGive((SemaphoreHandle_t)h_); }
 
 // ---- timer / sleep / watchdog
 void EspOneShot::cb(void* self) { EspOneShot* s = (EspOneShot*)self; if (s->exec_) s->exec_->onTimer(); }
-void EspOneShot::arm(uint32_t ms) {
-  if (!h_) { esp_timer_create_args_t a = {}; a.callback = &EspOneShot::cb; a.arg = this; a.dispatch_method = ESP_TIMER_TASK; a.name = "act"; esp_timer_handle_t t = nullptr; if (esp_timer_create(&a, &t) != ESP_OK) return; h_ = t; }
+bool EspOneShot::arm(uint32_t ms) {
+  if (!h_) { esp_timer_create_args_t a = {}; a.callback = &EspOneShot::cb; a.arg = this; a.dispatch_method = ESP_TIMER_TASK; a.name = "act"; esp_timer_handle_t t = nullptr; if (esp_timer_create(&a, &t) != ESP_OK) return false; h_ = t; }
   esp_timer_stop((esp_timer_handle_t)h_);
-  esp_timer_start_once((esp_timer_handle_t)h_, (uint64_t)ms * 1000u);
+  return esp_timer_start_once((esp_timer_handle_t)h_, (uint64_t)ms * 1000u) == ESP_OK;
 }
 void EspOneShot::cancel() { if (h_) esp_timer_stop((esp_timer_handle_t)h_); }
 

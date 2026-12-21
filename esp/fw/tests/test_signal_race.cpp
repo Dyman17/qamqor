@@ -27,7 +27,7 @@ struct PinDriver : IActuators {   // the board driver's order: flag BEFORE the p
 };
 struct Timer : IOneShotTimer {
   Hooks* h; bool armed = false; explicit Timer(Hooks* hk) : h(hk) {}
-  void arm(uint32_t) override { armed = true; h->point(); }
+  bool arm(uint32_t) override { armed = true; h->point(); return true; }
   void cancel() override { armed = false; h->point(); }
 };
 struct Clk : IClock { uint32_t t = 1000; uint32_t ms() override { return t; } uint64_t us() override { return (uint64_t)t * 1000u; } };
@@ -94,4 +94,29 @@ TEST(signal_race_guard_with_nothing_active_always_drives_the_pin_low_whatever_th
   CHECK(!x.active()); CHECK(!d.anyActive());
   x.guardCheck(); CHECK(!d.pinHigh);
   d.pinHigh = true; x.guardCheck(); CHECK(!d.pinHigh);     // and again: no one-shot logic, every pass
+}
+
+// ---- review item 7: lock and timer failures keep the pin LOW
+namespace {
+struct FailLock : ILock { bool take = false; int unlocks = 0; void lock() override {} void unlock() override { unlocks++; } bool lockFor(uint32_t) override { return take; } };
+struct FailTimer : IOneShotTimer { bool ok = true; bool armed = false; bool arm(uint32_t) override { if (ok) armed = true; return ok; } void cancel() override { armed = false; } };
+struct Pin : IActuators { bool high = false; int lows = 0, highs = 0; bool start(ActuatorKind, uint16_t, uint16_t) override { high = true; highs++; return true; } void stopAll() override { high = false; lows++; } bool anyActive() override { return high; } };
+}  // namespace
+
+TEST(signal_timer_that_cannot_be_armed_means_the_actuator_is_never_started) {
+  Pin pin; FailTimer tm; tm.ok = false; Clk clk; ActuatorRtcFlag flag; ActuatorRtcFlag::set(&flag, false);
+  SignalExec x(&pin, &tm, &clk, &flag, nullptr);
+  CHECK(!x.start(ActuatorKind::VIBRATION, 1000, 0)); CHECK(!x.start(ActuatorKind::SOUND, 500, 2700));
+  CHECK_EQ(pin.highs, 0); CHECK(!pin.high); CHECK(!x.active()); CHECK(!ActuatorRtcFlag::wasOn(flag)); CHECK_EQ(x.timerFailures(), 2);
+  tm.ok = true; CHECK(x.start(ActuatorKind::VIBRATION, 1000, 0)); CHECK(pin.high && tm.armed);       // and it works again once the timer does
+}
+
+TEST(signal_lock_that_cannot_be_taken_means_no_start_and_every_other_path_still_writes_the_pin_low) {
+  Pin pin; FailTimer tm; Clk clk; ActuatorRtcFlag flag; ActuatorRtcFlag::set(&flag, false); FailLock lk;   // lk.take == false: a stuck holder or a mutex that was never created
+  SignalExec x(&pin, &tm, &clk, &flag, &lk);
+  CHECK(!x.start(ActuatorKind::VIBRATION, 1000, 0)); CHECK_EQ(pin.highs, 0); CHECK(pin.lows >= 1); CHECK_EQ(lk.unlocks, 0);   // never unlock a lock that was not taken
+  pin.high = true;                                   // the pin is high for whatever reason while the lock is stuck
+  x.guardCheck(); CHECK(!pin.high);
+  pin.high = true; x.stopAll(); CHECK(!pin.high); pin.high = true; x.onTimer(); CHECK(!pin.high);
+  CHECK(x.lockFailures() >= 4);
 }

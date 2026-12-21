@@ -12,6 +12,8 @@ namespace qcfw {
 constexpr uint32_t kTaskWdtMs = 15000;
 // appTask feeds the watchdog at the top of every loop, immediately before light sleep and immediately after it. Between two feeds there is exactly one of:
 //   (a) one step(): at most one RadioMac window (kWindowWorstMs, bounded by its own constants, see radio_mac.h) plus the other blocking work
+// ASSUMPTION, NOT ENFORCED IN CODE: the value below is an engineering estimate. Nothing measures or limits the other work of a step; bench B25 must measure the longest
+// step and the task watchdog (the margin kWdtMarginMs covers it only if the estimate holds).
 constexpr uint32_t kOtherStepWorkMs = 1500;   // battery ADC (16 reads + 2 ms), one NVS write (<= ~100 ms), GNSS UART drain, NMEA parsing; bench B25 measures
 //   (b) one light sleep of at most kMaxSleepChunkMs (plan 2.5: sleep longer than 10 s is not enabled before B25 shows how the task watchdog counts it)
 constexpr uint32_t kMaxSleepChunkMs = kCollarMaxWakeMs;   // step() never asks for a longer wait than this (nextWake caps at it)

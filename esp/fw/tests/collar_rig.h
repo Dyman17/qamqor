@@ -23,18 +23,30 @@ std::string withSum(const std::string& body) { uint8_t x = 0; for (char c : body
 struct FakeGnss : IGnss {
   SimWorld* w = nullptr; bool on = false, mute = false; uint32_t nextMs = 0, ttffMs = 20000, t0Ms = 0; double east = 0, north = 0;
   std::string buf; std::vector<uint32_t> emitAt; int powerOns = 0, powerOffs = 0; std::vector<uint32_t> onAt; std::vector<std::string>* ev = nullptr;
+  uint64_t simDayOffset = 0; uint64_t* clockDays = nullptr;   // extra whole days added to the GNSS clock (long runs where the 32-bit ms counter wraps)
+  bool noPower = false;   // pins unset / power switch missing: power(true) changes nothing
   void power(bool p) override {
+    if (noPower) return;
     if (p == on) return;
     on = p; buf.clear();
     if (p) { powerOns++; onAt.push_back(w->ms()); nextMs = w->ms() + ttffMs; if (ev) ev->push_back("gnss_on"); } else { powerOffs++; if (ev) ev->push_back("gnss_off"); }
   }
   bool powered() override { return on; }
   static std::string fmt(double deg, bool lon) { const int d = (int)deg; char b[32]; snprintf(b, sizeof b, lon ? "%03d%08.5f" : "%02d%08.5f", d, (deg - d) * 60.0); return b; }
+  uint64_t elapsed64_ = 0; uint32_t lastEmitAt_ = 0; bool haveEmit_ = false;   // unwrapped time since t0Ms: the 32-bit ms counter wraps at 49.7 days
   void emit(uint32_t atMs) {
-    const uint32_t s = 6u * 3600u + (uint32_t)(atMs - t0Ms) / 1000u; char tm[16]; snprintf(tm, sizeof tm, "%02u%02u%02u.00", (s / 3600) % 24, (s / 60) % 60, s % 60);
+    if (!haveEmit_) { haveEmit_ = true; lastEmitAt_ = t0Ms; } elapsed64_ += (uint32_t)(atMs - lastEmitAt_); lastEmitAt_ = atMs;
+    const uint64_t tot = 6ull * 3600ull + elapsed64_ / 1000ull + simDayOffset * 86400ull;   // seconds since 2026-12-21 00:00 UTC; the date advances with the days (a fixed date made UTC run backwards every 24 h)
+    const uint32_t s = (uint32_t)(tot % 86400ull); const long dd = (long)(tot / 86400ull);
+    long z = 20808L + dd + 719468L;   // days from 1970-01-01 to 2026-12-21 is 20443
+    const long era = (z >= 0 ? z : z - 146096) / 146097; const unsigned doe = (unsigned)(z - era * 146097); const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const long y0 = (long)yoe + era * 400; const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100); const unsigned mp = (5 * doy + 2) / 153;
+    const unsigned dday = doy - (153 * mp + 2) / 5 + 1, mon = mp < 10 ? mp + 3 : mp - 9; const long yr = y0 + (mon <= 2 ? 1 : 0);
+    char dt[24]; snprintf(dt, sizeof dt, "%02u%02u%02u", dday % 100u, mon % 100u, (unsigned)(yr % 100));
+    char tm[16]; snprintf(tm, sizeof tm, "%02u%02u%02u.00", (s / 3600) % 24, (s / 60) % 60, s % 60);
     const double lat = 51.17 + north / 111195.0, lon = 71.45 + east / (111195.0 * __builtin_cos(lat * 3.14159265358979 / 180.0));
     buf += withSum(std::string("GNGGA,") + tm + "," + fmt(lat, false) + ",N," + fmt(lon, true) + ",E,1,09,1.20,100.0,M,0.0,M,,");
-    buf += withSum(std::string("GNRMC,") + tm + ",A," + fmt(lat, false) + ",N," + fmt(lon, true) + ",E,1.00,90.0,211226,,,A");
+    buf += withSum(std::string("GNRMC,") + tm + ",A," + fmt(lat, false) + ",N," + fmt(lon, true) + ",E,1.00,90.0," + dt + ",,,A");
   }
   size_t read(uint8_t* b, size_t cap) override {
     while (on && (int32_t)(w->ms() - nextMs) >= 0) { if (!mute) { emit(nextMs); emitAt.push_back(nextMs); } nextMs += 1000; }
@@ -48,7 +60,7 @@ struct FakeBattery : IBattery { uint16_t mv = 3900; int reads = 0; std::vector<s
   uint16_t millivolts() override { reads++; if (ev) ev->push_back("batt"); if (w) at.push_back(w->ms()); return mv; } bool chargerPresent() override { return false; } };
 struct FakeTemp : ITemperature { float c = 25.0f; float celsius() override { return c; } };
 struct FakeTimer : IOneShotTimer { bool armed = false, lost = false; uint32_t atMs = 0, ms = 0; SimWorld* w = nullptr;
-  void arm(uint32_t m) override { armed = true; ms = m; atMs = w->ms() + m; } void cancel() override { armed = false; } };
+  bool failArm = false; bool arm(uint32_t m) override { if (failArm) return false; armed = true; ms = m; atMs = w->ms() + m; return true; } void cancel() override { armed = false; } };
 struct FakeAct : IActuators {
   SimWorld* w = nullptr; bool on = false, okStart = true, autoOff = true, soundFails = false; ActuatorKind kind = ActuatorKind::SOUND; uint32_t startMs = 0; uint16_t dur = 0;
   struct Rec { ActuatorKind kind; uint32_t startMs, stopMs, requested; }; std::vector<Rec> log; int starts = 0; uint32_t maxSound = 0, maxVib = 0;
@@ -81,14 +93,14 @@ struct Rig {
   BootLoopGuard guard; BootLoopRecord rec; ActuatorRtcFlag flag; GnssBudgetRecord brec, bcopy; TBase base; int persistWrites = 0; uint32_t maxStepMs = 0; uint32_t steps = 0;
   AppConfig cfg; CollarIo io; CollarApp app; MacDeps md; RadioMac mac;
   std::function<void()> perStep; std::function<void(uint32_t)> mover;
-  static AppConfig mkCfg(bool live, bool quietUplinks) { AppConfig c; c.actuatorsAvailable = live; c.buildUtcSec = 1700000000u; if (quietUplinks) { c.bootFastMs = c.bootSlowMs = 100000000u; } return c; }
+  static AppConfig mkCfg(bool live, bool quietUplinks, Profile prof = Profile::COW) { AppConfig c; c.profile = prof; c.actuatorsAvailable = live; c.buildUtcSec = 1700000000u; if (quietUplinks) { c.bootFastMs = c.bootSlowMs = 100000000u; } return c; }
   static CollarIo mkIo(Rig* r) {
     CollarIo i; i.clock = &r->w; i.gnss = &r->gnss; i.battery = &r->batt; i.temp = &r->temp; i.actuators = &r->act; i.timer = &r->timer; i.link = &r->link; i.gov = &r->gov;
     i.queue = &r->queue; i.aead = &r->aead; i.mac = &r->mac; i.bootGuard = &r->guard; i.bootRec = &r->rec; i.actFlag = &r->flag; i.budgetRec = &r->brec; i.budgetCopy = &r->bcopy; return i;
   }
   static MacDeps mkMd(Rig* r) { MacDeps d; d.radio = &r->radio; d.clock = &r->w; d.wait = &r->w; d.rng = &r->rng; d.gate = &r->gate; d.budget = &r->budget; d.observer = &r->app; return d; }
-  explicit Rig(bool live = true, bool quietUplinks = true, uint32_t startMs = 1000, uint64_t seed = 5, bool radioPresent = true)
-      : radio(&w, seed), rng(seed + 1), cfg(mkCfg(live, quietUplinks)), io(mkIo(this)), app(io, cfg), md(mkMd(this)), mac(md) {
+  explicit Rig(bool live = true, bool quietUplinks = true, uint32_t startMs = 1000, uint64_t seed = 5, bool radioPresent = true, Profile profile = Profile::COW)
+      : radio(&w, seed), rng(seed + 1), cfg(mkCfg(live, quietUplinks, profile)), io(mkIo(this)), app(io, cfg), md(mkMd(this)), mac(md) {
     w.us_ = (uint64_t)startMs * 1000u;
     gnss.w = &w; gnss.t0Ms = w.ms(); gnss.ev = &ev; batt.ev = &ev; batt.w = &w; timer.w = &w; act.w = &w; act.ev = &ev; gate.link = &link; base.a = &aead;
     CHECK(qc::CollarLink::provision(&store, false, qc::BootFloor::brandNew())); CHECK(link.init(&store, kCollar, kBase, w.ms()));

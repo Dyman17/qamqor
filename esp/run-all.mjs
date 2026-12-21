@@ -36,7 +36,7 @@ function node(name, args, parse, minTests) {
 }
 const counts = (o) => { const m = [...o.matchAll(/(\d+) tests, (\d+) failed; (\d+) checks, (\d+) failed checks/g)].pop(); return m ? `${m[1]} tests, ${m[2]} failed; ${m[3]} checks, ${m[4]} failed` : 'no summary line'; };
 
-const MIN_CORE_TESTS = 208, MIN_FW_TESTS = 176, MIN_EMU_TESTS = 109, MIN_TRUST_TESTS = 7;      // thresholds: the counts at the time of writing; raise them, never lower them
+const MIN_CORE_TESTS = 208, MIN_FW_TESTS = 184, MIN_EMU_TESTS = 109, MIN_TRUST_TESTS = 7;      // thresholds: the counts at the time of writing; raise them, never lower them
 node('H core host tests (esp/core/tests/run.mjs)', ['esp/core/tests/run.mjs'], counts, MIN_CORE_TESTS);
 node('H fw host tests (esp/fw/tests/run.mjs)', ['esp/fw/tests/run.mjs'], counts, MIN_FW_TESTS);
 node('H hal purity + selftest', ['esp/fw/tests/check-hal-purity.mjs', '--selftest']);

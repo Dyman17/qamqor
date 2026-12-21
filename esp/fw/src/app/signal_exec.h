@@ -17,6 +17,7 @@ namespace qcfw {
 
 constexpr uint16_t kSoundCapMs = 2000, kVibCapMs = 3000;
 constexpr uint32_t kGuardSlackMs = 150;
+constexpr uint32_t kLockWaitMs = 50;     // bounded wait for the actuator lock (review item 7)
 
 struct ActuatorRtcFlag {
   uint32_t magic, on, check;
@@ -39,10 +40,12 @@ class SignalExec {
   bool haveStopped() const { return haveStopped_; }
   uint32_t starts() const { return starts_; }
   uint32_t deadlineStops() const { return deadlineStops_; }
+  uint32_t lockFailures() const { return lockFailures_; }
+  uint32_t timerFailures() const { return timerFailures_; }
  private:
   void stopLocked();
   IActuators* act_; IOneShotTimer* timer_; IClock* clk_; ActuatorRtcFlag* flag_; ILock* lock_;
-  volatile bool active_ = false; bool haveStopped_ = false; uint32_t deadlineMs_ = 0, lastStopMs_ = 0, starts_ = 0, deadlineStops_ = 0;
+  volatile bool active_ = false; bool haveStopped_ = false; uint32_t deadlineMs_ = 0, lastStopMs_ = 0, starts_ = 0, deadlineStops_ = 0, lockFailures_ = 0, timerFailures_ = 0;
 };
 
 }  // namespace qcfw

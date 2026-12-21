@@ -61,7 +61,8 @@ struct EspRandom : IRandom { uint32_t range(uint32_t lo, uint32_t hi) override {
 LinkGate g_gate; BootLoopGuard g_guard;
 CollarApp* g_app = nullptr; RadioMac* g_mac = nullptr;
 GnssBudgetRecord g_budgetCopyMem; bool g_haveBudgetCopy = false;
-uint32_t runSec() { return (uint32_t)(g_clock.us() / 1000000u); }
+// CUMULATIVE run seconds across boots (the boot-loop record), refreshed by CollarApp every step; a per-boot uptime would restart from zero and defeat the restart limit.
+uint32_t runSec() { const BootLoopRecord* r = rtcBootRecord(); const uint32_t cum = r ? r->runSec : 0; const uint32_t up = (uint32_t)(g_clock.us() / 1000000u); return cum > up ? cum : up; }
 
 void safePins() { g_act.safeState(); }
 const char* name(BootStatus s) {

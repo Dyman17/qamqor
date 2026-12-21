@@ -6,7 +6,7 @@ namespace qcfw {
 class IOneShotTimer {
  public:
   virtual ~IOneShotTimer() {}
-  virtual void arm(uint32_t ms) = 0;
+  virtual bool arm(uint32_t ms) = 0;   // false = the timer could not be created / started: the caller must NOT start the actuator
   virtual void cancel() = 0;
 };
 }  // namespace qcfw

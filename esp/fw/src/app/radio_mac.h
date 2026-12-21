@@ -32,6 +32,8 @@ constexpr uint32_t kLbtPauseMaxMs = 7000;
 constexpr uint32_t kCadMaxMs = 250;                // one CAD (the driver bounds scanChannel to this and reports ERROR)
 constexpr uint32_t kMaxTxAirMs = 1000;             // airtime of kMaxUplinkFrame (64 B) at SF10 BW125 CR4/5 is ~0.8 s (checked by a host test against qc::airtimeUs)
 constexpr uint32_t kTxTimeoutMaxMs = 2u * kMaxTxAirMs;
+// ASSUMPTION, NOT ENFORCED IN CODE: three recoveries of at most 200 ms each. The MAC limits the NUMBER of resets per window, the duration of one reset + re-init is a driver
+// property that only bench B25 / B7 can bound (a stuck BUSY pin is reported by the driver after busyFailMs).
 constexpr uint32_t kRecoverMaxMs = 3u * 200u;      // reset + re-init, at most three of them in one window (CAD, TX, RX start)
 constexpr uint32_t kWindowWorstMs = kCadMaxMs + kTxTimeoutMaxMs + kRx1DelayMs + (2000u + 2296u + 50u) + kRecoverMaxMs;
 constexpr uint32_t kMaxUplinkFrame = 64;           // [Д] the longest collar uplink is 43 B; keeps the window (TX + RX) under kTTxTotalMs

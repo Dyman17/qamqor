@@ -10,11 +10,21 @@ class ILock {
   virtual ~ILock() {}
   virtual void lock() = 0;
   virtual void unlock() = 0;
+  // Bounded take (actuator paths): false = not taken. The default (host, no-op locks) always succeeds; the board mutex really times out and fails without a created mutex.
+  virtual bool lockFor(uint32_t timeoutMs) { (void)timeoutMs; lock(); return true; }
 };
 class NoLock : public ILock {
  public:
   void lock() override {}
   void unlock() override {}
+};
+struct TimedLockGuard {   // bounded take; ok() tells whether the lock is held
+  TimedLockGuard(ILock* l, uint32_t ms) : l_(l), ok_(l ? l->lockFor(ms) : true) {}
+  ~TimedLockGuard() { if (l_ && ok_) l_->unlock(); }
+  bool ok() const { return ok_; }
+  TimedLockGuard(const TimedLockGuard&) = delete; TimedLockGuard& operator=(const TimedLockGuard&) = delete;
+ private:
+  ILock* l_; bool ok_;
 };
 struct LockGuard {
   explicit LockGuard(ILock* l) : l_(l) { if (l_) l_->lock(); }

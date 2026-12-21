@@ -55,7 +55,7 @@ class ChipTemperature : public ITemperature { public: float celsius() override; 
 // A task-context mutex (not a spinlock, not an ISR primitive): legal from the esp_timer task because that is a task. begin() before the tasks start.
 class EspMutex : public ILock {
  public:
-  void begin(); void lock() override; void unlock() override;
+  void begin(); void lock() override; void unlock() override; bool lockFor(uint32_t ms) override;
  private:
   void* h_ = nullptr;
 };
@@ -64,7 +64,7 @@ class EspMutex : public ILock {
 class EspOneShot : public IOneShotTimer {
  public:
   void bind(SignalExec* exec) { exec_ = exec; }
-  void arm(uint32_t ms) override; void cancel() override;
+  bool arm(uint32_t ms) override; void cancel() override;
  private:
   SignalExec* exec_ = nullptr; void* h_ = nullptr;
   static void cb(void* self);

@@ -14,7 +14,7 @@ TEST(app_first_session_reads_the_battery_before_gnss_power_and_deep_period_follo
 }
 
 TEST(app_approach_sessions_use_the_distance_period_and_three_epochs_and_a_still_animal_doubles_it) {
-  Rig r(true, true); r.installFence(); r.gnss.setD(100);
+  Rig r(true, true); r.presetBudget(1800); r.installFence(); r.gnss.setD(100);   // a full reserve: above the 1200 s reserve line the distance formula applies as is
   r.run(900000);
   CHECK(r.app.mode() == TrackMode::APPROACH); CHECK_EQ(r.app.plan().epochs, 3); CHECK(r.app.stationary());
   CHECK(r.gnss.onAt.size() >= 5);
@@ -22,7 +22,7 @@ TEST(app_approach_sessions_use_the_distance_period_and_three_epochs_and_a_still_
   CHECK_EQ(r.gnss.onAt[r.gnss.onAt.size() - 1] - r.gnss.onAt[r.gnss.onAt.size() - 2], 120000);   // GREEN and not moving: doubled (up to 240 s)
   CHECK_EQ(r.act.starts, 0);
   // a MOVING animal (15 m between sessions, more than the accuracy) keeps the formula period
-  Rig m(true, true); m.installFence(); m.gnss.setD(100);
+  Rig m(true, true); m.presetBudget(1800); m.installFence(); m.gnss.setD(100);
   m.mover = [&](uint32_t) { m.gnss.setD(100.0 + 20.0 * (double)(m.app.sessionsStarted() % 2)); };   // every session sees the animal 20 m further / nearer
   m.run(900000);
   CHECK(!m.app.stationary()); const size_t n = m.gnss.onAt.size(); CHECK(n >= 8);

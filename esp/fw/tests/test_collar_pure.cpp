@@ -23,7 +23,7 @@ struct FakeAct : IActuators {
   void stopAll() override { on = false; stops++; }
   bool anyActive() override { return on; }
 };
-struct FakeTimer : IOneShotTimer { bool armed = false; uint32_t ms = 0; int arms = 0, cancels = 0; void arm(uint32_t m) override { armed = true; ms = m; arms++; } void cancel() override { armed = false; cancels++; } };
+struct FakeTimer : IOneShotTimer { bool armed = false; uint32_t ms = 0; int arms = 0, cancels = 0; bool arm(uint32_t m) override { armed = true; ms = m; arms++; return true; } void cancel() override { armed = false; cancels++; } };
 struct FakeClock : IClock { uint32_t t = 1000; uint32_t ms() override { return t; } uint64_t us() override { return (uint64_t)t * 1000u; } };
 }  // namespace
 
