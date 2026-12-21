@@ -219,3 +219,9 @@ button.row:disabled .main { color: var(--outline); }
 .form .switch-row { padding-left: 0; padding-right: 0; }
 .modal .form, .dialog .form { padding-left: 0; padding-right: 0; }
 .fe-attr a { color: var(--map-label); text-decoration: underline; }
+
+/* animal profile: the list of track points is folded under a heading (v6 6.5); the path on the map is the main answer */
+.trk-open { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+.trk-open .btn[aria-disabled="true"] { background: var(--surface-high); color: color-mix(in srgb, var(--on-surface) 38%, transparent); cursor: default; }
+.trk-list > summary { display: flex; align-items: center; min-height: var(--touch); padding: 0 var(--margin, 16px); cursor: pointer; list-style-position: inside; }
+.trk-list > summary:focus-visible { outline: 2px solid var(--on-surface); outline-offset: -3px; }

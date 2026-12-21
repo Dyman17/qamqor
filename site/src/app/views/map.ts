@@ -4,7 +4,7 @@ import { getLang, t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import { navigate } from '../../router';
 import type { AppView } from '../app';
-import { ApiError, collarControlApi, get, listGateways, net, onNet, type AnimalDto, type AnimalStatus, type GatewayDto, type PenDto, type PulseThreatDto } from '../api';
+import { ApiError, collarControlApi, get, listGateways, net, onNet, type AnimalDto, type AnimalStatus, type CollarDto, type GatewayDto, type PenDto, type PulseThreatDto } from '../api';
 import { demoTag, getSim, isDemoMode, onSim } from '../demo';
 import { animalBadge, controlModeLabel, errText, fmtAt, offlineGuard, pulseThreatBadge, speciesName, statusWord, timeAgo, toast } from '../common';
 import { loadHerd } from '../paging';
@@ -21,6 +21,8 @@ import { lsGet, lsSet } from '../../storage';
 import { CAM_MIN_STAGE_H, HINT_MS, demAttributionHtml, KEYS, bearingDeg, camDisabled, camStep, readPrefs, reason3d, switchExists, type CamAction, type Reason, type Step } from '../map-mode';
 import { createTerrain, session, type Terrain } from '../map-terrain';
 import { MARKER_SIZE, glyph } from '../glyph';
+import { openTrackPlayer, type TrackMode, type TrackPlayer } from '../track-player';
+import { isDayString, tzKnown } from '../track-logic';
 
 /** From this many animals with a position, close markers merge into a count (system.md section 5). */
 const CLUSTER_MIN = 40;
@@ -87,6 +89,14 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const gpu = probeGpu();
   let hintTimer = 0;
   let hint3dOn = false;
+  // the path player (v6 section 4): while it is open `trackPlayer` is set and renderMarkers draws nothing but the head of the path (I6)
+  let trackPlayer: TrackPlayer | null = null;
+  let trackAnimal: string | null = null;
+  let trackModeNow: TrackMode | null = null;
+  let trackOpener: HTMLElement | null = null;
+  let playerH = 0;
+  const qDay = ctx.query.get('day');
+  let pendingTrack: TrackMode | null = ctx.query.get('track') === '24h' ? { kind: '24h' } : qDay && isDayString(qDay) ? { kind: 'day', day: qDay } : null;
 
 
   const farmName = ctx.farm.name;
@@ -155,33 +165,57 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   let layout: Layout = layoutNow();
   const body = (): HTMLElement => (layout === 'side' ? pbSide : layout === 'float' ? pbFloat : pbSheet);
   const pad = (): { top: number; right: number; bottom: number; left: number } => {
-    const sheetH = layout === 'sheet' ? pSheet.offsetHeight : 0;
+    const sheetH = layout === 'sheet' ? (trackPlayer ? playerH : pSheet.offsetHeight) : 0;
     // medium: the summary floats over the top left, so the herd is framed in the part of the map below it (system-site.md 3.4)
     const top = layout === 'sheet' ? 88 : layout === 'float' && !pFloat.hidden ? Math.min(pFloat.offsetHeight + 48, Math.round(stage.clientHeight * 0.55)) : 24;
     // keep the herd clear of the attribution, which wraps to up to four lines on a phone once the terrain credit is on (it is mandatory text)
     const attrH = Math.max($('.maplibregl-ctrl-attrib', el)?.offsetHeight ?? 0, layout === 'sheet' ? 64 : 32);
-    return { top, right: 104, bottom: sheetH + 16 + attrH, left: 24 };
+    return { top, right: 104, bottom: sheetH + 16 + attrH + (trackPlayer && layout !== 'sheet' ? playerH + 8 : 0), left: 24 };
   };
-  const sheetRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { stage.style.setProperty('--sheet-h', `${layout === 'sheet' && !pSheet.hidden ? pSheet.offsetHeight : 0}px`); }) : null;
+  /** The attribution and the map buttons rise above the sheet, or above the player when it takes the place of the sheet (phone) or floats at the bottom (600 and up). */
+  function applyStageVars(): void {
+    const sheetH = layout === 'sheet' ? (trackPlayer ? playerH : pSheet.hidden ? 0 : pSheet.offsetHeight) : 0;
+    stage.style.setProperty('--sheet-h', `${sheetH}px`);
+    stage.style.setProperty('--player-h', trackPlayer && layout !== 'sheet' ? `${playerH + 24}px` : '0px');
+  }
+  const sheetRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => applyStageVars()) : null;
   sheetRo?.observe(pSheet);
 
   function applyLayout(): void {
     layout = layoutNow();
-    pFloat.hidden = layout !== 'float';
-    pSheet.hidden = layout !== 'sheet';
+    pFloat.hidden = layout !== 'float' || !!trackPlayer; // the player takes the place of the summary and of the sheet
+    pSheet.hidden = layout !== 'sheet' || !!trackPlayer;
     mapTop.hidden = layout !== 'sheet';
+    mapTop.classList.toggle('sr-only', !!trackPlayer); // on a phone the one-line path bar takes the place of the farm name; the heading stays for a screen reader
     (layout !== 'side' ? [pbSide] : [pbFloat, pbSheet]).forEach((b) => { b.innerHTML = ''; });
     if (layout !== 'sheet') pbSheet.innerHTML = '';
-    stage.style.setProperty('--sheet-h', `${layout === 'sheet' ? pSheet.offsetHeight : 0}px`);
+    applyStageVars();
     renderPanel();
   }
 
   // ---- panel ----
+  // the 8-digit code a person types is the `code` of /devices; the animal carries only the device id
+  let codes: Map<string, string> | null = null; // deviceId and "a:"+animalId -> code
+  let codesFailed = false;
+  let codesLoading = false;
+  const codeOf = (a: AnimalDto): string | null => (codes ? (a.collarId ? codes.get(a.collarId) : undefined) ?? codes.get(`a:${a.id}`) ?? null : null);
+  async function loadCodes(): Promise<void> {
+    if (codes || codesLoading) return;
+    codesLoading = true;
+    try {
+      const list = await get<CollarDto[]>('/devices');
+      if (disposed) return;
+      const m = new Map<string, string>();
+      for (const c of list) { if (c.code) { m.set(c.deviceId, c.code); if (c.animalId) m.set(`a:${c.animalId}`, c.code); } }
+      codes = m; codesFailed = false;
+    } catch { if (!disposed) codesFailed = true; } finally { codesLoading = false; }
+    if (!disposed && dataReady) renderPanel();
+  }
   const visible = (): AnimalDto[] => {
     const s = query.trim().toLowerCase();
     const rank: Record<AnimalStatus, number> = { danger: 0, warning: 1, offline: 2, ok: 3 };
     // trouble first, the server order kept inside a group (Array.sort is stable)
-    return animals.filter((a) => matchesStatus(a) && (!s || a.name.toLowerCase().includes(s) || a.tag.toLowerCase().includes(s))).sort((x, y) => rank[x.status] - rank[y.status]);
+    return animals.filter((a) => matchesStatus(a) && (!s || a.name.toLowerCase().includes(s) || a.tag.toLowerCase().includes(s) || (a.collarId ?? '').toLowerCase().includes(s) || (codeOf(a) ?? '').toLowerCase().includes(s))).sort((x, y) => rank[x.status] - rank[y.status]);
   };
   function matchesStatus(a: AnimalDto): boolean { return !status || a.status === status || a.id === selected; }
 
@@ -241,6 +275,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
       ${isManualGps && ctx.isOwner ? html`<p class="caption manual-gps-note">${t('a.map.dragHintManual')}</p>` : ''}
       <div class="acts">
         <a class="btn tonal small" href="/app/herd/${sel.id}">${t('a.map.openProfile')}</a>
+        ${trackPlayer ? '' : editLock() ? html`<span class="t-body-m c-variant">${t('a.track.locked')}</span>` : html`<a class="btn text small has-icon" data-act="track" href="/app?animal=${sel.id}&amp;track=24h">${raw(icon('path', 20))}<span>${t('a.track.day')}</span></a>`}
         ${sel.collarId && (isDemoMode() ? ctx.isOwner || isManualGps : isManualGps) ? html`<button type="button" class="btn text small" id="btn-toggle-ctrl-mode">${isManualGps ? t('a.map.ctrlAuto') : t('a.map.ctrlGpsManual')}</button>` : ''}
         <button type="button" class="btn text small" data-act="unsel">${t('a.map.back')}</button>
       </div></div>`;
@@ -268,7 +303,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (!animals.length) return html`${layout === 'sheet' ? '' : farmHead()}${emptySteps()}`;
     const sel = animals.find((a) => a.id === selected);
     const filterNote = status ? html`<div class="row one"><span class="lead">${raw(glyph(status, 24))}</span><span class="main t-body-l">${statusWord(status)}</span><a class="btn text small" href="/app">${t('a.herd.reset')}</a></div>` : '';
-    const searchBox = html`<label class="search t-body-l"><span class="sr-only">${t('a.map.search')}</span>${raw(icon('magnifying-glass', 24))}<input id="mq" type="search" placeholder="${t('a.map.search')}" value="${query}" autocomplete="off"></label>`;
+    const searchHint = codesFailed ? t('a.map.searchNoCode') : t('a.map.search');
+    const searchBox = html`<label class="search t-body-l"><span class="sr-only">${searchHint}</span>${raw(icon('magnifying-glass', 24))}<input id="mq" type="search" placeholder="${searchHint}" value="${query}" autocomplete="off"></label>`;
     const listSection = html`<div class="section"><h2 class="t-title-m">${t('a.map.list')} <span class="c-variant tn" style="font-weight:400">${animals.length}</span></h2></div>${searchBox}<div id="plist">${listHtml()}</div>`;
     const topDetail = layout !== 'side' && sel ? detail(sel) : '';
     if (layout === 'side') return html`${farmHead()}${staleBanner()}${filterNote}${troubleRows()}${listSection}`;
@@ -284,6 +320,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     lastLock = now;
     void terrain?.reconcile('layout');
     syncView();
+    if (now && trackPlayer) closeTrack(true); // a point is being placed: the path steps aside
+    else if (selected && !trackPlayer) renderPanel(); // the "Path for the day" button and its reason follow the lock
   }
 
   function renderPanel(): void {
@@ -303,13 +341,23 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const target = ev.target as HTMLElement;
     const row = target.closest<HTMLElement>('[data-row]');
     if (row) { const id = row.dataset.row!; if (selected === id) void navigate(`/app/herd/${id}`); else select(id, true); return; }
-    if (target.closest('[data-act="unsel"]')) { selected = null; renderPanel(); renderMarkers(); return; }
+    if (target.closest('[data-act="unsel"]')) { selected = null; if (trackPlayer) closeTrack(true); renderPanel(); renderMarkers(); return; }
+    const trackLink = target.closest<HTMLElement>('[data-act="track"]');
+    if (trackLink) { ev.preventDefault(); trackOpener = trackLink; openTrack({ kind: '24h' }, { push: true, focus: true }); return; }
     if (target.closest('#btn-toggle-ctrl-mode')) { void toggleControlMode(target.closest<HTMLButtonElement>('#btn-toggle-ctrl-mode')!); return; }
     if (target.closest('#retry')) { loadError = null; renderPanel(); void loadInitialData(); return; }
   });
   el.addEventListener('input', (e) => {
     const inp = e.target as HTMLInputElement;
     if (inp.id === 'mq') { query = inp.value; renderList(); }
+  });
+  // Enter in the search flies to the first match (5.1); an animal without a position is only selected: there is nowhere to fly
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || (e.target as HTMLElement).id !== 'mq' || e.isComposing) return;
+    const first = visible()[0];
+    if (!first) return;
+    e.preventDefault();
+    select(first.id, true);
   });
   el.addEventListener('change', (e) => {
     const sel = e.target as HTMLSelectElement;
@@ -346,6 +394,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   }
 
   function select(id: string, fly: boolean): void {
+    if (trackPlayer && trackAnimal !== id) closeTrack(true);
     selected = id;
     if (layout === 'sheet') { sheetOpen = false; setSheet(false); }
     renderPanel();
@@ -406,6 +455,8 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     if (!map || !ML || !mapReady || dragging) return;
     markers.forEach((m) => m.remove());
     markers = [];
+    // trackMode (I6): zoom, move, the stream, the poll and a layout change all land here, and none of them may bring the herd back while the path is open
+    if (trackPlayer) { declutterPenLabels(); return; }
     const pos = animals.filter((a) => matchesStatus(a) && a.lat != null && a.lng != null);
     const cluster = pos.length > CLUSTER_MIN && map.getZoom() < 16;
     const add = (lng: number, lat: number, node: HTMLElement, id?: string) => {
@@ -486,11 +537,83 @@ export const mount: AppView['mount'] = async (el, ctx) => {
 
   function fitAll(): void {
     if (!map || !ML) return;
+    if (trackPlayer) { trackPlayer.fit(); return; }
     const b = new ML.LngLatBounds();
     let n = 0;
     animals.forEach((a) => { if (matchesStatus(a) && a.lat != null && a.lng != null) { b.extend([a.lng, a.lat]); n++; } });
     pens.forEach((p) => p.polygon.coordinates[0]?.forEach((c) => { b.extend([c[0], c[1]]); n++; }));
     if (n) map.fitBounds(b, { padding: pad(), maxZoom: 16, duration: reduceMotion() ? 0 : 500 });
+  }
+
+  // ---- the path of one animal (v6 section 4) ----
+  const trackUrl = (id: string, m: TrackMode): string => `/app?animal=${encodeURIComponent(id)}&${m.kind === '24h' ? 'track=24h' : `day=${m.day}`}`;
+  const baseUrl = (id: string): string => `/app?animal=${encodeURIComponent(id)}`;
+
+  function openTrack(modeIn: TrackMode, how: { push: boolean; focus: boolean }): void {
+    let mode = modeIn;
+    const a = animals.find((x) => x.id === selected);
+    if (!a || !map || !ML || !mapReady || !dataReady || editLock() || !webgl2Available()) return;
+    if (trackPlayer) disposeTrack();
+    // a day link without a known farm time zone falls back to the last 24 hours, the title included, and says why
+    if (mode.kind === 'day' && !tzKnown(ctx.farm.timezone)) {
+      mode = { kind: '24h' };
+      toast(t('a.track.dayNoTz'));
+      if (!how.push) history.replaceState(null, '', trackUrl(a.id, mode));
+    }
+    trackAnimal = a.id; // the first-entry 3D hint stays: Esc closes it before the path (N3)
+    trackModeNow = mode;
+    if (how.push) history.pushState(null, '', trackUrl(a.id, mode));
+    pFloat.hidden = true;
+    pSheet.hidden = true;
+    mapTop.classList.add('sr-only');
+    trackPlayer = openTrackPlayer({
+      stage, getMap: () => map, ML, tz: ctx.farm.timezone, mode,
+      animal: { id: a.id, name: a.name, isDemo: a.isDemo, expectedIntervalSec: a.expectedIntervalSec },
+      pad, reduceMotion: () => reduceMotion() || document.documentElement.dataset.motion === 'off', compact: () => layout === 'sheet', focusOnReady: how.focus, // the player follows the site's motion switch as well as the system setting (4.5)
+      extraPoints: () => pens.flatMap((p) => (p.polygon.coordinates[0] ?? []).map((c): [number, number] => [c[0], c[1]])),
+      onMode: (m) => { trackModeNow = m; if (trackAnimal) history.replaceState(null, '', trackUrl(trackAnimal, m)); },
+      onClose: () => closeTrack(true),
+      onHeight: (h) => { playerH = h; applyStageVars(); },
+    });
+    renderMarkers(); // trackMode: the herd leaves the map, the pens stay
+    renderPanel();
+  }
+
+  function disposeTrack(): void {
+    trackPlayer?.dispose();
+    trackPlayer = null;
+    mapTop.classList.remove('sr-only');
+    playerH = 0;
+    pFloat.hidden = layout !== 'float';
+    pSheet.hidden = layout !== 'sheet';
+    applyStageVars();
+  }
+
+  /** Closes the path: the herd comes back at once with the current positions, the address loses the path part, the focus returns to the button that opened it. */
+  function closeTrack(replaceUrl: boolean): void {
+    if (!trackPlayer) return;
+    const id = trackAnimal;
+    disposeTrack();
+    trackModeNow = null;
+    if (replaceUrl && id) history.replaceState(null, '', baseUrl(id));
+    trackAnimal = null;
+    renderMarkers();
+    renderPanel();
+    const back = trackOpener && trackOpener.isConnected ? trackOpener : body().querySelector<HTMLElement>('[data-act="track"]');
+    trackOpener = null;
+    back?.focus();
+  }
+
+  /** A link with ?track=24h or ?day=... opens the path as soon as the map and the herd are both there. */
+  function tryOpenPending(): void {
+    if (!pendingTrack || !mapReady || !dataReady) return;
+    const mode = pendingTrack;
+    pendingTrack = null;
+    // a link that cannot open the path says why instead of showing nothing
+    if (!selected || !animals.some((x) => x.id === selected)) { toast(t('a.track.noAnimal')); return; }
+    if (!webgl2Available()) { toast(t('a.map.noGl')); return; }
+    if (editLock()) { toast(t('a.track.locked')); return; }
+    openTrack(mode, { push: false, focus: false });
   }
 
   function drawPens(): void {
@@ -592,6 +715,13 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     camCtl.hidden = !camOk;
     $('.maplibregl-canvas', el)?.setAttribute('aria-label', on ? t('a.map3d.container') : t('a.map.container'));
     updateCam();
+    measureViewbox();
+  }
+
+  /** The path plate keeps clear of the 2D / 3D switch and the camera panel: their size goes to the stylesheet. */
+  function measureViewbox(): void {
+    stage.style.setProperty('--viewbox-w', viewBox.hidden ? '0px' : `${viewBox.offsetWidth}px`);
+    stage.style.setProperty('--viewbox-h', viewBox.hidden ? '0px' : `${viewBox.offsetHeight}px`);
   }
 
   function updateCam(): void {
@@ -653,17 +783,22 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     const next = camStep(b.dataset.cam as CamAction, map.getBearing(), map.getPitch());
     map.easeTo({ bearing: next.bearing, pitch: next.pitch, duration: reduceMotion() ? 0 : 400 });
   }));
-  document.addEventListener('keydown', onHintKey);
-  function onHintKey(e: KeyboardEvent): void {
-    // Esc closes the hint first; with a dialog open Esc belongs to the dialog
-    if (e.key !== 'Escape' || !hint3dOn || document.querySelector('[role="dialog"], dialog[open]')) return;
-    hideHint3d();
-    e.stopImmediatePropagation();
+  document.addEventListener('keydown', onMapKey);
+  /** One Esc handler for the map screen; one press closes ONE thing, in order: the hint, the path, the selected animal (N3). An open dialog takes Esc first. */
+  function onMapKey(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], dialog[open]')) return;
+    const tg = e.target as HTMLInputElement | null;
+    if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || (tg.tagName === 'INPUT' && !['range', 'button', 'checkbox', 'radio'].includes(tg.type)))) return; // Esc belongs to the field (clears the search, closes the date picker)
+    const used = (): void => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (hint3dOn) { hideHint3d(); used(); return; }
+    if (trackPlayer) { closeTrack(true); used(); return; }
+    if (selected && !pickHandler && !placeHandler) { selected = null; renderPanel(); renderMarkers(); used(); }
   }
   const onVisible = (): void => { if (!document.hidden) terrain?.onResume(); };
   document.addEventListener('visibilitychange', onVisible);
   const stageRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => syncView()) : null;
   stageRo?.observe(stage);
+  stageRo?.observe(viewBox);
 
   /** A plain land-coloured style: pens and markers still render when the tile host is unreachable. */
   const fallbackStyle = (): import('maplibre-gl').StyleSpecification => ({ version: 8, sources: {}, layers: [{ id: 'land', type: 'background', paint: { 'background-color': cssVar('--map-land') } }] });
@@ -687,6 +822,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     void terrain?.reconcile('restore');
     if (dataReady) { drawPens(); renderMarkers(); applyInitialCamera(); firstFitDone = true; }
     syncView();
+    tryOpenPending();
   }
 
   function useFallback(): void {
@@ -780,6 +916,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     markers = [];
     penMarkers.forEach((m) => m.remove());
     penMarkers = [];
+    if (trackPlayer) { pendingTrack = trackModeNow; disposeTrack(); } // the new map gets the path again
     terrain?.dispose();
     terrain = null;
     map?.remove();
@@ -796,6 +933,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
   const loadInitialData = async (): Promise<void> => {
     if (loading) return;
     loading = true;
+    void loadCodes();
     try {
       [animals, pens] = await Promise.all([loadHerd(), get<PenDto[]>('/geofences')]);
       if (disposed || !el.isConnected) return;
@@ -808,6 +946,7 @@ export const mount: AppView['mount'] = async (el, ctx) => {
         drawPens();
         renderMarkers();
         if (!firstFitDone) { applyInitialCamera(); firstFitDone = true; }
+        tryOpenPending();
       }
     } catch (e) {
       if (disposed || !el.isConnected) return;
@@ -971,9 +1110,11 @@ export const mount: AppView['mount'] = async (el, ctx) => {
     stopSim();
     window.clearTimeout(fallbackTimer);
     window.clearTimeout(hintTimer);
-    document.removeEventListener('keydown', onHintKey);
+    document.removeEventListener('keydown', onMapKey);
     document.removeEventListener('visibilitychange', onVisible);
     stageRo?.disconnect();
+    trackPlayer?.dispose();
+    trackPlayer = null;
     terrain?.dispose();
     if (import.meta.env.DEV || import.meta.env.MODE === 'qa') delete (window as unknown as { __qaMap?: unknown }).__qaMap;
     document.body.classList.remove('on-map');

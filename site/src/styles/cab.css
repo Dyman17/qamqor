@@ -97,7 +97,7 @@ body.is-locked { overflow: hidden; }
 .stage .map .maplibregl-canvas:focus-visible { outline: 3px solid var(--on-surface); outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--on-fill); }
 /* floating controls over the map: a white halo under the ring so it reads on any shade (9.1) */
 .stage .map-ctl :focus-visible, .stage .amark:focus-visible, .stage .cluster:focus-visible, .stage .viewseg button:focus-visible, .stage .camctl button:focus-visible { box-shadow: 0 0 0 7px var(--on-fill); }
-.stage .maplibregl-ctrl-bottom-left { bottom: var(--sheet-h, 0px); left: 0; }
+.stage .maplibregl-ctrl-bottom-left { bottom: max(var(--sheet-h, 0px), var(--player-h, 0px)); left: 0; }
 .stage .maplibregl-ctrl-bottom-left .maplibregl-ctrl { margin: 0 0 var(--s-2) var(--s-2); }
 .stage .maplibregl-ctrl-attrib { max-width: calc(100vw - 104px - var(--stage-left, 0px)); font-size: 11px; line-height: 16px; color: var(--map-label); background: color-mix(in srgb, var(--surface) 92%, transparent); border-radius: var(--r-xs); padding: 0 var(--s-1); }
 .stage .maplibregl-ctrl-attrib a { color: var(--map-label); text-decoration: underline; }
@@ -232,3 +232,97 @@ html[data-motion="on"] .camctl { animation: camin var(--t-short) var(--ease-ente
 /* the toast leaves the corner of the map controls and the attribution: above the attribution, clear of the control column (600 px and up) */
 @media (min-width: 600px) { body.on-map .toasts { left: var(--s-6); right: auto; bottom: calc(var(--s-6) + 56px); } }
 @media (min-width: 1024px) { body.on-map .toasts { left: calc(var(--rail) + var(--side) + var(--s-6)); } }
+
+/* ---------------------------------------------------------------- v6: the path of one animal (dashboard-v6-brief 4.3 to 4.7) */
+.trackbar { position: absolute; z-index: 4; left: var(--s-4); right: var(--s-4); top: var(--s-4); max-width: 560px; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--e2); }
+.trackbar[hidden], .player[hidden] { display: none; }
+.trackbar .tb-head { display: flex; align-items: center; gap: var(--s-2); }
+.trackbar .tb-title { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.trackbar .tb-days { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-right: var(--s-2); }
+.trackbar .tb-date { height: var(--chip); min-width: 0; padding: 0 var(--s-2); border: 1px solid var(--outline); border-radius: var(--r-s); background: var(--surface); color: var(--on-surface); font: inherit; font-size: 14px; }
+.trackbar .tb-note { margin: 0; padding-right: var(--s-2); }
+.trackbar .tb-date[hidden], .trackbar .tb-note[hidden] { display: none; }
+.trackbar .tb-toggle { display: none; }
+.stage .trackbar :focus-visible { outline: 2px solid var(--on-surface); outline-offset: 2px; box-shadow: 0 0 0 5px var(--on-fill); }
+/* a phone: the bar is one line (title and close), the day chips open behind "Day"; the map keeps its height */
+@media (max-width: 599px) {
+  .trackbar { top: var(--s-4); gap: 0; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4); }
+  .trackbar .tb-d { display: none; }
+  .trackbar .tb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .trackbar .tb-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--btn-s); padding: 0 var(--s-2) 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--surface-high); color: var(--on-surface); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .trackbar .tb-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .trackbar:not(.open) .tb-days, .trackbar:not(.open) .tb-note { display: none; }
+  .trackbar.open .tb-days { padding: var(--s-2) var(--s-2) var(--s-2) 0; }
+  .player #pl-close { display: none; } /* one close button on a phone: the one in the bar */
+}
+@media (min-width: 600px) { .trackbar { left: var(--s-6); right: var(--s-6); top: var(--s-6); } }
+/* 1024 and up the switch and the camera panel sit at the top right: the plate stops before them when there is room, and goes under them when there is not */
+@media (min-width: 1024px) { .trackbar { top: calc(var(--s-6) + var(--viewbox-h, 0px) + var(--s-2)); right: var(--s-6); } }
+@media (min-width: 1280px) { .trackbar { top: var(--s-6); right: calc(var(--viewbox-w, 0px) + var(--s-6) + var(--s-4)); } }
+
+.player { position: absolute; z-index: 4; left: var(--s-6); right: 96px; bottom: var(--s-6); max-width: 760px; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--e2); color: var(--on-surface); }
+.player .pl-row1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-height: 48px; }
+:is(.player, .trackbar) .pl-btn { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--btn-s); height: var(--btn-s); padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--on-surface); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:is(.player, .trackbar) .pl-btn::before { content: ""; position: absolute; left: 50%; top: 50%; width: var(--touch); height: var(--touch); transform: translate(-50%, -50%); }
+:is(.player, .trackbar) .pl-btn[aria-disabled="true"] { color: color-mix(in srgb, var(--on-surface) 38%, transparent); cursor: default; }
+@media (hover: hover) { :is(.player, .trackbar) .pl-btn:not([aria-disabled="true"]):not(.pl-play):hover { background-image: linear-gradient(var(--layer-hover), var(--layer-hover)); } }
+:is(.player, .trackbar) .pl-btn:not([aria-disabled="true"]):not(.pl-play):active { background-image: linear-gradient(var(--layer-press), var(--layer-press)); }
+.player .pl-play { width: var(--touch); height: var(--touch); background: var(--primary); color: var(--on-primary); }
+.player .pl-play[aria-disabled="true"] { background: var(--surface-high); color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
+@media (hover: hover) { .player .pl-play:not([aria-disabled="true"]):hover { background-image: linear-gradient(var(--layer-fill-hover), var(--layer-fill-hover)); } }
+.player .pl-play:not([aria-disabled="true"]):active { background-image: linear-gradient(var(--layer-fill-press), var(--layer-fill-press)); }
+.stage .player :focus-visible { outline: 2px solid var(--on-surface); outline-offset: 2px; box-shadow: 0 0 0 5px var(--on-fill); }
+.player .pl-time { flex: 1 1 140px; min-width: 0; padding: 0 var(--s-1); }
+.player .pl-when { display: block; margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.player .pl-state { display: block; margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.player .pl-state .c-danger { color: var(--danger); }
+.player .pl-state .pl-extra { color: var(--on-surface-variant); font-weight: 400; }
+.player .pl-speed { flex: none; }
+.player .pl-row2 { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; }
+.player .pl-end { flex: none; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; max-width: 28%; }
+.player .pl-scale { position: relative; flex: 1; min-width: 0; height: 44px; }
+.player .pl-marks { position: absolute; left: 10px; right: 10px; top: 0; bottom: 0; pointer-events: none; z-index: 1; }
+.player .pl-nodata { position: absolute; top: calc(50% - 2px); height: 4px; background: repeating-linear-gradient(90deg, var(--outline) 0 2px, var(--surface) 2px 8px); }
+.player .pl-outbar { position: absolute; top: calc(50% - 10px); height: 3px; min-width: 3px; background: var(--danger); }
+.player input[type="range"] { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; --pos: 0%; }
+.player input[type="range"]:focus { outline: none; }
+.player input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--primary) var(--pos), transparent var(--pos)) 0 0 / 100% 4px no-repeat, linear-gradient(var(--outline), var(--outline)) 0 50% / 100% 2px no-repeat; }
+.player input[type="range"]::-moz-range-track { height: 2px; border-radius: 1px; background: var(--outline); }
+.player input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--primary); }
+.player input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--on-fill), var(--e2); }
+.player input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--on-fill), var(--e2); }
+.player input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--on-surface); outline-offset: 5px; }
+.player input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--on-surface); outline-offset: 5px; }
+.player .pl-note { margin: 0; font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.player .pl-exits { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.player .pl-exits .lab { font-size: 14px; line-height: 20px; font-weight: 500; }
+.player .pl-exits .chip { font-variant-numeric: tabular-nums; }
+.player .pl-bar { position: relative; flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: var(--surface-high); }
+.player .pl-bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 40%; border-radius: 2px; background: var(--primary); }
+html[data-motion="on"] .player .pl-bar::after { animation: plbar 1.2s var(--ease-in-out) infinite; }
+@keyframes plbar { from { left: -40%; } to { left: 100%; } }
+.player .pl-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--danger-container); color: var(--on-danger-container); font-size: 14px; line-height: 20px; }
+.player .pl-banner > span { flex: 1 1 160px; overflow-wrap: anywhere; }
+.player .pl-text { margin: 0; padding: var(--s-2) var(--s-1); font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+html[data-motion="on"] .player { animation: plin var(--t-sheet) var(--ease-enter); }
+@keyframes plin { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.amark.head { pointer-events: none; }
+@media (max-width: 599px) {
+  .player { left: 0; right: 0; bottom: 0; max-width: none; border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--e-up); padding-bottom: calc(var(--s-3) + env(safe-area-inset-bottom, 0px)); }
+  .player .pl-speed { order: 9; flex: 1 0 100%; }
+  .player .pl-speed .viewseg { width: 100%; }
+  .player .pl-speed .viewseg button { flex: 1; min-width: 0; }
+  .player .pl-exits { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--s-1); }
+  .player .pl-exits .chip { flex: none; }
+}
+@media (forced-colors: active) {
+  /* the system draws the track and the thumb: our own paint is dropped (4.4, N4) */
+  html .player input[type="range"] { -webkit-appearance: auto; appearance: auto; background: none; }
+  html .player input[type="range"]:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  html .player .pl-nodata, html .player .pl-outbar { forced-color-adjust: none; background: CanvasText; }
+  html .player .pl-nodata { background: repeating-linear-gradient(90deg, CanvasText 0 2px, Canvas 2px 8px); }
+  html .player .pl-play { forced-color-adjust: none; background: Highlight; color: HighlightText; border: 1px solid CanvasText; }
+  html .player, html .trackbar, html .player .pl-banner { border: 1px solid CanvasText; }
+  html :is(.player, .trackbar) .pl-btn, html .trackbar .tb-date { border: 1px solid CanvasText; }
+  html :is(.player, .trackbar) .pl-btn[aria-disabled="true"] { color: GrayText; border-color: GrayText; }
+}

@@ -60,6 +60,8 @@ html[data-motion="on"] .badge-online .dot { animation: live-dot-pulse 1.8s ease-
 }
 
 .collars-table { table-layout: fixed; }
+.collars-table .ic { width: 40px; padding-right: 0; }
+.co-sum { margin: 0; padding: var(--s-2) var(--margin, 16px) var(--s-3); }
 .collars-table th, .collars-table td { white-space: normal; overflow-wrap: anywhere; }
 .collars-table td .badge, .collars-table td time { white-space: normal; }
 

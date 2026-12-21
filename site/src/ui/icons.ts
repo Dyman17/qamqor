@@ -67,6 +67,10 @@ import i_list_bullets from '@phosphor-icons/core/assets/regular/list-bullets.svg
 import i_arrow_clockwise from '@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw';
 import i_caret_up from '@phosphor-icons/core/assets/regular/caret-up.svg?raw';
 import i_compass from '@phosphor-icons/core/assets/regular/compass.svg?raw';
+import i_play from '@phosphor-icons/core/assets/regular/play.svg?raw';
+import i_skip_back from '@phosphor-icons/core/assets/regular/skip-back.svg?raw';
+import i_skip_forward from '@phosphor-icons/core/assets/regular/skip-forward.svg?raw';
+import i_path from '@phosphor-icons/core/assets/regular/path.svg?raw';
 import f_map_trifold from '@phosphor-icons/core/assets/fill/map-trifold-fill.svg?raw';
 import f_cow from '@phosphor-icons/core/assets/fill/cow-fill.svg?raw';
 import f_polygon from '@phosphor-icons/core/assets/fill/polygon-fill.svg?raw';
@@ -158,6 +162,10 @@ const RAW: Record<string, string> = {
   'arrow-clockwise': i_arrow_clockwise,
   'caret-up': i_caret_up,
   'compass': i_compass,
+  'play': i_play,
+  'skip-back': i_skip_back,
+  'skip-forward': i_skip_forward,
+  'path': i_path,
 };
 
 /** The inner shapes of a Phosphor svg (everything between <svg ...> and </svg>). */

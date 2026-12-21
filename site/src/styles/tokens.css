@@ -58,6 +58,7 @@
   --map-hill-shadow: #5B5F5C; --map-hill-highlight: #FFFFFF; --map-hill-accent: #404942;
   --map-sky: #CFE0E6; --map-horizon: #F7F6F2;
   --seg: 40px;
+  --track: var(--on-surface); --track-casing: var(--on-fill); --track-out: var(--danger); --track-rest: var(--offline); /* the path of one animal (v6 section 4.3): neutral line, white casing, red only where the animal was outside */
 
   /* ---- shape: 4 steps used + full ---- */
   --r-xs: 4px; --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-xl: 28px; --r-full: 999px;

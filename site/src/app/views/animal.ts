@@ -4,11 +4,12 @@ import { navigate } from '../../router';
 import type { AppCtx, AppView } from '../app';
 import { ApiError, type AnimalStatus, collarControlApi, del, get, net, onNet, patch, post, type AlertDto, type AnimalDto, type CollarControlMode, type CollarDto, type EventsDto, type PenDto, type SignalsDto, type TrackDto } from '../api';
 import { nowMs } from '../clock';
-import { absTime, confirmDialog, controlModeLabel, errText, errorState, loadInto, pulseThreatBadge, refreshOnRoleDenied, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
+import { absTime, confirmDialog, controlModeLabel, errText, errorState, fmtAt, loadInto, pulseThreatBadge, refreshOnRoleDenied, skeleton, SPECIES, speciesName, statusWord, timeAgo, timeEl, toast, withBusy } from '../common';
 import { glyph } from '../glyph';
 import { isDemoMode } from '../demo';
 import { createMiniMap } from '../mini-map';
 import { webgl2Available } from '../webgl';
+import { buildPath } from '../track-logic';
 import { formModal } from '../forms';
 import { alertBody, alertTitle, hwErrText } from '../hw';
 import { icon } from '../../ui/icons';
@@ -197,6 +198,9 @@ export const mount: AppView['mount'] = (el, ctx) => {
           ${kv(t('a.animal.accuracy'), html`<span id="pos-sub">${a.accuracyM != null ? t('a.units.m', { n: Math.round(a.accuracyM) }) : '—'} · ${timeEl(a.lastSeenAt)}</span> · <span id="pos-source">${source(a)}</span>`)}
         </dl>
         <div class="section"><h2 class="t-title-m" id="h-track">${t('a.animal.track')}</h2></div>
+        <div class="inset trk-open">${webgl2Available()
+          ? html`<a class="btn tonal small has-icon t-label-l" id="show-path" href="/app?animal=${a.id}&amp;track=24h">${raw(icon('path', 20))}<span>${t('a.track.show')}</span></a>`
+          : html`<button type="button" class="btn tonal small has-icon t-label-l" id="show-path" aria-disabled="true" aria-describedby="show-path-why">${raw(icon('path', 20))}<span>${t('a.track.show')}</span></button><p class="sec-note t-body-m" id="show-path-why">${t('a.map.noGl')}</p>`}</div>
         <div class="inset choice" role="group" aria-label="${t('a.animal.trackPeriod')}" id="track-period">
           <button type="button" class="chip t-label-l on" data-days="1" aria-pressed="true"><span>${t('a.animal.trackHours')}</span></button>
           <button type="button" class="chip t-label-l" data-days="7" aria-pressed="false"><span>${t('a.animal.trackWeek')}</span></button>
@@ -253,10 +257,15 @@ export const mount: AppView['mount'] = (el, ctx) => {
       try {
         const { points } = await get<TrackDto>(`/animals/${id}/track?${query}`, { signal: request.signal });
         if (!alive() || request.signal.aborted) return;
+        // the summary counts what the player would draw: points with an unreliable time are not in it
+        const sumPath = buildPath(points);
+        const capped = points.length === TRACK_MAX_LIMIT;
         setHtml(track, points.length
           ? html`
+            <p class="sec-note t-body-m" id="track-sum">${t('a.track.sum', { n: sumPath.pts.length, from: fmtAt(points[0].at, ctx.farm.timezone), to: fmtAt(points[points.length - 1].at, ctx.farm.timezone), k: sumPath.exits.length })}${capped ? ' · ' + t('a.track.sumPartial') : ''}</p>
             ${points.length === TRACK_MAX_LIMIT ? html`<p class="sec-note t-body-m">${t('a.animal.trackCapped', { n: points.length })}</p>` : ''}
-            <div class="list animal-track-list">${points.map((p) => html`<div class="row one"><span class="main t-body-m c-variant"><span>${timeEl(p.at)}${pointNotes(p)}</span></span><span class="trail t-body-m tn">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span></div>`)}</div>`
+            <details class="trk-list"><summary class="t-label-l">${t('a.track.list', { n: points.length })}</summary>
+            <div class="list animal-track-list">${points.map((p) => html`<div class="row one"><span class="main t-body-m c-variant"><span>${timeEl(p.at)}${pointNotes(p)}</span></span><span class="trail t-body-m tn">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span></div>`)}</div></details>`
           : html`<p class="sec-note t-body-m">${t('a.animal.trackEmpty')}</p>`);
       } catch (e) {
         if (!alive() || request.signal.aborted) return;

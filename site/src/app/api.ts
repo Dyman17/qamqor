@@ -68,6 +68,8 @@ export interface CollarDto {
   /** link the collar last reported over (explicit); null = never heard; absent on an old server */
   transport?: 'WIFI' | 'LORA' | 'CELL' | null;
   expectedIntervalSec?: number | null;
+  /** present only when the server has the battery flag on: volts, never a percentage (percent is always null) */
+  battery?: { mv: number; measuredAt: string; source: 'WIFI' | 'LORA' | 'CELL'; percent: null } | null;
 }
 /** The collar refused the config version the server issues now (CONFIG_ACK status 1-4); an older server sends none. */
 export type CfgRejectReason = 'CRC' | 'LENGTH' | 'GEOMETRY' | 'VERSION';
@@ -104,7 +106,8 @@ export interface MembersResponse { members: { userId: string; email: string; ful
 export interface SignalsDto { day: string; sound: { used: number; limit: number | null }; vibration: { used: number; limit: number | null }; impulse: unknown }
 export interface EventsDto { alerts: AlertDto[]; signals: SignalsDto }
 /** source / timeReliable / backfill are additive: null or absent = unknown (an old row or an old server), never guessed. */
-export interface TrackDto { points: { lat: number; lng: number; at: string; source?: 'GPS' | 'MANUAL' | 'DEMO' | null; timeReliable?: boolean | null; backfill?: boolean | null }[] }
+/** accuracyM 0 means unknown (the server answers `accuracy ?? 0`); isOutside and segmentId are sent since the first version, so they are optional only for a mock or an old server. */
+export interface TrackDto { points: { lat: number; lng: number; at: string; accuracyM?: number; heartRate?: number | null; isOutside?: boolean; segmentId?: string | null; source?: 'GPS' | 'MANUAL' | 'DEMO' | null; timeReliable?: boolean | null; backfill?: boolean | null }[] }
 
 /** Extra fields of an error body: a 409 fence save sends `reason` and `current`; a 503 sends `retryAfterSec`. */
 export interface ApiErrorExtra { reason?: string; current?: unknown; retryAfterSec?: number }

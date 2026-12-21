@@ -5,7 +5,7 @@ export function mockSource() {
   const M = window.__mock = { role: 'OWNER', loginError: null, network: false, empty: false, fail: null, online: false, calls: [], mode: 'REAL', speed: 1, herd: 8, demo: [], emptyStep: 0, withWarning: false, bulk: 0, delay: 0, streams: [], ovCalls: [] };
   const now = Date.now();
   const iso = (minAgo) => new Date(now - minAgo * 60000).toISOString();
-  const farm = () => ({ id: 'farm1', name: 'Ферма Демо', timezone: 'Asia/Aqtau', workerCanEditBoundaries: !!M.boundary, myRole: M.role, dataMode: M.mode });
+  const farm = () => ({ id: 'farm1', name: 'Ферма Демо', timezone: M.farmTz ?? 'Asia/Aqtau', workerCanEditBoundaries: !!M.boundary, myRole: M.role, dataMode: M.mode });
   const stepEmpty = () => M.emptyStep || (M.empty ? 1 : 0);
   const bulk = () => Array.from({ length: M.bulk }, (_, i) => ({ id: 'b' + i, farmId: 'farm1', name: 'Бык ' + i, tag: 'B' + String(i).padStart(3, '0'), species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-B' + i, lat: 43.6485 + (i % 10) * 0.0005, lng: 51.1475 + Math.floor(i / 10) * 0.0005, accuracyM: 5, lastSeenAt: iso(1), status: 'ok' }));
   const seedAnimals = () => stepEmpty() ? [] : [...M.demo, ...bulk(), ...(M.withWarning ? [{ id: 'a5', farmId: 'farm1', name: 'Корова #0555', tag: '0555', species: 'CATTLE', penId: 'p1', collarId: 'COLLAR-05', lat: 43.6495, lng: 51.1505, accuracyM: 30, lastSeenAt: iso(4), status: 'warning' }] : []),
@@ -16,10 +16,10 @@ export function mockSource() {
   ];
   const seedPens = () => stepEmpty() === 1 ? [] : [{ id: 'p1', farmId: 'farm1', name: 'Загон «Северный»', color: M.penColor || '#0D4A2B', animalsCount: 3, areaHa: 12, polygon: { type: 'Polygon', coordinates: [[[51.147, 43.648], [51.156, 43.648], [51.156, 43.653], [51.147, 43.653], [51.147, 43.648]]] } }];
   const seedDevices = () => stepEmpty() === 1 || stepEmpty() === 2 ? [] : [
-    { deviceId: 'COLLAR-01', status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: M.p4 ? '1.2.3' : null, lastSeenAt: iso(3) },
-    { deviceId: 'COLLAR-02', status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
-    { deviceId: 'COLLAR-03', status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
-    { deviceId: 'COLLAR-09', status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null },
+    { deviceId: 'COLLAR-01', ...(M.codes ? { code: '48201931' } : {}), status: 'ONLINE', animalId: 'a1', animalName: 'Корова #0142', signalRssi: -78, firmwareVersion: M.p4 ? '1.2.3' : null, lastSeenAt: iso(3), ...(M.transport ? { transport: 'LORA' } : {}), ...(M.battery ? { battery: { mv: 3920, measuredAt: iso(120), source: 'LORA', percent: null } } : {}) },
+    { deviceId: 'COLLAR-02', ...(M.codes ? { code: '48201932' } : {}), status: 'ONLINE', animalId: 'a2', animalName: 'Корова #0087', signalRssi: -91, firmwareVersion: null, lastSeenAt: iso(2) },
+    { deviceId: 'COLLAR-03', ...(M.codes ? { code: '48201933' } : {}), status: 'OFFLINE', animalId: 'a4', animalName: 'Овца #0310', signalRssi: null, firmwareVersion: null, lastSeenAt: iso(40) },
+    { deviceId: 'COLLAR-09', ...(M.codes ? { code: '48201939' } : {}), status: 'UNASSIGNED', animalId: null, animalName: null, signalRssi: null, firmwareVersion: null, lastSeenAt: null },
   ];
   const storageKey = 'qa-v4-mock-data';
   const data = JSON.parse(sessionStorage.getItem(storageKey) || '{"animals":{},"pens":{},"devices":{}}');
@@ -108,6 +108,15 @@ export function mockSource() {
       if (operation === 'signals') return json(200, signals);
       if (operation === 'track') {
         const limit = Number(url.searchParams.get('limit') ?? 100);
+        // a full day of points set by a test (M.trackRows, oldest first): the real endpoint's rules: from/to inclusive, the NEWEST limit rows, oldest first
+        if (M.trackFailAt && (M.trackSeen = (M.trackSeen ?? 0) + 1) === M.trackFailAt) return json(500, { statusCode: 500, code: 'SERVER', message: 'boom' });
+        if (M.trackRows) {
+          const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+          const rows = M.trackRows.filter((r) => (!from || r.at >= from) && (!to || r.at <= to)).slice(-limit);
+          (M.trackReqs ??= []).push({ from, to, limit, n: rows.length, at: Date.now() });
+          if (M.trackDelay) await new Promise((r) => setTimeout(r, M.trackDelay));
+          return json(200, { animal: { id, name: a.name, tag: a.tag }, points: rows });
+        }
         const count = a.lat == null || M.trackEmpty ? 0 : Math.min(M.trackCount ?? 1, limit);
         return json(200, { points: Array.from({ length: count }, (_, i) => ({ lat: a.lat, lng: a.lng, at: iso(3 + count - 1 - i) })) });
       }
