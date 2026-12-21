@@ -21,7 +21,7 @@ void BaseApp::begin(qc::BaseRadio* radio, IHttp* http, INet* net, const BaseAppC
   radio_ = radio; http_ = http; net_ = net; cfg_ = cfg; lock_ = lock ? lock : &noLock_;
   q_.clear(); hb_ = HeartbeatTimer(); st_ = BaseAppStatus();
   for (size_t i = 0; i < qc::kBaseMaxCollars; i++) { heard_[i] = HeardRec(); etag_[i][0] = 0; blobRetrySet_[i] = false; blobRetryAtMs_[i] = 0; }
-  configDone_ = oldServer_ = legacy_ = auth_ = hbAuth_ = gate_ = false; apiLevel_ = 0; sendBlocked_ = cfgRetrySet_ = false;
+  configDone_ = oldServer_ = legacy_ = auth_ = hbAuth_ = gate_ = false; apiLevel_ = 0; sendBlocked_ = cfgRetrySet_ = false; caps_ = BodyCaps(); optDisabled_ = false;   // capabilities start empty after every boot
   authFails_ = 0; authUntilMs_ = 0; authPauseMs_ = 0; skewMs_ = 0; nSent_ = 0;
 }
 
@@ -73,6 +73,7 @@ void BaseApp::enqueue(const qc::BaseUplink& up, int16_t rssiDbx10, int16_t snrDb
   }
   if (p.fixValid) { s.flags |= SampleRec::FIX; s.latE7 = p.latE7; s.lonE7 = p.lonE7; s.accuracyM = p.accuracyM < 0 || p.accuracyM > 65535 ? 65535 : (uint16_t)p.accuracyM; }
   if (p.hasCfg) s.flags |= SampleRec::HAS_CFG;
+  s.batteryMv = p.batteryMv; if (p.protectionWeak) s.flags |= SampleRec::WEAK; if (p.signalled) s.flags |= SampleRec::SIGNALLED;
   noteHeard(c->code, rssiDbx10, snrDbx4, (uint32_t)now.monoMs);
   q_.push(s);
 }
@@ -113,7 +114,7 @@ bool BaseApp::doConfig(const qc::BaseNow& now) {
   verdict(Ep::CONFIG, v, (uint32_t)now.monoMs);
   static GatewayConfigReply g;
   if (v.action == NetAction::OK && parseGatewayConfig((const char*)resp_, r.bodyLen, &g) == ParseStatus::OK) {
-    apiLevel_ = g.apiLevel; configDone_ = true; oldServer_ = apiLevel_ < 2; legacy_ = oldServer_;
+    apiLevel_ = g.apiLevel; caps_ = optDisabled_ ? BodyCaps() : g.caps; configDone_ = true; oldServer_ = apiLevel_ < 2; legacy_ = oldServer_;
     LockGuard lg(lock_); cacheApplyGatewayConfig(*radio_, g, now);
     return true;
   }
@@ -219,7 +220,7 @@ bool BaseApp::doTelemetry(const qc::BaseNow& now) {
         else if (o.isCfg && !ack.hasCfg && !legacy_) { ack.hasCfg = true; ack.ackCfg = o.ackId; ack.ackCfgStatus = o.ackStatus; cfgO = o; }
       }
     }
-    n = buildTelemetryBody(s, (uint32_t)now.monoMs, nowUtcSec, history, &ack, legacy_, body_, sizeof body_);
+    n = buildTelemetryBody(s, (uint32_t)now.monoMs, nowUtcSec, history, &ack, legacy_, body_, sizeof body_, &caps_);
     if (n == 0) { q_.popIfFront(s); st_.droppedBadRequest++; return false; }
   }
   HttpResponse r; const HttpResult res = call(HttpMethod::POST, kPathTelemetry, n, nullptr, &r);
@@ -246,6 +247,13 @@ bool BaseApp::doTelemetry(const qc::BaseNow& now) {
     case NetAction::OLD_SERVER:
       if (apiLevel_ < 2 && !legacy_) { legacy_ = true; st_.legacyAcks = true; }              // the same packet goes again in the legacy format
       else { q_.popIfFront(s); st_.droppedBadRequest++; }                                      // a current server that still refuses the fields: a bad request, never legacy
+      break;
+    case NetAction::OPTIONAL_FIELD:
+      // the server was rolled back below the cached capabilities: forget them, keep the packet where it is, re-read /gateway/config, resend without
+      // the fields it does not list. ONE such resend per packet; the second refusal is an ordinary bad request. Never the legacy mode.
+      if (!(s.flags & SampleRec::OPT_RETRIED)) { q_.markFrontOptRetried(s); caps_ = BodyCaps(); configDone_ = false; cfgRetrySet_ = false; st_.optionalFieldRetries++; }
+      else if (!optDisabled_) { optDisabled_ = true; caps_ = BodyCaps(); st_.optionalFieldDisabled++; }   // review item 8: the server LISTS the field and still refuses it (the second refusal): the optional fields stay off until the next boot and the packet goes once more WITHOUT them, positional data is not lost
+      else { q_.popIfFront(s); st_.droppedBadRequest++; }                                                 // refused although it carries no optional field: an ordinary bad request
       break;
     case NetAction::AUTH: break;                      // kept; verdict() started the shared pause
     default: q_.markFrontAttempted(s); sendBlocked_ = true; sendBlockedUntilMs_ = (uint32_t)now.monoMs + kFailBackoffMs; break;   // QUEUE / NOT_MODIFIED

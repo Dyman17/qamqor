@@ -28,7 +28,7 @@ bool decodePayload(uint8_t type, const uint8_t* b, size_t len, Payload* p) {
       Telemetry& t = q.tel;
       t.sampleBootId = getU32(b); t.sampleSeq = getU16(b + 4); t.fixTime = getU32(b + 6);
       t.lat = getI32(b + 10); t.lon = getI32(b + 14); t.accuracyM = getU16(b + 18); t.batteryMv = getU16(b + 20); t.flags = b[22];
-      if (t.flags & 0xF8u) return false;
+      if (t.flags & 0xE0u) return false;   // bits 5..7 reserved (D5: bit3 PROTECTION_WEAK, bit4 SIGNALLED)
       if (t.lat < -900000000 || t.lat > 900000000 || t.lon < -1800000000 || t.lon > 1800000000) return false;
       break;
     }

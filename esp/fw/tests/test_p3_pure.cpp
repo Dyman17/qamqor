@@ -194,7 +194,7 @@ TEST(battery_policy_levels_hysteresis_cutoff_and_fail_closed) {
   p.update(3250, false); CHECK(!p.cutoff()); CHECK(p.state() != BatteryState::OK);
   BatteryPolicy n; n.update(3900, false); n.update(3050, false); n.update(3900, false); n.update(3050, false); n.update(3050, false); CHECK(!n.cutoff());   // a good sample resets the run
   BatteryPolicy q; q.update(3900, false); q.update(2800, true); CHECK(q.state() == BatteryState::OK);   // sag under load ignored
-  q.update(0, false); CHECK(q.state() == BatteryState::CRITICAL);                      // not measurable = closed
+  q.update(0, false); CHECK(q.state() == BatteryState::UNKNOWN); CHECK(q.level() == qc::BatteryLevel::CRITICAL); CHECK(!q.cutoff()); CHECK(q.lowBatteryFlag());   // not measurable = signals closed, never CUTOFF
 }
 
 TEST(supervisor_limits_and_default_state_are_faults) {
@@ -301,17 +301,17 @@ TEST(boot_loop_guard_unknown_history_counter_saturation_and_copy_checks) {
 
 TEST(sleep_gate_blocks_on_every_condition_and_defaults_to_busy) {
   SleepInputs d; CHECK(!SleepGate::maySleep(d));
-  SleepInputs ok; ok.actuatorActive = ok.txActive = ok.rxActive = ok.flashWritePending = ok.guardPaused = ok.provisioning = false; ok.msSinceRadioEnd = 0xFFFFFFFFu; ok.msToNextEvent = 10000;
+  SleepInputs ok; ok.actuatorActive = ok.txActive = ok.rxActive = ok.gnssReceiving = ok.flashWritePending = ok.provisioning = false; ok.guardPauseConfirmed = true; ok.msSinceRadioEnd = 0xFFFFFFFFu; ok.msToNextEvent = 10000;
   CHECK(SleepGate::maySleep(ok));
   struct C { int which; SleepBlock want; };
-  const C cases[] = {{0, SleepBlock::ACTUATOR}, {1, SleepBlock::TX}, {2, SleepBlock::RX}, {3, SleepBlock::FLASH_WRITE}, {4, SleepBlock::GUARD_PAUSED}, {5, SleepBlock::PROVISIONING}};
+  const C cases[] = {{0, SleepBlock::ACTUATOR}, {1, SleepBlock::TX}, {2, SleepBlock::RX}, {3, SleepBlock::FLASH_WRITE}, {4, SleepBlock::GUARD_NOT_PAUSED}, {5, SleepBlock::PROVISIONING}, {6, SleepBlock::GNSS_RX}};
   for (const C& c : cases) {
     SleepInputs x = ok;
     if (c.which == 0) x.actuatorActive = true; else if (c.which == 1) x.txActive = true; else if (c.which == 2) x.rxActive = true;
-    else if (c.which == 3) x.flashWritePending = true; else if (c.which == 4) x.guardPaused = true; else x.provisioning = true;
+    else if (c.which == 3) x.flashWritePending = true; else if (c.which == 4) x.guardPauseConfirmed = false; else if (c.which == 6) x.gnssReceiving = true; else x.provisioning = true;
     CHECK(!SleepGate::maySleep(x)); CHECK(SleepGate::blocker(x) == c.want);
   }
   { SleepInputs x = ok; x.msSinceRadioEnd = kRadioTailMs - 1; CHECK(SleepGate::blocker(x) == SleepBlock::RADIO_TAIL); x.msSinceRadioEnd = kRadioTailMs; CHECK(SleepGate::maySleep(x)); }
   { SleepInputs x = ok; x.msToNextEvent = kMinSleepMs - 1; CHECK(SleepGate::blocker(x) == SleepBlock::EVENT_SOON); x.msToNextEvent = kMinSleepMs; CHECK(SleepGate::maySleep(x)); }
-  { SleepInputs x; x.actuatorActive = x.txActive = x.rxActive = x.flashWritePending = x.guardPaused = x.provisioning = false; CHECK(!SleepGate::maySleep(x)); }   // tail and event fields left at their busy defaults
+  { SleepInputs x; x.actuatorActive = x.txActive = x.rxActive = x.gnssReceiving = x.flashWritePending = x.provisioning = false; x.guardPauseConfirmed = true; CHECK(!SleepGate::maySleep(x)); }   // tail and event fields left at their busy defaults
 }

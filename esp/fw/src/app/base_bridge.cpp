@@ -119,6 +119,12 @@ struct CfgV : IJsonVisitor {
   void leaf(const JsonLeaf& l) override {
     uint32_t v;
     if (jsonPathIs(l, "apiLevel")) { if (takeU32(l, 0, &v)) { o->apiLevel = v; haveLevel = true; } else bad = true; return; }
+    if (l.type == JsonLeaf::STRING && l.path && strncmp(l.path, "capabilities[", 13) == 0) {
+      if (l.strLen == 9 && memcmp(l.str, "batteryMv", 9) == 0) o->caps.batteryMv = true;
+      else if (l.strLen == 14 && memcmp(l.str, "protectionWeak", 14) == 0) o->caps.protectionWeak = true;
+      else if (l.strLen == 9 && memcmp(l.str, "signalled", 9) == 0) o->caps.signalled = true;   // unknown names are ignored
+      return;
+    }
     if (jsonPathIs(l, "minIntervalSec")) { if (takeU32(l, 0, &v)) o->minIntervalSec = v; else bad = true; return; }
     int k;
     if ((k = jsonIndexedField(l, "devices", "code")) >= 0) { if (k >= (int)kHbMax) { o->truncated = true; return; } if (takeStr(l, o->dev[k].code, kBaseCodeLen) && validCode(o->dev[k].code)) f[k] |= 1; else bad = true; if (k > maxD) maxD = k; return; }
@@ -220,6 +226,11 @@ bool bodyNamesNewAckFields(const char* body, size_t len) {
   return false;
 }
 
+bool bodyNamesOptionalField(const char* body, size_t len) {
+  if (!body || !contains(body, len, "should not exist")) return false;
+  return contains(body, len, "batteryMv") || contains(body, len, "protectionWeak") || contains(body, len, "signalled");
+}
+
 Verdict classify(HttpResult r, int status, uint32_t retryAfterHeaderSec, const char* body, size_t bodyLen, bool conditionalGet) {
   Verdict v;
   (void)r;   // r only matters when there is no status (status 0 = no response: network error, timeout or TLS failure)
@@ -234,7 +245,7 @@ Verdict classify(HttpResult r, int status, uint32_t retryAfterHeaderSec, const c
   }
   if (status == 400) {
     if (body && contains(body, bodyLen, "requires a valid gateway key")) { v.action = NetAction::AUTH; return v; }   // device-auth.guard.ts gatewayOnlyViolation: a revoked / wrong key
-    v.action = bodyNamesNewAckFields(body, bodyLen) ? NetAction::OLD_SERVER : NetAction::DROP; return v;
+    v.action = bodyNamesNewAckFields(body, bodyLen) ? NetAction::OLD_SERVER : bodyNamesOptionalField(body, bodyLen) ? NetAction::OPTIONAL_FIELD : NetAction::DROP; return v;
   }
   if (status == 403 && body && contains(body, bodyLen, "GATEWAY_FORBIDDEN_DEVICE")) { v.action = NetAction::DEVICE_FORBIDDEN; return v; }
   if (status == 401 || status == 403) { v.action = NetAction::AUTH; return v; }
@@ -281,7 +292,7 @@ bool sampleGoesAsBackfill(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec
 }
 
 // ------------------------------------------------------------------ builders
-size_t buildTelemetryBody(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec, bool backfill, const AckAttach* ack, bool legacy, char* out, size_t cap) {
+size_t buildTelemetryBody(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec, bool backfill, const AckAttach* ack, bool legacy, char* out, size_t cap, const BodyCaps* caps) {
   W w(out, cap); char code[9]; code8(s.code, code);
   w.open('{');
   w.key("code"); w.str(code);
@@ -294,6 +305,9 @@ size_t buildTelemetryBody(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec
   if (s.flags & SampleRec::HAS_CFG) { w.key("cfgVersion"); w.u(s.cfgVersion); }
   if (ack && ack->hasCmd) { w.key("ackCmd"); w.u(ack->ackCmd); if (!legacy) { w.key("ackCmdStatus"); w.u(ack->ackCmdStatus); } }
   if (ack && ack->hasCfg && !legacy) { w.key("ackCfg"); w.u(ack->ackCfg); w.key("ackCfgStatus"); w.u(ack->ackCfgStatus); }
+  if (caps && caps->batteryMv && s.batteryMv >= 2500 && s.batteryMv <= 4500) { w.key("batteryMv"); w.u(s.batteryMv); }
+  if (caps && caps->protectionWeak) { w.key("protectionWeak"); w.boolean((s.flags & SampleRec::WEAK) != 0); }
+  if (caps && caps->signalled) { w.key("signalled"); w.boolean((s.flags & SampleRec::SIGNALLED) != 0); }
   const int32_t age = sampleAgeSec(s, nowMs, nowUtcSec);
   if (age < 0) { w.key("timeValid"); w.boolean(false); } else { w.key("ageSec"); w.u((uint32_t)age); }
   if (backfill) { w.key("backfill"); w.boolean(true); }
@@ -356,7 +370,7 @@ static void resetReply(HeartbeatReply* o) {
     o->cfg[i].code[0] = 0; o->cfg[i].cfgVersion = 0; o->cfg[i].clear = false; }
 }
 static void resetReply(GatewayConfigReply* o) {
-  o->apiLevel = 0; o->minIntervalSec = 0; o->nDevices = 0; o->truncated = false;
+  o->apiLevel = 0; o->minIntervalSec = 0; o->nDevices = 0; o->truncated = false; o->caps = BodyCaps();
   for (size_t i = 0; i < kHbMax; i++) { o->dev[i].code[0] = 0; o->dev[i].cfgVersion = 0; o->dev[i].hasFence = false; o->dev[i].cleared = false; }
 }
 ParseStatus parseHeartbeatResponse(const char* body, size_t len, HeartbeatReply* out) {

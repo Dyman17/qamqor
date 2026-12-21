@@ -27,7 +27,9 @@ struct RadioConfig {
   uint16_t bandwidthKhz = 125;
   uint8_t codingRate = 5;              // 4/5
   uint8_t preambleSymbols = 8;
-  int8_t txPowerDbm = checkedTxPowerDbm<kTxPowerMaxDbm>();  // must be <= kTxPowerMaxDbm; init() refuses more
+  // Review item 9: 14 dBm is the ceiling of the CHIP setting, not the EIRP behind the front end (bench B9 measures it). Until B9 the default is 10 dBm
+  // [ПРОВЕРИТЬ B9]: a conservative value that cannot exceed the product ceiling whatever the FEM gain is.
+  int8_t txPowerDbm = checkedTxPowerDbm<10>();               // must be <= kTxPowerMaxDbm; init() refuses more
   bool crc = true;
   bool explicitHeader = true;
 };
@@ -39,6 +41,8 @@ struct RxInfo { size_t len = 0; int16_t rssiDbx10 = 0; int16_t snrDbx4 = 0; };
 class IRadio {
  public:
   virtual ~IRadio() {}
+  // false = this build / board intentionally has no transmitter (pins or the front end are not verified). That is NOT a fault: no restart, no retry.
+  virtual bool available() { return true; }
   virtual bool init(const RadioConfig& cfg) = 0;
   virtual CadResult cad() = 0;
   // Blocks until TxDone or the timeout.

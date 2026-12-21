@@ -26,7 +26,7 @@ export const CMD_SET_POLL_SECONDS = 1;
 export const PROG = Object.freeze({ IDLE: 0, RECEIVING: 1 });
 export const POLICY_SIGNALS_ENABLED = 1;
 export const POLICY_MANUAL_MODE = 2;
-export const TF = Object.freeze({ FIX_VALID: 1, TIME_VALID: 2, LOW_BATT: 4 });
+export const TF = Object.freeze({ FIX_VALID: 1, TIME_VALID: 2, LOW_BATT: 4, PROTECTION_WEAK: 0x08, SIGNALLED: 0x10 });
 
 // ---------------------------------------------------------------- little helpers
 export const u32 = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
@@ -80,7 +80,7 @@ export function decodePayload(type, b) {
     case 0x01: {
       if (len !== 23) return null;
       const p = { type, sampleBootId: b.readUInt32LE(0), sampleSeq: b.readUInt16LE(4), fixTime: b.readUInt32LE(6), lat: b.readInt32LE(10), lon: b.readInt32LE(14), accuracyM: b.readUInt16LE(18), batteryMv: b.readUInt16LE(20), flags: b[22] };
-      if (p.flags & 0xf8) return null;
+      if (p.flags & 0xe0) return null;
       if (p.lat < -900000000 || p.lat > 900000000 || p.lon < -1800000000 || p.lon > 1800000000) return null;
       return p;
     }

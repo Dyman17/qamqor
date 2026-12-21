@@ -50,7 +50,7 @@ Environments: `collar`, `base` (build), `collar_release`, `base_release` (must F
 
 ## Boot-loop guard (plan 2.6) and its deviations
 
-5 crash resets within 30 minutes -> SAFE; SAFE ends after 6 h without a crash (a crash while SAFE restarts the 6 h); 3 SAFE entries within 24 h -> permanent SAFE until `clearPermanent()`; the crash counter saturates at 999. Deviations [Д]: the time base is cumulative RUN seconds (persisted in RTC_NOINIT and as a copy in `qcnv`, key `diag/bl1`, written on state changes only), because RTC wall time after a brownout is not verified (bench B10/B23); run-seconds do not advance in deep sleep, so "6 h" and "24 h" are lower bounds in wall time. With no readable history the count starts from zero (plan 2.6). The 15-minute beacon and the `COLLAR_REBOOT_LOOP` report need `collar_app` and are not implemented. `SleepGate::guardPaused` is read as "the guard task is not running": sleep is refused.
+5 crash resets within 30 minutes -> SAFE; SAFE ends after 6 h without a crash (a crash while SAFE restarts the 6 h); 3 SAFE entries within 24 h -> permanent SAFE until `clearPermanent()`; the crash counter saturates at 999. Deviations [Д]: the time base is cumulative RUN seconds (persisted in RTC_NOINIT and as a copy in `qcnv`, key `diag/bl1`, written on state changes only), because RTC wall time after a brownout is not verified (bench B10/B23); run-seconds do not advance in deep sleep, so "6 h" and "24 h" are lower bounds in wall time. With no readable history the count starts from zero (plan 2.6). The 15-minute beacon and the `COLLAR_REBOOT_LOOP` report need `collar_app` and are not implemented. `SleepGate::guardPauseConfirmed` (default false) must be true for sleep: the guard task acknowledged the pause (block `GUARD_NOT_PAUSED`); one threshold `kMinSleepMs` = 50 ms.
 
 ## Testing notes
 
@@ -76,3 +76,16 @@ Environments: `collar`, `base` (build), `collar_release`, `base_release` (must F
 ## Not verified (needs the board)
 
 Real AES hardware (B4), NVS under power cuts (B12), real pins (B3), sleep current (B1), everything radio, GNSS, actuators.
+
+## Fix pass after the P3 review (21.12)
+- New modules: `src/app/gnss_budget` (token bucket of receiver seconds, D15 revised), `guard_core.h` (guardTask logic: liveness 3 s, pause handshake), `radio_restart.h` (at most 3 radio restarts in a row), `budget.h` (compile-time proofs: WDT 15 s, longest blocking stretch, stack/heap). `SignalExec` takes an `ILock` (FreeRTOS mutex on the board).
+- Host tests: `tests/collar_rig.h` (shared rig), `test_collar_scenarios.cpp` (full track, no-fix TRACK, guard protocol, 49.7-day wrap, 60-day simulation), `test_signal_race.cpp` (guardCheck/timer injected at every step of start/stopAll, checked on the pin).
+- Pen model for the budget: `node esp/tools/gnss-budget-model.mjs`. Details and deviations: plan sections 3.2.1 and 14.
+- Everything on the board side (mutex, WDT, 80 MHz, sleep, RadioLib bounds) is compiled only: [ПРОВЕРИТЬ] on the bench.
+
+## P3 modules (collar logic, 21.12)
+
+- `src/app/{track_policy,temp_policy,signal_exec,gnss_watch,collar_app}`: TRACK policy (the daily TRACK counter is replaced by the GNSS-seconds budget `gnss_budget`), chip-temperature inhibit, actuator caps with one-shot timer and RTC flag, GNSS gap watchdog, the collar application loop. Host tests: `tests/test_collar_pure.cpp`, `tests/test_collar_app.cpp` (virtual time).
+- `src/hal/{temperature,timer}.h`: new HAL interfaces.
+- `src/platform/esp32/{radio_radiolib,collar_hw}`: RadioLib 8.0.0 adapter (refuses without verified pins and an FEM implementation) and ESP32 hardware glue. Compile-only, never run on a board.
+- Windows with a non-ASCII repo path: run `subst Q: "<repo>"`, then `QC_ASCII_REPO=Q:/ PLATFORMIO_CORE_DIR=C:/pio_core node esp/run-all.mjs`.

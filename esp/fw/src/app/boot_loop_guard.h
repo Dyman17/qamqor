@@ -38,9 +38,12 @@ class BootLoopGuard {
   // Call once at boot. rtc: the RTC_NOINIT record (read and rewritten); nvsCopy: the qcnv copy or nullptr if absent/unreadable.
   void onBoot(BootLoopRecord* rtc, const BootLoopRecord* nvsCopy, ResetKind kind);
   // Call periodically. Updates runSec, ends SAFE after 6 h, clears the crash list after a stable run.
-  void onUptime(BootLoopRecord* rtc, uint32_t uptimeMs);
+  // uptimeMs is a 64-bit monotonic count since boot (review item 7: a 32-bit millisecond counter wraps after 49.7 days and the run seconds would jump back).
+  void onUptime(BootLoopRecord* rtc, uint64_t uptimeMs);
   // true once after a state change (SAFE entered/left, permanent) that must be copied to qcnv with saveCopy().
   bool takePersistRequest() { const bool r = persist_; persist_ = false; return r; }
+  // One more crash on top of the reset the guard already counted: an actuator was ON when the system reset (plan P3, rule 5). After onBoot().
+  void noteExtraCrash(BootLoopRecord* rtc);
   void clearPermanent(BootLoopRecord* rtc);
 
   bool safe() const { return !booted_ || safeActive_ || permanent_; }
@@ -53,6 +56,7 @@ class BootLoopGuard {
   static bool saveCopy(INvsBackend* be, const BootLoopRecord& r);
  private:
   void enterSafe(BootLoopRecord* r);
+  void applyCrash(BootLoopRecord* r);
   void publish(BootLoopRecord* r);
   BootLoopRecord rec_;
   uint32_t bootRunSec_ = 0;

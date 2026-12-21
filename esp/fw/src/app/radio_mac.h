@@ -27,13 +27,22 @@ constexpr uint32_t kRxGuardMs = 50;                // margin on top of the above
 constexpr uint8_t kLbtMaxAttempts = 3;             // reliability 1.3.2
 constexpr uint32_t kLbtPauseMinMs = 3000;
 constexpr uint32_t kLbtPauseMaxMs = 7000;
+
+// ---- longest blocking stretch of one runWindow() (review B2). All numbers are upper bounds; budget.h proves them against the task watchdog.
+constexpr uint32_t kCadMaxMs = 250;                // one CAD (the driver bounds scanChannel to this and reports ERROR)
+constexpr uint32_t kMaxTxAirMs = 1000;             // airtime of kMaxUplinkFrame (64 B) at SF10 BW125 CR4/5 is ~0.8 s (checked by a host test against qc::airtimeUs)
+constexpr uint32_t kTxTimeoutMaxMs = 2u * kMaxTxAirMs;
+constexpr uint32_t kRecoverMaxMs = 3u * 200u;      // reset + re-init, at most three of them in one window (CAD, TX, RX start)
+constexpr uint32_t kWindowWorstMs = kCadMaxMs + kTxTimeoutMaxMs + kRx1DelayMs + (2000u + 2296u + 50u) + kRecoverMaxMs;
 constexpr uint32_t kMaxUplinkFrame = 64;           // [Д] the longest collar uplink is 43 B; keeps the window (TX + RX) under kTTxTotalMs
 constexpr int16_t kLbtRssiOff = 0x7FFF;            // no RSSI threshold (default): CAD alone decides [ПРОВЕРИТЬ regulation]
 
 enum class MacResult : uint8_t {
   OK,             // transmitted; *rxLen may be 0 (no downlink)
   BUDGET_DEFER,   // airtime budget refused: nothing was sent, the frame stays queued
-  LBT_BUSY,       // channel busy after kLbtMaxAttempts: nothing was sent, the frame stays queued
+  LBT_BUSY,       // channel busy (MacWindow::retryAfterMs: the random 3..7 s pause the CALLER waits out, then calls again; lbtGaveUp: the third attempt failed).
+                  // The pause is NEVER a blocking wait inside runWindow (review B2: it would starve the task watchdog). Nothing was sent, the frame stays queued.
+  RADIO_UNAVAILABLE,  // this build / board has no transmitter on purpose (pins unverified, no FEM driver): not a fault, nothing was attempted, nothing is counted
   IN_RX,          // refused: a TX inside our own RX window is never allowed
   BAD_ARGUMENT,   // empty / longer than kMaxUplinkFrame / not initialised
   TX_FAILED,      // the transmit operation failed (BUSY stuck / TxDone timeout). The radio was reset and re-initialised, the airtime of the attempt is charged, and the
@@ -48,14 +57,25 @@ class IRxGate {
   virtual void setInRxWindow(bool in) = 0;
 };
 
+// Optional observer of the supervised part of a window (plan P3 rule 6): from the start of the TX to the end of RX1 ONLY.
+// CAD / listen-before-talk back-off happens BEFORE onTxStart and is outside the supervisor's TX limit.
+class IMacObserver {
+ public:
+  virtual ~IMacObserver() {}
+  virtual void onTxStart(uint32_t ms) = 0;
+  virtual void onWindowEnd(uint32_t ms) = 0;     // called exactly once for every onTxStart, on every exit path
+};
+
 struct MacDeps {
   IRadio* radio = nullptr; IClock* clock = nullptr; IWait* wait = nullptr; IRandom* rng = nullptr; IRxGate* gate = nullptr;
   qc::AirtimeBudget* budget = nullptr;
+  IMacObserver* observer = nullptr;
 };
 
 struct MacWindow {                // timestamps are IClock::ms() values; zero until the step happened
   uint32_t startMs = 0, txStartMs = 0, txEndMs = 0, rxOpenMs = 0, endMs = 0;
   uint32_t txAirUs = 0; uint8_t lbtAttempts = 0; bool txDone = false;
+  uint32_t retryAfterMs = 0; bool lbtGaveUp = false;   // LBT_BUSY only
   RxEvent rxEnd = RxEvent::NONE;  // how the RX1 window ended: FRAME, PREAMBLE_TIMEOUT, CRC_ERROR or ERROR; NONE = guard deadline
 };
 
@@ -74,7 +94,9 @@ class RadioMac {
   // One window: budget, LBT, TX, RX1. On OK a downlink (if any) is in rxBuf/*rxLen/*info; the caller feeds it to CollarLink::onFrame.
   MacResult runWindow(const uint8_t* frame, size_t len, uint8_t* rxBuf, size_t rxCap, size_t* rxLen, RxInfo* info, MacWindow* w);
   bool inRxWindow() const { return inRx_; }
+  void sleepRadio() { inRx_ = false; if (d_.radio) d_.radio->sleep(); }   // CUTOFF: the chip is put to sleep before deep sleep (never during a window: the caller is appTask)
   bool failed() const { return failed_; }
+  bool unavailable() const { return unavailable_; }   // intentionally no radio (IRadio::available() == false): run without uplinks, never restart for it
   const MacStats& stats() const { return st_; }
  private:
   bool recover();
@@ -82,7 +104,7 @@ class RadioMac {
   bool opTx(const uint8_t* f, size_t n, uint32_t timeoutMs);
   bool opStartRx(uint32_t preambleMs);
   void setRx(bool in);
-  MacDeps d_; RadioConfig cfg_; bool inited_ = false, failed_ = false, inRx_ = false; int16_t rssiBusy_ = kLbtRssiOff; MacStats st_;
+  MacDeps d_; RadioConfig cfg_; bool inited_ = false, failed_ = false, unavailable_ = false, inRx_ = false; uint8_t lbtTries_ = 0; bool lbtPause_ = false; uint32_t lbtNotBeforeMs_ = 0; int16_t rssiBusy_ = kLbtRssiOff; MacStats st_;
 };
 
 }  // namespace qcfw

@@ -1,0 +1,6 @@
+{
+ "statusCode": 400,
+ "message": [
+  "property batteryMv should not exist"
+ ]
+}

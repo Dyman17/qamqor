@@ -15,6 +15,8 @@ struct Rig {
   uint8_t rx[300]; size_t rxLen = 0; RxInfo info; MacWindow win;
   static MacDeps deps(Rig* r) { MacDeps d; d.radio = &r->radio; d.clock = &r->w; d.wait = &r->w; d.rng = &r->rng; d.gate = &r->gate; d.budget = &r->budget; return d; }
   explicit Rig(uint64_t seed = 7) : radio(&w, seed), rng(seed + 100), mac(deps(this)) { CHECK(mac.init(RadioConfig())); }
+  // the caller's loop for a busy channel: wait the pause the MAC asked for (outside runWindow), call again; stops on the give-up
+  MacResult runAll(size_t n = 43) { MacResult m = MacResult::OK; for (int i = 0; i < 6; i++) { m = run(n); if (m != MacResult::LBT_BUSY || win.lbtGaveUp) break; w.waitMs(win.retryAfterMs); } return m; }
   MacResult run(size_t n = 43) { uint8_t f[64]; for (size_t i = 0; i < n && i < sizeof f; i++) f[i] = (uint8_t)i; return mac.runWindow(f, n, rx, sizeof rx, &rxLen, &info, &win); }
 };
 std::vector<uint8_t> frameOf(size_t n) { std::vector<uint8_t> v(n); for (size_t i = 0; i < n; i++) v[i] = (uint8_t)(0xA0 + i); return v; }
@@ -75,8 +77,8 @@ TEST(mac_collision_is_a_crc_error_not_a_frame) {
 
 TEST(mac_lbt_busy_pauses_3_to_7_s_up_to_three_attempts_then_gives_up) {
   Rig r; r.radio.injectBusy(0, 1000000000000ull);           // the channel stays busy
-  CHECK(r.run() == MacResult::LBT_BUSY);
-  CHECK_EQ(r.win.lbtAttempts, 3); CHECK_EQ(r.radio.cads, 3); CHECK(r.radio.tx.empty());   // nothing was sent
+  CHECK(r.runAll() == MacResult::LBT_BUSY);
+  CHECK_EQ(r.win.lbtAttempts, 3); CHECK(r.win.lbtGaveUp); CHECK_EQ(r.radio.cads, 3); CHECK(r.radio.tx.empty());   // nothing was sent
   CHECK(r.rng.lastLo == kLbtPauseMinMs && r.rng.lastHi == kLbtPauseMaxMs);
   const uint64_t pauses = r.w.waited;                      // two pauses (after attempts 1 and 2), each 3..7 s
   CHECK(pauses >= 6000 && pauses <= 14000);
@@ -85,21 +87,36 @@ TEST(mac_lbt_busy_pauses_3_to_7_s_up_to_three_attempts_then_gives_up) {
   CHECK(r.gate.log.empty());                                // never entered RX
 }
 
+TEST(mac_lbt_never_blocks_inside_runWindow_the_pause_is_returned_to_the_caller) {
+  Rig r; r.radio.injectBusy(0, 1000000000000ull);
+  const uint64_t w0 = r.w.waited;
+  CHECK(r.run() == MacResult::LBT_BUSY); CHECK(!r.win.lbtGaveUp);
+  CHECK(r.win.retryAfterMs >= kLbtPauseMinMs && r.win.retryAfterMs <= kLbtPauseMaxMs);
+  CHECK_EQ(r.w.waited, w0);                                  // the MAC did not wait for the pause itself
+  CHECK(r.win.endMs - r.win.startMs < kCadMaxMs + 100);      // the blocking stretch of a busy call is one CAD
+  const uint32_t ask = r.win.retryAfterMs;
+  CHECK(r.run() == MacResult::LBT_BUSY); CHECK_EQ(r.radio.cads, 1);          // asked again too early: no second CAD, same remaining pause
+  CHECK(r.win.retryAfterMs <= ask);
+  r.w.waitMs(ask); CHECK(r.run() == MacResult::LBT_BUSY); CHECK_EQ(r.radio.cads, 2);
+  r.w.waitMs(r.win.retryAfterMs); CHECK(r.run() == MacResult::LBT_BUSY); CHECK(r.win.lbtGaveUp); CHECK_EQ(r.radio.cads, 3);
+  CHECK(r.run() == MacResult::LBT_BUSY); CHECK_EQ(r.radio.cads, 4);          // a new sequence starts after the give-up
+}
+
 TEST(mac_lbt_pause_is_random_in_range_and_second_attempt_can_succeed) {
   for (uint64_t seed = 1; seed <= 40; seed++) {
     Rig r(seed);
     r.radio.injectBusy(0, r.w.us() + 1000000);              // busy for the first second only: attempt 1 BUSY, attempt 2 FREE (after the pause)
-    CHECK(r.run() == MacResult::OK);
+    CHECK(r.runAll() == MacResult::OK);
     CHECK_EQ(r.win.lbtAttempts, 2); CHECK_EQ(r.radio.tx.size(), 1);
     CHECK(r.w.waited >= kLbtPauseMinMs + kRx1DelayMs && r.w.waited <= kLbtPauseMaxMs + kRx1DelayMs + 2100);
   }
-  Rig a(5), b(6); a.radio.injectBusy(0, a.w.us() + 1000000); b.radio.injectBusy(0, b.w.us() + 1000000); a.run(); b.run();
+  Rig a(5), b(6); a.radio.injectBusy(0, a.w.us() + 1000000); b.radio.injectBusy(0, b.w.us() + 1000000); a.runAll(); b.runAll();
   CHECK(a.w.us() != b.w.us());                              // different seeds -> different pauses
 }
 
 TEST(mac_rssi_threshold_after_free_cad_counts_as_busy) {
   Rig r; r.mac.setLbtRssiBusy(-900); r.radio.rssiDbx10 = -800;      // -80 dBm above the -90 dBm threshold
-  CHECK(r.run() == MacResult::LBT_BUSY); CHECK_EQ(r.mac.stats().rssiBusy, 3);
+  CHECK(r.runAll() == MacResult::LBT_BUSY); CHECK_EQ(r.mac.stats().rssiBusy, 3);
   Rig q; q.mac.setLbtRssiBusy(-900); q.radio.rssiDbx10 = -1100; CHECK(q.run() == MacResult::OK);
   Rig off; off.radio.rssiDbx10 = -100; CHECK(off.run() == MacResult::OK);   // default: RSSI is not consulted
 }
@@ -173,7 +190,7 @@ TEST(mac_tx_power_cap_refused_at_init_and_never_reaches_the_driver) {
   cfg.txPowerDbm = 14; CHECK(mac.init(cfg)); CHECK_EQ(radio.inits, 1);
   cfg.txPowerDbm = 10; CHECK(mac.init(cfg));
   CHECK_EQ(radio.txOverPower, 0);
-  RadioConfig def; CHECK_EQ(def.txPowerDbm, 14);
+  RadioConfig def; CHECK_EQ(def.txPowerDbm, 10); CHECK(def.txPowerDbm < kTxPowerMaxDbm);   // review 9: below the chip ceiling until B9
   SimRadio direct(&w); cfg.txPowerDbm = 15; CHECK(!direct.init(cfg)); CHECK_EQ(direct.txOverPower, 1);   // and the sim itself rejects a driver call above the cap
   cfg.txPowerDbm = 14; cfg.channelCount = 0; CHECK(!mac.init(cfg));
 }
@@ -208,6 +225,25 @@ TEST(mac_airtime_in_sim_matches_lora_test_vectors_json) {
   }
 }
 
+TEST(mac_worst_blocking_stretch_constants_hold_against_the_real_airtime_and_a_dead_radio) {
+  CHECK(qc::airtimeUs(kMaxUplinkFrame) <= kMaxTxAirMs * 1000u);
+  Rig d; d.radio.silentRx = true; d.run(43);
+  CHECK(d.win.endMs - d.win.startMs <= kWindowWorstMs);
+  Rig m; m.radio.silentRx = true; m.run((size_t)kMaxUplinkFrame); CHECK(m.win.endMs - m.win.startMs <= kWindowWorstMs);
+  Rig u; u.radio.stuckOps = 3; u.radio.persistentFail = true; u.run(43); CHECK(u.win.endMs - u.win.startMs <= kWindowWorstMs);   // the recovery path too
+}
+
+TEST(mac_radio_that_is_intentionally_absent_is_unavailable_not_failed_and_nothing_is_counted) {
+  struct NoRadio : IRadio { int inits = 0; bool available() override { return false; } bool init(const RadioConfig&) override { inits++; return false; } CadResult cad() override { return CadResult::ERROR; }
+    bool transmit(const uint8_t*, size_t, uint32_t) override { return false; } bool startRx(uint32_t) override { return false; } RxEvent pollRx(uint8_t*, size_t, RxInfo*) override { return RxEvent::ERROR; }
+    int16_t instantRssiDbx10() override { return 0; } bool reset() override { return false; } void sleep() override {} };
+  simr::SimWorld w; simr::SimRng rng(3); NoRadio nr; qc::AirtimeBudget b; b.startAfterReboot(w.ms());
+  MacDeps d; d.radio = &nr; d.clock = &w; d.wait = &w; d.rng = &rng; d.budget = &b; RadioMac mac(d);
+  CHECK(!mac.init(RadioConfig())); CHECK(mac.unavailable()); CHECK(!mac.failed()); CHECK_EQ(nr.inits, 0); CHECK_EQ(mac.stats().radioFail, 0);
+  uint8_t f[10] = {1}, rx[260]; size_t n = 0; RxInfo i; MacWindow win;
+  CHECK(mac.runWindow(f, 10, rx, sizeof rx, &n, &i, &win) == MacResult::RADIO_UNAVAILABLE); CHECK_EQ(mac.stats().windows, 0); CHECK(!mac.failed());
+}
+
 TEST(mac_ttxtotal_worst_window_5_08s_does_not_fire_and_over_6s_does) {
   // worst case of the protocol: a 43 B uplink, the downlink preamble starts at the very end of the 2 s window, 255 B frame
   Rig r; std::vector<uint8_t> big(255, 7);
@@ -225,8 +261,8 @@ TEST(mac_ttxtotal_worst_window_5_08s_does_not_fire_and_over_6s_does) {
   Rig m; m.radio.silentRx = true; m.run((size_t)kMaxUplinkFrame);                           // even the longest accepted uplink
   CHECK(m.win.endMs - m.win.txStartMs < kTTxTotalMs);
   // LBT pauses happen BEFORE txStart: a window with two 7 s pauses is not a TX timeout
-  Rig p; p.radio.injectBusy(0, p.w.us() + 2000000ull); CHECK(p.run(43) == MacResult::OK);   // channel busy for 2 s only: one 3..7 s pause, then the TX
-  CHECK(p.win.txDone && p.win.txStartMs - p.win.startMs >= 3000 && p.win.txStartMs - p.win.startMs <= 7100);
+  Rig p; p.radio.injectBusy(0, p.w.us() + 2000000ull); const uint32_t p0 = p.w.ms(); CHECK(p.runAll(43) == MacResult::OK);   // channel busy for 2 s only: one 3..7 s pause, then the TX
+  CHECK(p.win.txDone && p.win.txStartMs - p0 >= 3000 && p.win.txStartMs - p0 <= 7100);
   CHECK(p.win.endMs - p.win.txStartMs < kTTxTotalMs);   // the pause is before txStart: not a TX timeout
 }
 

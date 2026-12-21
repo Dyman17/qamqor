@@ -29,6 +29,8 @@ struct BaseAppStatus {
   uint32_t authPauseSec = 0;      // current shared pause after a refused key (0 = none)
   uint32_t apiLevel = 0, queueDepth = 0, heartbeats = 0, heartbeatFailures = 0;
   uint32_t forwarded = 0, backfilled = 0, droppedBadRequest = 0, droppedForbiddenDevice = 0, retryLater = 0, outcomesDelivered = 0, replayBadCollars = 0;
+  uint32_t optionalFieldDisabled = 0;  // times the optional fields were switched off until the next boot (the server lists them but refuses them)
+  uint32_t optionalFieldRetries = 0;   // 400s that named batteryMv / protectionWeak / signalled and caused a capabilities reset
   uint32_t droppedOverflow = 0, droppedOld = 0, droppedCorrupt = 0;
   int32_t clockSkewMs = 0;
 };
@@ -62,7 +64,7 @@ class BaseApp {
   HttpQueue q_; HeartbeatTimer hb_;
   HeardRec heard_[qc::kBaseMaxCollars]; char etag_[qc::kBaseMaxCollars][32]; uint32_t blobRetryAtMs_[qc::kBaseMaxCollars]; bool blobRetrySet_[qc::kBaseMaxCollars];
   bool configDone_ = false, oldServer_ = false, legacy_ = false, auth_ = false, hbAuth_ = false, gate_ = false;
-  uint32_t apiLevel_ = 0;
+  uint32_t apiLevel_ = 0; BodyCaps caps_; bool optDisabled_ = false;
   uint8_t authFails_ = 0; uint32_t authUntilMs_ = 0, authPauseMs_ = 0;
   uint32_t sendBlockedUntilMs_ = 0; bool sendBlocked_ = false;
   uint32_t cfgRetryAtMs_ = 0; bool cfgRetrySet_ = false;

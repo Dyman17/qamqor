@@ -5,7 +5,7 @@
 //   the project, so the build runs through an ASCII junction (set QC_ASCII_REPO, default C:/qc_repo, must point to this repo)
 //   and PLATFORMIO_CORE_DIR (default C:/pio_core when it exists).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,7 +36,7 @@ function node(name, args, parse, minTests) {
 }
 const counts = (o) => { const m = [...o.matchAll(/(\d+) tests, (\d+) failed; (\d+) checks, (\d+) failed checks/g)].pop(); return m ? `${m[1]} tests, ${m[2]} failed; ${m[3]} checks, ${m[4]} failed` : 'no summary line'; };
 
-const MIN_CORE_TESTS = 208, MIN_FW_TESTS = 115, MIN_EMU_TESTS = 109, MIN_TRUST_TESTS = 7;      // thresholds: the counts at the time of writing; raise them, never lower them
+const MIN_CORE_TESTS = 208, MIN_FW_TESTS = 176, MIN_EMU_TESTS = 109, MIN_TRUST_TESTS = 7;      // thresholds: the counts at the time of writing; raise them, never lower them
 node('H core host tests (esp/core/tests/run.mjs)', ['esp/core/tests/run.mjs'], counts, MIN_CORE_TESTS);
 node('H fw host tests (esp/fw/tests/run.mjs)', ['esp/fw/tests/run.mjs'], counts, MIN_FW_TESTS);
 node('H hal purity + selftest', ['esp/fw/tests/check-hal-purity.mjs', '--selftest']);
@@ -71,8 +71,8 @@ function pio() {
   let root = repo;
   if (/[^\x00-\x7f]/.test(repo)) {
     const j = process.env.QC_ASCII_REPO || 'C:/qc_repo';
-    let same = false; try { same = realpathSync(j) === realpathSync(repo); } catch { /* missing */ }
-    if (!same) return add('C PlatformIO builds', 'NOT RUN', `repo path is non-ASCII and no ASCII junction ${j} -> repo (mklink /J ${j} <repo>); toolchain cannot open ../core`);
+    let same = false; try { same = realpathSync(j) === realpathSync(repo) || statSync(join(j, 'esp/run-all.mjs')).ino === statSync(join(esp, 'run-all.mjs')).ino; } catch { /* missing */ }  // a `subst Q: <repo>` drive is not resolved by realpath, so compare the file identity too
+    if (!same) return add('C PlatformIO builds', 'NOT RUN', `repo path is non-ASCII and no ASCII junction ${j} -> repo (mklink /J ${j} <repo>, or subst Q: <repo> and QC_ASCII_REPO=Q:/ ; a junction can resolve back to the non-ASCII path); toolchain cannot open ../core`);
     root = j;
   }
   const proj = `${root}/esp/fw`;

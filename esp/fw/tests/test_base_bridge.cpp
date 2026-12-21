@@ -66,9 +66,9 @@ struct Rig {
   static Script ok(const char* body, const char* etag = "") { Script s; s.body = body; s.etag = etag; return s; }
   BaseNow bn() const { BaseNow n; n.monoMs = now; n.utcMs = (uint64_t)kUtc * 1000 + now; return n; }
   // one collar uplink received by the base and handed to the app; `ageMs` = how old the sample was when it arrived
-  BaseUplink uplink(uint64_t ageMs = 5000) {
+  BaseUplink uplink(uint64_t ageMs = 5000, uint8_t flags = 3) {
     now += 60000;
-    uint8_t f[qc::kMaxFrame]; qc::Uplink k; qc::Telemetry t; memset(&t, 0, sizeof t); t.lat = 511700000; t.lon = 714500000; t.accuracyM = 5; t.batteryMv = 3900; t.flags = 3; t.fixTime = kUtc;
+    uint8_t f[qc::kMaxFrame]; qc::Uplink k; qc::Telemetry t; memset(&t, 0, sizeof t); t.lat = 511700000; t.lon = 714500000; t.accuracyM = 5; t.batteryMv = 3900; t.flags = flags; t.fixTime = kUtc;
     t.sampleSeq = (uint16_t)(now / 60000); t.fixTime = (uint32_t)((bn().utcMs - ageMs) / 1000u);
     BaseUplink r; const size_t n = collar.buildUplink(aead, &t, false, (uint32_t)now, nullptr, f, sizeof f, &k);
     app.receive(f, n, -900, -40, bn(), &r);                 // radio task entry: onUplink + enqueue under the lock
@@ -486,4 +486,89 @@ TEST(threading_queue_head_is_removed_only_if_still_the_record_that_was_sent) {
   CHECK(r.nextTel(10000)); CHECK(fired);
   CHECK_EQ(r.app.queue().size(), kQueueCap);                                                // nothing else was popped in its place
   CHECK(r.app.queue().counters().droppedOverflow >= 6);
+}
+
+// ---------------------------------------------------------------- D5 forwarding and the capabilities rollback rule
+namespace {
+const char* kCaps = R"({"apiLevel":2,"gatewayId":"gw-test-0001","minIntervalSec":15,"capabilities":["batteryMv","protectionWeak","signalled","somethingNew"],"devices":[]})";
+const char* kNoCaps = R"({"apiLevel":2,"gatewayId":"gw-test-0001","minIntervalSec":15,"devices":[]})";
+std::vector<std::string> telBodies(const Rig& r) { std::vector<std::string> v; for (const Seen& s : r.http.seen) if (s.path == "/api/v1/device/telemetry") v.push_back(s.body); return v; }
+bool optionalAny(const std::string& b) { return has(b, "batteryMv") || has(b, "protectionWeak") || has(b, "signalled"); }
+}
+
+TEST(caps_optional_fields_ride_only_when_listed_and_missing_array_means_none) {
+  { Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup();
+    r.uplink(5000, qc::TF_FIX_VALID | qc::TF_TIME_VALID | qc::TF_PROTECTION_WEAK); CHECK(r.nextTel(10000));
+    const auto b = telBodies(r); CHECK_EQ(b.size(), 1); CHECK(has(b[0], R"("batteryMv":3900)")); CHECK(has(b[0], R"("protectionWeak":true)")); CHECK(has(b[0], R"("signalled":false)")); }
+  { Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup();
+    r.uplink(5000, qc::TF_FIX_VALID | qc::TF_TIME_VALID | qc::TF_SIGNALLED); CHECK(r.nextTel(10000)); const auto b = telBodies(r); CHECK(has(b[0], R"("signalled":true)")); CHECK(has(b[0], R"("protectionWeak":false)")); }
+  { Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kNoCaps); r.settleStartup(); r.uplink(5000, 0x1B); CHECK(r.nextTel(10000)); CHECK(!optionalAny(telBodies(r)[0])); }   // no array: none
+  { Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(R"({"apiLevel":2,"gatewayId":"g","minIntervalSec":15,"capabilities":["signalled"],"devices":[]})"); r.settleStartup(); r.uplink(5000, 0x1B);
+    CHECK(r.nextTel(10000)); const auto b = telBodies(r)[0]; CHECK(has(b, "signalled")); CHECK(!has(b, "batteryMv")); CHECK(!has(b, "protectionWeak")); }
+  { Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup(); r.uplink(); CHECK(r.nextTel(10000));       // before any config answer arrives nothing optional rides
+    Rig q; q.slowHeartbeat(); q.http.def["/api/v1/gateway/config"].res = HttpResult::NETWORK; q.http.def["/api/v1/gateway/config"].status = 0; q.settleStartup(); q.uplink(); CHECK(q.nextTel(10000)); CHECK(!optionalAny(telBodies(q)[0])); }
+}
+
+TEST(caps_batteryMv_outside_the_server_range_is_left_out_and_capabilities_are_empty_after_every_boot) {
+  SampleRec s; s.code = 11111111; s.flags = SampleRec::FIX | SampleRec::TIME_VALID; s.ageAtRxSec = 0; BodyCaps all; all.batteryMv = all.protectionWeak = all.signalled = true; char b[512];
+  for (uint16_t mv : {(uint16_t)0, (uint16_t)2499, (uint16_t)4501}) { s.batteryMv = mv; const size_t n = buildTelemetryBody(s, 1000, kUtc, false, nullptr, false, b, sizeof b, &all); CHECK(n > 0); CHECK(!has(std::string(b, n), "batteryMv")); }
+  s.batteryMv = 2500; { const size_t n = buildTelemetryBody(s, 1000, kUtc, false, nullptr, false, b, sizeof b, &all); CHECK(has(std::string(b, n), R"("batteryMv":2500)")); }
+  { const size_t n = buildTelemetryBody(s, 1000, kUtc, false, nullptr, false, b, sizeof b); CHECK(!optionalAny(std::string(b, n))); }          // no caps argument: nothing
+  Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup(); r.uplink(); CHECK(r.nextTel(10000)); CHECK(optionalAny(telBodies(r)[0]));
+  BaseAppCfg c; c.bearer = "qgw_FAKE_TEST_KEY_NOT_REAL"; c.buildUtcSec = kBuild; r.app.begin(&r.base, &r.http, &r.net, c, &r.lock);            // a reboot of the base
+  r.http.seen.clear(); r.http.def["/api/v1/gateway/config"].res = HttpResult::NETWORK; r.http.def["/api/v1/gateway/config"].status = 0; r.uplink(); CHECK(r.nextTel(10000)); CHECK(!optionalAny(telBodies(r)[0]));
+}
+
+TEST(caps_rollback_400_clears_caps_keeps_the_packet_rereads_config_and_resends_once_without_fields) {
+  Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup(); CHECK_EQ(r.http.count("/api/v1/gateway/config"), 1);
+  r.uplink(5000, 0x1B);
+  r.http.def["/api/v1/gateway/config"] = Rig::ok(kNoCaps);                                          // the server is rolled back: no capabilities any more
+  Script bad; bad.status = 400; bad.body = fixture("bad-request-optional-field.json"); r.http.q["/api/v1/device/telemetry"].push_back(bad);
+  r.run(30000);
+  const auto b = telBodies(r); CHECK_EQ(b.size(), 2); CHECK(optionalAny(b[0])); CHECK(!optionalAny(b[1]));
+  CHECK_EQ(r.http.count("/api/v1/gateway/config"), 2);                                                // re-read once
+  const BaseAppStatus st = r.app.status(r.bn()); CHECK(!st.legacyAcks); CHECK(!st.oldServer); CHECK_EQ(st.apiLevel, 2); CHECK_EQ(st.droppedBadRequest, 0); CHECK_EQ(st.forwarded, 1); CHECK_EQ(st.optionalFieldRetries, 1);
+  CHECK_EQ(r.app.queue().size(), 0);
+  r.uplink(5000, 0x1B); r.run(10000); CHECK(!optionalAny(telBodies(r).back()));                       // and later packets stay clean
+}
+
+TEST(caps_listed_but_refused_twice_switches_optional_fields_off_and_the_packet_is_not_lost) {
+  Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup(); r.uplink(5000, 0x1B);
+  // the server lists the capabilities but refuses the optional fields for as long as they ride: 400 for a body that carries them, 200 for one that does not
+  Script bad; bad.status = 400; bad.body = fixture("bad-request-optional-field.json"); r.http.q["/api/v1/device/telemetry"].push_back(bad); r.http.q["/api/v1/device/telemetry"].push_back(bad);
+  r.run(120000);
+  const auto b = telBodies(r); CHECK(b.size() >= 3); CHECK(optionalAny(b[0])); CHECK(optionalAny(b[1])); CHECK(!optionalAny(b[2]));     // 1st with fields, 2nd with fields (re-read config), 3rd without
+  const BaseAppStatus st = r.app.status(r.bn()); CHECK_EQ(st.droppedBadRequest, 0); CHECK_EQ(st.forwarded, 1); CHECK_EQ(r.app.queue().size(), 0); CHECK(!st.legacyAcks); CHECK_EQ(st.optionalFieldDisabled, 1);
+  // a NEW packet rides without the optional fields for the rest of this boot, whatever the config says
+  r.uplink(5000, 0x1B); r.run(120000); CHECK(!optionalAny(telBodies(r).back())); CHECK_EQ(r.app.status(r.bn()).forwarded, 2); CHECK_EQ(r.app.status(r.bn()).droppedBadRequest, 0);
+}
+
+TEST(caps_still_refused_without_any_optional_field_is_an_ordinary_bad_request) {
+  Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup(); r.uplink(5000, 0x1B);
+  Script bad; bad.status = 400; bad.body = fixture("bad-request-optional-field.json"); r.http.def["/api/v1/device/telemetry"] = bad;   // every telemetry answer is the same 400
+  r.run(300000);
+  const BaseAppStatus st = r.app.status(r.bn()); CHECK_EQ(st.droppedBadRequest, 1); CHECK_EQ(r.app.queue().size(), 0); CHECK(!st.legacyAcks); CHECK_EQ(st.optionalFieldDisabled, 1);
+  CHECK(telBodies(r).size() <= 4);                                                                         // no loop
+}
+
+TEST(caps_rollback_in_the_middle_of_a_full_queue_loses_nothing_and_keeps_the_order) {
+  Rig r; r.slowHeartbeat(); r.http.def["/api/v1/gateway/config"] = Rig::ok(kCaps); r.settleStartup();
+  r.http.def["/api/v1/device/telemetry"].res = HttpResult::NETWORK; r.http.def["/api/v1/device/telemetry"].status = 0;           // the internet is down while the queue fills
+  const int N = 12; for (int i = 0; i < N; i++) r.uplink(5000, 0x1B);
+  CHECK_EQ(r.app.queue().size(), N);
+  r.http.seen.clear();
+  r.http.def["/api/v1/gateway/config"] = Rig::ok(kNoCaps);                                                                           // rolled back in the meantime
+  Script bad; bad.status = 400; bad.body = fixture("bad-request-optional-field.json");
+  r.http.def["/api/v1/device/telemetry"] = Rig::ok(fixture("telemetry-ok.json").c_str());
+  r.http.q["/api/v1/device/telemetry"].push_back(bad);                                                                               // the first attempt after recovery is refused
+  r.run(600000);
+  const auto b = telBodies(r);
+  CHECK_EQ(b.size(), (size_t)N + 1); CHECK(optionalAny(b[0]));
+  for (size_t i = 1; i < b.size(); i++) CHECK(!optionalAny(b[i]));
+  const BaseAppStatus st = r.app.status(r.bn()); CHECK_EQ(st.droppedBadRequest, 0); CHECK_EQ(st.optionalFieldRetries, 1); CHECK_EQ(r.app.queue().size(), 0); CHECK(!st.legacyAcks);
+  CHECK_EQ(r.http.count("/api/v1/gateway/config"), 1);                                                                                 // one re-read, not one per packet
+  // the packets arrived in the order they were queued (seq of the first resend equals the seq of the refused one)
+  auto seqOf = [](const std::string& s) { const size_t k = s.find("\"seq\":"); return (int)strtol(s.c_str() + k + 6, nullptr, 10); };
+  CHECK_EQ(seqOf(b[0]), seqOf(b[1]));
+  for (size_t i = 2; i < b.size(); i++) CHECK(seqOf(b[i]) != seqOf(b[i - 1]));
 }

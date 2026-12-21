@@ -75,7 +75,11 @@ bool NmeaFixBuilder::daysToUtc(int y, int m, int d, int hh, int mm, int ss, uint
   *out = (uint32_t)t; return true;
 }
 
-void NmeaFixBuilder::reset() { *this = NmeaFixBuilder(); }
+void NmeaFixBuilder::reset() {
+  const bool hu = haveUtc_; const uint32_t lu = lastUtc_, cu = candUtc_, cc = candCount_, bc = badChecksum_, ov = overlong_, st = stuck_, uj = utcJumps_;
+  *this = NmeaFixBuilder();
+  haveUtc_ = hu; lastUtc_ = lu; candUtc_ = cu; candCount_ = cc; badChecksum_ = bc; overlong_ = ov; stuck_ = st; utcJumps_ = uj;
+}
 
 void NmeaFixBuilder::feed(const uint8_t* d, size_t n, uint32_t nowMs) {
   for (size_t i = 0; i < n; i++) {

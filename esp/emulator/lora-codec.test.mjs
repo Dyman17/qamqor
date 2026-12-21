@@ -108,7 +108,8 @@ test('all 10 message types have the exact little-endian layout of the protocol t
 
 test('strict validation: reserved bits, enums, ranges, lengths and CONFIG_CLEAR version 0 are rejected', () => {
   const bad = (t, h) => assert.equal(K.decodePayload(t, fromHex(h)), null, `${t} ${h}`);
-  bad(1, '00'.repeat(22) + '08'); bad(1, '00'.repeat(23).slice(0, 44)); // flags bit 3; short
+  bad(1, '00'.repeat(22) + '20'); bad(1, '00'.repeat(22) + '80'); bad(1, '00'.repeat(23).slice(0, 44)); // flags bits 5 and 7; short
+  assert.notEqual(K.decodePayload(1, fromHex('00'.repeat(22) + '18')), null); // bits 3 and 4 are valid since D5
   const lat = Buffer.alloc(23); lat.writeInt32LE(900000001, 10); bad(1, hex(lat));
   const lon = Buffer.alloc(23); lon.writeInt32LE(-1800000001, 14); bad(1, hex(lon));
   bad(2, '0000000004' + '00000000'); // status 4

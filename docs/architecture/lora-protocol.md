@@ -6,7 +6,7 @@ This is the v1 interoperable byte contract, approved as the working version; no 
 
 ## Recorded decisions
 
-- P2P channels 867.1/867.3/867.5 MHz, BW 125 kHz, SF10, CR 4/5, explicit header, PHY CRC, CAD/LBT, EIRP ≤14 dBm. Track airtime conservatively; the 1% project cap is not asserted as a verified legal requirement.
+- P2P channels 867.1/867.3/867.5 MHz, BW 125 kHz, SF10, CR 4/5, explicit header, PHY CRC, CAD/LBT, EIRP ≤14 dBm (the firmware default is 10 dBm until the conducted-power bench item B9 sets the real value; 14 dBm stays the compile-time ceiling). LoRa sync word 0x12 (RadioLib `RADIOLIB_LORA_SYNC_WORD_PRIVATE`, register value 0x1424; verified in the RadioLib 8.0.0 source), standard (non-inverted) IQ in both directions, set explicitly in the adapter and never left to a library default (decided 2026-12-21, D2). Track airtime conservatively; the 1% project cap is not asserted as a verified legal requirement.
 - AES-128-CCM with 8-byte MIC; persistent monotonic uint32 boot counter written before TX; uint16 TX sequence never wraps. NVS/counter uncertainty means radio off pending key rotation/reprovisioning.
 - Local geofence up to 64 vertices, retain telemetry up to 24 h. No sound/vibration with invalid or stale GNSS. Unverified firmware is not a claim of animal protection.
 - The master-plan 30 s baseline is **base HTTP polling to server**, not collar LoRa cadence. Proposed collar→base LoRa cadence: ordinary 300 s (600 s may be selected when GNSS sampling is separately configured that slowly); urgent/accelerated LoRa interval is never below 60 s. These radio intervals are protocol proposals, not master decisions.
@@ -46,7 +46,7 @@ CCM parameters: AES-128, nonce 13 bytes, tag 8 bytes, AAD exact 12 header bytes.
 
 C→B = collar→base (collar uplink, header direction 0); B→C = base→collar (only inside a collar RX1 window, direction 1). A collar never transmits inside its own RX window.
 
-TELEMETRY flags: bit0 fixValid, bit1 timeValid, bit2 lowBattery, bits3..7 zero. Coordinates are signed int32 degrees ×10^7; fixTime is uint32 Unix UTC seconds; `accuracyM=65535` unknown. Invalid fix is report-only; no stale/invalid coordinate may cause an actuator event.
+TELEMETRY flags: bit0 fixValid, bit1 timeValid, bit2 lowBattery, bit3 protectionWeak (0x08: the collar cannot guarantee protection: chip temperature outside the window, power, GNSS), bit4 signalled (0x10: a signal was given, or would have been given in shadow mode, since the last acknowledged telemetry), bits5..7 zero (reserved mask 0xE0, a frame with them set is rejected). Decided 2026-12-21. Rollout order: server first (accepts and stores the new fields), then base (forwards them only when `GET /gateway/config` lists the capability), then collar. An old base ignores nothing: it rejects frames with bits 3/4 set, so a collar must not ship before the base. Coordinates are signed int32 degrees ×10^7; fixTime is uint32 Unix UTC seconds; `accuracyM=65535` unknown. Invalid fix is report-only; no stale/invalid coordinate may cause an actuator event.
 
 Command `01 SET_POLL_SECONDS` uses the full u16 argument; allowed value is ≥60. Other command IDs are unassigned. Command dedupe key is `(sender collar identity, cmdSeq)` persisted across reboot; same sequence and bytes returns prior application status, never repeats effect. Retries preserve cmdSeq and payload. Transport receipt is not applied status. COMMAND does not configure keys.
 

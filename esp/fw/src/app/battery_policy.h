@@ -12,20 +12,22 @@ struct BatteryThresholds {
   uint16_t cutoffResumeMv = 3200;  // CUTOFF is left only above this
   uint16_t hysteresisMv = 50;      // a better state needs this much margin
 };
-enum class BatteryState : uint8_t { OK, LOW, CRITICAL, CUTOFF };
+// UNKNOWN = the voltage cannot be measured (ADC pins not verified / ADC fault): signals are off (the governor sees CRITICAL), the collar behaves like LOW (no TRACK,
+// weakened protection) and it never goes to CUTOFF on its own (review item 10: no reading is not a dead battery).
+enum class BatteryState : uint8_t { OK, LOW, CRITICAL, CUTOFF, UNKNOWN };
 
 class BatteryPolicy {
  public:
   explicit BatteryPolicy(const BatteryThresholds& t = BatteryThresholds()) : t_(t) {}
-  // mv == 0 means "not measurable": treated as CRITICAL (signals off), never as OK. underLoad samples change nothing.
+  // mv == 0 means "not measurable": UNKNOWN (signals off, never OK, never CUTOFF). underLoad samples change nothing.
   BatteryState update(uint16_t mv, bool underLoad);
   BatteryState state() const { return st_; }
-  qc::BatteryLevel level() const { return st_ == BatteryState::OK ? qc::BatteryLevel::OK : st_ == BatteryState::LOW ? qc::BatteryLevel::LOW : qc::BatteryLevel::CRITICAL; }
+  qc::BatteryLevel level() const { return st_ == BatteryState::OK ? qc::BatteryLevel::OK : st_ == BatteryState::LOW ? qc::BatteryLevel::LOW : qc::BatteryLevel::CRITICAL; }   // UNKNOWN -> CRITICAL for the governor
   bool cutoff() const { return st_ == BatteryState::CUTOFF; }
   bool lowBatteryFlag() const { return st_ != BatteryState::OK; }       // telemetry TF_LOW_BATT
  private:
   BatteryThresholds t_;
-  BatteryState st_ = BatteryState::CRITICAL;
+  BatteryState st_ = BatteryState::UNKNOWN;
   uint8_t lowRun_ = 0;                  // consecutive samples below the cutoff threshold
 };
 

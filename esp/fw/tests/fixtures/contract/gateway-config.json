@@ -2,6 +2,11 @@
  "apiLevel": 2,
  "gatewayId": "gw-test-0001",
  "minIntervalSec": 15,
+ "capabilities": [
+  "batteryMv",
+  "protectionWeak",
+  "signalled"
+ ],
  "devices": [
   {
    "code": "11111111",

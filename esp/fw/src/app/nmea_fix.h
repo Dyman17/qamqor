@@ -27,7 +27,11 @@ class NmeaFixBuilder {
   static constexpr size_t kMaxLine = 96;
   static constexpr uint32_t kCloseAfterMs = 300;     // GGA waits this long for its RMC before the epoch is closed without UTC
   static constexpr uint32_t kRebaseEpochs = 3;
+  // Drops the partial line and the open epoch (bytes that piled up during a radio window are not "now", a power-cycled receiver starts a new stream).
+  // The UTC jump-filter history (lastUtc_, the rebase candidate) and the diagnostic counters are KEPT: losing them on every reset would let the first
+  // epoch after each radio window be accepted with any date (review nit). resetAll() is the full wipe.
   void reset();
+  void resetAll() { *this = NmeaFixBuilder(); }
   // Feed raw bytes as they arrive. nowMs is the caller's monotonic ms (stamped on the fix when a GGA completes).
   void feed(const uint8_t* data, size_t n, uint32_t nowMs);
   // true once per closed epoch. Also closes a GGA-only epoch older than kCloseAfterMs.

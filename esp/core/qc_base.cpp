@@ -335,6 +335,7 @@ void BaseRadio::onUplink(const uint8_t* frame, size_t len, const BaseNow& now, B
       k.fixValid = (p.tel.flags & TF_FIX_VALID) != 0; k.timeValid = (p.tel.flags & TF_TIME_VALID) != 0;
       if (k.fixValid) { k.latE7 = p.tel.lat; k.lonE7 = p.tel.lon; k.accuracyM = p.tel.accuracyM == 65535 ? -1 : (int32_t)p.tel.accuracyM; }
       if (c.known && !configMismatch(c)) { k.hasCfg = true; k.cfgVersion = c.knownApplied; }
+      k.batteryMv = p.tel.batteryMv; k.protectionWeak = (p.tel.flags & TF_PROTECTION_WEAK) != 0; k.signalled = (p.tel.flags & TF_SIGNALLED) != 0;
       if (k.timeValid) { k.hasSampleTime = true; k.sampleTimeMs = (uint64_t)p.tel.fixTime * 1000u; }
       break;
     }

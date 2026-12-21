@@ -69,6 +69,7 @@ struct BaseTelemetryPkt {
   uint8_t slot = 0; uint16_t seq = 0; uint32_t bootId = 0;
   bool timeValid = true, fixValid = false; int32_t latE7 = 0, lonE7 = 0; int32_t accuracyM = -1;   // -1 = unknown
   bool hasCfg = false; uint32_t cfgVersion = 0; bool hasSampleTime = false; uint64_t sampleTimeMs = 0;
+  uint16_t batteryMv = 0; bool protectionWeak = false, signalled = false;   // D5 (2026-12-21): forwarded only when the server lists the capability
 };
 
 struct BaseUplink {

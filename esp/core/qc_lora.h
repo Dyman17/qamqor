@@ -33,7 +33,9 @@ void encodeHeader(const Header& h, uint8_t out[kHeaderLen]);
 bool decodeHeader(const uint8_t* in, size_t len, Header* h);   // version==1 and known type only
 
 struct Telemetry { uint32_t sampleBootId, fixTime; uint16_t sampleSeq, accuracyM, batteryMv; int32_t lat, lon; uint8_t flags; };
-enum : uint8_t { TF_FIX_VALID = 1, TF_TIME_VALID = 2, TF_LOW_BATT = 4 };
+enum : uint8_t { TF_FIX_VALID = 1, TF_TIME_VALID = 2, TF_LOW_BATT = 4,
+       TF_PROTECTION_WEAK = 0x08,   // D5: the collar cannot guarantee protection (chip temperature, power, GNSS)
+       TF_SIGNALLED = 0x10 };       // D5: a signal was given (or would have been, in shadow mode) since the last acknowledged telemetry
 struct CmdAck { uint32_t cmdSeq, appliedConfigVersion; uint8_t status; };
 struct ConfigBegin { uint32_t configVersion, blobCrc; uint16_t totalBytes; uint8_t fragmentCount; };
 struct ConfigFragment { uint32_t configVersion; uint8_t index, count; uint8_t len; uint8_t data[kFragData]; };

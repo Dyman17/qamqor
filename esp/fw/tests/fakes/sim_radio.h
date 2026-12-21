@@ -58,6 +58,8 @@ class SimRadio : public qcfw::IRadio {
   uint64_t lastTxEndUs = 0;
 
   // ---- IRadio
+  bool avail = true;                               // false: a board without a transmitter (IRadio::available())
+  bool available() override { return avail; }
   bool init(const qcfw::RadioConfig& cfg) override;
   qcfw::CadResult cad() override;
   bool transmit(const uint8_t* frame, size_t len, uint32_t timeoutMs) override;

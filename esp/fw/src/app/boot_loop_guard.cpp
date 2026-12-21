@@ -44,25 +44,39 @@ void BootLoopGuard::onBoot(BootLoopRecord* rtc, const BootLoopRecord* nvsCopy, R
   else if (rtcOk) r = *rtc;
   else if (nvsOk) r = *nvsCopy;
   const bool wasSafe = r.safeActive != 0, wasPerm = r.permanent != 0;
-  if (kind == ResetKind::CRASH) {
-    if (r.crashTotal < kCrashTotalMax) r.crashTotal++;                             // saturates, never wraps
-    if (r.crashN == 5) { for (int i = 0; i < 4; i++) r.crashAt[i] = r.crashAt[i + 1]; r.crashN = 4; }
-    r.crashAt[r.crashN++] = r.runSec;
-    // history unreadable (RTC garbage and no qcnv copy): count from zero, no SAFE (plan 2.6); this crash is the first one of the list
-    if (r.safeActive) r.safeSince = r.runSec;                                  // a crash while SAFE restarts the 6 h
-    else if (r.crashN == 5 && r.runSec - r.crashAt[0] <= kCrashWindowSec) enterSafe(&r);
-  }
+  if (kind == ResetKind::CRASH) applyCrash(&r);
   bootRunSec_ = r.runSec;
   if (r.safeActive != wasSafe || r.permanent != wasPerm) persist_ = true;
   publish(&r);
   if (rtc != &rec_) *rtc = rec_;
 }
 
-void BootLoopGuard::onUptime(BootLoopRecord* rtc, uint32_t uptimeMs) {
+void BootLoopGuard::applyCrash(BootLoopRecord* rp) {
+  BootLoopRecord& r = *rp;
+  if (r.crashTotal < kCrashTotalMax) r.crashTotal++;                             // saturates, never wraps
+  if (r.crashN == 5) { for (int i = 0; i < 4; i++) r.crashAt[i] = r.crashAt[i + 1]; r.crashN = 4; }
+  r.crashAt[r.crashN++] = r.runSec;
+  // history unreadable (RTC garbage and no qcnv copy): count from zero, no SAFE (plan 2.6); this crash is the first one of the list
+  if (r.safeActive) r.safeSince = r.runSec;                                  // a crash while SAFE restarts the 6 h
+  else if (r.crashN == 5 && r.runSec - r.crashAt[0] <= kCrashWindowSec) enterSafe(&r);
+}
+
+void BootLoopGuard::noteExtraCrash(BootLoopRecord* rtc) {
   if (!rtc || !booted_) return;
   BootLoopRecord r = rec_;
-  r.runSec = bootRunSec_ + uptimeMs / 1000u;
-  if (uptimeMs / 1000u >= kStableRunSec) r.crashN = 0;
+  const bool wasSafe = r.safeActive != 0;
+  applyCrash(&r);
+  if ((r.safeActive != 0) != wasSafe) persist_ = true;
+  publish(&r);
+  *rtc = rec_;
+}
+
+void BootLoopGuard::onUptime(BootLoopRecord* rtc, uint64_t uptimeMs) {
+  if (!rtc || !booted_) return;
+  BootLoopRecord r = rec_;
+  const uint64_t up = uptimeMs / 1000u;
+  r.runSec = bootRunSec_ + (uint32_t)(up > 0xFFFFFFFFull ? 0xFFFFFFFFull : up);
+  if (up >= kStableRunSec) r.crashN = 0;
   if (r.safeActive && !r.permanent && r.runSec - r.safeSince >= kSafeHoldSec) { r.safeActive = 0; r.crashN = 0; persist_ = true; }
   publish(&r);
   *rtc = rec_;

@@ -38,12 +38,17 @@ enum class NetAction : uint8_t {
   DROP,           // 4xx the server will never accept: the item is dropped and counted
   OLD_SERVER,     // 400 that names the new ack fields: switch to the legacy format (reported, not hidden)
   AUTH,           // the KEY is refused: 401, a 403 that is not about a device, and 400 "... requires a valid gateway key" (a revoked key on telemetry). The item is KEPT
+  OPTIONAL_FIELD, // 400 "property batteryMv|protectionWeak|signalled should not exist": a server rolled back below the cached capabilities. NEVER the legacy mode
   DEVICE_FORBIDDEN // 403 GATEWAY_FORBIDDEN_DEVICE: the key is fine, THIS collar is not of this farm. The packet is dropped (own counter), the queue head is never blocked
 };
 struct Verdict { NetAction action = NetAction::QUEUE; uint32_t retryAfterSec = 0; };
 // `retryAfterHeaderSec` is HttpResponse::retryAfterSec (0 = absent); `body` is searched for the new-field names on a 400 and for "retryAfterSec" on 429.
 Verdict classify(HttpResult r, int status, uint32_t retryAfterHeaderSec, const char* body, size_t bodyLen, bool conditionalGet);
-bool bodyNamesNewAckFields(const char* body, size_t len);   // /ackCmdStatus|ackCfgStatus|ackCfg|\backs\b/
+bool bodyNamesNewAckFields(const char* body, size_t len);
+bool bodyNamesOptionalField(const char* body, size_t len);   // "should not exist" + batteryMv | protectionWeak | signalled
+
+// Optional telemetry fields the server announced in GET /gateway/config `capabilities` (empty = send none; empty after every boot).
+struct BodyCaps { bool batteryMv = false, protectionWeak = false, signalled = false; };   // /ackCmdStatus|ackCfgStatus|ackCfg|\backs\b/
 
 // ---- sample record (what the RAM ring stores, 64 bytes, plan 4.5)
 struct SampleRec {
@@ -56,9 +61,12 @@ struct SampleRec {
   uint16_t seq = 0, accuracyM = 0;
   uint32_t sampleUtcSec = 0;    // absolute UTC of the sample (the collar's own fix time), 0 = unknown. The age is computed from it AT SEND TIME
   uint8_t flags = 0;
-  uint8_t reserved[21] = {0};
+  uint8_t pad0 = 0;
+  uint16_t batteryMv = 0;       // from the collar frame, forwarded only when the server lists "batteryMv" (range 2500..4500 is checked at send time)
+  uint8_t reserved[18] = {0};
   uint16_t crc16 = 0;
-  enum : uint8_t { FIX = 1, TIME_VALID = 2, HAS_CFG = 4, LATE = 8 /* the collar had no valid time */, ATTEMPTED = 16 /* a request carrying it was made: retries go as backfill (JS parity) */ };
+  enum : uint8_t { FIX = 1, TIME_VALID = 2, HAS_CFG = 4, LATE = 8 /* the collar had no valid time */, ATTEMPTED = 16 /* a request carrying it was made: retries go as backfill (JS parity) */,
+         WEAK = 32 /* TF_PROTECTION_WEAK */, SIGNALLED = 64 /* TF_SIGNALLED */, OPT_RETRIED = 128 /* the packet was already resent once without optional fields after a 400 */ };
 };
 static_assert(sizeof(SampleRec) == 64, "plan 4.5: fixed 64-byte records");
 constexpr uint32_t kAgeUnknown = 0xFFFFFFFFu;
@@ -76,7 +84,7 @@ struct AckAttach {
 // (only a plain ackCmd rides, no ackCmdStatus / ackCfg).
 // A fix with unknown accuracy (65535) is sent WITH accuracy 65535: the DTO takes latitude/longitude/accuracy as a pair (accuracy 0..100000),
 // and the server then treats the position as unreliable. (The JS emulator would send an invalid body here.)
-size_t buildTelemetryBody(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec, bool backfill, const AckAttach* ack, bool legacy, char* out, size_t cap);
+size_t buildTelemetryBody(const SampleRec& s, uint32_t nowMs, uint32_t nowUtcSec, bool backfill, const AckAttach* ack, bool legacy, char* out, size_t cap, const BodyCaps* caps = nullptr);
 // Age to put in `ageSec` (0..86400) or -1 when the sample has no valid time (the body then carries timeValid:false and no ageSec).
 // With sampleUtcSec and a valid `nowUtcSec` (behind the time gate) the age is nowUtc - sampleUtc (negative clamps to 0); otherwise it falls back to
 // ageAtRxSec + the monotonic wait. A base that had no NTP at reception does not turn a valid sample into history.
@@ -115,7 +123,7 @@ ParseStatus parseTelemetryResponse(const char* body, size_t len, TelemetryReply*
 struct GeofenceReply { uint32_t configVersion = 0; bool hasBlob = false; uint16_t blobLen = 0; uint8_t blob[qc::kMaxBlob]; };
 ParseStatus parseGeofenceResponse(const char* body, size_t len, GeofenceReply* out);
 
-struct GatewayConfigReply { uint32_t apiLevel = 0, minIntervalSec = 0; size_t nDevices = 0; struct Dev { char code[kBaseCodeLen]; uint32_t cfgVersion = 0; bool hasFence = false, cleared = false; } dev[kHbMax]; bool truncated = false; };
+struct GatewayConfigReply { uint32_t apiLevel = 0, minIntervalSec = 0; size_t nDevices = 0; BodyCaps caps; struct Dev { char code[kBaseCodeLen]; uint32_t cfgVersion = 0; bool hasFence = false, cleared = false; } dev[kHbMax]; bool truncated = false; };
 ParseStatus parseGatewayConfig(const char* body, size_t len, GatewayConfigReply* out);
 
 // ---- helpers (exposed for tests)

@@ -29,6 +29,11 @@ bool HttpQueue::markFrontAttempted(const SampleRec& sent) {
   ring_[head_].flags |= SampleRec::ATTEMPTED; sampleSeal(&ring_[head_]); return true;
 }
 
+bool HttpQueue::markFrontOptRetried(const SampleRec& sent) {
+  if (!n_ || !same(ring_[head_], sent)) return false;
+  ring_[head_].flags |= SampleRec::OPT_RETRIED; sampleSeal(&ring_[head_]); return true;
+}
+
 void HttpQueue::pop() { if (n_) { head_ = (head_ + 1) % kQueueCap; n_--; } }
 
 void HttpQueue::corruptForTest(size_t i) { if (i < n_) ring_[(head_ + i) % kQueueCap].seq ^= 1; }

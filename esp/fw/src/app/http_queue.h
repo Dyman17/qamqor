@@ -25,6 +25,7 @@ class HttpQueue {
   bool popIfFront(const SampleRec& sent);
   // The head went into a request whose result is unknown: its retries go as backfill (JS parity) and never carry acks.
   bool markFrontAttempted(const SampleRec& sent);
+  bool markFrontOptRetried(const SampleRec& sent);   // the head keeps its place; only the one-resend flag is set (not ATTEMPTED: nothing was stored)
   void noteSent() { c_.sent++; }
   // Token spacing: false when the previous packet left less than kMinSendGapMs ago.
   bool mayStartSend(uint32_t nowMs) const { return !sentOnce_ || qc::elapsedMs(nowMs, lastSendMs_) >= kMinSendGapMs; }

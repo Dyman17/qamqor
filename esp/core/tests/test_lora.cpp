@@ -85,7 +85,7 @@ TEST(only_exact_lengths_decode) {
 TEST(strict_field_validation) {
   Payload q; uint8_t b[64];
   Payload t = mk(0x01); encodePayload(t, b, sizeof b);
-  b[22] = 0x08; CHECK(!decodePayload(0x01, b, 23, &q)); b[22] = 0x80; CHECK(!decodePayload(0x01, b, 23, &q)); b[22] = 7; CHECK(decodePayload(0x01, b, 23, &q));
+  b[22] = 0x20; CHECK(!decodePayload(0x01, b, 23, &q)); b[22] = 0x18; CHECK(decodePayload(0x01, b, 23, &q) && q.tel.flags == 0x18); b[22] = 0x80; CHECK(!decodePayload(0x01, b, 23, &q)); b[22] = 7; CHECK(decodePayload(0x01, b, 23, &q));
   putI32(b + 10, 900000001); CHECK(!decodePayload(0x01, b, 23, &q)); putI32(b + 10, -900000000); CHECK(decodePayload(0x01, b, 23, &q));
   putI32(b + 14, 1800000001); CHECK(!decodePayload(0x01, b, 23, &q)); putI32(b + 14, -1800000001); CHECK(!decodePayload(0x01, b, 23, &q));
   Payload be = mk(0x10); encodePayload(be, b, sizeof b); b[7] = 1; CHECK(!decodePayload(0x10, b, 12, &q));
